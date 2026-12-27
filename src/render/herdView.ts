@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu';
+import { userData } from 'three/tsl';
+import { outlineMask } from './post';
 import { R } from './terrainMath';
 import { antelopeGeometry, caribouGeometry, deerBones, deerGeometry, goatGeometry, poseDeer, zebraGeometry } from './wildlife';
 import { HERD_KINDS, type Beast, type Herds } from '../sim/herds';
@@ -36,6 +38,8 @@ export class HerdView {
   private readonly geo = new Map<Look, THREE.BufferGeometry>();
   private readonly mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
   private time = 0;
+  /** Step 181: the herd under the cursor (its id, -1 none). */
+  hoverId = -1;
   private warmed = 0;
   private readonly v = new THREE.Vector3();
   private readonly w = new THREE.Vector3();
@@ -49,6 +53,8 @@ export class HerdView {
   constructor(private readonly herds: Herds, private readonly ground: (x: number, y: number, z: number) => number, private readonly sees: (point: number) => boolean) {
     this.group.name = 'herds';
     this.mat.name = 'herds';
+    // Step 181: the herd under the cursor gets a line round each animal.
+    this.mat.mrtNode = outlineMask((userData as any)('hl', 'float')); // eslint-disable-line @typescript-eslint/no-explicit-any
   }
 
   private shape(look: Look): THREE.BufferGeometry {
@@ -71,6 +77,7 @@ export class HerdView {
     if (k >= 0) return this.free.splice(k, 1)[0];
     const bones = deerBones(), mesh = new THREE.SkinnedMesh(this.shape(look), this.mat);
     mesh.name = `herd-${look}`;
+    mesh.userData.hl = 0;
     mesh.add(bones[0]);
     mesh.updateMatrixWorld(true);
     mesh.bind(new THREE.Skeleton(bones));
@@ -109,6 +116,7 @@ export class HerdView {
           this.drawn.set(b.id, d);
         }
         d.seen = true;
+        d.body.mesh.userData.hl = h.id === this.hoverId ? 1 : 0;
         this.pose(d, b, h.prey === b.id && h.hurt > 0, dt);
       }
     }

@@ -18,9 +18,11 @@ export const CONTROLS: readonly Group[] = [
     ['Shift + F5 to F8', 'Save this view'],
     ['Space', 'Fly to the newest alert'],
     ['Minimap click', 'Fly there'],
+    ['Enter, or M with nobody selected', 'The big map, and back (Esc closes it)'],
   ]],
   ['Selecting', [
     ['Click', 'Select one; an enemy or its building: see what it is'],
+    ['Click a numbered shield', 'Seen from far off: select that whole band of your warriors'],
     ['Drag a box', 'Select a group: the warriors if there are any, else the Kin'],
     ['Ctrl + drag', 'Select everyone in the box'],
     ['Shift + click', 'Add or take out one'],

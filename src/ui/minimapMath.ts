@@ -6,6 +6,21 @@
  */
 export const CAP_RAD = (100 * Math.PI) / 180;
 
+/** Step 181: the big map shows more of the planet: 130 degrees out, all but the far side (which would be smeared round the rim). */
+export const BIG_CAP_RAD = (130 * Math.PI) / 180;
+
+/** Step 181: what the big map shows: everything, or only one kind of thing. */
+export const MAP_FILTERS = [['all', 'Everything'], ['food', 'Food and goods'], ['warriors', 'My warriors'], ['enemies', 'Enemies']] as const;
+export type MapFilter = (typeof MAP_FILTERS)[number][0];
+
+/** Whether a mark is shown under a filter. The villages' rings always are, to know the way. */
+export function passes(f: MapFilter, d: { kind: string; tribe: number; mine?: boolean; store?: boolean }): boolean {
+  if (f === 'all' || d.kind === 'village') return true;
+  if (f === 'food') return d.kind === 'food' || d.kind === 'goods' || d.kind === 'herd' || (!!d.store && !!d.mine);
+  if (f === 'warriors') return !!d.mine && (d.kind === 'warrior' || d.kind === 'caller');
+  return d.tribe >= 0 && !d.mine;
+}
+
 export type V3 = [number, number, number];
 
 const norm = (v: V3): V3 => {
@@ -33,10 +48,10 @@ export function mapFrame(centre: readonly number[], forward: readonly number[]):
 }
 
 /** Map point (-1..1, y up) to a unit direction on the planet; null outside the disc. */
-export function mapToDir(F: MapFrame, x: number, y: number, out: V3 = [0, 0, 0]): V3 | null {
+export function mapToDir(F: MapFrame, x: number, y: number, out: V3 = [0, 0, 0], cap = CAP_RAD): V3 | null {
   const rr = Math.hypot(x, y);
   if (rr > 1) return null;
-  const a = rr * CAP_RAD;
+  const a = rr * cap;
   const s = Math.sin(a), co = Math.cos(a);
   const ux = rr > 1e-9 ? x / rr : 0, uy = rr > 1e-9 ? y / rr : 0;
   for (let k = 0; k < 3; k++) out[k] = F.c[k] * co + (F.r[k] * ux + F.f[k] * uy) * s;
@@ -44,12 +59,12 @@ export function mapToDir(F: MapFrame, x: number, y: number, out: V3 = [0, 0, 0])
 }
 
 /** Direction (any length) to a map point (-1..1, y up), and whether it is inside the disc. */
-export function dirToMap(F: MapFrame, dir: readonly number[]): { x: number; y: number; inside: boolean } {
+export function dirToMap(F: MapFrame, dir: readonly number[], cap = CAP_RAD): { x: number; y: number; inside: boolean } {
   const l = Math.hypot(dir[0], dir[1], dir[2]) || 1;
   const cz = dot(dir, F.c) / l, cx = dot(dir, F.r) / l, cy = dot(dir, F.f) / l;
   const a = Math.acos(Math.max(-1, Math.min(1, cz)));
   const t = Math.hypot(cx, cy);
-  const rr = a / CAP_RAD;
+  const rr = a / cap;
   if (t < 1e-9) return { x: 0, y: 0, inside: cz > 0 };
   return { x: (cx / t) * rr, y: (cy / t) * rr, inside: rr <= 1 };
 }

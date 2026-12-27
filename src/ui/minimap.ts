@@ -1,6 +1,8 @@
 import type { FrontNow } from '../render/weatherLook';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
-import { CAP_RAD, dirToMap, groundColour, mapFrame, mapToDir, type MapFrame, type V3 } from './minimapMath';
+import { ARMY_LEAST, ArmyGroups } from './armyGroups';
+import { drawLost, type MapMarkers } from './mapMarkers';
+import { BIG_CAP_RAD, CAP_RAD, dirToMap, groundColour, MAP_FILTERS, mapFrame, mapToDir, passes, type MapFilter, type MapFrame, type V3 } from './minimapMath';
 
 /** A dot on the minimap: a direction (any length), its tribe (-1 none), and its kind. */
 export interface MapDot {
@@ -8,11 +10,25 @@ export interface MapDot {
   tribe: number;
   /** Step 154: marked by your Shades. */
   marked?: boolean;
-  kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village' | 'food' | 'herd';
+  kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village' | 'food' | 'herd' | 'goods' | 'sky';
+  /** Step 181, for the big map: yours; a unit's id and kind (ROLE_*); a badge's type (mapMarkers.ts), whether that
+   *  building is finished, whether it is a Storehouse; a herd no longer in sight, where it was last seen. */
+  mine?: boolean;
+  id?: number;
+  role?: number;
+  type?: number;
+  done?: boolean;
+  store?: boolean;
+  lost?: boolean;
 }
+
+type Place = (p: readonly number[]) => { x: number; y: number; inside: boolean };
 
 const SIZE = 196;
 const RES = 128;
+/** Step 181: the big map's ground picture, and the rows of it redrawn a frame. */
+const BIG_RES = 256;
+const BIG_ROWS = 12;
 /** Rows of the ground picture redrawn a frame (the picture is swapped in once whole: no tearing). */
 const ROWS_PER_FRAME = 16;
 
@@ -22,6 +38,10 @@ const ROWS_PER_FRAME = 16;
  * Spiritcallers as rings, and the part of the land on screen as a light outline. Click or drag on it to fly there.
  * The ground picture is redrawn a few rows a frame whenever the view has moved (or the land changed), into a hidden
  * canvas that is shown once complete. The dots are redrawn 10 times a second.
+ *
+ * Step 181: the big map (Enter, M or its button): the same map over the middle of the screen, showing more of the planet,
+ * with the buildings' own badges, bands of warriors with their numbers, and buttons to show only one kind of thing. The
+ * match goes on round it.
  */
 /** Step 102: how long an alert flash shows (s). */
 const PING_S = 6;
@@ -34,8 +54,17 @@ export class Minimap {
   private readonly backCtx: CanvasRenderingContext2D;
   private readonly shown = document.createElement('canvas');
   private readonly shownCtx: CanvasRenderingContext2D;
-  private readonly img: ImageData;
-  private readonly hRow = new Float32Array(RES + 1);
+  private img: ImageData;
+  private hRow = new Float32Array(BIG_RES + 1).fill(NaN);
+  /** Step 181: the big map is open; how far out it reaches (radians) and its picture's size; the shown picture's reach. */
+  big = false;
+  private cap = CAP_RAD;
+  private res = RES;
+  private shownCap = CAP_RAD;
+  private filter: MapFilter = 'all';
+  private readonly filterBtns: HTMLButtonElement[] = [];
+  private readonly toggleBtn = document.createElement('button');
+  private readonly bands = new ArmyGroups();
   /** The frame the shown picture was drawn for, and the one being drawn. */
   private shownFrame: MapFrame | null = null;
   private drawFrame: MapFrame | null = null;
@@ -56,6 +85,7 @@ export class Minimap {
     private readonly ground: (x: number, y: number, z: number) => number,
     private readonly dyes: readonly string[],
     private readonly onFly: (dir: [number, number, number]) => void,
+    private readonly art: Pick<MapMarkers, 'badge' | 'shield' | 'drawArmy'>,
   ) {
     this.el = document.createElement('div');
     this.el.className = 'minimap';
@@ -70,7 +100,7 @@ export class Minimap {
     const fly = (e: PointerEvent): void => {
       const b = this.canvas.getBoundingClientRect();
       const x = ((e.clientX - b.left) / b.width) * 2 - 1, y = 1 - ((e.clientY - b.top) / b.height) * 2;
-      const d = mapToDir(this.frame, x, y);
+      const d = mapToDir(this.frame, x, y, [0, 0, 0], this.cap);
       if (d) this.onFly([d[0], d[1], d[2]]);
     };
     this.canvas.addEventListener('pointerdown', (e) => {
@@ -84,6 +114,62 @@ export class Minimap {
     this.canvas.addEventListener('pointerup', () => (this.dragging = false));
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.canvas.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+    // Step 181: the button on its rim, and the big map's own buttons under it.
+    this.toggleBtn.className = 'hud-btn map-toggle';
+    this.toggleBtn.addEventListener('click', () => {
+      this.toggleBtn.blur();
+      this.setBig(!this.big);
+    });
+    const bar = document.createElement('div');
+    bar.className = 'map-filters';
+    for (const [id, name] of MAP_FILTERS) {
+      const b = document.createElement('button');
+      b.className = 'hud-btn';
+      b.textContent = name;
+      b.addEventListener('click', () => {
+        b.blur();
+        this.pick(id);
+      });
+      this.filterBtns.push(b);
+      bar.append(b);
+    }
+    for (const el of [bar, this.toggleBtn]) for (const t of ['pointerdown', 'pointerup', 'contextmenu'] as const) el.addEventListener(t, (e) => e.stopPropagation());
+    this.el.append(this.toggleBtn, bar);
+    this.pick('all');
+    this.setBig(false);
+  }
+
+  private pick(f: MapFilter): void {
+    this.filter = f;
+    MAP_FILTERS.forEach(([id], k) => this.filterBtns[k].classList.toggle('on', id === f));
+    this.lastDots = -1;
+  }
+
+  /** Step 181: opens the big map, or goes back to the small one. */
+  setBig(on: boolean): void {
+    this.big = on;
+    this.el.classList.toggle('big', on);
+    this.toggleBtn.textContent = on ? '\u2715' : '\u2922';
+    this.toggleBtn.title = on ? 'Close the big map (Enter or Esc)' : 'The big map (Enter, or M with nobody selected)';
+    this.cap = on ? BIG_CAP_RAD : CAP_RAD;
+    this.res = on ? BIG_RES : RES;
+    this.back.width = this.back.height = this.res;
+    this.img = this.backCtx.createImageData(this.res, this.res);
+    this.hRow.fill(NaN);
+    this.dragging = false;
+    // (The picture there is stays, at its own scale, until the new one is ready.)
+    this.drawFrame = null;
+    this.dirty = true;
+    this.lastDots = -1;
+    this.fit();
+  }
+
+  /** The canvas as sharp as the big map is large (the small one keeps its fixed size). Returns canvas px per mark px. */
+  private fit(): number {
+    const dpr = this.big ? Math.min(2, devicePixelRatio || 1) : 1;
+    const want = this.big ? Math.max(SIZE, Math.round((this.canvas.clientWidth || SIZE) * dpr)) : SIZE;
+    if (this.canvas.width !== want) this.canvas.width = this.canvas.height = want;
+    return dpr;
   }
 
   /** Step 17d: alert flashes (a place, a colour, when), drawn as rings (step 102: for 6 s). */
@@ -127,15 +213,15 @@ export class Minimap {
 
   private rasterRows(): void {
     const F = this.drawFrame!;
-    const d = this.img.data;
-    const end = Math.min(RES, this.row + ROWS_PER_FRAME);
+    const d = this.img.data, RES = this.res;
+    const end = Math.min(RES, this.row + (this.big ? BIG_ROWS : ROWS_PER_FRAME));
     for (let y = this.row; y < end; y++) {
       const my = 1 - ((y + 0.5) / RES) * 2;
       let prev = NaN;
       for (let x = 0; x < RES; x++) {
         const mx = ((x + 0.5) / RES) * 2 - 1;
         const o = (y * RES + x) * 4;
-        const dir = mapToDir(F, mx, my, this.tmp);
+        const dir = mapToDir(F, mx, my, this.tmp, this.cap);
         if (!dir) {
           d[o + 3] = 0;
           prev = NaN;
@@ -162,7 +248,9 @@ export class Minimap {
     this.row = end;
     if (this.row >= RES) {
       this.backCtx.putImageData(this.img, 0, 0);
-      this.shownCtx.clearRect(0, 0, RES, RES);
+      // (Setting its size clears it.)
+      this.shown.width = this.shown.height = RES;
+      this.shownCap = this.cap;
       this.shownCtx.drawImage(this.back, 0, 0);
       this.shownFrame = this.drawFrame;
       this.drawFrame = null;
@@ -170,8 +258,144 @@ export class Minimap {
     }
   }
 
+  /** The marks on the small map: buildings, then people, then the Spiritcallers on top. */
+  private smallDots(dots: readonly MapDot[], P: Place, h: number): void {
+    const g = this.ctx;
+    for (const pass of ['building', 'unit', 'caller'] as const)
+      for (const dt of dots) {
+        const k = dt.kind === 'warrior' ? 'unit' : dt.kind === 'unit' || dt.kind === 'caller' ? dt.kind : 'building';
+        if (k !== pass) continue;
+        const q = P(dt.p);
+        if (!q.inside) continue;
+        const col = dt.tribe >= 0 ? this.dyes[dt.tribe % this.dyes.length] : '#c8c0a8';
+        if (dt.kind === 'building') {
+          g.fillStyle = col;
+          g.strokeStyle = 'rgba(0,0,0,0.6)';
+          g.fillRect(q.x - 2.5, q.y - 2.5, 5, 5);
+          g.strokeRect(q.x - 2.5, q.y - 2.5, 5, 5);
+        } else if (dt.kind === 'food') {
+          // Step 144: a grove found: a ripe fruit.
+          g.fillStyle = '#e2622b';
+          g.strokeStyle = 'rgba(0,0,0,0.7)';
+          g.lineWidth = 1;
+          g.beginPath();
+          g.arc(q.x, q.y, 2.8, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        } else if (dt.kind === 'herd') {
+          // Step 146: a herd in sight: a pale hide. Step 181: one lost sight of: only its outline, where it was last seen.
+          g.fillStyle = '#d8b27a';
+          g.strokeStyle = dt.lost ? 'rgba(216,178,122,0.9)' : 'rgba(0,0,0,0.75)';
+          g.lineWidth = 1;
+          g.beginPath();
+          g.moveTo(q.x - 3.4, q.y - 2.4);
+          g.lineTo(q.x + 3.4, q.y - 2.4);
+          g.lineTo(q.x, q.y + 3.4);
+          g.closePath();
+          if (!dt.lost) g.fill();
+          g.stroke();
+        } else if (dt.kind === 'goods') {
+          // Step 181: goods on the ground: a small brown bundle.
+          g.fillStyle = '#b08a55';
+          g.strokeStyle = 'rgba(0,0,0,0.75)';
+          g.lineWidth = 1;
+          g.fillRect(q.x - 1.8, q.y - 1.8, 3.6, 3.6);
+          g.strokeRect(q.x - 1.8, q.y - 1.8, 3.6, 3.6);
+        } else if (dt.kind === 'sky') {
+          // Step 181: the Sky Stone: a pale violet star.
+          g.fillStyle = '#c9b3ff';
+          g.strokeStyle = 'rgba(0,0,0,0.8)';
+          g.lineWidth = 1;
+          g.beginPath();
+          for (let n = 0; n < 8; n++) {
+            const a = (n / 8) * Math.PI * 2, r = n % 2 ? 1.7 : 4.6;
+            g.lineTo(q.x + Math.sin(a) * r, q.y - Math.cos(a) * r);
+          }
+          g.closePath();
+          g.fill();
+          g.stroke();
+        } else if (dt.kind === 'village') this.villageRing(q, col, h);
+        else if (dt.kind === 'caller') {
+          g.strokeStyle = '#9ff3ea';
+          g.lineWidth = 2;
+          g.beginPath();
+          g.arc(q.x, q.y, 3.5, 0, Math.PI * 2);
+          g.stroke();
+        } else {
+          g.fillStyle = col;
+          const r = dt.kind === 'warrior' ? 2.2 : 1.6;
+          g.fillRect(q.x - r, q.y - r, r * 2, r * 2);
+        }
+        if (dt.marked) this.markRing(q, 4.6);
+      }
+  }
+
+  private villageRing(q: { x: number; y: number }, col: string, h: number): void {
+    const g = this.ctx;
+    g.strokeStyle = col;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(q.x, q.y, (45 / PLANET_RADIUS_M / this.cap) * h, 0, Math.PI * 2);
+    g.stroke();
+  }
+
+  private markRing(q: { x: number; y: number }, r: number): void {
+    const g = this.ctx;
+    g.strokeStyle = '#fff3cf';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.arc(q.x, q.y, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+
+  /**
+   * Step 181: the marks on the big map: the same badges as over the land, each building with its own picture, warriors as
+   * shields and bands of them as one shield with a number. Only what the chosen filter lets through.
+   */
+  private bigDots(dots: readonly MapDot[], P: Place, h: number): void {
+    const g = this.ctx, art = this.art;
+    const at = dots.filter((d) => passes(this.filter, d)).map((d) => ({ d, q: P(d.p) })).filter((x) => x.q.inside);
+    const stamp = (pic: HTMLCanvasElement | null, q: { x: number; y: number }, size: number): void => {
+      if (pic) g.drawImage(pic, q.x - size / 2, q.y - size / 2, size, size);
+    };
+    for (const { d, q } of at) if (d.kind === 'village') this.villageRing(q, this.dyes[d.tribe % this.dyes.length], h);
+    // Huts first and small, the other buildings larger over them; Campfires and woodpiles have no badge.
+    for (const huts of [true, false])
+      for (const { d, q } of at) if (d.kind === 'building' && (d.type === 0) === huts) stamp(art.badge(d.type ?? 0, d.tribe, !!d.mine, d.done), q, huts ? 13 : 19);
+    for (const { d, q } of at) {
+      if (d.kind !== 'food' && d.kind !== 'goods' && d.kind !== 'herd' && d.kind !== 'sky') continue;
+      const size = d.kind === 'goods' ? 16 : d.kind === 'sky' ? 24 : 20;
+      g.globalAlpha = d.lost ? 0.55 : 1;
+      stamp(art.badge(d.type ?? 0, -1, true), q, size);
+      if (d.lost) drawLost(g, q.x, q.y, size, 1);
+      g.globalAlpha = 1;
+    }
+    for (const { d, q } of at) {
+      if (d.kind !== 'unit') continue;
+      g.fillStyle = d.tribe >= 0 ? this.dyes[d.tribe % this.dyes.length] : '#c8c0a8';
+      g.strokeStyle = 'rgba(0,0,0,0.7)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.arc(q.x, q.y, 2.4, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    const war = at.filter((x) => x.d.kind === 'warrior' && x.d.id !== undefined);
+    const bands = this.bands.regroup(war.map(({ d, q }) => ({ id: d.id!, side: d.tribe * 2 + (d.mine ? 1 : 0), role: d.role ?? 1, x: q.x, y: q.y })), 20);
+    const alone = new Set<number>();
+    for (const b of bands) if (b.ids.length < ARMY_LEAST) for (const id of b.ids) alone.add(id);
+    for (const { d, q } of war) if (alone.has(d.id!)) stamp(art.shield(d.role ?? 1, d.tribe, !!d.mine), q, 14);
+    for (let k = bands.length - 1; k >= 0; k--) {
+      const b = bands[k];
+      if (b.ids.length >= ARMY_LEAST) art.drawArmy(g, b, 20 + Math.min(8, Math.sqrt(b.ids.length) * 1.5), b.side >> 1, (b.side & 1) === 1, 0);
+    }
+    for (const { d, q } of at) if (d.kind === 'caller') stamp(art.shield(0, d.tribe, !!d.mine, true), q, 24);
+    for (const { d, q } of at) if (d.marked) this.markRing(q, 9);
+  }
+
   private compose(footprint: readonly (readonly number[])[], dots: readonly MapDot[]): void {
-    const g = this.ctx, S = SIZE, h = S / 2;
+    const g = this.ctx, u = this.fit(), S = this.canvas.width / u, h = S / 2, cap = this.cap;
+    g.setTransform(u, 0, 0, u, 0, 0);
     g.clearRect(0, 0, S, S);
     g.save();
     g.beginPath();
@@ -182,19 +406,20 @@ export class Minimap {
     // The ground picture, turned from the frame it was drawn in to the camera's frame now.
     const s = this.shownFrame;
     if (s) {
-      const a = dirToMap(this.frame, s.c);
-      const fy = dirToMap(this.frame, offset(s.c, s.f, 0.05));
+      const a = dirToMap(this.frame, s.c, cap);
+      const fy = dirToMap(this.frame, offset(s.c, s.f, 0.05), cap);
       const ang = Math.atan2(fy.x - a.x, fy.y - a.y);
       g.save();
       g.translate(h + a.x * h, h - a.y * h);
       g.rotate(ang);
       g.imageSmoothingEnabled = true;
-      g.drawImage(this.shown, -h, -h, S, S);
+      const e = (h * this.shownCap) / cap;
+      g.drawImage(this.shown, -e, -e, e * 2, e * 2);
       g.restore();
     }
     // Step 100: the weather fronts, soft at the rim like their shadows.
     for (const f of this.fronts) {
-      const m = dirToMap(this.frame, f.dir), r = (f.radiusM / PLANET_RADIUS_M / CAP_RAD) * h;
+      const m = dirToMap(this.frame, f.dir, cap), r = (f.radiusM / PLANET_RADIUS_M / cap) * h;
       const x = h + m.x * h, y = h - m.y * h;
       if (f.strength <= 0 || Math.hypot(x - h, y - h) > h + r) continue;
       const soft = g.createRadialGradient(x, y, r * 0.35, x, y, r);
@@ -215,69 +440,12 @@ export class Minimap {
         g.fill();
       }
     }
-    const P = (p: readonly number[]): { x: number; y: number; inside: boolean } => {
-      const m = dirToMap(this.frame, p);
+    const P: Place = (p) => {
+      const m = dirToMap(this.frame, p, cap);
       return { x: h + m.x * h, y: h - m.y * h, inside: m.inside };
     };
-    // Buildings, then people, then the Spiritcallers on top.
-    for (const pass of ['building', 'unit', 'caller'] as const)
-      for (const dt of dots) {
-        const k = dt.kind === 'warrior' ? 'unit' : dt.kind === 'village' || dt.kind === 'food' || dt.kind === 'herd' ? 'building' : dt.kind;
-        if (k !== pass) continue;
-        const q = P(dt.p);
-        if (!q.inside) continue;
-        const col = dt.tribe >= 0 ? this.dyes[dt.tribe % this.dyes.length] : '#c8c0a8';
-        if (dt.kind === 'building') {
-          g.fillStyle = col;
-          g.strokeStyle = 'rgba(0,0,0,0.6)';
-          g.fillRect(q.x - 2.5, q.y - 2.5, 5, 5);
-          g.strokeRect(q.x - 2.5, q.y - 2.5, 5, 5);
-        } else if (dt.kind === 'food') {
-          // Step 144: a grove found: a ripe fruit.
-          g.fillStyle = '#e2622b';
-          g.strokeStyle = 'rgba(0,0,0,0.7)';
-          g.lineWidth = 1;
-          g.beginPath();
-          g.arc(q.x, q.y, 2.8, 0, Math.PI * 2);
-          g.fill();
-          g.stroke();
-        } else if (dt.kind === 'herd') {
-          // Step 146: a herd in sight: a pale hide.
-          g.fillStyle = '#d8b27a';
-          g.strokeStyle = 'rgba(0,0,0,0.75)';
-          g.lineWidth = 1;
-          g.beginPath();
-          g.moveTo(q.x - 3.4, q.y - 2.4);
-          g.lineTo(q.x + 3.4, q.y - 2.4);
-          g.lineTo(q.x, q.y + 3.4);
-          g.closePath();
-          g.fill();
-          g.stroke();
-        } else if (dt.kind === 'village') {
-          g.strokeStyle = col;
-          g.lineWidth = 1.5;
-          g.beginPath();
-          g.arc(q.x, q.y, (45 / 200 / CAP_RAD) * h, 0, Math.PI * 2);
-          g.stroke();
-        } else if (dt.kind === 'caller') {
-          g.strokeStyle = '#9ff3ea';
-          g.lineWidth = 2;
-          g.beginPath();
-          g.arc(q.x, q.y, 3.5, 0, Math.PI * 2);
-          g.stroke();
-        } else {
-          g.fillStyle = col;
-          const r = dt.kind === 'warrior' ? 2.2 : 1.6;
-          g.fillRect(q.x - r, q.y - r, r * 2, r * 2);
-        }
-        if (dt.marked) {
-          g.strokeStyle = '#fff3cf';
-          g.lineWidth = 1.2;
-          g.beginPath();
-          g.arc(q.x, q.y, 4.6, 0, Math.PI * 2);
-          g.stroke();
-        }
-      }
+    if (this.big) this.bigDots(dots, P, h);
+    else this.smallDots(dots, P, h);
     // Step 17d: alert flashes: two rings closing in on the place, then fading. Step 102: longer, with a bright spot in
     // the middle that blinks, and one beyond the map's rim (the far side) as an arrow on the rim pointing the way.
     for (let k = this.pings.length - 1; k >= 0; k--) {

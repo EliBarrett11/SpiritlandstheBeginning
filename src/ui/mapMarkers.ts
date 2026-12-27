@@ -9,11 +9,15 @@
  *  - Building badges. As buildings get small on screen, each standing building gets a round badge over it in its
  *    tribe's dye with its type's mark (Hut, the four lodges, Watch Tower, Dock, Balloon Hut, Spirit Circle); a site
  *    being built shows a dashed rim.
+ *  - Step 181: armies. Far out, three or more warriors of a tribe close together are one shield with their number
+ *    (armyGroups.ts); a click on one of yours selects them all (main). Herds, goods on the ground and the Sky Stone have
+ *    badges too; a herd lost sight of leaves a faded one with a question mark where it was last seen (herdMemory.ts).
  * Only what the player can see is marked (fog of war: other tribes' people in sight, buildings once known). People on
  * the far side of the planet are skipped. The sprites are drawn once into small canvases; a frame is drawImage calls.
  */
 import * as THREE from 'three/webgpu';
-import { ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_FOOD, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER, ICON_STORE } from './icons';
+import { ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER, ICON_SKY, ICON_STORE } from './icons';
+import { ARMY_LEAST, ArmyGroups, type ArmyGroup, type GroupPoint } from './armyGroups';
 
 /** The tribes' marker dyes (Bison red, Lion blue, Serpent green, Owl ochre), brightened for small sizes; Wanderers grey. */
 export const TRIBE_MARK = ['#d2492f', '#4a7fd6', '#47a75b', '#ddb03a'];
@@ -42,11 +46,18 @@ export interface MarkerSources {
   /** Step 154: enemies your Shades have marked: feet (world, written into out), and whether the player sees them now. */
   marked?: (each: (id: number, feet: THREE.Vector3, seen: boolean) => void) => void;
   /** Standing buildings the player knows of: top (world, written into out), tribe, type, finished. */
-  buildings: (each: (top: THREE.Vector3, tribe: number, type: number, done: boolean, mine: boolean) => void) => void;
+  buildings: (each: (top: THREE.Vector3, tribe: number, type: number, done: boolean, mine: boolean, lost?: boolean) => void) => void;
 }
 
 /** Badge mark by building type (rules types 0 Hut .. 11 Storehouse, then a food grove; Campfire and Woodpile get none). */
-const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_FOOD];
+const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_FOOD, ICON_HERD, ICON_GOODS, ICON_SKY];
+/** Step 181: the marks after the buildings' own, and their colours (none of them a tribe's). */
+export const MARK_FOOD = 12, MARK_HERD = 13, MARK_GOODS = 14, MARK_SKY = 15;
+const THING_DYE: Readonly<Record<number, string>> = { [MARK_FOOD]: '#b8562a', [MARK_HERD]: '#94713f', [MARK_GOODS]: '#6f5a3c', [MARK_SKY]: '#7d5cc4' };
+/** People shorter than this on screen (px) are gathered into army badges, wholly so from ARMY_PX - 5. */
+const ARMY_PX = 17;
+/** How close together on screen (px) a band's warriors stand. */
+const ARMY_REACH = 44;
 const ROLE_MARK: (string | null)[] = [null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE];
 
 const SPRITE = 64;
@@ -200,6 +211,57 @@ export class MapMarkers {
     return c;
   }
 
+  /** Step 181: a building's or thing's badge, for the big map (null while its picture loads, or for one without a mark). */
+  badge(type: number, tribe: number, mine: boolean, done = true): HTMLCanvasElement | null {
+    const mark = BUILDING_MARK[type];
+    return mark ? this.sprite('badge', THING_DYE[type] ?? (tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3]), mine, mark, !done) : null;
+  }
+
+  /** A warrior's shield, or the Spiritcaller's crest, for the big map. */
+  shield(role: number, tribe: number, mine: boolean, caller = false): HTMLCanvasElement | null {
+    return this.sprite(caller ? 'caller' : 'war', tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3], mine, caller ? null : ROLE_MARK[role]);
+  }
+
+  /** One army badge: the shield of its commonest kind and its number on a dark plate under it. Returns its width. */
+  drawArmy(g: CanvasRenderingContext2D, a: ArmyGroup, size: number, tribe: number, mine: boolean, chosen: number): number {
+    const s = this.shield(a.role, tribe, mine);
+    const n = a.ids.length, text = String(n), fs = Math.round(size * 0.5);
+    if (chosen) {
+      // The bright ring: as much of it as there are of them selected.
+      g.beginPath();
+      g.arc(a.x, a.y, size * 0.66 + 2, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * chosen) / n);
+      g.lineWidth = 2;
+      g.strokeStyle = 'rgba(255,246,214,0.95)';
+      g.stroke();
+    }
+    if (s) g.drawImage(s, a.x - size / 2, a.y - size / 2, size, size);
+    g.font = `700 ${fs}px 'Palatino Linotype', 'Book Antiqua', Georgia, serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const w = Math.max(fs, g.measureText(text).width) + 6, h = fs + 2, y = a.y + size * 0.52;
+    g.fillStyle = 'rgba(16,9,5,0.92)';
+    g.strokeStyle = mine ? BONE : ENEMY_EDGE;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.roundRect(a.x - w / 2, y - h / 2, w, h, 4);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#fff3d6';
+    g.fillText(text, a.x, y + 0.5);
+    return w;
+  }
+
+  private readonly armies = new ArmyGroups();
+  private armiesAt = -1;
+  /** The badges drawn last frame: where, how large, whose. */
+  private shownArmies: { x: number; y: number; r: number; mine: boolean; ids: number[] }[] = [];
+
+  /** The people of your army badge at a screen point (null: none there). */
+  armyAt(x: number, y: number): number[] | null {
+    for (const a of this.shownArmies) if (a.mine && Math.hypot(x - a.x, y - a.y) <= a.r) return a.ids;
+    return null;
+  }
+
   update(camera: THREE.Camera, now: number): void {
     const t0 = performance.now();
     const night = this.night;
@@ -223,7 +285,7 @@ export class MapMarkers {
     if (this.buildingsOn) {
       const persp = camera as THREE.PerspectiveCamera;
       const f = H / 2 / Math.tan(THREE.MathUtils.degToRad((persp.fov ?? 35) / 2));
-      this.src.buildings((top, tribe, type, done, mine) => {
+      this.src.buildings((top, tribe, type, done, mine, lost = false) => {
         const mark = BUILDING_MARK[type];
         if (!mark) return;
         const d = top.distanceTo(cam);
@@ -234,20 +296,21 @@ export class MapMarkers {
         if (behind([top.x, top.y, top.z])) return;
         const q = this.v.copy(top).project(camera);
         if (q.z > 1 || q.x < -1.1 || q.x > 1.1 || q.y < -1.1 || q.y > 1.1) return;
-        const s = this.sprite('badge', tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3], mine, mark, !done);
+        const s = this.badge(type, tribe, mine, done);
         if (!s) return;
-        const size = Math.max(16, Math.min(24, 14 + (70 - px) * 0.15)) * (type === 2 ? 1.25 : 1);
+        const size = Math.max(16, Math.min(24, 14 + (70 - px) * 0.15)) * (type === 2 || type === MARK_SKY ? 1.25 : type === MARK_GOODS ? 0.85 : 1);
         const bx = ((q.x + 1) / 2) * W, by = ((1 - q.y) / 2) * H - size / 2 - 2;
         if (night > 0.05) {
           g.globalAlpha = a * night * 0.5;
-          g.drawImage(this.glow(tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3]), bx - size, by - size, size * 2, size * 2);
+          g.drawImage(this.glow(THING_DYE[type] ?? (tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3])), bx - size, by - size, size * 2, size * 2);
         }
-        g.globalAlpha = a * (done ? 1 : 0.75);
+        g.globalAlpha = a * (lost ? 0.5 : done ? 1 : 0.75);
         g.drawImage(s, bx - size / 2, by - size / 2, size, size);
+        if (lost) drawLost(g, bx, by, size, a);
       });
     }
     // ---- people
-    const draw = (p: MarkerUnit, kind: 'kin' | 'war' | 'caller'): void => {
+    const draw = (p: MarkerUnit, kind: 'kin' | 'war' | 'caller', k = 1): void => {
       const look = this.src.look(p.id);
       if (!look) return;
       if (p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20) return;
@@ -259,6 +322,7 @@ export class MapMarkers {
       if (night > 0) a = Math.max(a, night * 0.8 * Math.min(1, Math.max(0, (70 - p.ph) / 24)));
       if (enemyCaller) a = Math.max(a, 0.9);
       if (!this.unitsOn && !enemyCaller) return;
+      a *= k;
       if (a <= 0.02) return;
       const role = kind === 'war' ? look.role : 0;
       const dye = look.tribe < 0 ? WANDERER : TRIBE_MARK[look.tribe & 3];
@@ -297,10 +361,8 @@ export class MapMarkers {
       const l = this.src.look(p.id);
       if (l && l.role === 0) draw(p, 'kin');
     }
-    for (const p of people) {
-      const l = this.src.look(p.id);
-      if (l && l.role > 0) draw(p, 'war');
-    }
+    const solo = this.drawArmies(people, sel, now, W, H, behind, (p, k) => draw(p, 'war', k));
+    for (const p of solo) draw(p, 'war');
     for (const p of this.src.callers()) draw(p, 'caller');
     // Step 154: marked enemies: a ring with four ticks round each, and its marker where the fog hides it.
     this.src.marked?.((id, feet, seen) => {
@@ -328,4 +390,73 @@ export class MapMarkers {
     g.globalAlpha = 1;
     this.ms = performance.now() - t0;
   }
+
+  /**
+   * Step 181: the armies among these people: their badges drawn, and those of them that are fading into a badge drawn
+   * fainter (`faint`). Returns the warriors in no army, to be drawn as before. (Grouped again five times a second; in
+   * between the badges move with their people.)
+   */
+  private drawArmies(people: readonly MarkerUnit[], sel: ReadonlySet<number>, now: number, W: number, H: number, behind: (p: number[]) => boolean, faint: (p: MarkerUnit, k: number) => void): MarkerUnit[] {
+    const g = this.g;
+    const solo: MarkerUnit[] = [], small: GroupPoint[] = [], of = new Map<number, MarkerUnit>();
+    this.shownArmies.length = 0;
+    for (const p of people) {
+      const l = this.src.look(p.id);
+      if (!l || l.role <= 0 || l.tribe < 0) continue;
+      if (!this.unitsOn || p.ph >= ARMY_PX || p.x < -60 || p.y < -60 || p.x > W + 60 || p.y > H + 60 || behind(p.feet)) {
+        solo.push(p);
+        continue;
+      }
+      of.set(p.id, p);
+      small.push({ id: p.id, side: l.tribe * 2 + (l.mine ? 1 : 0), role: l.role, x: p.x, y: p.y });
+    }
+    if (now - this.armiesAt > 0.2 || now < this.armiesAt) {
+      this.armiesAt = now;
+      this.armies.regroup(small, ARMY_REACH);
+    } else this.armies.follow(small);
+    const badges: { a: ArmyGroup; k: number }[] = [];
+    for (const a of this.armies.groups) {
+      const who = a.ids.map((id) => of.get(id)!);
+      for (const p of who) of.delete(p.id);
+      if (who.length < ARMY_LEAST) {
+        solo.push(...who);
+        continue;
+      }
+      const ph = who.reduce((t, p) => t + p.ph, 0) / who.length;
+      const k = Math.min(1, Math.max(0, (ARMY_PX - ph) / 5));
+      if (k < 1) for (const p of who) faint(p, 1 - k);
+      if (k > 0.02) badges.push({ a, k });
+    }
+    // (Come into view since they were last grouped.)
+    solo.push(...of.values());
+    // The larger over the smaller.
+    for (const { a, k } of badges.reverse()) {
+      const tribe = a.side >> 1, mine = (a.side & 1) === 1;
+      const size = 20 + Math.min(12, Math.sqrt(a.ids.length) * 2);
+      if (this.night > 0.05) {
+        g.globalAlpha = k * this.night * 0.5;
+        g.drawImage(this.glow(TRIBE_MARK[tribe & 3]), a.x - size * 1.1, a.y - size * 1.1, size * 2.2, size * 2.2);
+      }
+      g.globalAlpha = k;
+      let chosen = 0;
+      for (const id of a.ids) if (sel.has(id)) chosen++;
+      this.drawArmy(g, a, size, tribe, mine, chosen);
+      if (k > 0.5) this.shownArmies.unshift({ x: a.x, y: a.y + size * 0.1, r: size * 0.7, mine, ids: [...a.ids] });
+    }
+    g.globalAlpha = 1;
+    return solo;
+  }
+}
+
+/** A question mark at a faded badge's corner: last seen here. */
+export function drawLost(g: CanvasRenderingContext2D, x: number, y: number, size: number, alpha: number): void {
+  g.globalAlpha = alpha * 0.9;
+  g.font = `700 ${Math.round(size * 0.7)}px Georgia, serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineWidth = 3;
+  g.strokeStyle = 'rgba(16,9,5,0.9)';
+  g.strokeText('?', x + size * 0.45, y - size * 0.3);
+  g.fillStyle = '#fff3d6';
+  g.fillText('?', x + size * 0.45, y - size * 0.3);
 }

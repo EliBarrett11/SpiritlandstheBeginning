@@ -44,7 +44,9 @@ import { CombatFx } from './render/combatFx';
 import { DizzyFx } from './render/dizzyFx';
 import { TerritoryBorder } from './render/territoryBorder';
 import { CombatOverlay } from './ui/combatOverlay';
-import { MapMarkers, TRIBE_MARK } from './ui/mapMarkers';
+import { MapMarkers, MARK_FOOD, MARK_GOODS, MARK_HERD, MARK_SKY, TRIBE_MARK } from './ui/mapMarkers';
+import { HerdMemory } from './ui/herdMemory';
+import { HoverShape, logsTarget, treeTarget, type HoverTarget } from './render/hoverShape';
 import { AlertFeed } from './ui/alerts';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
@@ -1000,6 +1002,12 @@ async function boot(): Promise<void> {
   // a building (its pick box). White for your own and for neutral things, the tribe's dye for another tribe's (a
   // disguised Shade: the tribe it poses as). Enemy buildings in the fog are not outlined. Picked every other frame.
   budget.register('Hover outline', 0.15);
+  // Step 181 (Elliott): and what can be gathered: trees, food groves, herds, goods on the ground, with a golden line.
+  const hoverShape = new HoverShape();
+  scene.add(hoverShape.group);
+  /** Trees further off than this get none: a line would run after the mouse through the woods (m). */
+  const TREE_LINE_M = 160;
+  const treeAtM = new THREE.Vector3();
   const dyeLin = TRIBE_DYES.map((h) => new THREE.Color(h));
   let hoverFrame = 0;
   const hoverOutline = (): void => {
@@ -1035,17 +1043,42 @@ async function boot(): Promise<void> {
     kin.hoverId = isCaller ? -1 : unitId;
     callers.hoverId = isCaller ? unitId : -1;
     huts.hoverKey = bId;
-    const on = unitId >= 0 || bId >= 0;
+    const T = unitId < 0 && bId < 0 && pointerIn && pointer.x >= 0 && !placing && !build.placing ? build.hoverThing : null;
+    let shape: HoverTarget | null = groveView.hover(T?.grove ?? null);
+    if (!shape && T && T.tree >= 0) {
+      const t = treeTarget(trees, T.tree);
+      if (t && treeAtM.setFromMatrixPosition(t.m).distanceTo(cam.camera.position) < TREE_LINE_M) shape = t;
+    }
+    if (!shape && T?.heap) shape = logsTarget(T.heap, world.woods.ground, (x, y, z) => heightField.groundDir(x, y, z));
+    hoverShape.show(shape);
+    heapView.hover(T?.heap?.id ?? -1);
+    herdView.hoverId = T?.herd?.id ?? -1;
+    const thing = !!shape || !!T?.heap || !!T?.herd;
+    const on = unitId >= 0 || bId >= 0 || thing;
     outlineU.on.value = on ? 1 : 0;
     if (on) {
       // Linear colour before the tone curve: divided by the exposure so the line reads the same by day and night.
       const k = 1 / Math.max(0.5, renderer.toneMappingExposure);
-      if (tribe < 0 || tribe === playerTribe) outlineU.color.value.set(1.9 * k, 1.85 * k, 1.75 * k);
+      if (thing) outlineU.color.value.set(2.6 * k, 1.15 * k, 0.06 * k);
+      else if (tribe < 0 || tribe === playerTribe) outlineU.color.value.set(1.9 * k, 1.85 * k, 1.75 * k);
       else { const c = dyeLin[tribe % dyeLin.length]; outlineU.color.value.set(c.r * 3 * k, c.g * 3 * k, c.b * 3 * k); }
       outlineU.width.value = Math.max(1.5, Math.min(3, renderer.getPixelRatio() * 1.6));
     }
   };
   const markerTop = new THREE.Vector3();
+  // Step 181: where each herd was last seen (looked at on every tick of the rules).
+  const herdMemory = new HerdMemory();
+  let herdTick = -1;
+  const lookForHerds = (): void => {
+    if (herdTick === world.tick) return;
+    herdTick = world.tick;
+    herdMemory.update(world.units.food.herds.list, (p) => !fogMap || world.vision.sees(playerTribe, p));
+  };
+  /** The Sky Stone, while it lies there whole and once its ground has been seen. */
+  const skyFound = (): readonly number[] | null => {
+    const S = world.units.sky;
+    return S && S.hatchedAt < 0 && (!fogMap || world.vision.knows(playerTribe, S.point)) ? S.p : null;
+  };
   const markedIds = (): Set<number> => new Set(world.units.marks.flatMap((m) => (m.tribe === PLAYER_VILLAGE % 4 ? m.ids : [])));
   const mapMarkers = new MapMarkers({
     people: () => kin.screenPositions(cam.camera, innerWidth, innerHeight),
@@ -1082,12 +1115,18 @@ async function boot(): Promise<void> {
         each(markerTop, v < 0 ? -1 : v % 4, b.type, b.progress >= PROGRESS_FULL, v === PLAYER_VILLAGE);
       }
       // Step 144: the groves found (the mark after the buildings').
-      for (const o of world.units.food.groves) {
-        if (fogMap && !world.vision.knows(tribe, o.point)) continue;
-        markerTop.set(o.p[0], o.p[1], o.p[2]).normalize();
-        markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + 4);
-        each(markerTop, -1, STOREHOUSE + 1, true, true);
-      }
+      const thing = (p: readonly number[], up: number, type: number, lost = false): void => {
+        markerTop.set(p[0], p[1], p[2]).normalize();
+        markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + up);
+        each(markerTop, -1, type, true, true, lost);
+      };
+      for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(tribe, o.point)) thing(o.p, 4, MARK_FOOD);
+      // Step 181: goods on the ground and herds in sight, herds where they were last seen, the Sky Stone.
+      for (const o of world.units.food.heaps) if (!fogMap || world.vision.sees(tribe, o.point)) thing(o.p, 1.5, MARK_GOODS);
+      lookForHerds();
+      for (const h of herdMemory.sights.values()) thing(h.p, 3, MARK_HERD, !h.now);
+      const stone = skyFound();
+      if (stone) thing(stone, 5, MARK_SKY);
     },
   });
   if (viewMode || unitView) mapMarkers.canvas.style.display = 'none';
@@ -1399,7 +1438,22 @@ async function boot(): Promise<void> {
   budget.register('Spirit console', 0.15);
   // Step 14b: the minimap (bottom left); click or drag on it to fly there at the same height.
   budget.register('Minimap', 0.5);
-  const minimap = new Minimap((x, y, z) => heightField.groundDir(x, y, z), TRIBE_DYES, (d) => cam.rig.flyTo(new THREE.Vector3(...d), cam.rig.targetAltitude));
+  const minimap = new Minimap((x, y, z) => heightField.groundDir(x, y, z), TRIBE_DYES, (d) => cam.rig.flyTo(new THREE.Vector3(...d), cam.rig.targetAltitude), mapMarkers);
+  budget.register('Big map', 1);
+  // Step 181: Enter, or M with nobody selected (else it is Move), opens and closes the big map; Esc closes it.
+  build.closeMap = () => {
+    const open = minimap.big;
+    if (open) minimap.setBig(false);
+    return open;
+  };
+  window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    // (Enter starts the spells and fights of the two test pages, and presses the buttons of the match's own screens.)
+    const enter = (e.code === 'Enter' || e.code === 'NumpadEnter') && !arenaOn && !spellShopOn && !(e.target instanceof Element && e.target.closest('.match-screen'));
+    if (!minimap.el.isConnected || !(enter || (e.code === 'KeyM' && !debugKeys() && !orders.movers().length))) return;
+    e.preventDefault();
+    minimap.setBig(!minimap.big);
+  });
   // Step 19: day or night where the camera looks, on the minimap's rim (matches with the running sky).
   const dayBadge = skyRun.frame ? new DayNightBadge(minimap.el) : null;
   const sunArr = [0, 0, 0], focusArr = [0, 0, 0];
@@ -1429,23 +1483,27 @@ async function boot(): Promise<void> {
     const markedNow = markedIds();
     // Step 14c: rival villages and buildings only once their ground has been explored.
     const known = (face: number, i: number, j: number): boolean => !fogMap || world.vision.knows(playerTribe, world.units.graph.idOf[face][pointIndex(i, j)]);
-    world.terrain.villages.forEach((v, i) => { if (i % 4 === playerTribe || known(v.face, v.i, v.j)) out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village' }); });
+    world.terrain.villages.forEach((v, i) => { if (i % 4 === playerTribe || known(v.face, v.i, v.j)) out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village', mine: i === PLAYER_VILLAGE }); });
     for (const b of world.buildings.list) {
       if (b.destroyedTick >= 0) continue;
-      const t = b.village >= 0 ? b.village % 4 : -1;
+      // (Step 181: a Spirit Circle too is its village's.)
+      const home = world.units.villageOfSite(b), t = home >= 0 ? home % 4 : -1;
       if (t !== playerTribe && !known(b.face, b.i, b.j)) continue;
-      out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building' });
+      out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building', mine: home === PLAYER_VILLAGE, type: b.type, done: b.progress >= PROGRESS_FULL, store: b.type === STOREHOUSE });
     }
-    for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) out.push({ p: o.p, tribe: -1, kind: 'food' });
-    for (const h of world.units.food.heaps) if (!fogMap || world.vision.sees(playerTribe, h.point)) out.push({ p: h.p, tribe: -1, kind: 'food' });
-    for (const h of world.units.food.herds.list) if (h.beasts.length && (!fogMap || world.vision.sees(playerTribe, h.beasts[0].point))) out.push({ p: h.beasts[0].p, tribe: -1, kind: 'herd' });
+    for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) out.push({ p: o.p, tribe: -1, kind: 'food', type: MARK_FOOD });
+    for (const h of world.units.food.heaps) if (!fogMap || world.vision.sees(playerTribe, h.point)) out.push({ p: h.p, tribe: -1, kind: 'goods', type: MARK_GOODS });
+    lookForHerds();
+    for (const h of herdMemory.sights.values()) out.push({ p: h.p, tribe: -1, kind: 'herd', type: MARK_HERD, lost: !h.now });
+    const stone = skyFound();
+    if (stone) out.push({ p: stone, tribe: -1, kind: 'sky', type: MARK_SKY });
     for (const u of world.units.list) {
       const marked = markedNow.has(u.id);
       if (u.state !== ALIVE || (!marked && (kin.hidden.has(u.id) || callers.hidden.has(u.id)))) continue;
-      // A disguised enemy Shade shows as a Kin of the tribe it imitates; Wanderers are grey.
+      // A disguised enemy Shade shows as a Kin of the tribe it imitates (step 181: as one of yours, if yours); Wanderers are grey.
       const masked = u.tribe !== playerTribe && u.disguisedAs >= 0;
       const shown = u.role === ROLE_WANDERER ? -1 : masked ? u.disguisedAs : u.tribe;
-      out.push({ p: u.p, tribe: shown, kind: u.type === CALLER ? 'caller' : u.role > 0 && u.role !== ROLE_WANDERER && !masked ? 'warrior' : 'unit', marked });
+      out.push({ p: u.p, tribe: shown, kind: u.type === CALLER ? 'caller' : u.role > 0 && u.role !== ROLE_WANDERER && !masked ? 'warrior' : 'unit', marked, id: u.id, role: u.role, mine: shown === playerTribe });
     }
     return out;
   };
@@ -1527,6 +1585,13 @@ async function boot(): Promise<void> {
       // 13a-fix: a click over one of your buildings selects a unit only when it is on the unit itself; else the building.
       const click = x1 - x0 < 6 && y1 - y0 < 6;
       const over = click ? build.hutAt(e.clientX, e.clientY) ?? build.foeAt(e.clientX, e.clientY) : null;
+      // Step 181: a click on one of your army badges takes that whole band (Shift adds it).
+      const army = click && !orders.debug ? mapMarkers.armyAt(e.clientX, e.clientY) : null;
+      if (army) {
+        if (!e.shiftKey) kin.selected.clear();
+        for (const id of army) kin.selected.add(id);
+        return;
+      }
       orders.select(pts, x0, y0, x1, y1, e.shiftKey, !!over, e.ctrlKey);
       // Step 9b: a click on no Kin selects the Hut under it (or nothing).
       if (click && !kin.selected.size) build.clickEmpty(e.clientX, e.clientY);
@@ -3765,7 +3830,8 @@ async function boot(): Promise<void> {
     updateInspect();
     if (minimap.el.isConnected) {
       minimap.update(cam.rig.up.toArray(), cam.rig.forward.toArray(), footprint, mapDots, now);
-      budget.report('Minimap', minimap.ms);
+      budget.report('Minimap', minimap.big ? 0 : minimap.ms);
+      budget.report('Big map', minimap.big ? minimap.ms : 0);
     }
     const renderMs = performance.now() - tRender;
     stats.terrainChunks = terrain.drawn;

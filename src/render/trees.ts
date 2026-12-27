@@ -778,6 +778,9 @@ export class TreeView {
   /** Step 95: the Crimson Elder (its index in the list, or -1) and its geometry, drawn at every distance. */
   private elder = -1;
   private elderGeom = 0;
+  private elderWhole: TreeShape | null = null;
+  /** Step 181: the trees drawn on their own now (setSpecials). */
+  private specials: readonly TreeSpecial[] = [];
   private readonly _v4 = new THREE.Vector4();
 
   private constructor(tx: TreeTextures, renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number) {
@@ -790,6 +793,7 @@ export class TreeView {
     this.placed = placeTrees(list, ground, this.shapeTop);
     this.hiddenT = new Uint8Array(list.count);
     const elder = isElder(list) ? this.elderShape(list.old, cards) : null;
+    this.elderWhole = elder;
     this.shapeCrownR = Float32Array.from(this.shapes[0].map((s) => s.crownR * 0.8));
 
     // Near and mid: one BatchedMesh for bark, one for leaves, with every shape at both levels as geometries.
@@ -986,6 +990,20 @@ export class TreeView {
     return out.fromArray(this.placed.matrix, k * 16);
   }
 
+  /**
+   * Step 181: how a tree is drawn now: its shape (the simpler level: enough for a line round it), where it stands or
+   * lies, and, felled, what is left of it (null: nothing to draw).
+   */
+  drawnOf(k: number): { shape: TreeShape; m: THREE.Matrix4; spec: TreeSpecial | null } | null {
+    const p = this.placed;
+    if (k < 0 || k >= p.count) return null;
+    const shape = k === this.elder && this.elderWhole ? this.elderWhole : this.shapes[1][p.shape[k]];
+    if (!this.hiddenT[k]) return { shape, m: this.placedMatrix(k, new THREE.Matrix4()), spec: null };
+    // (Its stump, clip below 0, is drawn on its own beside the fallen trunk.)
+    const spec = this.specials.find((s) => s.k === k && s.clip >= 0);
+    return spec ? { shape, m: spec.m, spec } : null;
+  }
+
   /** Step 9a: a tree's top (m, before its scale) and its scale. */
   shapeInfo(k: number): { top: number; scale: number; tint: number[] } {
     const p = this.placed;
@@ -996,6 +1014,7 @@ export class TreeView {
   setSpecials(list: readonly TreeSpecial[]): void {
     const n = Math.min(SPECIALS, list.length);
     const p = this.placed;
+    this.specials = list;
     for (let i = 0; i < n; i++) {
       const sp = list[i];
       const k = sp.k;

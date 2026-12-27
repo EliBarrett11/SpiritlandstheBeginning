@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { attribute, varying } from 'three/tsl';
+import { outlineMask } from './post';
 import { R } from './terrainMath';
 import type { Food, Heap } from '../sim/food';
 
@@ -55,6 +57,9 @@ export class HeapView {
   private readonly y = new THREE.Vector3(0, 1, 0);
   private readonly e = new THREE.Euler();
   private frame = 0;
+  /** Step 181: per basket, 1 where it lies in the heap under the cursor (for the line round it), and that heap. */
+  private readonly hl = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1);
+  private hoverId = -1;
   /** Whether there were heaps when it last looked. */
   private shown = false;
 
@@ -62,7 +67,9 @@ export class HeapView {
     this.group.name = 'goods';
     const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
     mat.name = 'goods';
+    mat.mrtNode = outlineMask(varying(attribute('hl', 'float')));
     this.mesh = new THREE.InstancedMesh(basketGeometry(), mat, MAX);
+    this.mesh.geometry.setAttribute('hl', this.hl);
     this.mesh.name = 'goods';
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
@@ -83,6 +90,13 @@ export class HeapView {
     this.mesh.setMatrixAt(at, this.m.compose(this.p, this.q, this.s.setScalar(1.15 + 0.15 * ((k * 0.618) % 1))));
   }
 
+  /** Step 181: the heap under the cursor (-1: none). */
+  hover(id: number): void {
+    if (id === this.hoverId) return;
+    this.hoverId = id;
+    this.frame = 0;
+  }
+
   /** Placed again a few times a second: they change, come in and out of sight, and the ground can move. */
   update(): void {
     if (this.frame++ % 10 || (!this.food.heaps.length && !this.shown)) return;
@@ -90,9 +104,13 @@ export class HeapView {
     let n = 0;
     for (const h of this.food.heaps) {
       if (!this.sees(h.point)) continue;
-      for (let k = basketsShown(h.food) - 1; k >= 0 && n < MAX; k--) this.place(h, k, n++);
+      for (let k = basketsShown(h.food) - 1; k >= 0 && n < MAX; k--) {
+        this.hl.setX(n, h.id === this.hoverId ? 1 : 0);
+        this.place(h, k, n++);
+      }
     }
     this.mesh.count = n;
+    this.hl.needsUpdate = true;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 }

@@ -527,7 +527,8 @@ export class BuildInput {
       e.stopImmediatePropagation();
     };
     if (e.code === 'Escape') {
-      if (this.placing) {
+      if (this.closeMap()) take();
+      else if (this.placing) {
         this.stop();
         take();
       } else if (this.settings.open) {
@@ -582,6 +583,14 @@ export class BuildInput {
       take();
       this.lodgeMana();
     }
+  }
+
+  /** Step 181: Esc puts the big map away first (true when it was open). */
+  closeMap: () => boolean = () => false;
+
+  /** Step 181: what can be gathered under the cursor, for the line round it: goods, a grove, a herd or a tree. */
+  get hoverThing(): { heap: Heap | null; grove: Grove | null; herd: Herd | null; tree: number } {
+    return { heap: this.hoverHeap, grove: this.hoverGrove, herd: this.hoverHerd, tree: this.hoverTree };
   }
 
   /** Per frame: the ghost and its tooltip, the selected Hut's ring and (a few times a second) its panel. */

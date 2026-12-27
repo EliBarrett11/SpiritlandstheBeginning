@@ -786,3 +786,14 @@ canvas { display: block; touch-action: none; }
 .online-cover { z-index: 45; }
 /* The end's tally stays within a small window. */
 .match-end .match-box { max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; }
+
+/* Step 181: the big map (Enter, M or the button on the minimap's rim): the same map over the middle of the screen. */
+.map-toggle, .map-filters .hud-btn { color: #f3e2c2; font-family: 'Palatino Linotype', 'Book Antiqua', Georgia, serif; font-size: 15px; }
+.map-toggle { position: absolute; left: 2%; bottom: 2%; z-index: 3; width: 1.75em; height: 1.75em; padding: 0; justify-content: center; border-radius: 50%; line-height: 1; }
+.map-filters { display: none; }
+.minimap.big { --map-big: min(80vh, 62vw); width: var(--map-big); height: var(--map-big); right: auto; left: calc(50% + var(--col-w) / 2 - var(--map-big) / 2); top: calc(50vh - var(--map-big) / 2 - 1.2em); z-index: 12; }
+.minimap.big .map-toggle { left: auto; right: 6%; top: 6%; bottom: auto; font-size: 1.15em; }
+.minimap.big .map-filters { display: flex; justify-content: center; gap: 0.4em; position: absolute; left: 50%; top: calc(100% + 0.9em); transform: translateX(-50%); }
+.map-filters .hud-btn { white-space: nowrap; background: linear-gradient(180deg, rgba(58, 38, 24, 0.96), rgba(30, 19, 12, 0.97)); }
+.map-filters .hud-btn.on { background: #b8874e; color: #1f1209; border-color: rgba(255, 222, 164, 0.8); }
+.minimap.big .daynight.with-sky { left: 50%; right: auto; transform: translateX(-50%); }

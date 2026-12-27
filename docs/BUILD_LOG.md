@@ -4,6 +4,29 @@ Newest entry at the top.
 
 ---
 
+## Step 181: easier to spot (2026-12-27)
+
+Elliott, for himself and his brother: army badges, more markers, a bigger map and a line round what can be gathered. Look and interface only: the rules did not change, so this step alone does not end old saves.
+
+- **A golden line** round the tree, food grove, herd or goods on the ground under the mouse (people and buildings keep their white or tribe-coloured one). Leaves are cards full of holes, so the line goes round a cloud of balls that fills the crown (`hoverShape.ts`) and is seen through what stands in front. Trees more than 160 m from the camera get none.
+- **New badges** over the land and on both maps: herds, goods on the ground, the Sky Stone (once found, until it hatches). A herd lost sight of leaves a faded badge with a question mark where it was last seen, until that place is looked at again (`herdMemory.ts`). Food groves are now orange-brown instead of grey.
+- **Army badges:** from far off, three or more warriors of a tribe standing close together are one shield with their number, showing the commonest kind (`armyGroups.ts`). A click on one of yours selects the whole band, Shift adds it; the ring round it fills with how many are selected. Disguised Shades show as the Kin they pose as and are never counted.
+- **The big map:** Enter, M with nobody selected, or the button on the minimap's rim; Esc closes it. It reaches 130 degrees round the planet (the small one 100), with each building's own badge, numbered bands, and buttons for everything, food and goods, my warriors, or enemies. Click or drag on it to fly there; the match goes on. Spirit Circles now have their tribe's colour on the maps.
+
+Nothing shows what the fog hides.
+
+**Tests:** TESTS
+
+**Look:** each part seen in a match on the software GPU. Not looked at: a line round dropped logs (only round baskets), the faded herd badge (its rules are tested), and all of it on a real graphics card. No screenshots kept.
+
+**Perf:** not measured on a real GPU. Budget lines: Map markers 0.5 ms and Hover outline 0.15 ms as before, new: Big map 1 ms (only while open).
+
+**Site size:** 994 MB of the 1,000 MB GitHub Pages takes. This step added no art.
+
+**Time (minutes, about):** reading 5, coding 5, looking at it 30, tests 10. Wasted: about 15 on restarting the slow software-GPU match.
+
+---
+
 ## Step 178: Wasting Fever, who is sick (2026-12-27)
 
 Elliott's ask after the Wasting Fever clip: make it easier to see who has the fever. Look only: the rules did not change, so this step alone does not end old saves.

@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, float, int, mix, normalize, positionLocal, positionWorld, sin, texture, transformNormalToView, uv, varying, vec3 } from 'three/tsl';
+import { attribute, float, int, mix, normalize, positionLocal, positionWorld, sin, texture, transformNormalToView, userData, uv, varying, vec3 } from 'three/tsl';
+import { cardBalls, type HoverTarget } from './hoverShape';
+import { outlineMask } from './post';
 import { R } from './terrainMath';
 import { seaTime } from './sea';
 import type { PlantTextures } from './groundcover';
@@ -119,6 +121,9 @@ interface Drawn {
   n: number;
   /** The ground under each plant when it was last built (m). */
   lay: number[];
+  /** Step 181: its leaves as balls (world), for the line round it, and how often it has been built. */
+  balls: number[];
+  built: number;
 }
 
 /**
@@ -138,6 +143,7 @@ export class GroveView {
   /** Tools: every grove drawn as this terrain's (-1: its own). */
   private as = -1;
   private sample: Drawn | null;
+  private builds = 0;
 
   constructor(private readonly food: Food, plants: PlantTextures, private readonly ground: (x: number, y: number, z: number) => number) {
     this.group.name = 'groves';
@@ -155,6 +161,8 @@ export class GroveView {
     this.leafMat = mat;
     this.trunkMat.name = 'grove-trunks';
     this.fruitMat.name = 'grove-fruit';
+    // Step 181: the trunks and the fruit of the grove under the cursor are in the outline mask (its leaves: hoverShape.ts).
+    for (const m of [this.trunkMat, this.fruitMat]) m.mrtNode = outlineMask((userData as N)('hl', 'float'));
     // One plant out of sight until the match has its groves, so the shaders are ready with the rest (warmPipelines).
     this.sample = this.build({ id: 1, owner: -1, p: [0, 1, 0], point: 0, terrain: 1, max: 1, growTicks: 1, plants: [], pickers: [], food: 1, grow: 0, bare: false });
     this.sample.group.visible = false;
@@ -169,6 +177,7 @@ export class GroveView {
     const trunks: THREE.BufferGeometry[] = [];
     const spots: { m: THREE.Matrix4; c: THREE.Color; k: number }[] = [];
     const lays: number[] = [];
+    const balls: number[] = [];
     const up = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), foot = new THREE.Vector3(), q = new THREE.Quaternion(), v = new THREE.Vector3();
     const frame = new THREE.Matrix4();
     const T = look.tint ?? [1, 1, 1];
@@ -189,6 +198,7 @@ export class GroveView {
       const s = plantShape(look, layers, seed);
       for (const c of s.cards) {
         const b = pos.length / 3;
+        cardBalls(c.p.map((p) => v.set(p[0] * pl.k, p[1] * pl.k, p[2] * pl.k).applyMatrix4(frame).toArray()), balls, 0.45);
         c.p.forEach((p, j) => {
           v.set(p[0] * pl.k, p[1] * pl.k, p[2] * pl.k).applyMatrix4(frame);
           pos.push(v.x, v.y, v.z);
@@ -261,8 +271,9 @@ export class GroveView {
     fruit.computeBoundingSphere();
     fruit.count = fruitShown(spots.length, g.food, g.max);
     group.add(fruit);
+    for (const o of group.children) o.userData.hl = 0;
     this.group.add(group);
-    return { g, up: new THREE.Vector3(g.p[0], g.p[1], g.p[2]).normalize(), group, leaves, fruit, n: spots.length, lay: lays };
+    return { g, up: new THREE.Vector3(g.p[0], g.p[1], g.p[2]).normalize(), group, leaves, fruit, n: spots.length, lay: lays, balls, built: this.builds++ };
   }
 
   private drop(d: Drawn): void {
@@ -305,6 +316,20 @@ export class GroveView {
       return;
     }
   }
+
+  /** Step 181: the grove under the cursor (null: none): what the line goes round, or null when it is not drawn. */
+  hover(g: Grove | null): HoverTarget | null {
+    let on: Drawn | null = null;
+    for (const d of this.drawn) {
+      const hl = d.g === g && d.group.visible;
+      if (hl) on = d;
+      for (const o of d.group.children) o.userData.hl = hl ? 1 : 0;
+    }
+    if (!on) return null;
+    const d = on;
+    return { key: `g${d.g.id}:${d.built}`, m: this.still, balls: () => d.balls, trunk: () => null };
+  }
+  private readonly still = new THREE.Matrix4();
 
   showAs(terrain: number): void {
     this.as = terrain;
