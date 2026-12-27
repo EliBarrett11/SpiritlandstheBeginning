@@ -461,7 +461,8 @@ export const COMBAT = {
    *  back only then, and dizzy stars circle its head. */
   reelPct: 20,
   fireRangeCm: 1800,
-  ballDmg: 20,
+  /** Step 179 (Elliott: 12 of them should kill a few of 12 Shieldbearers): was 20. */
+  ballDmg: 24,
   ballSplash: 6,
   directCm: 80,
   splashCm: 200,
@@ -470,8 +471,9 @@ export const COMBAT = {
   ballBurnPct: 50,
   /** The two balls fly this far apart (cm, each side of the line). */
   twinCm: 30,
-  /** The Shieldbearer's shield takes this per cent off fireballs from the front (step 149: was 50). */
-  shieldPct: 70,
+  /** The Shieldbearer's shield takes this per cent off fireballs from the front (step 149: 50 to 70; step 179: 40, as
+   *  their own side's fireballs no longer hurt them). */
+  shieldPct: 40,
   /** Emberthrowers step back from melee enemies closer than kiteCm, to kiteToCm away. */
   kiteCm: 400,
   kiteToCm: 700,
