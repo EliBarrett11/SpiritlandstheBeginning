@@ -4,6 +4,22 @@ Newest entry at the top.
 
 ---
 
+## Step 176: Wasting Fever, who is sick (2026-12-27)
+
+Elliott's ask after the Wasting Fever clip: make it easier to see who has the fever. Look only: the rules did not change, so this step alone does not end old saves.
+
+- **The sick turn a dark, sickly green** with a bright, unwell yellow-green light at their edges that swells and sinks like a shallow breath; their tribe's colour still shows. It eases in over about a second and out again when they recover. It uses the number people already carry for Mist Veil and War Fever (`people.ts`: 5 to 6 means sick), so no new textures or buffers. (Tried first: a lighter green and a pale yellow. In sunlight both are as bright as grass, so the sick were harder to spot, not easier.)
+- **A thin haze clings to head and shoulders** the whole time (`feverFx.ts`), seen up to 130 m away; until now there was only a small puff at each cough, up to 90 m. A big sick crowd shares at most 140 wisps a second.
+- War Fever, Mist Veil, Spirit Step and Last Gathering show first if someone has one of those as well; the haze still shows.
+
+**Tests:** 1,165 of 1,165 (tick10a, 10b and 12a left out as always on a cloud machine); only the colours were tuned after that, and the tests of both fevers and the new `test/sickLook176.test.ts` were run again (13 pass). SHADERS
+
+**Perf:** not measured on a real GPU.
+
+**Time (minutes, about):** coding 10, tuning the look on film 45, tests 20.
+
+---
+
 ## Step 175: spell marks on hills, Spirit Ward on everyone (2026-12-27)
 
 Found while filming the older spells for Elliott. Look only: the rules did not change, so this step alone does not end old saves.

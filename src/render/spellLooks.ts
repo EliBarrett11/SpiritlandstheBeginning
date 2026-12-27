@@ -400,13 +400,13 @@ export const FEVER_LOOK: LookValues = {
   spores: 30, // glinting spores a second
   light: 3, // a faint sickly light under it
   // The sick (step 176: they turn a sallow green and a thin haze clings to them, to be told from the healthy at once).
-  bodyColour: '#a8c43c', // what their colour drains to
-  body: 0.62, // how much of their own colour it takes (0..1)
-  bodyGain: 1.7, // how bright the sallow colour is, against their own brightness
-  bodyLift: 0.02,
-  rimColour: '#8fd018', // the unwell light at their edges
-  bodyRim: 0.5,
-  bodyGlow: 0.035,
+  bodyColour: '#7cb33f', // what their colour drains to: dark, or they sink into sunlit grass
+  body: 0.6, // how much of their own colour it takes (0..1)
+  bodyGain: 0.6, // how bright the sallow colour is, against their own brightness
+  bodyLift: 0.01,
+  rimColour: '#bce726', // the unwell light at their edges
+  bodyRim: 2.8,
+  bodyGlow: 0.02,
   hazeRate: 3.5, // wisps a second off each one's head and shoulders
   hazeSize: 0.16, // m
   hazeLife: 1.5, // s
