@@ -4,6 +4,24 @@ Newest entry at the top.
 
 ---
 
+## Step 180: choosing a planet (2026-12-27)
+
+Elliott's yes to four updates of the match setup. The rules did not change, so this step alone neither ends saves nor parts online players.
+
+- **Random** gives a planet with a character: one leading terrain and one to three more, every pair of them suited (`SUITED` in the new `src/ui/planetChoices.ts`). Beaches always come with a fair sea; a desert without beaches is never a wet planet. Before, every random planet had all ten terrains.
+- **Five new presets:** Tropics (jungle, beaches), Badlands (desert, savanna, highlands), Fire and Ice (volcanic, tundra), Four Seasons (woods, savanna, autumn woods, tundra) and All Ten.
+- **Clearer screen:** presets in three groups (One terrain, Mixed terrains, Shape of the land); under the map, the planet's terrains with a plain word for each, and its water, mountains and landmarks. The button by the map number is now "New map" (it was a second "Random"); it changes the land and keeps the kind of planet.
+- Balanced no longer says "all five terrains". The "Coming with the next updates" note in Custom is gone.
+- **Online lobby:** a planet that is no preset is named by its terrains instead of "own planet".
+
+**Tests:** full run 1,158 passed, 16 skipped, none failed (tick10a, 10b and 12a left out as always on a cloud machine); after it only line breaks and a button's name changed. New: `test/planetChoices180.test.ts` (3,000 random planets, and the land of every new preset). The setup screen was used in a browser. Not looked at: the new planets inside a match.
+
+**Perf:** nothing drawn differently in a match; not measured on a real GPU.
+
+**Time (minutes, about):** reading 2, coding 3, tests 10, browser 5. Wasted: about 2 on a browser script that lost a button because of its tip.
+
+---
+
 ## Step 178: Wasting Fever, who is sick (2026-12-27)
 
 Elliott's ask after the Wasting Fever clip: make it easier to see who has the fever. Look only: the rules did not change, so this step alone does not end old saves.
