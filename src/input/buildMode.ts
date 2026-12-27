@@ -92,8 +92,8 @@ export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
     if (u.order === ORDER_MOVE) return `Marching${sneak}${disg}`;
     if (u.chantOn) return 'Chanting';
     if (u.hold) return `Standing ground${disg}`;
-    if (u.walking) return `Back to the lodge${disg}`;
-    if (u.drill === DRILL_SIT) return `Resting by the lodge${disg}`;
+    if (u.walking) return `Back to its place${disg}`;
+    if (u.drill === DRILL_SIT) return `Resting${disg}`;
     if (u.drill === DRILL_PRACTICE) return `Practising${disg}`;
     return `Ready${disg}`;
   }

@@ -6827,7 +6827,7 @@ export class Units {
   private nextDummy = 1;
   private readonly props: ObstacleMap;
   /** A lodge's door, the way out of it, its yard and (Shieldbearers) its training posts, by building id. */
-  private readonly lodgeSpots = new Map<number, { door: V; inPt: V; out: V; side: V; yard: V; posts: V[]; postFace: V[]; night: V }>();
+  private readonly lodgeSpots = new Map<number, { door: V; inPt: V; out: V; side: V; yard: V; posts: V[]; }>();
   /** Per village: Kin (not trained) and warriors of each kind (index ROLE_*), counted every housing pass. */
   readonly kinPop: number[] = [];
   readonly warPop: number[][] = [];
@@ -6856,8 +6856,8 @@ export class Units {
     return q;
   }
 
-  /** A lodge's door (where Kin go in, on the plot's edge), its yard, posts and night gathering place. */
-  lodgePlaces(b: Building): { door: V; inPt: V; out: V; side: V; yard: V; posts: V[]; postFace: V[]; night: V } {
+  /** A lodge's door (where Kin go in, on the plot's edge), its yard and training posts. */
+  lodgePlaces(b: Building): { door: V; inPt: V; out: V; side: V; yard: V; posts: V[]; } {
     let s = this.lodgeSpots.get(b.id);
     if (s) return s;
     const f = this.siteFrame(b);
@@ -6871,8 +6871,6 @@ export class Units {
       // The yard: in front and to the left of the door (the line runs straight out from the door).
       yard: at(d0, -520, 380),
       posts: [Units.local(f, 245, -200), Units.local(f, 250, 160)],
-      postFace: [Units.local(f, 335, -200), Units.local(f, 340, 160)],
-      night: at(d0, -330, 480),
     };
     this.lodgeSpots.set(b.id, s);
     return s;
@@ -7738,10 +7736,11 @@ export class Units {
   }
 
   /**
-   * An idle warrior (once a second, on its own tick): stays at its place (rally point, yard, where it was sent) and
-   * now and then practises: Shieldbearers at their lodge's training posts, Emberthrowers with fire in hand,
-   * Truthsingers with drum and rattle, Shades crouched and watching. From 22:00 to dawn they gather by their lodge and
-   * one in three sits. Practice blows and flares come every few ticks.
+   * An idle warrior (once a second, on its own tick): stays at its place (rally point, yard, where it was sent), day
+   * and night (step 185, Elliott: the player finds them where they were left; they went to their lodge's training posts
+   * and gathered there at night). Now and then it practises on the spot: Emberthrowers with fire in hand, Truthsingers
+   * with drum and rattle, Shades crouched and watching. From 22:00 to dawn one in three sits. It only walks to get back
+   * to its place, after a fight or when thrown or pushed off it.
    */
   private drillTick(u: Unit, night: boolean): void {
     const T = this.tickNo;
@@ -7751,35 +7750,17 @@ export class Units {
       u.nextSwing = T + this.between(WAR.drillHit);
     }
     if ((T + u.id) % 10 !== 0 || u.walking) return;
-    const b = u.lodge ? this.building(u.lodge) : undefined;
-    const lodge = b && isLodge(b.type) && b.state !== DESTROYED ? b : undefined;
-    let anchor: V = [u.post[0], u.post[1], u.post[2]];
-    let face: V | null = null;
-    if (night && lodge) {
-      const P = this.lodgePlaces(lodge);
-      anchor = this.spotNear(P.night, u.id % 18, 125);
-      face = P.night;
-    } else if (u.drill === DRILL_PRACTICE && u.role === ROLE_SHIELD && lodge && dist2(u.post, this.lodgePlaces(lodge).door) < unitsFromCm(2500) * unitsFromCm(2500)) {
-      const P = this.lodgePlaces(lodge);
-      anchor = P.posts[u.id & 1];
-      face = P.postFace[u.id & 1];
-    }
-    const slack = unitsFromCm(night ? 150 : face ? 40 : WAR.postSlackCm);
-    if (dist2(u.p, anchor) > slack * slack) {
-      this.setTarget(u, anchor);
+    const slack = unitsFromCm(WAR.postSlackCm);
+    const away = dist2(u.p, u.post);
+    if (away > slack * slack) {
+      this.setTarget(u, u.post);
       u.walking = true;
       u.running = false;
       u.acting = false;
       u.chant = false;
       if (u.drill === DRILL_SIT) u.drill = DRILL_NONE;
-      if (face) {
-        u.face[0] = face[0]; u.face[1] = face[1]; u.face[2] = face[2];
-      }
-      if (dist2(u.p, anchor) > unitsFromCm(1500) * unitsFromCm(1500)) this.seek(u, anchor);
+      if (away > unitsFromCm(1500) * unitsFromCm(1500)) this.seek(u, u.post);
       return;
-    }
-    if (face) {
-      u.face[0] = face[0]; u.face[1] = face[1]; u.face[2] = face[2];
     }
     if (night) {
       u.drill = u.id % WAR.sitOdds === 0 ? DRILL_SIT : DRILL_NONE;
@@ -10287,12 +10268,26 @@ export class Units {
     }
   }
 
+  /**
+   * Step 185: whether u may take on this enemy by itself. An idle warrior only takes one that is near its place, or that
+   * it can strike from where it stands, so it is never drawn away from where the player left it.
+   */
+  private nearPost(u: Unit, foe: Unit): boolean {
+    if (u.order !== ORDER_NONE || !isWarrior(u)) return true;
+    const leash = unitsFromCm(COMBAT.leashCm), reach = this.attackReach(u, foe.point, false);
+    return dist2(foe.p, u.post) <= leash * leash || dist2(foe.p, u.p) <= reach * reach;
+  }
+
   /** Takes on an enemy it found itself; it goes back to `resume` (its order before) when the fight ends. */
   private autoFight(u: Unit, foe: Unit): void {
     // Step 16a: only Emberthrowers fight from a vessel, and only they can reach someone in one.
     if ((u.vessel || foe.vessel) && u.role !== ROLE_EMBER) return;
     const resume = u.order === ORDER_ATTACK ? u.resume : u.order;
-    if (u.order !== ORDER_ATTACK || !u.auto) { u.fightAt[0] = u.p[0]; u.fightAt[1] = u.p[1]; u.fightAt[2] = u.p[2]; }
+    if (u.order !== ORDER_ATTACK || !u.auto) {
+      // Step 185: an idle warrior defends its place: one fight after another never leads it away from there.
+      const from = u.order === ORDER_NONE && isWarrior(u) ? u.post : u.p;
+      u.fightAt[0] = from[0]; u.fightAt[1] = from[1]; u.fightAt[2] = from[2];
+    }
     const hold = u.hold;
     // Step 152: sent to attack a building: back to it once this one is dealt with.
     if (u.order === ORDER_ATTACK && u.foeB && !u.auto) u.backB = u.foeB;
@@ -10400,7 +10395,7 @@ export class Units {
       this.autoFight(t, from);
     }
     // A warrior or Spiritcaller hit while not fighting anyone (step 152: or while attacking a building) turns on the one who hit it.
-    if (from && this.armedUnit(t) && t.state === ALIVE && !t.listen && !t.fireB && !t.foeU && t.spell < 0 && this.hostile(t, from) && !(t.role === ROLE_SHADE && t.disguisedAs >= 0))
+    if (from && this.armedUnit(t) && t.state === ALIVE && !t.listen && !t.fireB && !t.foeU && t.spell < 0 && this.hostile(t, from) && !(t.role === ROLE_SHADE && t.disguisedAs >= 0) && this.nearPost(t, from))
       this.autoFight(t, from);
   }
 
@@ -10664,7 +10659,9 @@ export class Units {
     // An automatic fight ends when the enemy gets far away, or the chase has led far from where it began.
     const leash2 = unitsFromCm(COMBAT.leashCm) * unitsFromCm(COMBAT.leashCm);
     // (Step 152: from a tower, as far as it can throw.)
-    if (u.auto && !u.gathered && ((d2v > leash2 && !u.onTower) || dist2(u.p, u.fightAt) > leash2)) return this.endFight(u); // (step 167: nobody gives up in a Last Gathering)
+    // (Step 185: away from its place, an idle warrior still fights whoever is right beside it.)
+    const beside = !!foe && u.resume === ORDER_NONE && !u.backB && isWarrior(u) && d2v <= this.attackReach(u, tPoint, false) ** 2;
+    if (u.auto && !u.gathered && ((d2v > leash2 && !u.onTower) || (dist2(u.p, u.fightAt) > leash2 && !beside))) return this.endFight(u); // (step 167: nobody gives up in a Last Gathering)
     // Step 152: with an enemy at arm's length an Emberthrower strikes it (a fire swipe).
     if (u.role === ROLE_EMBER && !u.vessel && !u.onTower) {
       const close = this.nearestEnemy(u, u.p, this.meleeReach(u) + unitsFromCm(COMBAT.swipeCm));
@@ -11674,7 +11671,7 @@ export class Units {
           // A Truthsinger chants at enemies near it rather than fighting.
           if (u.chant || T < u.chantCool) continue;
           const f = this.nearestEnemy(u, u.p, u.hold || u.onTower ? unitsFromCm(COMBAT.chantCm) : scanR);
-          if (f && f.type !== CALLER && f.role !== ROLE_SINGER) this.autoFight(u, f);
+          if (f && f.type !== CALLER && f.role !== ROLE_SINGER && this.nearPost(u, f)) this.autoFight(u, f);
           continue;
         }
         let f = u.hold || u.onTower ? this.nearestEnemy(u, u.p, this.attackReach(u, u.point, false))
@@ -11687,7 +11684,7 @@ export class Units {
           if (this.combat2 && u.role === ROLE_SHADE && u.disguisedAs >= 0) f = this.softEnemy(u, scanR) ?? f;
           else if (this.melee(u)) f = this.pairEnemy(u, scanR, null) ?? f;
         }
-        if (f) {
+        if (f && this.nearPost(u, f)) {
           this.autoFight(u, f);
           if (this.melee(u)) this.pairs.set(f.id, (this.pairs.get(f.id) ?? 0) + 1);
         }

@@ -4,6 +4,26 @@ Newest entry at the top.
 
 ---
 
+## Step 185: idle warriors stay where you left them (2026-12-27)
+
+Elliott: "Combat units when idle should stay where they are, they do not help with any task that a Kin does. The player needs to know that they will be able to find them where they left them." Ends old saves.
+
+- **The cause:** every night each idle warrior walked back to its lodge, however far away it had been left, and back again in the morning. By day, Shieldbearers left within 25 m of their lodge went to its training posts to practise. Both are gone (`drillTick`).
+- **Now:** a new warrior goes to the lodge's yard or its rally point, in a loose group, and stays. After that it stands where it was last sent, day and night. It practises, or sits at night, on the spot.
+- **No Kin work:** the rules already refused warriors building, chopping, gathering, carrying and repairing. A test now holds that.
+- **They still defend themselves** (not in Elliott's words, so told to him): an idle warrior takes on an enemy within 10 m, or one that hurts it, up to 16 m from its place, then walks back. Before, one fight after another could lead it away without limit (83 m in the test). Thrown or pushed more than 3 m off its place, it walks back too. Stand ground (never takes a step) is as before.
+- The unit card says "Back to its place" and "Resting" instead of naming the lodge.
+
+**Rivals:** the same rules hold for them. Hard v Easy, 12 maps, 40 minutes: Hard ahead on all 12 before and after, won outright on 8 (10 before). The outpost test moved from map 11 to 12.
+
+**Tests:** 1,181 passed, 16 skipped (they need the people files; tick10a, 10b and 12a left out as always on a cloud machine). New: `test/idle185.test.ts`; two of its four tests fail on the old rules.
+
+**Perf:** nothing drawn differently; not measured on a real GPU. No screenshots.
+
+**Time (minutes, about):** reading 2, coding 1, tests 22, rival maps 4. Wasted: 10 on a full run stopped by its time limit.
+
+---
+
 ## Step 184: 60 fps in big fights, no freeze at a first cast, larger plants (2026-12-27)
 
 Elliott: "do what you can to reach our performance goals", and plants to be seen at normal play height: "keep the small plants and add the sporadic larger ones, we should see at least some plants at all zoom levels with less plants the further zoomed out". The rules did not change, so saves go on.
