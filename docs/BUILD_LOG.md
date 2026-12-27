@@ -32,7 +32,7 @@ Elliott agreed to the plan: difficulty says how well a rival plays, its tribe's 
 
 **A mistake found by the old tests:** rivals first sent builders to an empty lodge after 20 s (Hard). That pulled Kin off their work, and Hard won only 1 of those 12 maps. They now wait 5 minutes; waiting for bigger waves instead did not cure it. Main's rival tests pass unchanged again, but for the flights over the sea (2 or more, was 3), since its waves now also walk over Rising Paths.
 
-**Tests:** 1145 passed, 16 skipped. The three tick-speed tests (tick10a, tick10b, tick12a: no tick over 4 ms) fail on the cloud machine, and fail there on step 171 as well. New: `test/rivalFinish.test.ts`, `test/nature.test.ts`.
+**Tests:** 1145 passed, 16 skipped. The three tick-speed tests (tick10a, tick10b, tick12a: no tick over 4 ms) fail on the cloud machine, and fail there on step 171 as well. New: `test/rivalFinish.test.ts`, `test/nature.test.ts`. The build passes. `check:online`: a whole match from lobby to end, 11 checksums compared, none different; it still reports that the host's first work order did not arrive (0,0,0,43), and reports the same on step 171, so that is older (not looked into).
 
 **Perf:** a rival's think is 0.4 ms on average (cloud; not compared with the old code). Not measured on a real GPU; nothing drawn changed.
 
