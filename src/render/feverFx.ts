@@ -159,6 +159,8 @@ export class FeverFx {
     for (const [id, C] of this.clouds) if (C.seen !== this.frame) this.clouds.delete(id);
     // ---- the sick: a fit of three coughs now and then, each a little puff from the mouth
     const cc = lookColour(FEVER_LOOK.coughColour);
+    // (Step 176: and a thin haze that clings to head and shoulders all the while; shared out when many are sick.)
+    const haze = Math.min(this.n('hazeRate'), this.n('hazeMost') / Math.max(1, sick.length)) * dt;
     for (const p of sick) {
       let K = this.coughs.get(p.id);
       if (!K) {
@@ -166,7 +168,15 @@ export class FeverFx {
         this.coughs.set(p.id, K);
       }
       K.seen = this.frame;
-      if (this.time < K.next || this.cam.distanceTo(p.head) > 90) continue;
+      const d = this.cam.distanceTo(p.head);
+      if (d < 130 && Math.random() < haze) {
+        const up = p.head.clone().normalize(), s = this.n('hazeSize') * (0.7 + Math.random() * 0.6);
+        const at = p.head.clone().add(new THREE.Vector3(rnd(0.24), rnd(0.24), rnd(0.24))).addScaledVector(up, -0.15 - Math.random() * 0.35);
+        this.fire.cloud(at, up.clone().multiplyScalar(0.22 + Math.random() * 0.16).add(new THREE.Vector3(rnd(0.08), rnd(0.08), rnd(0.08))), s, s * 1.1, this.n('hazeLife') * (0.7 + Math.random() * 0.6), cc, c1, 0.04, 0.6);
+        puffs++;
+        if (d < 60 && Math.random() < 0.5) this.spawn(at.clone(), up.multiplyScalar(0.3), 0.9, 0.014, 0, spore.clone(), 0.5, 0.04);
+      }
+      if (this.time < K.next || d > 90) continue;
       if (K.left === 0) K.left = 3;
       const mouth = p.head.clone().addScaledVector(p.face, 0.12);
       const s = this.n('coughSize') * (0.6 + 0.4 * p.pow);
