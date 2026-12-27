@@ -76,12 +76,12 @@ export const RIVAL = [
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
-    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, homePct: 30, woodPct: 45, prayers: 3, heads: 5, sky: 8, crewAfter: 900, sitePct: 25,
+    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, homePct: 30, woodPct: 45, prayers: 3, heads: 5, sky: 8, crewAfter: 3000, sitePct: 25,
     shades: 2, shadeAt: 34, lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, nightRaids: true, charging: 3, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP, SPELL_VEIL, SPELL_BRIDGE],
   },
   {
-    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, homePct: 50, woodPct: 80, prayers: 4, heads: 6, sky: 10, crewAfter: 200, sitePct: 25,
+    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, homePct: 50, woodPct: 80, prayers: 4, heads: 6, sky: 10, crewAfter: 3000, sitePct: 25,
     shades: 3, shadeAt: 28, lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, nightRaids: true, charging: 4, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,

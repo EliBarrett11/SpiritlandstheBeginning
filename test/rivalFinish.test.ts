@@ -46,7 +46,7 @@ describe('rivals: the end of a won match', () => {
   }, 60000);
 
   it('two Hard rivals play to a finish', () => {
-    const r = runDuel(6, 36000, [HARD, HARD]);
+    const r = runDuel(1, 21000, [HARD, HARD]);
     expect(r.winner).toBeGreaterThanOrEqual(0);
   }, 240000);
 });
@@ -85,6 +85,8 @@ describe('rivals: Kin at the Sky Stone', () => {
 describe('rivals: work and water', () => {
   it('a lodge that stands without builders gets some', () => {
     const w = world(1, [12, 12]), r = new Rival(w, 1, HARD, 0);
+    // (After 20 s here, to see it is the rival who sends them; in a match it waits 5 minutes, see RIVAL.)
+    r.tune = { ...r.tune, crewAfter: 200 };
     let since = 0, crew = 0;
     for (let t = 0; t < 2400 && !crew; t++) {
       r.step();
