@@ -555,6 +555,13 @@ export class Woods {
     this.version++;
   }
 
+  /** Step 194: everything on one store is another's from now on (the starting Storehouse takes the woodpile's place). */
+  moveStore(from: number, to: number): void {
+    this.pile.set(to, (this.pile.get(to) ?? 0) + (this.pile.get(from) ?? 0));
+    this.pile.delete(from);
+    this.version++;
+  }
+
   /** Step 144: a store is gone (a Storehouse destroyed): its logs leave the tribe's count. Returns how many there were. */
   lose(pileId: number, tribe: number): number {
     const n = this.pile.get(pileId) ?? 0;

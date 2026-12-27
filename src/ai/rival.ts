@@ -206,6 +206,8 @@ const SCOUT_AHEAD = 5;
 const GOODS_EVERY = 100;
 const GOODS_CM = 9000;
 const GOODS_CREW = 4;
+/** Step 194: a Storehouse this near the middle of its village (cm) is the village's own, not an outlying one. */
+const HOME_STORE_CM = 3500;
 /** Step 148: ticks a foe's Storehouse stands before it knows of it unseen. */
 const FOUND_TICKS = 2400;
 const STORE_CREW = 3;
@@ -1053,14 +1055,16 @@ export class Rival {
       this.storeAt -= n > ids.length ? STORE_EVERY - 50 : 0;
       return false;
     }
-    if (stores.length >= this.tune.stores || !more) return false;
+    // (Step 194: the one it started with, at home, only counts when it has a grove in reach.)
+    const fed = stores.filter((b) => U.grovesNear(b).length).length;
+    if (fed >= this.tune.stores || !more) return false;
     const near = r2(FOOD.autoCm);
     const served = (g: Grove): boolean => stores.some((b) => d2(this.bPos(b), g.p) <= near);
     // Baskets a minute its groves grow, and what it will eat ten people from now.
     const grows = U.food.groves.filter(served).reduce((n, g) => n + 600 / g.growTicks, 0);
     const people = U.population[v] + 10;
     const eats = ((this.tune.food === GATHER_PLENTY ? people : people - U.selfFed()) * 600) / FOOD.basketTicks;
-    if (stores.length && grows >= eats) return false;
+    if (fed && grows >= eats) return false;
     const home = U.villagePos(v), foe = U.villagePos(this.foe);
     // Its own first, then the nearest that is not deep in its foe's half.
     const groves = U.food.groves
@@ -1614,6 +1618,8 @@ export class Rival {
     // Step 148: a raid goes for a Storehouse first, and from there on to the village.
     for (const b of w.buildings.list) {
       if (b.type !== STOREHOUSE || b.state === DESTROYED || b.progress < PROGRESS_FULL || U.villageOfSite(b) !== this.foe) continue;
+      // (Step 194: the one in the middle of the village is no raid: the way to it is the attack on the village.)
+      if (d2(this.bPos(b), U.villagePos(this.foe)) < r2(HOME_STORE_CM)) continue;
       if (!this.spotted.has(b.id)) this.spotted.set(b.id, w.tick + FOUND_TICKS);
       if (stores || w.vision.sees(this.tribe, this.pointOf(b))) this.spotted.set(b.id, Math.min(w.tick, this.spotted.get(b.id)!));
     }

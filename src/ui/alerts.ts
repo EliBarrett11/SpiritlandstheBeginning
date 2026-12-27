@@ -1,5 +1,5 @@
 /**
- * Step 17d: the alert feed. A short column of carved notes above the minimap for what a player must not miss:
+ * Step 17d: the alert feed. A short column of notes beside the left panel for what a player must not miss:
  *  - your people or a building under attack (one note a place every 10 s; places within 30 m count as one);
  *  - a building of yours finished; warriors ready from a lodge;
  *  - step 133: an enemy's big spell as it is cast (a large warning when it falls near you); the Sky Stone cracking and its
@@ -19,10 +19,20 @@ import { FOOD } from '../sim/economy';
 import { VESSEL_NAMES } from '../sim/vessels';
 import { about, crackSeconds } from './skyText';
 import { secretTitle } from './secrets';
+import { ic, ICON_ATTACK, ICON_BALLOON, ICON_BUILD, ICON_CANOE, ICON_EMBER, ICON_FIRE, ICON_FOOD, ICON_HUT, ICON_MANA, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_TIME } from './icons';
+import { foodInReach, homesState } from './markInfo';
 import { bigCast, spellWarning } from './spellWarn';
 import { BUILDING_TYPE_NAMES, DESTROYED, PROGRESS_FULL, STOREHOUSE } from '../sim/buildings';
 
 type V3 = [number, number, number];
+
+/** Step 194: the sign beside a note, by what it speaks of. */
+const SIGNS: readonly [RegExp, string][] = [
+  [/homes|births/i, ICON_HUT], [/food|hungry/i, ICON_FOOD], [/canoe/i, ICON_CANOE], [/balloon/i, ICON_BALLOON], [/under attack|has fallen/i, ICON_ATTACK],
+  [/shieldbearer/i, ICON_SHIELD], [/emberthrower/i, ICON_EMBER], [/truthsinger/i, ICON_SINGER], [/shade|stolen/i, ICON_SHADE], [/night/i, ICON_TIME],
+  [/spiritcaller|mana|sky stone|starwyrm/i, ICON_MANA],
+];
+const signOf = (text: string, kind: string): string => SIGNS.find(([r]) => r.test(text))?.[1] ?? (kind === 'spell' ? ICON_FIRE : kind === 'attack' ? ICON_ATTACK : ICON_BUILD);
 
 interface Note {
   el: HTMLElement;
@@ -61,6 +71,9 @@ export class AlertFeed {
   private foodLowAt = -1e9;
   private wasHungry = false;
   private nightTold = false;
+  /** Step 194: the tick the homes were last told to be nearly full (or full), and which of the two. */
+  private homesAt = -1e9;
+  private homesTold = '';
   /** Step 189: the vehicles (ids) told ready. */
   private readonly vessels = new Set<number>();
 
@@ -79,7 +92,7 @@ export class AlertFeed {
     this.warnEl.style.display = 'none';
     this.warnEl.addEventListener('click', () => this.warnAt && this.fly(this.warnAt));
     document.body.appendChild(this.warnEl);
-    this.el.className = 'hud alert-feed';
+    this.el.className = 'lk alert-feed';
     for (const t of ['pointerdown', 'pointerup', 'contextmenu', 'wheel'] as const) this.el.addEventListener(t, (e) => e.stopPropagation());
     document.body.appendChild(this.el);
     window.addEventListener('keydown', (e) => {
@@ -103,9 +116,19 @@ export class AlertFeed {
   }
 
   private add(text: string, at: readonly number[], kind: 'attack' | 'good' | 'caller' | 'spell', now: number): void {
-    const el = document.createElement('div');
-    el.className = `alert-note alert-${kind}`;
-    el.textContent = text;
+    const el = document.createElement('button');
+    el.className = `strap alert-note alert-${kind}`;
+    // Step 194: the news in large letters, what follows a colon under it, and a sign of what it is about.
+    const cut = text.indexOf(': '), words = document.createElement('span'), head = document.createElement('b');
+    head.textContent = cut < 0 ? text : text.slice(0, cut);
+    words.append(head);
+    if (cut >= 0) {
+      const more = document.createElement('span');
+      more.textContent = text.charAt(cut + 2).toUpperCase() + text.slice(cut + 3);
+      words.append(more);
+    }
+    el.innerHTML = ic(signOf(text, kind), 34);
+    el.append(words);
     const n: Note = { el, at: [at[0], at[1], at[2]], t: now };
     el.addEventListener('click', () => this.fly(n.at));
     this.el.prepend(el);
@@ -173,11 +196,11 @@ export class AlertFeed {
     const at = U.villagePos(me), T = this.world.tick, hungry = U.food.fed[me] === FED_HUNGRY;
     if (!this.foodSoon && U.population[me] >= U.selfFed() - FOOD.soonPeople) {
       this.foodSoon = true;
-      if (!U.hasStorehouse(me)) this.add('Your tribe will soon need food: build a Storehouse by fruit', at, 'caller', now);
+      if (!foodInReach(this.world, me)) this.add('Your tribe will soon need food: build a Storehouse by fruit', at, 'caller', now);
     }
     if (hungry && !this.wasHungry) this.add(`Your tribe is hungry: fewer births and less mana`, at, 'attack', now);
     else if (!hungry && this.wasHungry) this.add('Your tribe has food again', at, 'good', now);
-    else if (!hungry && U.mouths(me) > 0 && U.hasStorehouse(me) && U.foodLasts(me) < 1200 && T - this.foodLowAt > 3000) {
+    else if (!hungry && U.mouths(me) > 0 && foodInReach(this.world, me) && U.foodLasts(me) < 1200 && T - this.foodLowAt > 3000) {
       this.foodLowAt = T;
       this.add('Food is running low', at, 'caller', now);
     }
@@ -191,6 +214,22 @@ export class AlertFeed {
       this.vessels.add(v.id);
       if (this.primed && v.village === me && v.gone < 0) this.add(`${VESSEL_NAMES[v.kind]} ready: select people and right-click it to climb in`, v.p, 'good', now);
     }
+  }
+
+  /** Step 194 (Elliott): births stop when every home is taken: said as it comes near, and again as it happens. */
+  private watchHomes(me: number, now: number): void {
+    const T = this.world.tick, s = homesState(this.world, me);
+    if (T < 900) return; // (A match begins with its homes just full enough.)
+    if (s === 'room' || s === 'most') {
+      if (T - this.homesAt > 600) this.homesTold = '';
+      return;
+    }
+    if (s === this.homesTold || (s === 'nearly' && this.homesTold)) return;
+    this.homesTold = s;
+    this.homesAt = T;
+    const at = this.world.units.villagePos(me);
+    if (s === 'nearly') this.add('Homes nearly full: build a Hut, or births will stop', at, 'caller', now);
+    else this.add('Every home is taken, births have stopped: build a Hut', at, 'attack', now);
   }
 
   /** Step 157: night falls on your village: everyone sees less far. */
@@ -245,6 +284,7 @@ export class AlertFeed {
     this.watchSky(me, now);
     this.watchFood(me, now);
     this.watchNight(me, now);
+    this.watchHomes(me, now);
     this.watchVessels(me, now);
     // Finished buildings.
     for (const b of w.buildings.list) {

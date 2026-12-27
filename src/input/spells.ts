@@ -56,8 +56,6 @@ const BLESS_CM: Readonly<Record<number, number>> = {
 import { R } from '../render/terrainMath';
 import { SpellBar, SPELL_KEYS, spellKey } from '../ui/spellBar';
 import { budget } from '../ui/budget';
-import { TRIBE_DYES } from '../render/buildings';
-import { COMBAT } from '../sim/economy';
 import type { Unit } from '../sim/units';
 import type { Hud } from '../ui/hud';
 import { PLAYER_VILLAGE } from './orders';
@@ -84,21 +82,21 @@ export class SpellInput {
     /** Step 152: the enemy under a screen point (a Spirit Bolt follows it), or null. */
     private readonly enemyAt: (x: number, y: number) => Unit | null = () => null,
   ) {
-    // Step 31: the Spirit console (her medallion, the mana well, the spell tablets) inside the bottom console.
+    // Step 31: her picture, the mana orb and the spell stones, in the left panel.
     this.bar = new SpellBar({
       pick: (s) => this.pickFromBar(s),
       toggle: (s) => this.toggle(s),
-      her: (double) => this.her(double),
-    }, TRIBE_DYES[PLAYER_VILLAGE % TRIBE_DYES.length]);
-    hud.mountSpells(this.bar.spirit, this.bar.el, this.bar.trails);
+    });
+    hud.mountSpells(this.bar.spirit, this.bar.el);
     this.bonus.className = 'spell-aim-bonus';
     this.bonus.style.display = 'none';
     document.body.append(this.bonus);
     const taken = cam.keyTaken;
-    // Q W E R T Y are the spells while she is selected (Q E: the camera's turn keys otherwise; T Y: the clock).
-    cam.keyTaken = (code) => (((SPELL_KEYS as readonly string[]).includes(code) || code === 'Tab') && this.caster() !== null) || taken(code);
+    // The number row is the spells' while she is selected.
+    cam.keyTaken = (code) => ((SPELL_KEYS as readonly string[]).includes(code) && this.caster() !== null) || taken(code);
     window.addEventListener('pointermove', (e) => {
-      this.pointer.x = e.clientX;
+      // (Step 194: over a panel nothing on the ground behind it is pointed at.)
+      this.pointer.x = e.target instanceof HTMLCanvasElement ? e.clientX : -1;
       this.pointer.y = e.clientY;
     });
     window.addEventListener('keydown', (e) => this.onKey(e));
@@ -115,7 +113,7 @@ export class SpellInput {
     return this.world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE);
   }
 
-  /** Step 31: her medallion: selects her alone; clicked again (or a double-click) the camera flies to her. Gone: to the Spirit Circle. */
+  /** Her banner (step 194; her medallion until then): selects her alone; clicked again (or a double-click) the camera flies to her. Gone: to the Spirit Circle. */
   her(double: boolean): void {
     const me = this.her_();
     if (!me) {
@@ -172,12 +170,6 @@ export class SpellInput {
       return;
     }
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
-    // Spell book: Tab turns the bar's page (Shift+Tab back) while she is selected.
-    if (e.code === 'Tab' && this.caster() !== null) {
-      e.preventDefault();
-      this.bar.turn(e.shiftKey ? -1 : 1);
-      return;
-    }
     const k = (SPELL_KEYS as readonly string[]).indexOf(spellKey(e.code, e.shiftKey));
     const s = k >= 0 ? this.bar.spellAt(k) : -1;
     if (s >= 0 && this.caster() !== null) this.aim(s);
@@ -239,25 +231,17 @@ export class SpellInput {
     return cm / 100;
   }
 
-  /** Per frame: the bar, mana in the top bar, and the ghost. */
+  /** Per frame: the spell stones with the mana, and the ghost. */
   update(now: number): void {
     const S = this.world.units.spells;
     const T = S.tribes[PLAYER_VILLAGE];
     if (!T) return;
     const id = this.caster();
     if (id === null) this.aiming = -1;
-    const herU = this.her_();
-    const back = this.world.units.callerReturn(PLAYER_VILLAGE);
     budget.measure('Spirit console', () => {
-      this.bar.update(T, this.aiming, {
-        alive: !!herU,
-        hp: herU ? herU.hp / Math.max(1, COMBAT.callerHp) : 0,
-        backIn: herU ? -1 : back < 0 ? -1 : back / 10,
-        selected: id !== null,
-      });
+      this.bar.update(T, this.aiming);
       this.hud.setSpells(this.bar.ready, id !== null);
     });
-    this.hud.setMana(T);
     this.bonus.style.display = 'none';
     if (this.aiming < 0 || id === null || this.pointer.x < 0) {
       this.ghost.hide();

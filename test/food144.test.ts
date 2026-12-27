@@ -186,6 +186,9 @@ describe('step 144: gathering', () => {
   it('needs a Storehouse', () => {
     const w = match(2);
     const us = kin(w).slice(0, 3);
+    // (Step 194: the one the tribe starts with is lost.)
+    w.issue({ kind: 'hurt', id: w.units.stores[0][0].id, amount: 1000 });
+    run(w, 2);
     w.issue({ kind: 'gather', ids: us.map((u) => u.id), grove: own(w).id });
     run(w, 5);
     expect(us.some((u) => u.order === ORDER_GATHER)).toBe(false);

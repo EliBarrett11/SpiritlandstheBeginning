@@ -104,7 +104,7 @@ describe('step 145: eating', () => {
     expect(w.units.mouths(0)).toBe(0);
     expect(w.units.food.fed[0]).toBe(FED_CONTENT);
     const b = w.buildings.list.find((x) => w.units.bedsOf(x) > 0)!;
-    expect(w.units.birthGain(b, 0, 1)).toBe(Math.trunc((BUILD.birthFull * 500 * 2) / (BUILD.birthTicks[b.size] * w.units.birthBand(0))));
+    expect(w.units.birthGain(b, 0, 1)).toBe(Math.trunc((BUILD.birthFull * 500 * 2) / (BUILD.birthTicks[b.fromSize >= 0 ? b.fromSize : b.size] * w.units.birthBand(0))));
   });
 });
 
@@ -114,7 +114,7 @@ describe('step 145: rivals and the food count', () => {
     const play = (): number => runDuel(7, 13000, [HARD, EASY], [0, 1], (w) => {
       for (const v of [0, 1]) {
         fed[v][w.units.food.fed[v]]++;
-        if (first[v] < 0 && w.units.hasStorehouse(v)) first[v] = w.tick;
+        if (first[v] < 0 && w.units.storehouses(v) > 1) first[v] = w.tick;
       }
     }, 0, 1).checksum;
     const a = play();

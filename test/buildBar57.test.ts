@@ -51,7 +51,7 @@ describe('step 57: Campfire and Spirit Circle from the build bar', () => {
     expect(c.progress).toBe(PROGRESS_FULL);
     expect(w.units.circleOf(0)).toBe(c);
     // No second one while it stands.
-    const s2 = lodgeSpot(w, BALLOON_HUT, 0, 9);
+    const s2 = lodgeSpot(w, BALLOON_HUT, 0, 5);
     expect(w.units.canPlaceHut(0, s2.face, s2.i, s2.j, s2.facing, CIRCLE)).toBe('circle');
     run(w, 12);
     // Its large area: points ~35 m from it are yours.

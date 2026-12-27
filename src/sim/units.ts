@@ -5803,8 +5803,40 @@ export class Units {
       k++;
     }
     this.refreshHuts();
-    const pile = this.piles[v];
-    if (pile && cmd.wood > 0) this.woods.addStart(pile.id, v & 3, cmd.wood);
+    const store = this.startStore(v);
+    if (store && cmd.wood > 0) this.woods.addStart(store.id, v & 3, cmd.wood);
+  }
+
+  /**
+   * Step 194 (Elliott 2026-12-27: a starting Storehouse instead of the starting stockpile): the village's woodpile gives
+   * way to a finished Storehouse near the centre, its open front looking at it, further from its neighbours than fire
+   * jumps where there is room for that. With no room for one the woodpile stays.
+   */
+  private startStore(v: number): Store | null {
+    const pile = this.piles[v], c = this.terrain.villages[v];
+    if (!pile || pile.food) return pile;
+    const others = this.buildings.list.filter((b) => b.id !== pile.id), wide = unitsFromCm(COMBAT.spreadCm + 100);
+    for (const gap of [wide, 0])
+      for (let ring = 4; ring <= 12; ring++)
+        for (let a = 0; a < 8 * ring; a++) {
+          const side = Math.trunc(a / (2 * ring)), k = a % (2 * ring);
+          const [di, dj] = side === 0 ? [ring, -ring + k] : side === 1 ? [ring - k, ring] : side === 2 ? [-ring, ring - k] : [-ring + k, -ring];
+          const i = c.i + di, j = c.j + dj, facing = nearestFacing(-di, -dj);
+          if (this.canPlaceHut(v, c.face, i, j, facing, STOREHOUSE) !== 'ok' || this.buildings.check(c.face, i, j, facing, false, STOREHOUSE).result !== 'ok') continue;
+          const b = this.buildings.place({ kind: 'place', type: STOREHOUSE, face: c.face, i, j, facing, progress: PROGRESS_FULL });
+          if (typeof b === 'string') continue;
+          const at = this.siteFrame(b).c, r = this.bRadius(b);
+          if (gap && others.some((o) => dist2(this.siteFrame(o).c, at) < (this.bRadius(o) + r + gap) ** 2)) {
+            this.buildings.apply({ kind: 'remove', id: b.id });
+            continue;
+          }
+          b.village = v;
+          this.woods.moveStore(pile.id, b.id);
+          this.buildings.apply({ kind: 'remove', id: pile.id });
+          this.refreshHuts();
+          return this.stores[v][0] ?? null;
+        }
+    return pile;
   }
 
   /** Moves a homeless Kin into a Hut: it walks to the door and goes in for a moment. */
@@ -9058,6 +9090,7 @@ export class Units {
         if (v >= 0 && v < nv) {
           const st: Store = { id: b.id, village: v, centre: f.c, front: f.z, drop: this.info(b).door, food: true };
           this.stores[v].push(st);
+          this.piles[v] ??= st;
           this.storeById.set(b.id, st);
           if (!this.woods.pile.has(b.id)) {
             // Just finished: the logs laid round it go in.

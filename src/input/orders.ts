@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { HEAP_ID, HERD_ID, type Grove, type Heap } from '../sim/food';
 import type { Herd } from '../sim/herds';
-import { ALIVE, CALLER, DEAD, DOWN, DROWNED, isWarrior, KIN, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, unitsFromCm, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DEAD, DOWN, DROWNED, isWarrior, KIN, ORDER_CAST, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, unitsFromCm, type Unit } from '../sim/units';
 import { crackingText } from '../ui/skyText';
 import { queueMaxOf } from '../sim/lodgeLine';
 import { DESTROYED, DOCK, LODGE_SHIELD, isKinBuilt, type Building } from '../sim/buildings';
@@ -12,6 +12,7 @@ import type { KinView } from '../render/kin';
 import type { OrderMarkers } from '../render/orderMarkers';
 import type { TreeView } from '../render/trees';
 import { R } from '../render/terrainMath';
+import { UnitBanners, type BannerRow } from '../ui/banners';
 import { Hud } from '../ui/hud';
 import { CURSOR_ATTACK, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE, CURSOR_TRAIN } from '../ui/icons';
 
@@ -41,8 +42,17 @@ export function onBody(p: { x: number; y: number; ph?: number }, x: number, y: n
   return Math.abs(x - p.x) <= Math.max(7, h * 0.28) && Math.abs(y - p.y) <= h * 0.55 + 4;
 }
 
+/** Step 194: what your Spiritcaller does, in a word or two (her banner). */
+const callerDoing = (u: Unit): string => (u.order === ORDER_CAST ? 'casting' : u.vessel ? 'aboard' : u.foeU || u.foeB ? 'fighting' : u.walking ? 'on the move' : 'ready');
+
 export class OrderInput {
   readonly hud: Hud;
+  /** Step 194: the unit banners at the bottom right. */
+  readonly banners: UnitBanners;
+  private bannerFrame = 0;
+  /** Whether the tribe has had a Spiritcaller in this match (her banner stands from then on). */
+  private hadHer = false;
+  private readonly inView = new Set<number>();
   debug: boolean;
   mode: OrderMode | null = null;
   shift = false;
@@ -56,8 +66,6 @@ export class OrderInput {
   private cursor = '';
   private readonly treeBase: Float32Array;
   private readonly treeTop: Float32Array;
-  private readonly counts = { chopping: 0, gathering: 0, carrying: 0, moving: 0, idle: 0, building: 0, training: 0, total: 0 };
-  private readonly selCounts = { chopping: 0, gathering: 0, carrying: 0, moving: 0, idle: 0, building: 0, training: 0, total: 0 };
   private readonly ownSel = new Set<number>();
   private readonly _v = new THREE.Vector3();
   private readonly _w = new THREE.Vector3();
@@ -115,7 +123,6 @@ export class OrderInput {
   private sayT = 0;
   /** Step 10b: the selection by kind (index role 0 Kin .. 4 Shade), and the tribe's warriors by kind. */
   private readonly selKinds = [0, 0, 0, 0, 0];
-  private warNow = [0, 0, 0, 0, 0];
   private hoverSite = -1;
 
   constructor(
@@ -129,33 +136,8 @@ export class OrderInput {
     private readonly onDebug: (on: boolean) => void,
   ) {
     this.debug = debug;
-    this.hud = new Hud({
-      idle: (all) => this.nextIdle(all),
-      move: () => this.setMode('move'),
-      chop: () => this.setMode('chop'),
-      stop: () => this.stop(),
-      life: () => this.life(),
-      hut: () => this.hooks.hut(),
-      lodge: (t) => this.hooks.lodge(t),
-      settings: () => this.hooks.settings(),
-      attack: () => this.setMode('attack'),
-      amove: () => this.setMode('amove'),
-      guard: () => this.setMode('guard'),
-      patrol: () => this.setMode('patrol'),
-      hold: () => this.hold(),
-      disguise: () => this.disguise(false),
-      sneak: () => this.sneak(),
-      narrow: (role) => this.narrow(role),
-      pray: () => this.pray(),
-      repair: () => this.setMode('repair'),
-      setFire: () => this.setMode('fire'),
-      lookout: () => this.lookout(),
-      mark: () => this.setMode('mark'),
-      chant: () => this.chant(),
-      land: () => this.land(),
-      pick: (id, shift) => this.pick(id, shift),
-      army: (idleOnly) => this.army(idleOnly),
-    });
+    this.hud = new Hud({ hut: () => this.hooks.hut(), lodge: (t) => this.hooks.lodge(t) });
+    this.banners = new UnitBanners((role, all) => this.bannerTap(role, all), () => this.countBanners());
     this.sayEl.className = 'hud-say';
     this.sayEl.style.opacity = '0';
     document.body.appendChild(this.sayEl);
@@ -175,7 +157,8 @@ export class OrderInput {
     // Step 50 (Elliott): WASD (and the arrows) always move the camera, Q/E always turn it; no order takes them.
     cam.keyTaken = () => false;
     window.addEventListener('pointermove', (e) => {
-      this.pointer.x = e.clientX;
+      // (Step 194: over a panel nothing on the ground behind it is pointed at.)
+      this.pointer.x = e.target instanceof HTMLCanvasElement ? e.clientX : -1;
       this.pointer.y = e.clientY;
     });
     window.addEventListener('keydown', (e) => this.onKey(e));
@@ -599,7 +582,7 @@ export class OrderInput {
       const spies = want === null ? this.ofRole(ROLE_SHADE).filter((id) => this.world.units.byId(id)!.disguisedAs >= 0) : [];
       if (spies.length) {
         if (this.world.units.stealable({ village: PLAYER_VILLAGE }, bAt)) this.world.issue({ kind: 'steal', ids: spies, building: bAt.id, queue });
-        else this.say('Nothing to learn there. Try a finished lodge, Storehouse, woodpile or Spirit Circle.');
+        else this.say('Nothing to learn there. Try a finished lodge, Storehouse or Spirit Circle.');
       }
       const fighters = (want === 'attack' ? [...war, ...kinIds] : war).filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
       if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, building: bAt.id, queue });
@@ -869,19 +852,9 @@ export class OrderInput {
 
   private readonly follower = new THREE.Vector3();
 
-  /** Step 17c: a selection card: keep only that person (Shift: drop it from the selection). */
-  pick(id: number, shift: boolean): void {
-    if (shift) this.kin.selected.delete(id);
-    else {
-      this.kin.selected.clear();
-      this.kin.selected.add(id);
-    }
-    this.mode = null;
-  }
-
   /** Step 17c: whether a warrior of yours is idle (no order of its own, not on a tower or in a line). */
   private idleWarrior(u: Unit): boolean {
-    return this.isOwn(u) && isWarrior(u) && u.order === 0 && !u.onTower && !u.vessel;
+    return this.isOwn(u) && isWarrior(u) && u.order === ORDER_NONE && !u.onTower && !u.tower && !u.vessel && !u.board && !u.inside && !u.foeU && !u.foeB && !u.chantOn && !u.chant && !u.listen && !u.lookout;
   }
 
   /** Step 17c: select all your warriors (F2), or only the idle ones (F3; pressed again, centres on them). */
@@ -895,13 +868,13 @@ export class OrderInput {
     this.mode = null;
   }
 
-  /** A Kin of yours with nothing to do (as the top bar counts them). */
+  /** A Kin of yours with nothing to do (as the banners count them). */
   private idleKin(u: Unit): boolean {
     return this.isOwn(u) && u.role === ROLE_KIN && !u.log && !u.vessel && (u.order === ORDER_WANDER || u.order === ORDER_NONE);
   }
 
   /**
-   * F1, `.` or the top bar's idle Kin. Step 102 (Elliott): each press adds one more idle Kin to the selection, the
+   * F1, or `.` (the Kin's banner does the same). Step 102 (Elliott): each press adds one more idle Kin to the selection, the
    * nearest to the middle of the view first (three presses: three Kin, ready to send to a lodge). A selection of
    * anything else starts afresh. `all` (Shift): every idle Kin near the middle of the view at once.
    */
@@ -934,6 +907,68 @@ export class OrderInput {
     // The first one: the camera goes there only when it is out of view.
     if (!sel.size && left[0].d > view) this.centreOn([left[0].id]);
     sel.add(left[0].id);
+  }
+
+  /** Step 194: someone of yours of this kind (0 Kin, 1-4 warriors) with nothing to do. */
+  private idleOf(u: Unit, role: number): boolean {
+    return role === ROLE_KIN ? this.idleKin(u) : u.role === role && this.idleWarrior(u);
+  }
+
+  /** Step 194: who the banners' "On screen" counts: those standing in the window. */
+  private lookInView(): void {
+    this.inView.clear();
+    if (this.banners.scope !== 'screen') return;
+    for (const q of this.kin.screenPositions(this.cam.camera, innerWidth, innerHeight)) if (q.x >= 0 && q.y >= 0 && q.x <= innerWidth && q.y <= innerHeight) this.inView.add(q.id);
+  }
+
+  /** Step 194: how many of each kind there are, idle, and chosen. */
+  private countBanners(): void {
+    const all = this.banners.scope === 'planet', rows: BannerRow[] = [0, 1, 2, 3, 4].map(() => ({ count: 0, idle: 0, chosen: 0 })), owned = [0, 0, 0, 0, 0];
+    this.lookInView();
+    for (const u of this.world.units.list) {
+      if (!this.isOwn(u) || u.type !== KIN || u.role < 0 || u.role > 4) continue;
+      owned[u.role]++;
+      const r = rows[u.role];
+      if (this.kin.selected.has(u.id)) r.chosen++;
+      if (!all && !this.inView.has(u.id)) continue;
+      r.count++;
+      if (this.idleOf(u, u.role)) r.idle++;
+    }
+    this.banners.update(PLAYER_VILLAGE % 4, rows, owned);
+    const her = this.world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE), back = this.world.units.callerReturn(PLAYER_VILLAGE);
+    if (her || back >= 0) this.hadHer = true;
+    this.banners.caller(PLAYER_VILLAGE % 4, !this.hadHer ? null : { alive: !!her, backIn: her || back < 0 ? -1 : back / 10, doing: her ? callerDoing(her) : '', chosen: !!her && this.kin.selected.has(her.id) });
+  }
+
+  /**
+   * Step 194 (Elliott): a banner clicked: the nearest idle one of that kind is chosen, the next click adds one more, and
+   * so on over several banners; `all` (Shift): every idle one of the kind. A selection with anyone busy in it starts
+   * afresh. "On screen" chooses only from those in view.
+   */
+  bannerTap(role: number, all: boolean): void {
+    const units = this.world.units, sel = this.kin.selected;
+    for (const id of [...sel]) {
+      const u = units.byId(id);
+      if (!u || u.type !== KIN || !this.idleOf(u, u.role)) {
+        sel.clear();
+        break;
+      }
+    }
+    this.mode = null;
+    this.lookInView();
+    const mid = this.cam.rig.focus.clone().normalize(), here = this.banners.scope === 'screen';
+    const far = (u: Unit): number => this._v.set(u.p[0], u.p[1], u.p[2]).normalize().distanceTo(mid) * R;
+    const left = units.list.filter((u) => u.type === KIN && this.idleOf(u, role) && !sel.has(u.id) && (!here || this.inView.has(u.id))).map((u) => ({ id: u.id, d: far(u) })).sort((a, b) => a.d - b.d || a.id - b.id);
+    const names = ['Kin', 'Shieldbearers', 'Emberthrowers', 'Truthsingers', 'Shades'];
+    if (!left.length) {
+      const have = [...sel].some((id) => units.byId(id)?.role === role);
+      this.say(have ? `Every idle one of your ${names[role]} is chosen` : `None of your ${names[role]} are idle${here ? ' on screen' : ''}`);
+      return;
+    }
+    // The first one: the camera goes there only when it is out of view.
+    if (!sel.size && left[0].d > Math.max(35, this.cam.rig.screenGroundSpan() * 0.75)) this.centreOn([left[0].id]);
+    for (const k of all ? left : left.slice(0, 1)) sel.add(k.id);
+    this.countBanners();
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -1100,34 +1135,8 @@ export class OrderInput {
       this.cursor = want;
       this.canvas.style.cursor = want;
     }
-    const units = this.world.units;
-    units.workCounts(PLAYER_VILLAGE, undefined, this.counts);
-    this.warNow = units.warCounts(PLAYER_VILLAGE);
-    const sel = this.ownSel.size ? units.workCounts(PLAYER_VILLAGE, this.ownSel, this.selCounts) : null;
-    let first: Unit | null = null;
-    // The first selected (in the order they were picked).
-    for (const id of this.kin.selected)
-      if (this.ownSel.has(id)) {
-        first = units.list.find((u) => u.id === id) ?? null;
-        break;
-      }
-    // Step 17c: the selection cards (in the order picked) and the idle warriors.
-    const cards: { id: number; role: number; hp: number }[] = [];
-    let idleWar = 0;
-    for (const u of units.list) if (this.idleWarrior(u)) idleWar++;
-    if (this.ownSel.size > 1)
-      for (const id of this.kin.selected) {
-        if (!this.ownSel.has(id)) continue;
-        const u = units.byId(id);
-        if (u) cards.push({ id, role: isWarrior(u) ? u.role : 0, hp: u.hp / Math.max(1, units.hpMax(u)) });
-      }
-    this.hud.update({
-      cards, idleWar,
-      wood: this.world.woods.wood[PLAYER_VILLAGE], food: units.food.on ? { stored: units.foodOf(PLAYER_VILLAGE), stores: units.storehouses(PLAYER_VILLAGE), fed: units.food.fed[PLAYER_VILLAGE], mouths: units.mouths(PLAYER_VILLAGE), free: units.selfFed(), lasts: Math.trunc(units.foodLasts(PLAYER_VILLAGE) / 600) } : undefined, kin: this.counts.total, housing: units.housing[PLAYER_VILLAGE] ?? 0, cap: units.popCap, idle: this.counts.idle, sel,
-      war: this.warNow, kinds: this.ownSel.size ? [...this.selKinds] : null, shades: this.selKinds[4],
-      aboard: this.aboard().length,
-      doing: first ? this.hooks.doing(first) : '', mode: this.mode, build: this.hooks.barOpen() || this.hooks.placing(), placing: this.hooks.placing(), placeType: this.hooks.placeType(),
-    });
+    if (this.bannerFrame++ % 6 === 0) this.countBanners();
+    this.hud.update({ wood: this.world.woods.wood[PLAYER_VILLAGE], build: this.hooks.barOpen() || this.hooks.placing(), placing: this.hooks.placing(), placeType: this.hooks.placeType() });
   }
 
   /** The ground point (world) under the cursor, for tools. */

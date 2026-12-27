@@ -4,9 +4,44 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { ORDER_CHOP, ORDER_MOVE } from '../sim/units';
 import { BALLOON, BOAT, VESSEL, type Vessel } from '../sim/vessels';
 import type { World } from '../sim';
-import type { YardInfo, YardJob } from './yardPanel';
 
-/** Step 189: what a finished Dock's or Balloon Hut's panel, its hover note and the sign over it say, from the rules. */
+/** Step 189: what a finished Dock or Balloon Hut says of itself (step 194: floating over it, markInfo.ts), from the rules. */
+
+/** One vehicle being made. */
+export interface YardJob {
+  /** Its maker (unit id). */
+  id: number;
+  /** What is happening: 'On the way · 84 m', 'Building', 'Needs wood'. */
+  doing: string;
+  /** Waiting for something (the row turns amber). */
+  wait: boolean;
+  /** How far on (0..100), logs here for it, and the time left ('' when it can't be told). */
+  part: number;
+  logs: number;
+  left: string;
+}
+
+export interface YardInfo {
+  boat: boolean;
+  title: string;
+  /** Tribe dye. */
+  dye: string;
+  seats: number;
+  wood: number;
+  secs: number;
+  /** The tribe's vehicles, and the most it can keep. */
+  have: number;
+  most: number;
+  jobs: YardJob[];
+  /** How many more can be begun now, and why none (''). */
+  room: number;
+  full: string;
+  /** A line under the rows: where the wood comes from, or what to do next. */
+  note: string;
+  /** Finished ones of this kind standing empty, and the time until the first falls apart ('' none). */
+  ready: number;
+  fade: string;
+}
 
 const TICKS = 10;
 /** An empty one is counted down in the panel once it has this long left (ticks). */

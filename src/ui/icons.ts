@@ -130,3 +130,8 @@ export const ICON_BALLOON = svg(`<path d="M12 2.8c3.9 0 6.5 2.9 6.5 6.4 0 3.2-2.
 export const ICON_LAND = svg(`<path d="M12 3.5v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M3.5 19.5h17"/>`);
 /** Step 102: patrol: two posts and the beat between them. */
 export const ICON_PATROL = svg(`<circle cx="5" cy="16.5" r="2.2"/><circle cx="19" cy="16.5" r="2.2"/><path d="M6.5 12c2.5-4.5 8.5-4.5 11 0M15.2 11.4l2.6.8.7-2.7"/><path d="M9.5 16.5h5" stroke-dasharray="1.6 1.6"/>`);
+
+/** Step 194: an icon at a size, in the colour of the words round it. */
+export function ic(icon: string, px = 24): string {
+  return icon.replace(/<svg /, '<svg class="ic" aria-hidden="true" ').replace(/width="\d+" height="\d+"/, `width="${px}" height="${px}"`).replace(/ stroke="#[0-9a-f]+"| stroke-width="1\.7"/g, '');
+}

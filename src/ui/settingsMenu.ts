@@ -1,12 +1,13 @@
+import { UI_SIZES } from './fit';
 import { musicRows } from './music';
 import { saveSettings, settings } from './settings';
 import { GATHER_ENOUGH, GATHER_NAMES } from '../sim/food';
 
-/** Step 102: the work slider's steps: the share (per cent) of working Kin that stock the woodpile. */
+/** Step 102: the work slider's steps: the share (per cent) of working Kin that stock the Storehouses. */
 const WOOD_SHARES: readonly [number, string][] = [[0, 'building first'], [25, 'a quarter on wood'], [50, 'half on wood'], [75, 'mostly wood']];
 
 /**
- * Step 9b: the settings menu (Esc when nothing is selected, or the top bar's disc): Kin work on their own (step 12b,
+ * Step 9b: the settings menu (Esc when nothing is selected, or the stone by the map): Kin work on their own (step 12b,
  * in place of 9b's Busy village; on by default; a rule of the match, so it goes to the rules as a command), edge scrolling, and full screen (which also holds the
  * keyboard, so Ctrl+1-9 reach the game).
  */
@@ -25,7 +26,7 @@ export class SettingsMenu {
   /** Step 18: the Graphics section goes here (graphicsMenu.ts). */
   readonly graphicsSlot = document.createElement('div');
 
-  constructor(h: { busy(on: boolean): void; plan(woodPct: number, keepFree: number, food: number): void; edge(on: boolean): void; seeThrough(on: boolean): void; tribeRings(on: boolean): void; controls(): void; fullscreen(): void }, edgeOn: boolean) {
+  constructor(h: { busy(on: boolean): void; plan(woodPct: number, keepFree: number, food: number): void; edge(on: boolean): void; seeThrough(on: boolean): void; tribeRings(on: boolean): void; size(): void; controls(): void; fullscreen(): void }, edgeOn: boolean) {
     this.el.className = 'hud hud-wood settings-menu';
     this.el.style.display = 'none';
     const title = document.createElement('div');
@@ -66,7 +67,7 @@ export class SettingsMenu {
       i.addEventListener('change', () => i.blur()); // the keys go back to the game
       this.el.append(l);
     };
-    slide(this.wood, 'Kin work', 'Left: they build, and chop only for what is being built. Right: more of them stock the woodpile first.', WOOD_SHARES.length - 1, this.woodText);
+    slide(this.wood, 'Kin work', 'Left: they build, and chop only for what is being built. Right: more of them stock your Storehouses first.', WOOD_SHARES.length - 1, this.woodText);
     slide(this.food, 'Food', 'Left: they gather none on their own. Middle: enough that nobody goes hungry. Right: as much as keeps everyone well fed.', GATHER_NAMES.length - 1, this.foodText);
     this.food.value = String(GATHER_ENOUGH);
     slide(this.free, 'Kept free', 'This many Kin never take work on their own, so they are ready for your orders.', 20, this.freeText);
@@ -90,6 +91,26 @@ export class SettingsMenu {
       saveSettings();
       h.edge(v);
     });
+    // Step 194: how large everything on the screen is drawn (it always fits the window).
+    const size = document.createElement('label'), si = document.createElement('input'), st = document.createElement('b'), ss = document.createElement('span');
+    size.className = 'set-row set-slide';
+    Object.assign(si, { type: 'range', min: String(UI_SIZES.min), max: String(UI_SIZES.max), step: String(UI_SIZES.step) });
+    si.value = String(settings.uiSize);
+    const told = (): void => { st.textContent = `${si.value}% `; };
+    told();
+    ss.innerHTML = 'Size of the panels: <small>The left panel, the map, the banners and what floats over buildings. They never grow past the window.</small>';
+    ss.insertBefore(st, ss.querySelector('small'));
+    ss.append(si);
+    size.append(ss);
+    si.addEventListener('input', told);
+    // (Drawn anew once it is let go: the menu itself changes size with it.)
+    si.addEventListener('change', () => {
+      settings.uiSize = Number(si.value);
+      saveSettings();
+      h.size();
+      si.blur();
+    });
+    this.el.append(size);
     musicRows(this.el);
     this.el.append(this.graphicsSlot);
     const fs = document.createElement('button');

@@ -161,7 +161,7 @@ describe('Step 9b: placing Huts', () => {
     // No Huts at the start (so the wood coming back doesn't go into one growing).
     const w = matchWorld(1, 12, 5, 0);
     const ids = mine(w).slice(0, 3).map((u) => u.id);
-    const b = placeAndRun(w, ids, 700);
+    const b = placeAndRun(w, ids, 450);
     expect(b.progress).toBeGreaterThan(0);
     expect(b.progress).toBeLessThan(PROGRESS_FULL);
     const id = b.id;

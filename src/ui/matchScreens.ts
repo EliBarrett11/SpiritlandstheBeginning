@@ -1,7 +1,7 @@
 /**
  * Step 15b: the match's screens: the pause menu (Resume, game speed, Restart, Leave to the title), the end screen
- * (Victory / Defeat / Draw, the match time and each side's tally), and a small chip at the top right (pause, speed, the
- * Spiritcaller's return). Carved dark wood and smoked hide like the rest of the interface; the DOM is touched only when
+ * (Victory / Defeat / Draw, the match time and each side's tally). (Step 194: the pause stone and the clock are the map
+ * panel's, mapPanel.ts.) Carved dark wood and smoked hide like the rest of the interface; the DOM is touched only when
  * something shown changes. (Step 103: the title and the match setup come before the game loads: src/ui/front.ts.)
  */
 import { HISTORY_EVERY, type SideTally } from '../sim/match';
@@ -63,11 +63,7 @@ const LEAVE = 'Leave the match';
 export class MatchScreens {
   private readonly pauseEl: HTMLElement;
   private readonly endEl: HTMLElement;
-  private readonly chip: HTMLElement;
-  private readonly chipSpeed: HTMLElement;
-  private readonly chipNote: HTMLElement;
   private readonly speedBtns: HTMLButtonElement[] = [];
-  private lastChip = '';
   private readonly saveNote: HTMLElement;
   private readonly pauseAll: HTMLButtonElement;
   private readonly leaveBtn: HTMLButtonElement;
@@ -117,20 +113,7 @@ export class MatchScreens {
     this.endEl = el('div', 'match-screen match-end');
     this.endEl.style.display = 'none';
 
-    // ---- chip
-    this.chip = el('div', 'hud hud-wood match-chip');
-    const pauseBtn = el('button', 'match-chip-btn', '❚❚') as HTMLButtonElement;
-    pauseBtn.dataset.tip = online ? 'Match menu (F10)' : 'Pause (F10)';
-    if (online) pauseBtn.textContent = '☰';
-    pauseBtn.addEventListener('click', () => this.setPaused(!this.paused));
-    this.chipSpeed = el('button', 'match-chip-btn', '1×');
-    this.chipSpeed.dataset.tip = 'Game speed (− and =)';
-    this.chipSpeed.addEventListener('click', () => this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speedX as 1) + 1) % SPEEDS.length]));
-    this.chipNote = el('span', 'match-chip-note', '');
-    if (online) this.chip.append(pauseBtn, this.chipNote); else this.chip.append(pauseBtn, this.chipSpeed, this.chipNote);
-    this.chip.style.display = 'none';
-
-    for (const e of [this.pauseEl, this.endEl, this.chip]) {
+    for (const e of [this.pauseEl, this.endEl]) {
       for (const t of ['pointerdown', 'pointerup', 'wheel', 'contextmenu'] as const) e.addEventListener(t, (ev) => ev.stopPropagation());
       document.body.append(e);
     }
@@ -150,11 +133,6 @@ export class MatchScreens {
     return this.endEl.style.display !== 'none';
   }
 
-  /** The chip at the top right (shown once the match runs). */
-  showChip(on: boolean): void {
-    this.chip.style.display = on ? '' : 'none';
-  }
-
   /** Step 102: a line in the pause menu about the save. */
   setSaveNote(text: string): void {
     this.saveNote.textContent = text;
@@ -171,27 +149,16 @@ export class MatchScreens {
       this.saveNote.textContent = 'A pause lasts up to a minute. If you leave, the computer plays your tribe on and you cannot come back.';
     }
     this.h.pause(on);
-    this.lastChip = '';
   }
 
   setSpeed(x: number): void {
     this.speedX = x;
     this.markSpeed();
     this.h.speed(x);
-    this.lastChip = '';
   }
 
   private markSpeed(): void {
     this.speedBtns.forEach((b, k) => b.classList.toggle('on', SPEEDS[k] === this.speedX));
-    this.chipSpeed.textContent = `${this.speedX}×`;
-  }
-
-  /** Per frame: the match clock and a note (her return), only when they change. */
-  update(ticks: number, note: string): void {
-    const s = `${clockOf(ticks)}${note ? ` · ${note}` : ''}${this.paused && !this.online ? ' · paused' : ''}`;
-    if (s === this.lastChip) return;
-    this.lastChip = s;
-    this.chipNote.textContent = s;
   }
 
   /** The end screen. */

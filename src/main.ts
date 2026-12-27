@@ -4,6 +4,7 @@ import { HeapView } from './render/heapView';
 import { warmPipelines } from './render/warmup';
 import { EmptyMeshes } from './render/emptyMeshes';
 import './ui/style.css';
+import './ui/look.css';
 import { World, TICK_MS, DEFAULT_SEED } from './sim';
 import { ASHLANDS, EMBERLEAF, CLASSIC, GREENWOOD, MIREFEN, parsePlanetCode, SALTSHORE, STONECROWN } from './sim/planetSettings';
 import { isElder, ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, CRAGBERRY, DROWNED, DRUMLEAF, EMBERWOOD, GOLDENOAK, KNOTWOOD, SALTPALM, SIGHWOOD, WEEPWILLOW, WINDPINE } from './sim/trees';
@@ -71,7 +72,13 @@ import { Minimap, type MapDot } from './ui/minimap';
 import { FogMap } from './render/fogMap';
 import { EASY, HARD, NORMAL, nearestSide, Rival } from './ai/rival';
 import { characterOf } from './ai/nature';
-import { DayNightBadge } from './ui/dayNight';
+import { FoodSigns, type FoodSource } from './render/foodSigns';
+import { wearTribe } from './ui/banners';
+import { applyFit } from './ui/fit';
+import { foodLow } from './ui/hud';
+import { dayText, MapPanel } from './ui/mapPanel';
+import { fillHuts, homesState, personMark } from './ui/markInfo';
+import { StockSigns, WorldMarks, type MarkWant, type StockSign } from './ui/marks';
 import { loading } from './ui/loading';
 import { clockOf, MatchScreens } from './ui/matchScreens';
 import { OnlineMatch } from './ui/onlineMatch';
@@ -93,17 +100,15 @@ import { GraphicsMenu, graphicsNote } from './ui/graphicsMenu';
 import { NEAR_MAX } from './render/people';
 import { MAX_CLOSE, KIN_LOD_DIST } from './render/kin';
 import { MID_END } from './render/trees';
-import { HerCam } from './render/herCam';
 import { DummyView } from './render/dummies';
 import { T_FALLEN, T_FULL } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED, STOREHOUSE } from './sim/buildings';
-import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
+import { HUT, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setAshAt, setEmberAt, setStoneAt, setSaltAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { HallView } from './render/hallView';
 import { onScreen, shakeGate } from './render/shakeGate';
-import { buildingInfo, InspectCard, unitInfo } from './ui/inspect';
 import { skyNote } from './ui/skyText';
 import { SkyStoneView } from './render/skyStoneView';
 import { BeastBonesView } from './render/beastBones';
@@ -145,13 +150,12 @@ import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER, CANOE_T, BALLOON_T, type HutTarget } from './render/buildings';
 import { VesselView } from './render/vesselView';
-import { readyVessels, yardJobs } from './ui/yardInfo';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
-import { BUILD } from './sim/economy';
+import { BUILD, FOOD } from './sim/economy';
 import { FED_HUNGRY } from './sim/food';
 import { SecretCards } from './ui/secrets';
-import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
+import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, type Unit } from './sim/units';
 import { WILD_NORMAL } from './sim/wild';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, setHutClock, spawnHuts, toNextStage } from './render/hutGame';
@@ -600,7 +604,7 @@ async function boot(): Promise<void> {
     // (Step 102: a saved match brings its own start command.)
     if (rivals.length && !world.locked && !resuming) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather, food: spellTestOn || params.get('food') === '0' ? 0 : 1, night: spellTestOn || params.get('night') === '0' ? 0 : 1 });
     if (rivals.length && !spellTestOn && weather !== WEATHER_OFF && !gfx.simple) post.addClouds(atmosphere, seeThrough.over);
-    screens?.showChip(true);
+    mapPanel.el.classList.add('live');
   };
   const leaveUrl = (): string => {
     const u = new URL(location.href);
@@ -684,16 +688,17 @@ async function boot(): Promise<void> {
   budget.register('Effects', 0.6);
   const campFx = new CampfireFx();
   scene.add(campFx.group);
-  // Step 11a: fireballs in flight and their blasts (one instanced draw), health bars and the under-attack ping.
+  // Step 11a: fireballs in flight and their blasts (one instanced draw), and the under-attack ping.
   budget.register('Fight fire', 0.3);
-  budget.register('Health bars', 0.3);
+  budget.register('Attack pings', 0.1);
   const combatFx = new CombatFx(kin.fire, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(combatFx.mesh);
   // Step 49 (Elliott): dizzy stars over the nearly dead.
   const dizzyFx = new DizzyFx();
   scene.add(dizzyFx.mesh);
   budget.register('Dizzy stars', 0.1);
-  // Step 50 (Elliott): a faint glowing border in your tribe's colour round your land while placing a building.
+  budget.register('Territory border', 0.2);
+  // Step 50 (Elliott), new in step 194: a living border of light in your tribe's colour round your land while placing a building.
   const territoryBorder = new TerritoryBorder((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(territoryBorder.group);
   budget.register('Territory border', 0.2);
@@ -865,6 +870,8 @@ async function boot(): Promise<void> {
   debugLabel.className = 'debug-keys';
   debugLabel.textContent = 'debug keys on (` to turn off)';
   document.body.appendChild(debugLabel);
+  applyFit();
+  wearTribe(PLAYER_VILLAGE % 4);
   const orders = new OrderInput(world, kin, cam, trees, orderMarkers, renderer.domElement, params.get('debug') === '1' || viewMode || unitView, (on) => {
     debugLabel.style.display = on ? '' : 'none';
   });
@@ -882,6 +889,7 @@ async function boot(): Promise<void> {
     edge: (on) => (cam.edgeScroll = on),
     seeThrough: (on) => (seeThrough.enabled = on),
     tribeRings: (on) => (tribeRings.enabled = on),
+    size: () => applyFit(),
     controls: () => openControls(),
     fullscreen: () => {
       // Full screen with the keyboard held: Chrome then passes Ctrl+1-9 to the page (in a window it keeps them).
@@ -912,26 +920,49 @@ async function boot(): Promise<void> {
     if (!S || !skyView.over(x, y, cam.camera) || (fogMap && fogMap.at(S.p[0], S.p[1], S.p[2]) <= 0)) return '';
     return skyNote(S, PLAYER_VILLAGE, TRIBE_NAMES);
   };
-  const inspectCard = new InspectCard(TRIBE_DYES);
-  if (viewMode || unitView) inspectCard.el.style.display = 'none';
+  // Step 194: what a clicked person of another tribe is, floating over them (buildMode.ts marks the buildings).
+  const headAt = new THREE.Vector3();
+  build.seen = (b) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, world.units.graph.idOf[b.face][pointIndex(b.i, b.j)]);
+  build.extra = () => {
+    const id = kin.selected.size === 1 ? [...kin.selected][0] : -1;
+    const u = id >= 0 ? world.units.byId(id) : undefined;
+    if (!u || u.village === PLAYER_VILLAGE || !(kin.headOf(id, headAt) ?? callers.headOf(id, headAt))) return [];
+    const top = headAt.clone(), up = top.clone().normalize();
+    const want: MarkWant = { key: `u${id}`, spec: personMark(u), top: top.addScaledVector(up, 0.5), base: foodSigns.foot([up.x, up.y, up.z]), r: 0.9, pinned: false };
+    return [want];
+  };
+  // Step 194: the food a Storehouse would reach, while one is placed.
+  budget.register('Food signs', 0.1);
+  const foodSigns = new FoodSigns((x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(foodSigns.group);
+  let sources: FoodSource[] | null = null;
+  const lookForFood = (): void => {
+    if (!build.placing || build.placeType !== STOREHOUSE || !world.units.food.on) {
+      sources = null;
+      return;
+    }
+    lookForHerds();
+    const g = ghost.last, G = world.units.graph, k = g ? G.idOf[g.face][pointIndex(g.i, g.j)] * 3 : -1, reach = unitsFromCm(FOOD.autoCm);
+    const at = k >= 0 ? [G.pos[k], G.pos[k + 1], G.pos[k + 2]] : null;
+    const near = (p: readonly number[]): boolean => !!at && Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) <= reach;
+    sources = [];
+    for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) sources.push({ id: `g${o.id}`, p: o.p, food: o.food, herd: false, near: near(o.p) });
+    for (const [id, h] of herdMemory.sights) sources.push({ id: `h${id}`, p: h.p, food: -1, herd: true, near: near(h.p) });
+  };
+  build.tipMore = () => {
+    if (!sources) return '';
+    const n = sources.filter((q) => q.near).length;
+    return ` · ${n ? `${n} food ${n === 1 ? 'source' : 'sources'} in reach` : 'no food in reach'}`;
+  };
   const secretCards = new SecretCards(world, TRIBE_MARK);
   if (viewMode || unitView) secretCards.el.style.display = 'none';
   const updateInspect = (): void => {
     secretCards.update(PLAYER_VILLAGE % 4);
-    if (orders.debug || viewMode || unitView) return inspectCard.update(null);
-    if (build.foeId >= 0) {
-      const b = world.units.building(build.foeId);
-      return inspectCard.update(b ? buildingInfo(world, b, !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, world.units.graph.idOf[b.face][pointIndex(b.i, b.j)])) : null);
-    }
     const id = kin.selected.size === 1 ? [...kin.selected][0] : -1;
     const u = id >= 0 ? world.units.byId(id) : undefined;
-    if (!u || u.village === PLAYER_VILLAGE) return inspectCard.update(null);
+    if (orders.debug || viewMode || unitView || !u || u.village === PLAYER_VILLAGE) return;
     // Dead, gone indoors or into the fog: it is let go.
-    if (u.state === DEAD || u.state === DROWNED || u.inside || kin.hidden.has(id) || callers.hidden.has(id)) {
-      kin.selected.delete(id);
-      return inspectCard.update(null);
-    }
-    inspectCard.update(unitInfo(world, u));
+    if (u.state === DEAD || u.state === DROWNED || u.inside || kin.hidden.has(id) || callers.hidden.has(id)) kin.selected.delete(id);
   };
   orders.hooks = {
     hut: () => (build.placing && build.placeType === HUT ? build.stop() : build.startHut()),
@@ -979,32 +1010,41 @@ async function boot(): Promise<void> {
     hallAt: (x: number, y: number) => !!hallView?.hallAt(x, y, cam.camera),
     skyAt: (x: number, y: number) => !!skyView?.stoneAt(x, y, cam.camera),
   };
-  if (viewMode || unitView) build.panel.el.style.display = build.yardPanel.el.style.display = 'none';
-  // Step 11a: health bars over the hurt and the selected, and the under-attack ping.
+  // Step 194: what floats over the world: words over what the mouse rests on, food and wood over every Storehouse.
+  budget.register('World marks', 0.4);
+  const marks = new WorldMarks((_key, id) => build.act(id));
+  const stock = new StockSigns();
+  const signs: StockSign[] = [];
+  const signAt = new Map<string, THREE.Vector3>();
+  const signPos = (id: string, p: readonly number[], up: number): THREE.Vector3 => {
+    const v = signAt.get(id) ?? new THREE.Vector3();
+    signAt.set(id, v);
+    foodSigns.foot(p, v);
+    return v.addScaledVector(headAt.copy(v).normalize(), up);
+  };
+  const updateMarks = (dt: number): void => {
+    marks.update(build.wants, dt, cam.camera);
+    signs.length = 0;
+    const F = world.units.food;
+    for (const st of world.units.stores[PLAYER_VILLAGE] ?? []) {
+      const b = world.units.building(st.id);
+      if (!b) continue;
+      signs.push({ id: `s${st.id}`, at: signPos(`s${st.id}`, hutFrame(b).dir, st.food ? 5.4 : 2.4), food: st.food && F.on ? F.stored(st.id) : null, wood: world.woods.pile.get(st.id) ?? 0, off: marks.shows(`b${st.id}`) });
+    }
+    for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: q.herd ? null : q.food, wood: null, off: false, kind: q.near ? 'near' : 'far', note: q.herd ? 'Herd' : undefined });
+    stock.update(signs, cam.camera);
+  };
+  // Step 11a: the under-attack ping at the screen's edge.
   const combatUi = new CombatOverlay({
     units: () => world.units.list,
     buildings: () => world.buildings.list,
-    hpMax: (u) => world.units.hpMax(u),
-    selected: () => kin.selected,
-    selectedBuilding: () => {
-      if (build.foeId < 0) return build.hutId;
-      const b = world.units.building(build.foeId);
-      return b && (!fogMap || world.vision.sees(PLAYER_VILLAGE % 4, world.units.graph.idOf[b.face][pointIndex(b.i, b.j)])) ? b.id : -1;
-    },
     headOf: (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out),
     buildingTop: (b, out) => {
       const d = hutFrame(b).dir;
       out.set(d[0], d[1], d[2]).normalize();
       return out.multiplyScalar(R + heightField.groundDir(out.x, out.y, out.z) + (b.type === HUT ? 4.2 : 5.5));
     },
-    shownTribe: (u) => (u.role === ROLE_SHADE && u.disguisedAs >= 0 && u.village !== PLAYER_VILLAGE && !kin.selected.has(u.id) ? u.disguisedAs : u.tribe),
     villageOf: (b) => world.units.villageOfSite(b),
-    yard: () => {
-      const b = build.hover;
-      if (!b || !world.units.yardReady(b) || world.units.villageOfSite(b) !== PLAYER_VILLAGE) return null;
-      const jobs = yardJobs(world, b);
-      return { b, boat: b.type === DOCK, dye: TRIBE_DYES[PLAYER_VILLAGE % 4], part: jobs[0]?.part ?? 0, wait: jobs[0]?.wait ?? false, jobs: jobs.length, ready: readyVessels(world, b).length };
-    },
     player: () => PLAYER_VILLAGE,
     tick: () => world.tick,
     buildingHurt: () => world.units.buildingHurt,
@@ -1144,26 +1184,12 @@ async function boot(): Promise<void> {
     },
   });
   if (viewMode || unitView) mapMarkers.canvas.style.display = 'none';
-  // Step 17b: hold Alt to see every unit's and building's health bar.
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Alt') {
-      e.preventDefault();
-      combatUi.allBars = true;
-    }
-  });
-  window.addEventListener('keyup', (e) => {
-    if (e.key === 'Alt') {
-      e.preventDefault();
-      combatUi.allBars = false;
-    }
-  });
-  window.addEventListener('blur', () => (combatUi.allBars = false));
   // Step 12a: casting (the spell bar, aiming, the ghosts) and how the spells look.
   const spellGhost = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(spellGhost.mesh);
   scene.add(spellGhost.land.group);
   const spellInput = new SpellInput(world, cam, kin.selected, spellGhost, orders.hud, () => orders.debug, (x, y) => orders.enemyAt(x, y));
-  if (viewMode || unitView) orders.hud.column.style.display = 'none';
+  if (viewMode || unitView) for (const e of [orders.hud.column, orders.banners.el, marks.el, stock.el]) e.style.display = 'none';
   // Spell book, batch 0: the Spell Test Range panel and its setup (?spelltest=1).
   const spellTest = spellTestOn
     ? new SpellTestRange({
@@ -1399,9 +1425,7 @@ async function boot(): Promise<void> {
   /** Step 110: how much of a Mirefen front is over the spot looked at (its low fog thickens, 0..1). */
   let mireRain = 0;
   const weatherAt = [0, 0, 0];
-  // Step 33: the Spirit console's medallion: her, live, from a camera at her side.
-  const herCam = new HerCam(renderer, scene, spellInput.bar.herCanvas, () => [...(csm as unknown as { lights: THREE.DirectionalLight[] }).lights, sun, fireShadow.light], cam.camera);
-  budget.register('Her medallion', 0.3);
+  orders.banners.onCaller = (double) => spellInput.her(double);
   let lakeNow = lake;
   // Spell book, batch 1: the Rushing Tide's standing water (one disc a live tide).
   const tideWater = new TideWater();
@@ -1468,8 +1492,31 @@ async function boot(): Promise<void> {
     e.preventDefault();
     minimap.setBig(!minimap.big);
   });
-  // Step 19: day or night where the camera looks, on the minimap's rim (matches with the running sky).
-  const dayBadge = skyRun.frame ? new DayNightBadge(minimap.el) : null;
+  // Step 194: what hangs under the map: the tribe, the time and weather where the camera looks (step 19), the homes.
+  let homesAt = 0;
+  const mapPanel = new MapPanel({
+    fill: () => {
+      for (const o of fillHuts(world, PLAYER_VILLAGE).orders) world.issue({ kind: 'enterHut', ids: o.ids, hut: o.hut });
+      homesAt = 0;
+    },
+    settings: () => settingsMenu.show(!settingsMenu.open),
+    pause: () => screens?.setPaused(!screens.paused),
+  });
+  if (!screens) mapPanel.pauseBtn.style.display = 'none';
+  if (netMatch) mapPanel.pauseBtn.title = 'Match menu (F10)';
+  if (viewMode || unitView) mapPanel.el.style.display = 'none';
+  const updateMapPanel = (t: number): void => {
+    if (t - homesAt < 0.5) return;
+    homesAt = t;
+    const U = world.units, v = PLAYER_VILLAGE, beds = fillHuts(world, v);
+    const food = { stored: U.foodOf(v), stores: U.storehouses(v), fed: U.food.fed[v], mouths: U.mouths(v), free: U.selfFed(), lasts: Math.trunc(U.foodLasts(v) / 600) };
+    const hungry = U.food.on && food.fed === FED_HUNGRY;
+    mapPanel.update({
+      tribe: v % 4, people: U.population[v] ?? 0, most: U.popCap, kin: U.kinPop[v] ?? 0, homes: U.housing[v] ?? 0, state: homesState(world, v),
+      empty: beds.empty, fillers: beds.orders.reduce((n, o) => n + o.ids.length, 0),
+      food: hungry ? 'Hungry: fewer births, less mana' : U.food.on && foodLow(food) ? (food.stored ? `Food for ${food.lasts || 'less than a'} more ${food.lasts > 1 ? 'minutes' : 'minute'}` : 'No food left') : '', hungry,
+    });
+  };
   const sunArr = [0, 0, 0], focusArr = [0, 0, 0];
   if (!viewMode && !unitView && params.get('minimap') !== '0') document.body.appendChild(minimap.el);
   // Step 17d: the alert feed (under attack, finished, ready, Spiritcallers); Space flies to the newest.
@@ -2353,7 +2400,7 @@ async function boot(): Promise<void> {
     },
     /** Step 9a: wood, trees and orders (tools). */
     wood: {
-      /** Per tribe wood; the trees not standing whole (id, state, logs); the woodpiles (building id, village, logs, direction). */
+      /** Per tribe wood; the trees not standing whole (id, state, logs); the starting Storehouses (building id, village, logs, direction). */
       state: () => {
         const w = world.woods;
         return {
@@ -2361,7 +2408,7 @@ async function boot(): Promise<void> {
           cut: w.cutTotal,
           ground: w.ground.length,
           active: w.active.map((t) => ({ t, state: w.state[t], logs: w.logs[t], since: w.since[t] })),
-          piles: world.buildings.list.filter((b) => b.type === WOODPILE).map((b) => ({ id: b.id, village: world.units.piles.findIndex((q) => q?.id === b.id), logs: w.pile.get(b.id) ?? 0, dir: hutFrame(b).dir })),
+          piles: world.buildings.list.filter((b) => world.units.piles.some((q) => q?.id === b.id)).map((b) => ({ id: b.id, village: world.units.piles.findIndex((q) => q?.id === b.id), logs: w.pile.get(b.id) ?? 0, dir: hutFrame(b).dir })),
         };
       },
       /** Trees near a direction (world), nearest first: [tree, metres]. */
@@ -3192,7 +3239,6 @@ async function boot(): Promise<void> {
     tideWater.prepare();
     const ms = await warmPipelines(scene, async () => {
       await post.compile(renderer);
-      await herCam.compile();
     });
     (window as unknown as { __warmupMs?: number }).__warmupMs = Math.round(ms);
   }
@@ -3226,7 +3272,7 @@ async function boot(): Promise<void> {
     netGame = new OnlineGame(world, net, setup);
     netGame.measure = (fn) => budget.measure('Rival', fn);
     if (weatherLevel !== WEATHER_OFF && !gfx.simple) post.addClouds(atmosphere, seeThrough.over);
-    screens?.showChip(true);
+    mapPanel.el.classList.add('live');
   } else if (matchMode) {
     // Step 15b: the match begins at once; its clock starts when the loading screen has gone (matchRate).
     if (screens && setup.speed !== 1) screens.setSpeed(setup.speed);
@@ -3400,7 +3446,7 @@ async function boot(): Promise<void> {
       budget.report('Fight fire', combatFx.ms);
       dizzyFx.update(world.units.list, (u) => world.units.hpMax(u), (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out), cam.camera, now / 1000);
       budget.report('Dizzy stars', dizzyFx.ms);
-      budget.measure('Territory border', () => territoryBorder.update(build.placing, world.units.graph, world.units.zone, PLAYER_VILLAGE, PLAYER_VILLAGE % 4, world.units.zoneKey, now / 1000, cam.camera));
+      budget.measure('Territory border', () => territoryBorder.update(build.placing, world.units.graph, world.units.zone, PLAYER_VILLAGE, PLAYER_VILLAGE % 4, world.units.zoneKey, now / 1000));
       budget.report('spiritcaller-people', callers.peopleMs);
       kin.computePoses(renderer);
       budget.report('Ragdolls', kin.ragdollMs + kin.newMs.falls);
@@ -3513,7 +3559,10 @@ async function boot(): Promise<void> {
     budget.measure('Waterfalls', () => waterfallView.update(now / 1000, cam.camera));
     budget.measure('Orders', () => {
       orders.update(dts);
-      if (!viewMode && !unitView) build.update(orders.pointer);
+      if (!viewMode && !unitView) {
+        lookForFood();
+        build.update(orders.pointer);
+      }
     });
     budget.measure('Trees', () => {
       sunColour.copy(sun.color).multiplyScalar(sun.intensity);
@@ -3645,11 +3694,11 @@ async function boot(): Promise<void> {
       starM.makeRotationFromQuaternion(starQ);
       atmosphere.uStarRot.value.setFromMatrix4(starM);
       atmosphere.update(renderer, cam.camera, sunV, moonV, now / 1000);
-      if (dayBadge && skyRun.frame) {
+      if (skyRun.frame) {
         sunV.toArray(sunArr);
         cam.rig.focus.toArray(focusArr);
         const h = localHour(skyRun.frame, sunArr, focusArr);
-        dayBadge.update(dayPart(sunArr, focusArr, h), h, weatherTest || world.weather.level !== WEATHER_OFF ? skyHere ?? skyState(coverAt(frontsNow, focusArr), coverAt(frontsSoon, focusArr)) : null);
+        mapPanel.setDay(dayText(dayPart(sunArr, focusArr, h), h, weatherTest || world.weather.level !== WEATHER_OFF ? skyHere ?? skyState(coverAt(frontsNow, focusArr), coverAt(frontsSoon, focusArr)) : null));
       }
       // Exposure for the time of day where the camera looks: bright day, a lift at dusk, dark but readable night.
       // Step 8: the grade table by the sun's height (golden hour, sunset, blue hour, night); the eye adapts slowly.
@@ -3738,8 +3787,11 @@ async function boot(): Promise<void> {
     budget.report('Fire shadow', 0);
     if (!viewMode && !unitView) budget.measure('Hover outline', () => hoverOutline());
     if (!viewMode && !unitView) {
+      budget.measure('World marks', () => updateMarks(dts));
+      budget.measure('Food signs', () => foodSigns.update(sources, now / 1000));
+      updateMapPanel(now / 1000);
       combatUi.update(cam.camera, now / 1000);
-      budget.report('Health bars', combatUi.ms);
+      budget.report('Attack pings', combatUi.ms);
       mapMarkers.night = Math.min(1, Math.max(0, (0.06 - sunV.dot(upV.copy(cam.camera.position).normalize())) / 0.16));
       mapMarkers.update(cam.camera, now / 1000);
       budget.report('Map markers', mapMarkers.ms);
@@ -3827,17 +3879,12 @@ async function boot(): Promise<void> {
     scene.matrixWorldAutoUpdate = false;
     post.render();
     if (shakeOff) cam.camera.position.sub(shakeOff);
-    budget.measure('Her medallion', () => {
-      const me = viewMode || unitView ? undefined : world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE);
-      herCam.update(me ? callers.poseOf(me.id) : null, dts);
-      spellInput.bar.setLive(herCam.live && !!me);
-    });
     scene.matrixWorldAutoUpdate = true;
     emptyMeshes.show();
-    // Step 15b: the match clock and her return on the chip; the end screen once someone has won.
+    // Step 15b: the match clock and her return under the map; the end screen once someone has won.
     if (screens && world.match.sides.length) {
       const back = world.units.callerReturn(PLAYER_VILLAGE);
-      screens.update(world.tick, back > 0 ? `Spiritcaller returns in ${Math.ceil(back / 10)} s` : back === 0 && !world.units.circleOf(PLAYER_VILLAGE) ? 'Build a Spirit Circle to bring your Spiritcaller back' : '');
+      mapPanel.setMatch(clockOf(world.tick), screens.speedX, back > 0 ? `Spiritcaller returns in ${Math.ceil(back / 10)} s` : back === 0 && !world.units.circleOf(PLAYER_VILLAGE) ? 'Build a Spirit Circle to bring your Spiritcaller back' : '');
       const M = world.match;
       const mine = M.sides.indexOf(PLAYER_VILLAGE);
       // Step 40: with more than one rival, your match ends when your side is out (the others play on behind it).

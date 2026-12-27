@@ -67,24 +67,24 @@ describe('step 133: play-test feedback', () => {
 
   it('the card names an enemy, but a disguised Shade reads as a Kin until revealed', () => {
     const { w, foe } = world();
-    expect(unitInfo(w, foe)).toMatchObject({ title: 'Spiritcaller', owner: 'Lion tribe' });
+    expect(unitInfo(foe)).toMatchObject({ title: 'Spiritcaller', owner: 'Lion tribe' });
     const spy = kinOf(w, 1)[0];
     spy.role = ROLE_SHADE;
     spy.disguisedAs = 0;
-    expect(unitInfo(w, spy)).toMatchObject({ title: 'Kin', owner: 'Bison tribe' });
+    expect(unitInfo(spy)).toMatchObject({ title: 'Kin', owner: 'Bison tribe' });
     w.issue({ kind: 'reveal', id: spy.id });
     w.step();
     w.step();
     w.step();
-    expect(unitInfo(w, spy)).toMatchObject({ title: 'Shade', owner: 'Lion tribe' });
+    expect(unitInfo(spy)).toMatchObject({ title: 'Shade', owner: 'Lion tribe' });
   });
 
-  it('a building out of sight shows no health or state', () => {
+  it('a building out of sight shows no state', () => {
     const { w } = world();
     const b = w.buildings.list.find((x) => w.units.villageOfSite(x) === 1)!;
     b.fire = 5;
     expect(buildingInfo(w, b, true)).toMatchObject({ owner: 'Lion tribe', state: 'On fire' });
-    expect(buildingInfo(w, b, false)).toMatchObject({ health: null, state: 'Out of sight now' });
+    expect(buildingInfo(w, b, false)).toMatchObject({ state: 'Out of sight now' });
   });
 
   it('the Sky Stone says what it does, how long it takes, and when it is spent', () => {

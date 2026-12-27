@@ -4,6 +4,32 @@ Newest entry at the top.
 
 ---
 
+## Step 194: the new match interface (2026-12-27)
+
+Elliott on the mockup (https://claude.ai/artifact/3gtXCMxEd4cCCQfjJEZZpJ): "Absolutely perfect, need to get this live for sure!" Then: a livelier, raised territory border, clearer Food sources while placing a Storehouse, and a Spiritcaller banner in place of the live portrait.
+
+- **Starting Storehouse** (rules): it takes the stockpile's place, 10 m or more from the village's middle and out of reach of a neighbour's fire, and holds the starting wood. Food and wood always float above every Storehouse of yours. This ends older saved matches, and online play needs both players on this version.
+- **Unit banners** (`src/ui/banners.ts`), standing up from the bottom right edge with Elliott's painted figures: how many, how many idle (not fighting, no task, not in a tower). Click: the nearest idle one, again: one more, Shift + click: all. "Whole planet" or "On screen". The Spiritcaller's stands first: what she does, or the time until she is back; click chooses her, again flies to her. The side camera that drew her portrait (`herCam.ts`) is gone.
+- **Left panel** (`hud.ts`, `spellBar.ts`): the mana orb, the only place mana is shown; all 20 spells by cost, always all in view, their glyphs filling with light; Spells and Build tabs only. **The spell keys follow the cost:** 1 to 0, then Shift + 1 to 0.
+- **In the world** (`marks.ts`, `markInfo.ts`): what a building says floats above it with no box and fades in on a short hover. Huts: beds, births and what slows them. Docks and Balloon Huts: the vehicle filling with colour as it is built, and floating Build buttons once the building is clicked.
+- **Homes** (`mapPanel.ts`): homes taken under the map, Fill Huts, a warning before births stop.
+- **Gone:** unit commands and health, in the world and in panels ("Damaged" and "Burning" stay as words). The keys and right-click orders are unchanged.
+- **Fits any window** (`fit.ts`), with a "Size of the panels" slider in Settings.
+- **Territory border** (`borderLine.ts`, `territoryBorder.ts`): a smooth, glowing cord above the ground with a veil of light under it. **Food sources** (`foodSigns.ts`): while a Storehouse is placed, a golden shaft of light taller than the trees on each one found, brighter within reach, and the count in reach by the plot.
+- Computer rivals: the Storehouse they start with counts as theirs for food only when a source is in reach, and is not raided as an outpost.
+
+**Tests:** 1,244 of 1,247 passed in the full run, joined with steps 190, 192 and 193. The three that miss are the worst-tick tests (10a, 10b, 12a: under 4 ms), which miss on the cloud machine at every step. New: `test/look194.test.ts` (starting Storehouse, Fill Huts, homes, sizes of window), `test/borderLine194.test.ts`, the order and keys of the spells in `test/liveSpells31.test.ts`. Changed because a village now starts with a Storehouse, or because small shifts in a match moved what they looked at: `food144`, `food145`, `huts9b`, `buildBar57`, and the maps in `match16b`, `rivalFinish` and `night157`. Tribes grow as fast as before (compared on six maps); Hard is ahead of Easy on all 8 maps played with food.
+
+**Looked at** in the running game on the software GPU at 1024 x 600, 1280 x 720 and 1920 x 1080, the 3D picture at low resolution: `docs/shots/step-194/`. Not checked on a real graphics card, and `check:online` was not run (Fill Huts gives an order online play already knows; the order tests pass).
+
+**Notes for Elliott:** a starting Storehouse can be burnt like any other, and then spills half its goods.
+
+**Perf:** new budget parts: World marks, Attack pings, Food signs, Territory border; "Her medallion" (0.3 ms, a second camera) is gone. Not measured on a real GPU: Elliott checks F3.
+
+**Time (minutes, about):** reading and planning 10, coding 55, tests 30, looking at it in the game 40, fixing 20. Wasted: about 10 on a browser drawing 5 to 13 s a frame until the 3D picture was made smaller.
+
+---
+
 ## Step 193: a match has only the tribes chosen (2026-12-27)
 
 Elliott: "I selected to have 1 rival in a 1 vs 1 against the AI, when the match started, there were all four tribes in the match, but two of them were not playing ... The number of tribes spawned into a match should reflect the number of opponents chosen."
