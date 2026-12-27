@@ -4,6 +4,26 @@ Newest entry at the top.
 
 ---
 
+## Step 174: spell marks on hills, Spirit Ward on everyone (2026-12-27)
+
+Found while filming the older spells for Elliott. Look only: the rules did not change, so this step alone does not end old saves.
+
+- **The flaw:** the ring and glow of Spirit Bolt, the burn scar of Sky Spear and the scorched patch of Ember Rain were flat squares laid at the point of impact, so any slope swallowed part of them.
+- **The fix** (`src/render/groundDisc.ts`): each patch is a small grid (18 by 18) whose points are set on the ground once, when it is laid. Used by `boltFx.ts`, `spearFx.ts` and `emberFx.ts`.
+- **Colours:** Ember Rain's flames and Sky Spear's glowing cracks are darker and fuller, or sunlight turns them pink.
+
+- **Spirit Ward:** everyone in the ward was protected, but only the first of them was drawn with a bubble and rising marks. `wardFx.ts` set how many copies to draw on a plain shape, which Three.js ignores; it now uses an instanced one. No other effect had this mistake (`test/ward174.test.ts`). The bubble was also a solid white egg: its rim was worked out from `positionLocal`, which Three.js replaces with the placed point once `positionNode` is set. It now uses `positionGeometry`, so the clear glass, the honeycomb ripple and the ice cracks of step 30's design show at last; the rim is softer (0.55, was 1.0).
+
+**Tests:** TESTS
+
+**Film:** all three spells filmed with the fix; before and after picture sent to Elliott.
+
+**Perf:** not measured on a real GPU. About 360 ground look-ups per patch, once per cast.
+
+**Time (minutes, about):** finding it 10, coding 10, filming 45.
+
+---
+
 ## Step 173: Last Gathering (2026-12-27)
 
 The last of the seven remaining classic spells: with it the book Elliott asked for is whole (20 live spells). Ends old saves.
