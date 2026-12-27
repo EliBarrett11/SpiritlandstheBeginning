@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { If, Loop, diffuseColor, dot, float, int, max, normalView, positionView, positionViewDirection, pow, roughness, uniform, uniformArray, vec3 } from 'three/tsl';
+import { If, Loop, diffuseColor, dot, float, int, max, normalView, positionView, positionViewDirection, pow, roughness, vec3 } from 'three/tsl';
+import { uniform, uniformArray } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
@@ -119,6 +120,9 @@ export class FireLights extends THREE.AmbientLight {
   }
 }
 
+/** The lists as the shaders read them, made once: every lit material reads the same ones. */
+const listU = new WeakMap<object, { P: N; C: N; count: N }>();
+
 class FireLightsNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
   static get type(): string {
     return 'FireLightsNode';
@@ -128,9 +132,13 @@ class FireLightsNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
     const ud = builder.material?.userData ?? {};
     // Only lit surfaces (standard and physical materials); unlit ones (smoke, particles, the sky) do their own.
     if (ud.noFireLight || !builder.material?.isMeshStandardNodeMaterial) return null;
-    const P: N = uniformArray(light.posRange, "vec4");
-    const C: N = uniformArray(light.colour, "vec4");
-    const count = uniform(light.used_.value, "int").onRenderUpdate(() => light.used_.value);
+    let u = listU.get(light);
+    if (!u) listU.set(light, (u = {
+      P: uniformArray(light.posRange, 'vec4'),
+      C: uniformArray(light.colour, 'vec4'),
+      count: uniform(light.used_.value, 'int').onRenderUpdate(() => light.used_.value),
+    }));
+    const { P, C, count } = u;
     const rimK = ud.fireRim ? float(light.rim * ud.fireRim) : null;
     const nV = normalView;
     const pV = positionView;

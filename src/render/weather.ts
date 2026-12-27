@@ -3,10 +3,12 @@ import * as TSL from 'three/tsl';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { WEATHER } from '../sim/weather';
 import { CLOUD_RIM, DRY_M, MELT_M, RAIN_CORE, RAIN_DEPTH, SNOW_LEAD_M, type FrontNow } from './weatherLook';
+import * as shared from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
-const { abs, clamp, dot, float, floor, fract, length, max, mix, normalize, positionWorld, sin, smoothstep, sqrt, step, uniform, vec2, vec3 } = TSL as any;
+const { abs, clamp, dot, float, floor, fract, length, max, mix, normalize, positionWorld, sin, smoothstep, sqrt, step, vec2, vec3 } = TSL as any;
+const { uniform } = shared as any;
 
 /**
  * Step 100 (weather step 1): what a front does to the light and the wind, for every shader.

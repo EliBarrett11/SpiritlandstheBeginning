@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { getFile } from './getFile';
 import {
   abs, attribute, cos, cross, dot, float, Fn, fract, int, length, max, mix, normalize, positionGeometry, pow, select, sin,
-  smoothstep, step, texture, transformNormalToView, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
+  smoothstep, step, texture, transformNormalToView, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
 import { decodeBC3, decodeBC5 } from './bcDecode';
@@ -12,6 +12,7 @@ import { grassVariation } from './terrainLod';
 import { cubeToDir, dirToFace, R, valueNoise, type FaceST, type HeightField } from './terrainMath';
 import { gustAt, uWind } from './trees';
 import { grassWave, sunShade, uHere } from './weather';
+import { uniform } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;

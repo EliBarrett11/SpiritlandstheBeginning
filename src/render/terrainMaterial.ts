@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, bitXor, cross, cubeTexture, uniformArray, shiftRight, uint, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, mix,
+  abs, attribute, bitXor, cross, cubeTexture, shiftRight, uint, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, mix,
   normalGeometry, normalize, positionGeometry, positionWorld, pow, select, sin, smoothstep, sqrt, texture,
-  transformNormalToView, uniform, vec2, vec3, vec4, Fn, If,
+  transformNormalToView, vec2, vec3, vec4, Fn, If,
 } from 'three/tsl';
 import { seaTime } from './sea';
 import { ABSORB, LAKE_DEEP, LAKE_SHALLOW, WATER_DEEP, WATER_SHALLOW, WATER_TONE_DEPTH } from './seaLook';
@@ -15,6 +15,7 @@ import { inlandWater } from './lakeGround';
 import { ASH_DUST, DUST, fallAt, grassWave, rainRings, roughSea, streams, trail, uGreySky, uMood } from './weather';
 import { shareNode } from './weatherKinds';
 import { fenMist, fenMistU, terrainKinds, washWet } from './terrainKinds';
+import { uniform, uniformArray } from './sharedUniforms';
 
 /** Step 12a: texture layers of the volcanic ground (after the boulder stone, layer 8). */
 export const LAYER_LAVA = 9;

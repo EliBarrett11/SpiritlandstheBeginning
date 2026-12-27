@@ -103,7 +103,28 @@ export class DrakeHide {
     this.n = this.at;
     if (!this.laid) return;
     this.pos.needsUpdate = true;
-    this.geometry.computeVertexNormals();
+    this.normals();
+  }
+
+  /** Three's computeVertexNormals, the same sums straight on the arrays (it is run every frame: some ten times faster). */
+  private normals(): void {
+    const at = this.geometry.getAttribute('normal') as THREE.BufferAttribute, idx = this.geometry.index!.array;
+    const P = this.P, N = at.array as Float32Array;
+    N.fill(0);
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+      const cx = P[c] - P[b], cy = P[c + 1] - P[b + 1], cz = P[c + 2] - P[b + 2];
+      const ax = P[a] - P[b], ay = P[a + 1] - P[b + 1], az = P[a + 2] - P[b + 2];
+      const x = cy * az - cz * ay, y = cz * ax - cx * az, z = cx * ay - cy * ax;
+      N[a] += x; N[a + 1] += y; N[a + 2] += z;
+      N[b] += x; N[b + 1] += y; N[b + 2] += z;
+      N[c] += x; N[c + 1] += y; N[c + 2] += z;
+    }
+    for (let i = 0; i < N.length; i += 3) {
+      const l = Math.sqrt(N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2]) || 1;
+      N[i] /= l; N[i + 1] /= l; N[i + 2] /= l;
+    }
+    at.needsUpdate = true;
   }
 
   private spine(q: DrakePose): void {

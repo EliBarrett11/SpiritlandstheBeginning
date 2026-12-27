@@ -5,13 +5,15 @@ import {
 } from './atmosphere';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { uOvercast } from './weather';
+import * as shared from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
 type N = any;
 const {
   Fn, If, Loop, asin, atan, clamp, cos, log, dot, exp, float, floor, fract, getViewPosition, length, max, min, mix, normalize,
-  output, positionWorld, pow, screenUV, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
+  output, positionWorld, pow, screenUV, select, sin, smoothstep, sqrt, texture, vec2, vec3, vec4,
 } = TSL as any;
+const { uniform } = shared as any;
 
 /** Step 19: smooth 3D value noise, 0..1 (eight hashed corners, smoothstep blend), for the star band and the moon. */
 function noise3(p: N): N {

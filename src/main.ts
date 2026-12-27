@@ -2,6 +2,7 @@ import { GroveView } from './render/groveView';
 import { HerdView } from './render/herdView';
 import { HeapView } from './render/heapView';
 import { warmPipelines } from './render/warmup';
+import { EmptyMeshes } from './render/emptyMeshes';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED } from './sim';
 import { ASHLANDS, EMBERLEAF, CLASSIC, GREENWOOD, MIREFEN, parsePlanetCode, SALTSHORE, STONECROWN } from './sim/planetSettings';
@@ -3222,6 +3223,7 @@ async function boot(): Promise<void> {
     } else if (!net!.begun && loading.shown && !netMatch!.session.done) loading.wait(netMatch!.waiting);
     else if (loading.shown && !net!.replaying) loading.done();
   };
+  const emptyMeshes = new EmptyMeshes(scene);
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
     if (framesDrawn === LOADED_FRAMES) spellView.prepared();
@@ -3785,6 +3787,10 @@ async function boot(): Promise<void> {
       shakeOff = shakeOff ? shakeOff.add(roll) : roll;
     }
     if (shakeOff) cam.camera.position.add(shakeOff);
+    if (framesDrawn > LOADED_FRAMES) emptyMeshes.hide();
+    // (Where everything stands is worked out once, not again for each pass: nothing moves while a frame is drawn.)
+    scene.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate = false;
     post.render();
     if (shakeOff) cam.camera.position.sub(shakeOff);
     budget.measure('Her medallion', () => {
@@ -3792,6 +3798,8 @@ async function boot(): Promise<void> {
       herCam.update(me ? callers.poseOf(me.id) : null, dts);
       spellInput.bar.setLive(herCam.live && !!me);
     });
+    scene.matrixWorldAutoUpdate = true;
+    emptyMeshes.show();
     // Step 15b: the match clock and her return on the chip; the end screen once someone has won.
     if (screens && world.match.sides.length) {
       const back = world.units.callerReturn(PLAYER_VILLAGE);

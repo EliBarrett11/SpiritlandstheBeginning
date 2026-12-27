@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cos, cross, dot, float, Fn, int, ivec2, length, mix, normalize, pow, positionWorld, select, sin, smoothstep,
-  texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vertexIndex,
+  texture, textureLoad, transformNormalToView, varying, vec2, vec3, vertexIndex,
 } from 'three/tsl';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOULDER_VARIANTS, KIND_ARCH, KIND_LOG, KIND_NEEDLE, KIND_OLD_GIANT, KIND_ERRATIC, KIND_HOODOO, KIND_TOR, type BoulderList } from '../sim/boulders';
@@ -11,6 +11,7 @@ import { dusted, wetColour, wetRough } from './weather';
 import { CellCache, hashU, type CellInfo } from './groundcover';
 import { R, valueNoise, type HeightField } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
+import { uniform } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;

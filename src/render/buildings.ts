@@ -18,13 +18,14 @@ import { SIGN_ATLAS } from './tribeSigns';
 import { TRIBE_ARTS, TRIBE_ATLAS } from './tribeArt';
 import { TRIBE_HUTS } from './tribeHut';
 import { buildTribeModels, DRESSED_MODELS, DRESSED_TRIBES, TRIBE_BUILDINGS } from './tribeDress';
+import { uniform, uniformArray } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
 // The TSL typings fight mixed float/vector maths; this file uses them untyped, like the other render files' nodes.
 const {
   abs, atan, attribute, cameraPosition, clamp, cos, cross, dot, float, floor, Fn, fract, int, interleavedGradientNoise, length, max, mix,
-  normalize, screenCoordinate, sin, smoothstep, step, texture, transformNormalToView, uniform, uniformArray,
+  normalize, screenCoordinate, sin, smoothstep, step, texture, transformNormalToView,
   varying, vec2, vec3, vec4,
 } = tsl as any;
 

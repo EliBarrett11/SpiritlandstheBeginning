@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { abs, float, fract, int, select, sin, smoothstep, texture, uniform, vec2 } from 'three/tsl';
+import { abs, float, fract, int, select, sin, smoothstep, texture, vec2 } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
 import { ASHLANDS, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR } from '../sim/planetSettings';
 import type { ShoreShapes } from '../sim/shore';
 import type { TerrainMap } from '../sim/terrainMap';
 import { seaTime, texelDir } from './sea';
 import { dirToFace, type FaceST } from './terrainMath';
+import { uniform } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
