@@ -223,8 +223,8 @@ export const WARD_LOOK: LookValues = {
   // The bubble.
   width: 0.6, // m (half: across)
   height: 1.08, // m (half: up)
-  rim: 1.0, // the rim's strength once settled (subtle)
-  formFlash: 2.6, // the rim's strength as it forms
+  rim: 0.55, // the rim's strength once settled (subtle)
+  formFlash: 1.5, // the rim's strength as it forms
   motes: 2.5, // drifting motes a second on each
   flickerFrom: 4, // s before the end it starts to flicker
   // A hit.

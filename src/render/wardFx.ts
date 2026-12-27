@@ -19,7 +19,7 @@ import { R } from './terrainMath';
 
 const {
   float, vec2, vec3, vec4, attribute, varying, normalize, cross, dot, abs, max, mix, smoothstep, mod, select, acos, clamp, exp, uv,
-  positionLocal, cameraPosition, mx_fractal_noise_float, time, texture, sin,
+  positionLocal, positionGeometry, cameraPosition, mx_fractal_noise_float, time, texture, sin,
 } = tsl as any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -179,7 +179,8 @@ export class WardFx {
     const up: N = normalize(A.xyz);
     const t1: N = normalize(cross(up, vec3(0.31, 0.87, 0.38)));
     const t2: N = cross(up, t1);
-    const p: N = positionLocal;
+    // The shape's own points: positionLocal turns into the placed point once positionNode is set, and the rim needs these.
+    const p: N = positionGeometry;
     const rx = float(lookNum(L, 'width')), ry = float(lookNum(L, 'height'));
     // Breathing a touch (slow ripple of its skin).
     const wob: N = float(1).add(sin(p.y.mul(6).add(time.mul(2.1)).add(A.x.mul(3))).mul(0.012));
