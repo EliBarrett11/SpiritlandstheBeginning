@@ -411,7 +411,7 @@ export const WAR = {
   drillHit: [14, 26] as [number, number],
   /** Idle warriors walk back to their place when further than this (cm). */
   postSlackCm: 300,
-  /** At night idle warriors gather by their lodge; one in sitOdds sits. */
+  /** At night one idle warrior in sitOdds sits (step 185: at its own place). */
   sitOdds: 3,
   /** A straw dummy's body blocks this radius (cm); a Kin-dummy's. */
   dummyCm: 25,
