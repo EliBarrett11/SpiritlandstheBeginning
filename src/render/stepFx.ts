@@ -25,6 +25,10 @@ export const STEP_FLY = 0.45;
 /** The same for those torn away by a Last Gathering (step 167): from all over the planet. */
 export const GATHER_FLY = 1.25;
 const TAIL = 0.42;
+/** One who is stepping: how far they are light, how much of them is there, and whether it is a Last Gathering's ember light. */
+export interface Stepping { light: number; there: number; ember?: boolean }
+/** The same as the number the people's shader reads (people.ts: 3 to 4 a Spirit Step, over 4 a Last Gathering). */
+export const steppingVeil = (s: Stepping): number => (s.ember ? 4.02 + 0.98 * s.light : 3.01 + 0.99 * s.light);
 const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
 const smooth = (a: number, b: number, t: number): number => {
   const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -127,7 +131,9 @@ export class StepFx {
           const f = Math.min(1, Math.max(0, tail + (head - tail) * (i / (n - 1)))), p = S.pts[i].copy(w.a).lerp(w.b, f), l = p.length();
           const la = w.a.length(), lb = w.b.length();
           p.multiplyScalar((la + (lb - la) * f + 1 + high * 4 * f * (1 - f)) / l);
-          S.wid[i] = 0.42 * (0.25 + 0.75 * (i / (n - 1)));
+          // (Its head round, not cut square.)
+          const e = i / (n - 1), h = Math.max(0, (e - 0.82) / 0.18);
+          S.wid[i] = 0.42 * (0.25 + 0.75 * e) * Math.sqrt(Math.max(0, 1 - h * h));
           S.str[i] = Math.min(1, (i / (n - 1)) * 1.6) * (1 - smooth(1, 1 + TAIL, head) * 0.6);
         }
         S.ribbon(n, q * 0.173);

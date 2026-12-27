@@ -172,7 +172,7 @@ export class GatherFx {
     const n1: N = mx_noise_float(vec3(q.x.mul(0.55), q.y.mul(0.16).sub(this.uT.mul(0.55)), this.uT.mul(0.12))), n2: N = mx_noise_float(vec3(q.x.mul(2.6), q.y.mul(0.5).sub(this.uT.mul(1.5)), 3.7));
     const high: N = this.uHigh.mul(n1.mul(0.9).add(1.15)).max(0.05), h: N = q.y.div(high);
     const body: N = smoothstep(1, 0, h).pow(1.7).mul(n2.mul(0.55).add(0.6).max(0)).mul(0.75).add(smoothstep(0.16, 0, q.y.sub(0.2)).mul(1.1));
-    wm.colorNode = mix(mix(c3(light), c3(red), this.uWear), c3(core), smoothstep(0.35, 0, h).mul(0.45)).mul(body).mul(this.uWall);
+    wm.colorNode = mix(mix(c3(light), c3(red), this.uWear), c3(core), smoothstep(0.35, 0, h).mul(0.45)).mul(body).mul(smoothstep(9, 5.5, q.y)).mul(this.uWall);
     wm.opacityNode = float(1);
     wm.fog = false;
     wm.name = 'gathering-curtain';
@@ -209,14 +209,24 @@ export class GatherFx {
       // Threads from the ground round her, up and together into one rope, on into the sky.
       const up = c.feet.clone().normalize(), e1 = new THREE.Vector3(0.31, 0.87, 0.38).cross(up).normalize(), e2 = up.clone().cross(e1);
       const k = smooth(0.4, 2.6, c.t), top = 2.6 + 62 * smooth(1.6, 4.4, c.t) ** 2;
-      for (let s = 0; s < 12; s++) {
-        const n = 70, r0 = 2.6 + (s % 4) * 0.8;
+      for (let s = 0; s < 18; s++) {
+        // (Each creeps in along the ground, winding, then climbs close about her and joins the rope over her head.)
+        const n = 84, h1 = (s * 0.618) % 1, h2 = (s * 0.7549 + 0.3) % 1, r0 = 5.5 + 4.5 * h1, inn = 1.15 + 0.35 * h2, G = 0.42;
         for (let i = 0; i < n; i++) {
-          const f = i / (n - 1), h = f * f * top * k, close = smooth(0, 3.4, h);
-          const a = (s / 12) * 6.2832 + this.t * (0.7 + (s % 3) * 0.2) + h * 0.55 * (1 - 0.7 * close), r = r0 * (1 - close) + (0.34 + 0.22 * Math.sin(h * 0.8 + s * 2 - this.t * 3)) * close;
-          S.pts[i].copy(c.feet).addScaledVector(e1, Math.cos(a) * r).addScaledVector(e2, Math.sin(a) * r).addScaledVector(up, h + 0.08);
-          S.wid[i] = 0.12 + 0.16 * close + h * 0.006;
-          S.str[i] = k * Math.min(1, f * 7) * (1 - smooth(0.8, 1, f));
+          const f = i / (n - 1), a0 = (s / 18) * 6.2832 + h2 * 0.3 + this.t * 0.35;
+          if (f < G) {
+            const q = f / G, from = 1 - smooth(0, 1.9, c.t), rr = inn + (r0 - inn) * (1 - q) ** 1.5, a = a0 + 2.4 * q * q + 0.16 * Math.sin(q * 9 + s * 2.1 + this.t * 1.3);
+            this.lift(S.pts[i].copy(c.feet).addScaledVector(e1, Math.cos(a) * rr).addScaledVector(e2, Math.sin(a) * rr), 0.07 + 0.1 * q * q);
+            S.wid[i] = 0.05 + 0.07 * q;
+            // (They start far out and run in.)
+            S.str[i] = Math.min(1, q * 3) * (1 - smooth(1 - from, 1 - from + 0.12, q));
+          } else {
+            const q = (f - G) / (1 - G), h = q * q * top * k + 0.17, close = smooth(1.2, 5, h);
+            const a = a0 + 2.4 + 0.16 * Math.sin(9 + s * 2.1 + this.t * 1.3) + h * 0.75 * (1 - 0.55 * close), rr = inn * (1 - close) + (0.2 + 0.13 * Math.sin(h * 0.7 + s * 2 - this.t * 3)) * close;
+            S.pts[i].copy(c.feet).addScaledVector(e1, Math.cos(a) * rr).addScaledVector(e2, Math.sin(a) * rr).addScaledVector(up, h);
+            S.wid[i] = 0.1 + 0.05 * close + h * 0.004;
+            S.str[i] = k * (1 - smooth(0.75, 1, q));
+          }
         }
         S.ribbon(n, s * 0.137);
       }

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { getFile } from './getFile';
 import { lookColour, lookNum, SPELL_LOOKS } from './spellLooks';
+import { steppingVeil, type Stepping } from './stepFx';
 import { farBoost } from './farFx';
 import * as tsl from 'three/tsl';
 import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
@@ -367,6 +368,8 @@ export class CallerView {
   readonly hidden = new Set<number>();
   /** Step 16a: a Spiritcaller aboard a canoe or balloon stands in it: her place and floor height (m) by id. */
   readonly perched = new Map<number, { dir: THREE.Vector3; groundM: number }>();
+  /** Step 172: one on a Spirit Step (or torn to a Gathering): how far she is light, and how much of her is there. */
+  readonly stepping = new Map<number, Stepping>();
   /** Render-only tribe overrides (debug key T cycles the mask and dye). */
   readonly tribeOf = new Map<number, number>();
   readonly lights: THREE.PointLight[] = [];
@@ -525,9 +528,10 @@ export class CallerView {
       const lead = w >= 0.5 ? clip : A.clip, leadF = w >= 0.5 ? b0 : a0;
       const dist = cam ? c.feet.distanceTo(cam.position) : 0;
       const seen = !cam || this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(c.feet).addScaledVector(c.dir, 1.1), 1.8));
+      const step = this.stepping.get(c.id);
       const it: PeopleItem = {
         slot, seen, sex: 'woman', outfit: 'spirit', feet: c.feet, q, scale: SPIRIT_SCALE, tribe,
-        tint: 1, hair: 1, near: 1, fade: Math.max(0.001, c.fade),
+        tint: 1, hair: 1, near: 1, fade: Math.max(0.001, c.fade * (step?.there ?? 1)), veil: step && step.light > 0 ? steppingVeil(step) : 0,
         clip: A.clip, frame: a0, clipB: clip, frameB: b0, blend: w, carry: false, workProp: false, dust: 0, flame: 0, distance: dist,
         hl: c.id === this.hoverId ? 1 : 0,
       };
@@ -535,7 +539,7 @@ export class CallerView {
       drawn++;
       // The staff in her hand (the sword's grip), the stone's glow: brighter as she casts.
       const held = V.heldStaff({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, this.staffM);
-      if (held) {
+      if (held && (step?.there ?? 1) > 0.5) {
         const tt = this.time + c.id * 1.7;
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
         staffs.add(held, glow, c.crystal, tribe);

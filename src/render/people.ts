@@ -31,7 +31,7 @@ import { OUTFITS as ALL_TRIBES, punchStrikeFrame, logRestFrame, spiritShowMask, 
 import { tumbleRig, type TumbleRig } from './tumble';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
-import { HOST_LOOK, STEP_LOOK, VEIL_LOOK, WAR_LOOK, lookColour, lookNum } from './spellLooks';
+import { GATHER_LOOK, HOST_LOOK, STEP_LOOK, VEIL_LOOK, WAR_LOOK, lookColour, lookNum } from './spellLooks';
 import { STAFF_FEATHERS } from './staff';
 import { crown, headband, owlHeaddress, shawl } from './tribeCloth';
 import { TRIBE_SIGNS } from './tribeSigns';
@@ -1550,14 +1550,14 @@ function veiled(col: N, mist: N, n: N | null): N {
 }
 /** Step 164: the same number over 1 is War Fever (1 + how strong): their edges glow like coals, beating with the blood. */
 function fevered(mist: N, n: N | null): N {
-  const c = lookColour(WAR_LOOK.bodyColour), k = max(float(0), mist.sub(1.005)).min(float(1)).mul(step(mist, 2.005)), s = max(float(0), mist.sub(2.005)).min(float(1)).mul(step(mist, 3.005)), g = max(float(0), mist.sub(3.005)).min(float(1)), l = lookColour(STEP_LOOK.lightColour), w = lookColour(STEP_LOOK.coreColour), h = lookColour(HOST_LOOK.rimColour);
+  const c = lookColour(WAR_LOOK.bodyColour), k = max(float(0), mist.sub(1.005)).min(float(1)).mul(step(mist, 2.005)), s = max(float(0), mist.sub(2.005)).min(float(1)).mul(step(mist, 3.005)), ember = step(float(4.004), mist), g = max(float(0), mist.sub(3.005).sub(ember)).min(float(1)), l = lookColour(STEP_LOOK.lightColour), w = lookColour(STEP_LOOK.coreColour), l2 = lookColour(GATHER_LOOK.bodyColour), w2 = lookColour(GATHER_LOOK.coreColour), h = lookColour(HOST_LOOK.rimColour);
   const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.7)) : float(0.35);
   // (Two quick beats and a rest, as a heart has.)
   const beat = pow(sin(time.mul(7.5)).mul(0.5).add(0.5), float(3)).mul(0.5).add(pow(sin(time.mul(7.5).sub(1.1)).mul(0.5).add(0.5), float(3)).mul(0.3)).add(0.5);
   return vec3(c.r, c.g, c.b).mul(k).mul(beat).mul(pow(rim, float(1.9)).mul(lookNum(WAR_LOOK, 'bodyRim')).add(lookNum(WAR_LOOK, 'body')))
     .add(vec3(h.r, h.g, h.b).mul(s).mul(pow(rim, float(3))).mul(lookNum(HOST_LOOK, 'shadeRim')))
-    // (A Shadow Host's cold edges; step 166: and the light of those on a Spirit Step.)
-    .add(vec3(l.r, l.g, l.b).mul(lookNum(STEP_LOOK, 'body')).add(vec3(w.r, w.g, w.b).mul(rim).mul(lookNum(STEP_LOOK, 'bodyRim'))).mul(g));
+    // (A Shadow Host's cold edges; step 166: and the light of those on a Spirit Step; over 4 in the ember of a Last Gathering.)
+    .add(mix(vec3(l.r, l.g, l.b), vec3(l2.r, l2.g, l2.b), ember).mul(lookNum(STEP_LOOK, 'body')).add(mix(vec3(w.r, w.g, w.b), vec3(w2.r, w2.g, w2.b), ember).mul(rim).mul(lookNum(STEP_LOOK, 'bodyRim'))).mul(g));
 }
 /** Dithered fade: f < 1.5 draws where noise < f; f >= 2 is the other half of a cross-fade (noise >= f - 2). */
 function keep(f: N): N {

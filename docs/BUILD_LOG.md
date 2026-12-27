@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 172: rivals that play like real players (2026-12-27)
+## Step 174: rivals that play like real players (2026-12-27)
 
 Elliott agreed to the plan: difficulty says how well a rival plays, its tribe's personality what it wants. Ends old saves.
 
@@ -27,16 +27,60 @@ Elliott agreed to the plan: difficulty says how well a rival plays, its tribe's 
 **AI matches**
 - Plain Hard against Hard on maps 1 to 16: 12 end within 75 minutes (8 before).
 - Hard against Easy: ahead in all 22 matches tried (20 maps), at 32 or 40 minutes. On maps 1, 2, 4 to 11, 14 and 17 it wins 8 of 12 outright within 40 minutes, as the live game does.
+- Joined with steps 172 and 173: Hard ahead of Easy on 13 of 14 maps at 40 minutes (behind on map 5), 9 won outright.
 - Personalities, Hard, 45 minutes: 42 matches, 21 won outright. Ahead at the end: Serpent 13 of 18, Owl 13 of 27, Lion 8 of 18, Bison 8 of 21. With 24 more on new maps the Serpent was ahead in 30 of 42, so its army is now smaller: 25 of the same 42.
 - **Known gap:** the Owl is ahead of the Serpent in only 2 of 17 (against Bison 6 of 9, Lion 4 of 9). A bigger Owl army with more Shieldbearers did not help (3 of 17, and worse against the others), so that was undone.
 
 **A mistake found by the old tests:** rivals first sent builders to an empty lodge after 20 s (Hard). That pulled Kin off their work, and Hard won only 1 of those 12 maps. They now wait 5 minutes; waiting for bigger waves instead did not cure it. Main's rival tests pass unchanged again, but for the flights over the sea (2 or more, was 3), since its waves now also walk over Rising Paths.
 
-**Tests:** 1145 passed, 16 skipped. The three tick-speed tests (tick10a, tick10b, tick12a: no tick over 4 ms) fail on the cloud machine, and fail there on step 171 as well. New: `test/rivalFinish.test.ts`, `test/nature.test.ts`. The build passes. `check:online`: a whole match from lobby to end, 11 checksums compared, none different; it still reports that the host's first work order did not arrive (0,0,0,43), and reports the same on step 171, so that is older (not looked into).
+**Tests:** all 1161 pass on the joined version (one, in match16b, after its outposts moved to map 8). The three tick-speed tests (tick10a, tick10b, tick12a: no tick over 4 ms) fail on the cloud machine, and fail there on step 171 as well. New: `test/rivalFinish.test.ts`, `test/nature.test.ts`. The build passes. `check:online`: a whole match from lobby to end, 11 checksums compared, none different; it still reports that the host's first work order did not arrive (0,0,0,43), and reports the same on step 171, so that is older (not looked into).
 
 **Perf:** a rival's think is 0.4 ms on average (cloud; not compared with the old code). Not measured on a real GPU; nothing drawn changed.
 
 **Time (minutes, about):** reading 5, coding 35, tests 40, AI matches 85 (partly alongside), fixing 25. Wasted: about 10 on a wood-saving rule for canoes that made them later, and about 40 of matches played with the 20 s builders.
+
+---
+
+## Step 173: Last Gathering (2026-12-27)
+
+The last of the seven remaining classic spells: with it the book Elliott asked for is whole (20 live spells). Ends old saves.
+
+- **What it does:** everyone of every tribe is torn away into a ring of standing stones on open ground between the villages. Nobody leaves it. The last tribe standing wins the match. After two minutes the ring wears everyone down (2% of full health a second), so it always ends.
+- **Land and sky:** no bonus, as agreed in the plan.
+- **The look** (`gatherFx.ts`, `GATHER_LOOK`): threads of ember light creep in over the ground, wind round her and climb as a rope into a darkening sky; everyone flies off as a streak; the stones heave up one after another, fire fills their carved channels, and a curtain of light hangs between them. It burns red and high once it wears them down, and goes up in one sheet at the end.
+- **After the first film:** her call was salmon pink and its strands hung like an octopus's arms; redone in dark, saturated ember colours, along the ground. The last flare no longer ends in a flat line.
+- **On the bar:** Shift+7. **Rivals:** Hard only, from minute 25, when clearly stronger.
+
+**Tests:** 1,145 of 1,145 (tick10a, 10b and 12a left out as always on a cloud machine), run on the finished version in three parts. `check:shaders` on the classic planet: 72 shaders accepted, at most 15 textures.
+
+**Rivals:** maps 1, 2, 4, 5, 7, 8, 10, 12, 14 and 17: Hard is ahead of Easy on all 10 and wins outright on 5, three of them with this spell late in the match.
+
+**Film:** three shots from the running game (her call, everyone arriving, the battle), sent to Elliott.
+
+**Perf:** not measured on a real GPU. The dearest moment is everyone in one ring: ask Elliott for F3 there in a big match.
+
+**Time (minutes, about):** rules and look 45, the call again 15, tests and rivals 15, filming 40.
+
+---
+
+## Step 172: Spirit Step (2026-12-27)
+
+The sixth of the seven remaining classic spells. Ends old saves.
+
+- **What it does:** she and her people within 6 m turn to light and appear at the target, up to 80 m away: over water, over cliffs, out of a lost fight.
+- **Land and sky:** no bonus, as agreed in the plan.
+- **The look** (`stepFx.ts`, `STEP_LOOK`): a ring of light threads round them, threads winding up each of them as they turn to light, streaks across the sky, and the same in reverse where they land. In the first film she herself stayed dark while her people glowed: she turns to light with them now (`callers.stepping`), and is out of sight on the way, staff and all; the streaks have round heads, and an Emberthrower's hand flames travel with their owner, not ahead.
+- **On the bar:** Shift+6. **Rivals** use it to bring her home when she is losing.
+
+**Tests:** 1,145 of 1,145 (tick10a, 10b and 12a left out as always on a cloud machine); the tests that touch the drawing were run again after the last look fixes. `check:shaders` was not repeated: no shader changed since step 171's run.
+
+**Rivals:** maps 1, 2, 4, 5, 7, 8, 10, 12, 14 and 17: Hard is ahead of Easy on all 10 and wins outright on 3 (6 before: it saves some mana for its way home).
+
+**Film:** three shots from the running game (leaving, arriving, the whole way), sent to Elliott.
+
+**Perf:** not measured on a real GPU. One mesh of ribbons, only while a step lasts.
+
+**Time (minutes, about):** rules and look 30, her light 10, tests and rivals 15, filming 25.
 
 ---
 
