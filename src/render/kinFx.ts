@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { R } from './terrainMath';
 
-export type FxKind = 'chip' | 'dust' | 'dirt' | 'drop' | 'bubble' | 'puff' | 'needle' | 'leaf' | 'blood' | 'spark';
+export type FxKind = 'chip' | 'dust' | 'dirt' | 'drop' | 'bubble' | 'puff' | 'needle' | 'leaf' | 'blood' | 'spark' | 'spirit';
 
 interface Bit {
   p: THREE.Vector3;
@@ -54,6 +54,8 @@ const COLS: Record<FxKind, number> = {
   // Step 25b: hit feedback (dark blood flecks, no gore; pale stone and wood chips off a blocked blow).
   blood: 0x4a0b08,
   spark: 0xd9ccb0,
+  // Step 198: one won over by a Truthsinger: golden motes rising round them.
+  spirit: 0xff9e1c,
 };
 
 export class KinFx {
@@ -151,6 +153,16 @@ export class KinFx {
           b.size = 0.006 + Math.random() * 0.008;
           b.life = 0.45 + Math.random() * 0.25;
           b.drag = 0.8;
+          break;
+        case 'spirit':
+          // From all round the body, rising slowly, tiny and bright.
+          b.p.addScaledVector(rnd.addScaledVector(up, -rnd.dot(up)).normalize(), 0.24 + Math.random() * 0.22).addScaledVector(up, (Math.random() - 0.5) * 0.5);
+          b.v.multiplyScalar(0.3).addScaledVector(up, 0.25 + Math.random() * 0.5);
+          b.size = 0.007 + Math.random() * 0.008;
+          b.life = 1.1 + Math.random() * 1.1;
+          b.g = -0.15;
+          b.drag = 0.9;
+          b.col.multiplyScalar(1.7);
           break;
         case 'bubble':
           b.v.multiplyScalar(0.2).addScaledVector(up, 0.5 + Math.random() * 0.5);

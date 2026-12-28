@@ -1125,12 +1125,13 @@ function makeBasket(): THREE.Group {
   return g;
 }
 function makeDrum(): { frame: THREE.Group; face: THREE.BufferGeometry } {
-  const g = new THREE.Group(), R = 0.2, Dp = 0.075;
+  // Step 198: its back lies on the forearm (at 0.06 it hung 8 cm clear of the arm).
+  const g = new THREE.Group(), R = 0.2, Dp = 0.075, off = 0.018;
   const wood = C(0.32, 0.2, 0.11), back = C(0.55, 0.45, 0.33);
-  const hoop = new THREE.Mesh(new THREE.CylinderGeometry(R, R, Dp, 40, 1, true), wood); hoop.rotation.x = Math.PI / 2; hoop.position.z = 0.06; g.add(hoop);
-  const bk = new THREE.Mesh(new THREE.CircleGeometry(R * 0.98, 32), back); bk.position.z = 0.06 - Dp / 2 + 0.003; bk.rotation.y = Math.PI; g.add(bk);
+  const hoop = new THREE.Mesh(new THREE.CylinderGeometry(R, R, Dp, 40, 1, true), wood); hoop.rotation.x = Math.PI / 2; hoop.position.z = off; g.add(hoop);
+  const bk = new THREE.Mesh(new THREE.CircleGeometry(R * 0.98, 32), back); bk.position.z = off - Dp / 2 + 0.003; bk.rotation.y = Math.PI; g.add(bk);
   const face = new THREE.CircleGeometry(R * 1.02, 40);
-  face.translate(0, 0, 0.06 + Dp / 2 + 0.001);
+  face.translate(0, 0, off + Dp / 2 + 0.001);
   const uvA = face.attributes.uv;
   for (let i = 0; i < uvA.count; i++) uvA.setY(i, 1 - uvA.getY(i));
   return { frame: g, face: colourOf(face, new THREE.Color(1, 1, 1)) };

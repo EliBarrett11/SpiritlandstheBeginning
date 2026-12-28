@@ -631,6 +631,8 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 // ---------------------------------------------------------------- per-person animation state
 
 /** Step 198: who steps into their blows, keeps a distance on guard and shows each hit. */
+/** Step 198: under a chant: how long the knees take to give, and how long before it wins them they start to rise (s). */
+const HEED_SINK = 1.5, HEED_UP = 1.5;
 const MELEE = (role: number): boolean => role === ROLE_KIN || role === ROLE_SHIELD || role === ROLE_SHADE;
 /** A clip played once over the rest. `back` (step 198): a blow interrupted by a hit, taken up again in time to land. */
 interface Ov { name: string; t: number; next?: string; as?: string; dur?: number; rate?: number; amp?: number; fight?: boolean; hurt?: boolean; back?: Ov }
@@ -753,6 +755,8 @@ interface Person {
   clear: number;
   /** Step 25c: fighting (an attack order with an enemy): steps start and stop sooner (no sliding feet), turns show sooner. */
   inFight: boolean;
+  /** Step 198: how long a Truthsinger's chant has held them (s; -1: not at all). */
+  heed: number;
   /** Step 198: they were fighting when last on their feet (a Shade's dagger stays in its hand as it falls and gets up). */
   blade: boolean;
   /** Step 119: the last blow struck (never the same twice running). */
@@ -1560,7 +1564,7 @@ export class KinView {
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, hungry: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
-      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, blade: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
+      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, heed: -1, blade: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
       wading: false, sick: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
@@ -1829,13 +1833,20 @@ export class KinView {
     // Step 53 (Elliott): an Emberthrower fighting from a vessel stands in it, faces its target and throws.
     const vFight = p.ust === ALIVE && !!u.vessel && u.role === ROLE_EMBER && !!(u.foeU || u.foeB) && u.acting && (u.face[0] !== 0 || u.face[1] !== 0 || u.face[2] !== 0);
     const eveSt = p.ust !== ALIVE ? null : u.vessel ? (vFight ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : u.wildSit ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    // Step 198: under a chant (not with a shield and sword, or a drum, in hand): the knees give, they sway, and rise as it wins them.
+    p.heed = u.listen && !u.vessel && p.ust === ALIVE && u.role !== ROLE_SHIELD && this.isNew(p) ? u.listenT / 10 : -1;
+    if (p.heed >= 0) {
+      const left = (isWarrior(u) ? COMBAT.convertWarrior : COMBAT.convertKin) / 10 - p.heed;
+      if (p.heed < HEED_SINK) p.ov = p.ov?.as === 'heed-sink' ? p.ov : { name: 'kneel', t: p.heed, as: 'heed-sink', dur: HEED_SINK };
+      else if (left <= HEED_UP && p.ov?.as !== 'heed-rise') p.ov = { name: 'rise', t: HEED_UP - left, as: 'heed-rise', dur: 1.9 };
+    }
     if (u.converted !== p.converted) {
-      if (p.converted !== -2 && u.converted >= 0 && p.ust === ALIVE) this.fx.burst('puff', p.feet.clone().addScaledVector(p.dir, 1.0), 16, null, 0.8);
+      if (p.converted !== -2 && u.converted >= 0 && p.ust === ALIVE) for (const h of [0.15, 0.6, 1.05, 1.5]) this.fx.burst('spirit', p.feet.clone().addScaledVector(p.dir, h), 14, null, 0.5);
       p.converted = u.converted;
     }
     if (eveSt !== p.eveStance) {
       // Step 28: one called by Call of Kin rises from its kneel as it joins (then walks to her side).
-      if (p.eveStance === 'kneel' && !eveSt && p.ust === ALIVE && u.converted >= 0 && tick - u.converted < 5) p.ov = { name: 'rise', t: 0 };
+      if (p.eveStance === 'kneel' && !eveSt && p.ust === ALIVE && u.converted >= 0 && tick - u.converted < 5 && p.ov?.as !== 'heed-rise') p.ov = { name: 'rise', t: 0 };
       if (p.eveStance && p.stance === p.eveStance) {
         p.stance = null;
         p.faceTo = null;
@@ -3008,6 +3019,9 @@ export class KinView {
       }
       return { clip, t: p.ov!.t, hold: true };
     }
+    // Step 198: the chant in full: drum up and struck, the whole body in the beat.
+    if (clip === 'truth-chant' && file.clips['truth-call']) return { clip: 'truth-call', t: p.idleT * p.rate + p.loopOff, hold: false };
+    if (p.heed >= 0 && clip === 'kneel' && file.clips['heed-sway']) return { clip: 'heed-sway', t: Math.max(0, p.heed + this.alpha / 10 - HEED_SINK), hold: false };
     const C = file.clips[clip];
     const loopT = p.idleT * p.rate + p.loopOff;
     let t = o.t, hold = !o.loop;

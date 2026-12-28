@@ -59,7 +59,9 @@ export class Duel {
   private t0 = -1;
   private maxId = 0;
   private lastTick = -1;
-  private was: { swing: number; hp: number; state: number }[] = [];
+  private was: { swing: number; hp: number; state: number; listen: number }[] = [];
+  /** The camera on one of the two alone (0, 1), or on both (-1). */
+  private only = -1;
   /** Every blow, hit, fall and death of this fight (read by tools too). */
   readonly events: { s: number; side: number; what: string; hp: number }[] = [];
   over = false;
@@ -181,8 +183,9 @@ export class Duel {
     this.draw();
   }
 
-  view(yaw: number, pitch: number, dist: number): void {
+  view(yaw: number, pitch: number, dist: number, only = -1): void {
     this.free = true;
+    this.only = only;
     this.yaw = yaw; this.pitch = pitch; this.dist = dist;
     this.h.setView((this.spot as Spot).c.toArray() as V3, (this.spot as Spot).c.clone().add((this.spot as Spot).axis).toArray() as V3, 10);
     this.draw();
@@ -208,7 +211,7 @@ export class Duel {
       const a = fresh.find((u) => u.village === 0), b = fresh.find((u) => u.village === 1);
       if (!a || !b) return;
       this.ids = [a.id, b.id];
-      this.was = [a, b].map((u) => ({ swing: u.swing, hp: u.hp, state: u.state }));
+      this.was = [a, b].map((u) => ({ swing: u.swing, hp: u.hp, state: u.state, listen: u.listen }));
     }
     const f = this.fighters();
     const [a, b] = f;
@@ -225,11 +228,13 @@ export class Duel {
         else if (u.state === ALIVE) this.note(v, 'is back up', u.hp);
         else if (u.state === DEAD) { this.note(v, 'dies', 0); this.over = true; }
       }
+      if (u.listen && !w.listen) this.note(v, 'hears the chant and stops', u.hp);
+      if (u.village !== v && !this.over) { this.note(v, `joins the ${TRIBE[1 - v]} tribe`, u.hp); this.over = true; }
       if (u.swing !== w.swing && u.swing >= 0) {
         const side = v, hp = u.hp, id = u.id;
         requestAnimationFrame(() => requestAnimationFrame(() => this.note(side, u.role === ROLE_EMBER && u.swingKind === 1 ? 'throws fire' : u.swingKind === 2 ? 'shoves' : `strikes: ${pretty(this.h.blow(id))}`, hp)));
       }
-      w.swing = u.swing; w.hp = u.hp; w.state = u.state;
+      w.swing = u.swing; w.hp = u.hp; w.state = u.state; w.listen = u.listen;
     });
     this.bars(f);
   }
@@ -258,7 +263,7 @@ export class Duel {
   /** After the game camera: the close camera, round the middle of the two. */
   pose(c: THREE.PerspectiveCamera, rawS: number): void {
     if (!this.free || !this.spot) return;
-    const f = this.fighters().filter((u): u is Unit => !!u);
+    const f = this.fighters().filter((u, v): u is Unit => !!u && (this.only < 0 || this.only === v));
     const to = new THREE.Vector3();
     if (f.length) for (const u of f) to.add(new THREE.Vector3(...(u.p as unknown as V3)).normalize());
     else to.copy(this.midSet ? this.mid : this.spot.c);
