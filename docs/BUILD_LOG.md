@@ -4,6 +4,22 @@ Newest entry at the top.
 
 ---
 
+## Step 200: the faces of who lives in a home (2026-12-28)
+
+Elliott: "Is it possible to use the unit banner images to show the units that live in the homes and would that be better do you think?" Then: "much better! Need to add this for sure!"
+
+- Each resident over a home is now the painted face from its unit's banner, in its tribe's dress: lit when inside, dim when out and about; a dashed ring is a free place. A click still goes to that person. Medium homes show two rows of four.
+- The pictures are the banners' own (`FACES` in `src/ui/marks.ts` says which part of each shows), so nothing new is downloaded.
+- Looks only: saved matches go on.
+
+**Tests:** 1,236 passed, 16 skipped, none failed in the main run. The three worst-tick tests (under 4 ms) miss on the cloud machine, as at every step. The build passes.
+
+**Looked at:** the signs drawn from a real village by themselves, `docs/shots/step-200/faces.png`; not in the running game.
+
+**Time (minutes, about):** reading 2, coding 8, looking at it 5, tests 15. Wasted: nothing.
+
+---
+
 ## Step 199: less work per frame in big battles (2026-12-28)
 
 Elliott: "Yes please go ahead", to making big battles faster as a job of its own. Nothing looks or plays differently, and the rules did not change, so saves go on.
