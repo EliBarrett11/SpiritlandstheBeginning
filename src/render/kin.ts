@@ -631,6 +631,8 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 // ---------------------------------------------------------------- per-person animation state
 
 /** Step 198: who steps into their blows, keeps a distance on guard and shows each hit. */
+/** Step 198: how long a guard is kept once nobody is fought (s). */
+const FOUGHT_S = 1.2;
 /** Step 198: under a chant: how long the knees take to give, and how long before it wins them they start to rise (s). */
 const HEED_SINK = 1.5, HEED_UP = 1.5, HEED_UP_WARRIOR = 1.15;
 const heldBy = (role: number): string => (role === ROLE_SHIELD ? '-shield' : role === ROLE_SHADE ? '-shade' : role === ROLE_EMBER ? '-ember' : '');
@@ -679,6 +681,8 @@ interface Person {
   restSeen: number;
   /** Until when (s of this view's clock) a warrior keeps its guard up. */
   guardTo: number;
+  /** Step 198: until when they keep the fight's guard (a moment after it, and through a knock-down). */
+  foughtTo: number;
   /** Who they look at (id, or -1), for how long yet (s), and the head's turn now (left, down, to the side). */
   eyeOn: number;
   eyeT: number;
@@ -1580,7 +1584,7 @@ export class KinView {
     return {
       id, look, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(),
       groundM: 0, speed: 0, turnRate: 0, carrying: false, running: false, runW: 0, group: 0, speaking: false, listenTo: 0,
-      standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, guardTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, ranS: 0, slope: { x: 0, z: 0, drop: 0 },
+      standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, guardTo: 0, foughtTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, ranS: 0, slope: { x: 0, z: 0, drop: 0 },
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, hungry: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
@@ -2115,6 +2119,7 @@ export class KinView {
     p.inside = u.inside;
     p.inFight = u.order === ORDER_ATTACK && (!!u.foeU || !!u.foeB) && u.state === ALIVE;
     if (u.state === ALIVE && !p.gu && !p.tumble) p.blade = p.inFight;
+    if (p.inFight || (p.foughtTo > this.lookClock && (u.state !== ALIVE || p.tumble))) p.foughtTo = this.lookClock + FOUGHT_S;
     p.foeId = p.inFight ? u.foeU : 0;
     p.planted = !u.walking;
     if (u.sneak !== p.uSneak) {
@@ -2775,7 +2780,7 @@ export class KinView {
     if (f.t.still < 0.5 || f.riseT > 0) this.moving++;
     const turns = Math.min(3, Math.ceil(this.movingWas / KinView.EVERY_FRAME));
     const wait = turns > 1 && (this.frameNo + p.id) % turns !== 0;
-    if (!stepFall(f, dt, p.ust, p.secLeft, p.speed, p.feet, sc, ground, p.feet.distanceTo(cam) < KinView.FINE_GROUND_M, wait) || (p.ust === ALIVE && p.ov?.fight)) {
+    if (!stepFall(f, dt, p.ust, p.secLeft, p.speed, p.feet, sc, ground, p.feet.distanceTo(cam) < KinView.FINE_GROUND_M, wait) || (p.ust === ALIVE && (p.ov?.fight || /^ember-(hurl|over|sweep)$/.test(p.ov?.as ?? '')))) {
       p.tumble = null;
       p.gu = null;
       p.tumbleCut = true;
@@ -3128,7 +3133,7 @@ export class KinView {
   /** Step 116: this frame's way of standing (off duty, or on guard with an enemy near). */
   private standing(p: Person, clips: Record<string, any>): RestState {
     const s = p.rest;
-    const guard = p.inFight ? FIGHT_STAND[p.drawRole] ?? '' : p.guardTo > this.lookClock ? STAND_OF[p.drawRole] ?? '' : '';
+    const guard = p.inFight || p.foughtTo > this.lookClock ? FIGHT_STAND[p.drawRole] ?? '' : p.guardTo > this.lookClock ? STAND_OF[p.drawRole] ?? '' : '';
     stepRest(s, p.id, p.drawRole === ROLE_KIN && p.hungry ? HUNGRY_KIN : p.drawRole, guard, p.restSeen < this.frameNo - 1, this.lastDt * p.rate, (c) => clipSeconds(clips[c]), Math.random, p.drawRole === ROLE_KIN && p.ranS > BREATHLESS_S && Math.random() < 0.45 ? 'rest-breath' : undefined);
     p.ranS = 0;
     p.restSeen = this.frameNo;
@@ -3206,7 +3211,7 @@ export class KinView {
     const q = this.leaning(p, this.frameQuat(p, this.newQ));
     const scale = this.scaleOf(p) * (this.held.get(p.id)?.k ?? 1);
     const tf = performance.now();
-    const body = p.tumble && !this.held.has(p.id) && !V.bodiesFull ? drawFall(p.tumble, V.a, sex, q, p.feet, scale) : undefined;
+    const body = p.tumble && !this.held.has(p.id) && !V.bodiesFull ? drawFall(p.tumble, V.a, sex, q, p.feet, scale, p.foughtTo > this.lookClock ? FIGHT_STAND[p.drawRole] : '') : undefined;
     p.drawnM = p.feet.length() - R;
     if (body) this.newMs.falls += performance.now() - tf;
     let switched = this.poseSwitched(p, pose);

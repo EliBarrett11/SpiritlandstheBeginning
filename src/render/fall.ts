@@ -164,7 +164,7 @@ export function stepFall(f: Fall, dt: number, state: number, left: number, speed
 const AIM: [number, number] = [0, 0];
 
 /** The pose to draw in the person's own frame (q, feet) this frame, eased into the get-up. */
-export function drawFall(f: Fall, a: PeopleAssets, sex: Sex, q: THREE.Quaternion, feet: THREE.Vector3, scale: number): Float32Array {
+export function drawFall(f: Fall, a: PeopleAssets, sex: Sex, q: THREE.Quaternion, feet: THREE.Vector3, scale: number, guard = ''): Float32Array {
   if (f.held) return f.pose;
   if (!f.moved && f.riseT <= 0 && q.equals(f.drawnQ) && feet.equals(f.drawnFeet)) return f.pose;
   f.drawnQ.copy(q);
@@ -189,10 +189,17 @@ export function drawFall(f: Fall, a: PeopleAssets, sex: Sex, q: THREE.Quaternion
     up[o + 4] += dx;
     up[o + 6] += dz;
   }
+  // Step 198: in a fight they come up into their guard, not to a stand with the arms hanging.
+  let to = up;
+  const gw = Math.min(1, Math.max(0, f.riseT / RISE_S - 0.62) / 0.36);
+  if (gw > 0 && guard && S.start[guard] !== undefined) {
+    const g = (base + S.start[guard]) * n;
+    to = risePose(S.rig, up, clipPose(data, S.cols, g, g, 0, g, g, 0, 0, G.subarray(0, n)), gw * gw * (3 - 2 * gw), H.subarray(0, n));
+  }
   const w = Math.min(1, Math.max(0, f.riseT / (RISE_S * 0.75)));
-  return risePose(S.rig, now, up, w * w * (3 - 2 * w), f.pose);
+  return risePose(S.rig, now, to, w * w * (3 - 2 * w), f.pose);
 }
-const A = new Float32Array(64 * 8), B = new Float32Array(64 * 8);
+const A = new Float32Array(64 * 8), B = new Float32Array(64 * 8), G = new Float32Array(64 * 8), H = new Float32Array(64 * 8);
 
 /** The pose between two clips as last drawn, or standing (nobody drew them last frame). */
 export function poseOf(a: PeopleAssets, sex: Sex, L: { a: string; at: number; ah: boolean; b: string; bt: number; bh: boolean; w: number } | null): Float32Array {
