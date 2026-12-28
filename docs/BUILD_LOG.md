@@ -32,6 +32,44 @@ The first pair overlapped another program's check on the same card. The one slow
 **Tests:** 1,241 of 1,245 passed in the full run, made at low priority while another program filmed on the same PC. Three of the misses were time limits, and pass at normal priority. The fourth, `wood`'s cost per tick, passed when run alone. The three strict checks of the slowest rules step (4 ms) miss on this PC, at 4 to 6 ms with the film running; no rules file differs from main. `check:shaders`: all accepted, 16 textures at most.
 
 ---
+
+## Step 198: the sounds of what people do (2026-12-28)
+
+Elliott: "expand into Sound Effects for in game actions and events, anything else that needs sound." The rules did not change, so saves go on.
+
+- **What is heard** (`src/ui/effects.ts`: loudness, how far up it carries, how many at once): axes, hammers, the levelling jump, falling trees; feet and wading close by; blades, fists, shield blocks, blows on buildings, falls, splashes, fireballs; buildings finished, burning, fallen; her call before every spell and a sound for each of the 35 (28 as they land, 7 by what they bring); buttons, selecting, orders, plots; good news, notices, the horn when you are attacked, the omen of an enemy's big spell; victory and defeat.
+- **When** (`src/render/happenings.ts`): read from the rules' state tick by tick; nothing the player cannot see is heard (but the two spells that touch everyone). The axe keeps the rules' own count, so it is in time with the arm; hammers near the camera are in time with their clip (`kin.heard`), farther ones keep their own rhythm. After a jump of more than 40 ticks (a replay, a hidden page) it only takes note.
+- **Where**: left or right by the camera, softer farther off and higher up; at most 22 at once, a few of each kind.
+- **Settings:** a third slider, "Actions and events". It leads; the world and the music lie under it.
+- 90 sounds, 1.1 MB, calculated by `art/sound/make_sounds.py` like the rest, fetched a few at a time as a match begins.
+
+**Tests:** joined with steps 195 and 196: 1,251 of 1,252 passed; the one that missed, a speed limit in `wood.test.ts`, passed when run alone (the PC was busy). The three worst-tick tests (10a, 10b, 12a) were left out: they miss on this PC, and the rules did not change. New: `test/effects198.test.ts`. `npm run check:sound` passed whole: title, home by day and night, the shore, high above, her call, a blessing, a bolt and its blast, feet and work, silence at 0, and no missing file on any page.
+**Perf:** budget "Sound" 0.15 ms.
+
+**Time (minutes, about):** reading and planning 6, coding 8, the sounds 5, tests and checks 15.
+
+---
+
+## Step 197: the sound of the world, and music that never repeats (2026-12-28)
+
+Elliott on the ten tracks of step 192, after playing with them: not what was needed; something calm "that fits the vibe and atmosphere, but also doesn't take focus away from the player", the same for everyone, not repeating. On six lofi samples: "more like a tribal lounge than a natural ambience". On a demo of two quiet layers (https://claude.ai/artifact/QQCLYgZp4a2EQhnUWC5wpk): "I'm also really enjoying this background sound demo, this is way better than what we previously made, I love that." This step puts those two layers in the game in place of the ten tracks. The rules did not change, so saves go on.
+
+- **The world** (`src/ui/soundscape.ts`, `src/render/hearing.ts`): what is heard is what is where the camera looks. Wind everywhere, stronger over savanna and rock, in storms and from high up; leaves; birds by day, crickets and owls by night; jungle birds, cicadas and frogs in their lands; surf, waves and gulls at the shore; rivers, waterfalls and campfires on the side they are on; rain; thunder after each flash. Animals fall silent in rain. Above about 260 m only the wind is left. Fires hidden by the fog are not heard.
+- **The music**: thumb piano, balafon, hand drums, a shaker, humming voices and a wooden flute in a bright major scale, easy and unhurried. Each piece is put together as it plays (40 to 90 s, then 2 to 6 s of breath): its key, pace, tune, chords and players are drawn anew, so no two are alike however long the match. It does not follow the game or the tribe.
+- **Two rounds with Elliott** on the listening page. First, long low tones with rests of up to 100 s: "I'm just not getting the music enough" (they lay under 300 Hz, where the wind is loudest). Then brought forward: "it sounds quite depressing, the music should be more uplifting and use more tribal instruments ... more constant with shorter breaks"; "some of the world sounds are highly repetitive"; "this constant crackling sound". The crackle was single leaves in the leaves bed (4 ticks a second, everywhere) and the campfire (peaks 65 times its average): both are gone, measured at 0. Birds: 18 songs in place of 9, lower and softer, half as often, and they fall silent for a while; waves 8, jungle birds 8; every bed starts at a random place and drifts in loudness; insects 6 dB softer.
+- **All of it is calculated** (`art/sound/make_sounds.py`): no recordings and no music generator. 95 small files, 3.6 MB (the ten tracks were 19.5 MB), fetched when first needed.
+- **Settings** (title and match): Sound on or off, "The world" and "Music", each 70% at first, which is the loudness of the demo.
+- **Room on the site:** 938 MB with steps 195 and 198.
+
+**Tests:** 1,246 of 1,247 passed in the main run on Elliott's PC. The one that missed is a speed limit in `wood.test.ts` (7.0 ms a tick against 6), run while two browser checks were going. New: `test/sound197.test.ts` and `npm run check:sound`, which passed for the title, home by day and night, the shore, from high above and silence at 0, on the PC's weak graphics chip. On that chip the arena page also reported a lost graphics device while another Ultra match was open beside it; every page asked only for files the site has.
+**Perf:** the camera's place is looked at 3 times a second (budget "Sound", 0.05 ms). `npm run perf` was not run: nothing drawn has changed.
+
+How it sounds was checked by measurement only.
+
+**Time (minutes, about):** reading and planning 8, making the sounds 6, coding 10, tests and checks 12, waiting for the PC to be free 15.
+
+---
+
 ## Step 196: homes for everyone, and faster growth (2026-12-28)
 
 Part 1 of five of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4stAfoFX6aSXJ972u). Elliott: homes should belong to the population and show who lives there; and "the population growth feels too slow, it takes too much time to get available Kin to work or train, and building armies of a decent size is really difficult."
