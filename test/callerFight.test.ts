@@ -51,9 +51,15 @@ describe('Step 198: the Shaman fights with her staff', () => {
   });
 });
 const F: ClipsFile | null = existsSync('public/people/woman_clips.json') ? JSON.parse(readFileSync('public/people/woman_clips.json', 'utf8')) : null;
+it('comes down to a crouching Shade', () => {
+  const f = newCallerFight();
+  swingStaff(f, 7, 1, 0, false, { ...foe('up'), low: true });
+  expect(f.as).toMatch(/-low$/);
+  expect(struckStaff(f, 'shade-gut')).toBe(false);
+});
 describe.skipIf(!F?.clips['spirit-smash'])('Step 198: her clips', () => {
   it('land with the damage and are over before her next swing', () => {
-    for (const c of ['spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-fell'] as const) {
+    for (const c of ['spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-fell', 'spirit-smash-low', 'spirit-sweep-low', 'spirit-thrust-low'] as const) {
       expect(WOMAN_ONLY_CLIPS.has(c)).toBe(true);
       expect(F!.clips[c].prop!.hit! / F!.clips[c].fps).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);
       expect(clipSeconds(F!.clips[c])).toBeLessThan(COMBAT.callerTicks * 0.1);

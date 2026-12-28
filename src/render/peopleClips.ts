@@ -59,11 +59,11 @@ export const PEOPLE_CLIPS = [
   // Under a Truthsinger's chant: knees giving, swaying to the drum, rising changed.
   'heed-sink', 'heed-sway', 'heed-rise', 'heed-sink-shield', 'heed-sway-shield', 'heed-rise-shield', 'heed-sink-shade', 'heed-sway-shade', 'heed-rise-shade', 'heed-sink-ember', 'heed-sway-ember', 'heed-rise-ember',
   // The Shaman's staff in a fight (woman only; callerFight.ts).
-  'spirit-guard', 'spirit-advance', 'spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-fell', 'spirit-hurt-low', 'spirit-hurt-side',
+  'spirit-guard', 'spirit-advance', 'spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-smash-low', 'spirit-sweep-low', 'spirit-thrust-low', 'spirit-fell', 'spirit-hurt-low', 'spirit-hurt-side',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
-export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call', 'spirit-wind', 'spirit-ward', 'spirit-mountain', 'spirit-quake', 'spirit-level', 'spirit-rise', 'spirit-fever', 'spirit-hunger', 'spirit-swarm', 'spirit-veil', 'spirit-trance', 'spirit-raptor', 'spirit-war', 'spirit-host', 'spirit-step', 'spirit-gather', 'spirit-guard', 'spirit-advance', 'spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-fell', 'spirit-hurt-low', 'spirit-hurt-side']);
+export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call', 'spirit-wind', 'spirit-ward', 'spirit-mountain', 'spirit-quake', 'spirit-level', 'spirit-rise', 'spirit-fever', 'spirit-hunger', 'spirit-swarm', 'spirit-veil', 'spirit-trance', 'spirit-raptor', 'spirit-war', 'spirit-host', 'spirit-step', 'spirit-gather', 'spirit-guard', 'spirit-advance', 'spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-smash-low', 'spirit-sweep-low', 'spirit-thrust-low', 'spirit-fell', 'spirit-hurt-low', 'spirit-hurt-side']);
 
 /** Step 59: the clips a sick person plays 'cough' in place of (standing idle, a warrior's stand, talking, listening). */
 export function coughsFor(clip: string): boolean {

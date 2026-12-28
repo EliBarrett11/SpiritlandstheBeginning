@@ -914,7 +914,7 @@ export class KinView {
     const p = this.people.get(id);
     if (!p || p.inside) return null;
     const pose = p.tumble && p.tumble.riseT > 0.2 ? 'rising' : p.ust === DOWN ? 'lying' : p.ust === ALIVE ? 'up' : 'gone';
-    return { id, dir: p.dir, feet: p.feet, head: p.head, blow: p.blow ?? '', pose, tall: false };
+    return { id, dir: p.dir, feet: p.feet, head: p.head, blow: p.blow ?? '', pose, tall: false, low: p.drawRole === ROLE_SHADE };
   }
   boneOf(id: number, bone: string, out: THREE.Vector3): boolean {
     const p = this.people.get(id);

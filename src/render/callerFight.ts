@@ -11,6 +11,8 @@ import type { PeopleClip } from './peopleClips';
 /** Someone in a fight, as last drawn (kin.ts and caller.ts each give theirs to the other). */
 export interface Fighter {
   id: number; dir: THREE.Vector3; feet: THREE.Vector3; head: THREE.Vector3;
+  /** Fights crouched (a Shade): her blows come down to it. */
+  low?: boolean;
   /** The last blow drawn; whether it is on its feet, lies on the ground or is getting up; half as tall again (a Shaman). */
   blow: string; pose: 'up' | 'lying' | 'rising' | 'gone'; tall: boolean;
 }
@@ -22,6 +24,7 @@ export interface Fighters {
 
 /** How far in front of her feet the staff strikes as it lands (m), the bone it goes for, the body's surface in front of that. */
 const REACH: Readonly<Partial<Record<PeopleClip, { reach: number; at: string; skin: number }>>> = {
+  'spirit-smash-low': { reach: 1.85, at: 'head', skin: 0 }, 'spirit-sweep-low': { reach: 1.85, at: 'head', skin: 0.08 }, 'spirit-thrust-low': { reach: 2.0, at: 'head', skin: 0.12 },
   'spirit-smash': { reach: 1.85, at: 'head', skin: 0 }, 'spirit-sweep': { reach: 1.85, at: 'spine_04', skin: 0.1 },
   'spirit-thrust': { reach: 2.1, at: 'spine_04', skin: 0.14 }, 'spirit-fell': { reach: 1.95, at: 'spine_04', skin: 0 },
 };
@@ -51,14 +54,15 @@ export function swingStaff(f: CallerFight, id: number, swing: number, ago: numbe
     const h = Math.imul((id + 1) ^ Math.imul(swing + 7, 0x85ebca6b), 0xc2b2ae35);
     as = set[((h ^ (h >>> 15)) >>> 0) % set.length];
   }
-  f.as = f.last = as;
+  f.last = as;
+  f.as = foe?.low && as !== 'spirit-fell' ? `${as}-low` as PeopleClip : as;
   f.t = Math.max(0, ago - 0.1);
   f.hurt = null;
 }
 
-/** What a blow does to her: she gives to it, but one half-way through her own she carries through. */
+/** What a blow does to her: she gives to it, but her own, once begun, she carries through. */
 export function struckStaff(f: CallerFight, blow: string): boolean {
-  if (f.as && f.t > 0.12 && f.t < 0.6) return false;
+  if (f.as && f.t < 0.6) return false;
   f.as = null;
   f.hurt = /hook|cut|slash|sweep|slap|rap/.test(blow) ? 'spirit-hurt-side' : 'spirit-hurt-low';
   f.hurtT = 0;
