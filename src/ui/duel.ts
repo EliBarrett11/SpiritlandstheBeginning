@@ -329,8 +329,9 @@ export class Duel {
   /** After the game camera: the close camera, round the middle of the two. */
   pose(c: THREE.PerspectiveCamera, rawS: number): void {
     if (!this.free || !this.spot) return;
-    // (A battle: the middle of the fighting.)
-    const f = this.battle ? this.everyone().filter((u) => u.state === ALIVE && u.order === ORDER_ATTACK) : this.fighters().filter((u, v): u is Unit => !!u && (this.only < 0 || this.only === v));
+    // (A battle: the middle of the fighting. A Shaman who fell comes back at her own home first: not followed there.)
+    const home = this.spot.c, here = (u: Unit): boolean => new THREE.Vector3(...(u.p as unknown as V3)).normalize().distanceTo(home) * this.rM < 45;
+    const f = this.battle ? this.everyone().filter((u) => u.state === ALIVE && u.order === ORDER_ATTACK) : this.fighters().filter((u, v): u is Unit => !!u && (this.only < 0 || this.only === v) && here(u));
     const to = new THREE.Vector3();
     if (f.length) for (const u of f) to.add(new THREE.Vector3(...(u.p as unknown as V3)).normalize());
     else to.copy(this.midSet ? this.mid : this.spot.c);
