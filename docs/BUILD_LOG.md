@@ -4,6 +4,33 @@ Newest entry at the top.
 
 ---
 
+## Step 202: less work per person per frame (2026-12-28)
+
+The next cost after step 199: moving and posing hundreds of people. Nothing looks or moves differently, and the rules did not change, so saves go on.
+
+A profile of the 200 v 200 battle showed no single large cost, so this is several small ones:
+
+- **Ground under the feet:** `HeightField.groundAt` works out three corners of the ground's mesh, each with several layers of noise, up to five times a person a frame. It now keeps the corners it worked out (65,536 of them) until the ground changes. The heights are the same to the last bit (`test/groundKept202.test.ts`, also across a plot being levelled).
+- **Map markers:** each marker looked its person up by walking the whole list. They now use a table made once a tick.
+- **Falling bodies:** `unit` and `slerpish` in `tumble.ts` are written out with no throwaway arrays. 60 random falls gave the same poses to the last bit as the old code.
+- **Drawing people:** each person's turn is worked out once, no longer up to three times; the nearest-first sort reads a stored distance; screen positions share one camera matrix; the turning maths reuses its vectors.
+- **Blowholes:** their spray is placed, sent and drawn only while some is in the air.
+
+**Speed** (Elliott's PC, RTX 4070 Ti Super, 2560 x 1440, Ultra; 200 v 200, camera 40 m up, a new browser each time, the two versions in turn, three runs each):
+
+| | Step 199 | This step |
+|---|---|---|
+| Frames a second (the screen stops at 60) | 45.8, 58.4, 56.1 | 59.6, 59.6, 59.1 |
+| Processor ms (middle frame) | 19.6, 15.2, 16.1 | 14.1, 14.3, 14.7 |
+| People, ms a frame | 7.3, 5.8, 5.9 | 5.1, 4.9, 5.2 |
+| Map markers, ms a frame | 1.03, 0.91, 0.97 | 0.24, 0.23, 0.30 |
+
+The first step 199 run was slow in everything, not only in what changed here, so take 56 to 58 as its usual speed. Don't compare them with step 199's own table: the measuring script has since stopped timing every drawn object, which cost both versions some time. This is one battle spot: heavier ones, and slower PCs, will still fall below 60.
+
+**Checks:** 1,252 of 1,253 tests passed in the main run; `wood` missed its time limit there and passed when run alone. `tick10a` and `tick12a` miss their 4 ms limit on this PC (4.9 to 5.0 ms, and 5.5 ms on the first try); no rules file differs from main. Played after joining step 200: a big battle close up, people chosen, Rising Path, Fire Mountain and Whirlwind, no errors. After joining step 201: 1,257 of 1,259 passed in the main run (`wood` and `vision14c` missed their time limits there and passed alone; `tick10a` and `tick12a` as before), and Fire Mountain and a 200 v 200 battle ran at 59 to 60 fps with no errors.
+
+---
+
 ## Step 201: food and spirit for homes (2026-12-28)
 
 Part 2 of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4stAfoFX6aSXJ972u). Elliott: "I love your idea for Mana and especially as a purpose for building campfires"; food should matter more.

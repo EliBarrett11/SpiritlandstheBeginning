@@ -164,6 +164,8 @@ export const CLIFF_SHAPE_SLOPE: readonly [number, number] = [0.85, 1.5];
 
 const PAD = 2;
 const W = N + 1 + 2 * PAD;
+/** How many of the ground's corners a HeightField keeps (a power of two). */
+const KEPT = 65536;
 
 /** Catmull-Rom weights for fraction f. */
 function crw(f: number, w: number[]): void {
@@ -205,6 +207,13 @@ export class HeightField {
   private readonly rampW = [0, 0, 0, 0];
   private readonly fst: FaceST = { face: 0, s: 0, t: 0 };
 
+  /**
+   * The corners of the ground's triangles that groundAt worked out last (each person asks for the same few every frame):
+   * which corner each place holds (-1 none), and its position. Emptied when the ground changes.
+   */
+  private readonly keptKey = new Int32Array(KEPT).fill(-1);
+  private readonly keptAt = new Float64Array(KEPT * 3);
+
   constructor(terrain: Terrain) {
     this.h = Array.from({ length: 6 }, () => new Float32Array(W * W));
     this.rebuild(terrain);
@@ -215,6 +224,7 @@ export class HeightField {
    * About as costly as building a new one; the terrain view then rebuilds the chunks that changed.
    */
   rebuild(terrain: Terrain, plotPoints?: readonly Uint8Array[], ramps: RampGrid | null = this.ramps): void {
+    this.keptKey.fill(-1);
     if (plotPoints)
       for (let f = 0; f < 6; f++) {
         const p = this.plot[f];
@@ -252,6 +262,7 @@ export class HeightField {
       this.rebuild(terrain, plotPoints, ramps);
       return;
     }
+    this.keptKey.fill(-1);
     const p = this.plot[face], src = plotPoints[face];
     for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) p[j * (N + 1) + i] = src[j * (N + 1) + i];
     this.readRegion(this.h[face], this.steep[face], (i, j) => terrain.heightAt(face, i, j), I0, J0, I1, J1);
@@ -543,6 +554,19 @@ export class HeightField {
     out[o + 2] = d[2] * (R + h);
   }
 
+  /** latticeVertex, kept from the last time it was asked for. */
+  private corner(face: number, li: number, lj: number, out: Float64Array, o: number): void {
+    const key = (face * (FINE_COUNT + 1) + lj) * (FINE_COUNT + 1) + li;
+    const k = key & (KEPT - 1), a = this.keptAt, b = k * 3;
+    if (this.keptKey[k] !== key) {
+      this.latticeVertex(face, li, lj, a, b);
+      this.keptKey[k] = key;
+    }
+    out[o] = a[b];
+    out[o + 1] = a[b + 1];
+    out[o + 2] = a[b + 2];
+  }
+
   /**
    * Ground height (metres above sea level) at (face, s, t) on the finest terrain mesh: where the ray from the
    * planet centre through (face, s, t) meets the flat triangle of the finest lattice, diagonal (0,0)-(1,1), the
@@ -562,10 +586,10 @@ export class HeightField {
     const fx = S - i0;
     const fy = T - j0;
     const v = this.tri;
-    this.latticeVertex(face, i0, j0, v, 0);
-    this.latticeVertex(face, i0 + 1, j0 + 1, v, 3);
-    if (fx >= fy) this.latticeVertex(face, i0 + 1, j0, v, 6);
-    else this.latticeVertex(face, i0, j0 + 1, v, 6);
+    this.corner(face, i0, j0, v, 0);
+    this.corner(face, i0 + 1, j0 + 1, v, 3);
+    if (fx >= fy) this.corner(face, i0 + 1, j0, v, 6);
+    else this.corner(face, i0, j0 + 1, v, 6);
     // Plane of the triangle: n = (B - A) x (C - A); the ray q (unit) meets it at distance n.A / n.q.
     const ex = v[3] - v[0], ey = v[4] - v[1], ez = v[5] - v[2];
     const fx2 = v[6] - v[0], fy2 = v[7] - v[1], fz2 = v[8] - v[2];

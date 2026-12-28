@@ -1149,11 +1149,22 @@ async function boot(): Promise<void> {
     return S && S.hatchedAt < 0 && (!fogMap || world.vision.knows(playerTribe, S.point)) ? S.p : null;
   };
   const markedIds = (): Set<number> => new Set(world.units.marks.flatMap((m) => (m.tribe === PLAYER_VILLAGE % 4 ? m.ids : [])));
+  // (Everyone by id, made once a tick: the markers ask for each person every frame, and byId walks the whole list.)
+  const unitOf = new Map<number, (typeof world.units.list)[number]>();
+  let unitOfTick = -1;
+  const quickUnit = (id: number): (typeof world.units.list)[number] | undefined => {
+    if (unitOfTick !== world.tick || unitOf.size !== world.units.list.length) {
+      unitOfTick = world.tick;
+      unitOf.clear();
+      for (const u of world.units.list) unitOf.set(u.id, u);
+    }
+    return unitOf.get(id);
+  };
   const mapMarkers = new MapMarkers({
     people: () => kin.screenPositions(cam.camera, innerWidth, innerHeight),
     callers: () => callers.screenPositions(cam.camera, innerWidth, innerHeight),
     look: (id) => {
-      const u = world.units.byId(id);
+      const u = quickUnit(id);
       if (!u) return null;
       const mine = u.village === PLAYER_VILLAGE;
       if (u.role === ROLE_WANDERER) return { tribe: -1, role: 0, mine: false, caller: false };
