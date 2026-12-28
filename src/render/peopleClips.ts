@@ -57,7 +57,7 @@ export const PEOPLE_CLIPS = [
   // Blows brought down to a crouching Shade.
   'kin-hook-low', 'kin-combo-low', 'kin-upper-low', 'shield-sweep-low', 'shield-stab-low', 'shield-bash-low', 'shade-slash-low', 'shade-gut-low',
   // Under a Truthsinger's chant: knees giving, swaying to the drum, rising changed.
-  'heed-sink', 'heed-sway', 'heed-rise', 'heed-sink-shield', 'heed-sway-shield', 'heed-rise-shield',
+  'heed-sink', 'heed-sway', 'heed-rise', 'heed-sink-shield', 'heed-sway-shield', 'heed-rise-shield', 'heed-sink-shade', 'heed-sway-shade', 'heed-rise-shade',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */

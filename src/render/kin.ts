@@ -633,7 +633,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 /** Step 198: who steps into their blows, keeps a distance on guard and shows each hit. */
 /** Step 198: under a chant: how long the knees take to give, and how long before it wins them they start to rise (s). */
 const HEED_SINK = 1.5, HEED_UP = 1.5, HEED_UP_WARRIOR = 1.15;
-const heldBy = (role: number): string => (role === ROLE_SHIELD ? '-shield' : '');
+const heldBy = (role: number): string => (role === ROLE_SHIELD ? '-shield' : role === ROLE_SHADE ? '-shade' : '');
 const MELEE = (role: number): boolean => role === ROLE_KIN || role === ROLE_SHIELD || role === ROLE_SHADE;
 /** A clip played once over the rest. `back` (step 198): a blow interrupted by a hit, taken up again in time to land. */
 interface Ov { name: string; t: number; next?: string; as?: string; dur?: number; rate?: number; amp?: number; fight?: boolean; hurt?: boolean; back?: Ov }
