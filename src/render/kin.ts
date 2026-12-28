@@ -1244,7 +1244,8 @@ export class KinView {
       }
       // Ground speed (m/s), smoothed; turn rate (rad/s).
       const sp = p.p1.distanceTo(p.p0) * R * 10;
-      p.speed += (sp - p.speed) * Math.min(1, dt * 8);
+      // Step 198: running in to a fight they stop dead: down into the guard, not left on one leg as the stride dies away.
+      p.speed += (sp - p.speed) * Math.min(1, dt * (p.inFight && sp < 0.05 ? 26 : 8));
       const turn = Math.atan2(prevHead.clone().cross(p.head).dot(p.dir), prevHead.dot(p.head)) / Math.max(1e-3, dt);
       p.turnRate += (turn - p.turnRate) * Math.min(1, dt * 6);
     }
@@ -1781,7 +1782,7 @@ export class KinView {
       // Coming to a halt: the gait eases into idle.
       p.rowA = gaitA;
       p.rowB = idleRow;
-      p.blend = smooth(0, 0.4, p.modeT);
+      p.blend = smooth(0, F ? 0.24 : 0.4, p.modeT);
     } else {
       p.rowA = idleRow;
       p.rowB = this.row(p.turnSign > 0 ? 'turn-left' : 'turn-right', p.modeT, c);
