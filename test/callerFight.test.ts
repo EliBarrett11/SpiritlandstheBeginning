@@ -44,9 +44,9 @@ describe('Step 198: the Shaman fights with her staff', () => {
   it('keeps off between blows and returns to her place when it is over', () => {
     const f = newCallerFight();
     let by = 0;
-    for (let i = 0; i < 90; i++) by = stepRoom(f, 1 / 30, 1.0, null, 1.35);
+    for (let i = 0; i < 90; i++) by = stepRoom(f, 1 / 30, 1.0, null, 1.3);
     expect(by).toBeLessThan(-0.6);
-    for (let i = 0; i < 90; i++) by = stepRoom(f, 1 / 30, 0, null, 1.35);
+    for (let i = 0; i < 90; i++) by = stepRoom(f, 1 / 30, 0, null, 1.3);
     expect(Math.abs(by)).toBeLessThan(0.01);
   });
 });
