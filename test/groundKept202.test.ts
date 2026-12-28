@@ -1,4 +1,4 @@
-/** Step 201: the ground's corners are kept between questions (drawing only): the same heights to the last bit, also after the ground changes. */
+/** Step 202: the ground's corners are kept between questions (drawing only): the same heights to the last bit, also after the ground changes. */
 import { describe, expect, it } from 'vitest';
 import { generateTerrain, DEFAULT_SEED } from '../src/sim/terrain';
 import { GRID_N } from '../src/sim/planetConstants';
@@ -8,7 +8,7 @@ import { HeightField } from '../src/render/terrainMath';
 const rng = new Rng(201);
 const rand = (): number => rng.nextU32() / 4294967296;
 
-describe('step 201: ground heights kept', () => {
+describe('step 202: ground heights kept', () => {
   it('gives what a new height field gives, asked again and again, before and after a plot is levelled', () => {
     const terrain = generateTerrain(DEFAULT_SEED);
     const hf = new HeightField(terrain);

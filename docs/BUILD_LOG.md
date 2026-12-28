@@ -4,13 +4,13 @@ Newest entry at the top.
 
 ---
 
-## Step 201: less work per person per frame (2026-12-28)
+## Step 202: less work per person per frame (2026-12-28)
 
 The next cost after step 199: moving and posing hundreds of people. Nothing looks or moves differently, and the rules did not change, so saves go on.
 
 A profile of the 200 v 200 battle showed no single large cost, so this is several small ones:
 
-- **Ground under the feet:** `HeightField.groundAt` works out three corners of the ground's mesh, each with several layers of noise, up to five times a person a frame. It now keeps the corners it worked out (65,536 of them) until the ground changes. The heights are the same to the last bit (`test/groundKept201.test.ts`, also across a plot being levelled).
+- **Ground under the feet:** `HeightField.groundAt` works out three corners of the ground's mesh, each with several layers of noise, up to five times a person a frame. It now keeps the corners it worked out (65,536 of them) until the ground changes. The heights are the same to the last bit (`test/groundKept202.test.ts`, also across a plot being levelled).
 - **Map markers:** each marker looked its person up by walking the whole list. They now use a table made once a tick.
 - **Falling bodies:** `unit` and `slerpish` in `tumble.ts` are written out with no throwaway arrays. 60 random falls gave the same poses to the last bit as the old code.
 - **Drawing people:** each person's turn is worked out once, no longer up to three times; the nearest-first sort reads a stored distance; screen positions share one camera matrix; the turning maths reuses its vectors.
