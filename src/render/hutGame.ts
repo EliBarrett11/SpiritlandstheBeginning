@@ -71,7 +71,7 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       size: b.size, fromSize: b.fromSize,
       progress: b.progress / PROGRESS_FULL, finished: b.progress >= PROGRESS_FULL,
       damage: Math.min(3, Math.floor((HEALTH_FULL - b.health) / 250)),
-      // (Step 197: the windows of a home with neither food nor spirit stay dark.)
+      // (Step 201: the windows of a home with neither food nor spirit stay dark.)
       // Step 8: a Hut's fire burns while someone is home at night (the rules' clock); the Campfire and Circle are
       // round and not stretched to their plots.
       type: b.type,

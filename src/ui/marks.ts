@@ -8,8 +8,8 @@
  */
 import * as THREE from 'three/webgpu';
 import { fit } from './fit';
-import { ic, ICON_FOOD, ICON_WOOD } from './icons';
 import { TRIBE_ART } from './banners';
+import { ic, ICON_FOOD, ICON_WOOD } from './icons';
 
 export interface MarkStat { icon: string; v: string; l: string }
 export interface MarkAction {
@@ -36,7 +36,7 @@ export interface MarkSpec {
   /** Step 196: who lives in a home, one painted face each, as on the unit banners (bright: inside, dim: out), then its free places. */
   folk?: { id: number; role: number; tribe: number; name: string; inside: boolean }[];
   free?: number;
-  /** Step 197: what a home needs, each with its light on or out. */
+  /** Step 201: what a home needs, each with its light on or out. */
   needs?: { icon: string; on: boolean; l: string; tip: string }[];
   foot?: string;
   tone?: 'warn' | 'bad';

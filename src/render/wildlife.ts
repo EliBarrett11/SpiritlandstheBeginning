@@ -2238,7 +2238,10 @@ export class WildlifeView {
       mesh.updateMatrixWorld(true);
       mesh.bind(new THREE.Skeleton(bones));
       mesh.matrixAutoUpdate = false;
-      mesh.frustumCulled = false;
+      // (Left out of a view it is not in; half as far again as it stands still, for a leap or a rearing head.)
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      mesh.boundingSphere = geo.boundingSphere!.clone();
+      mesh.boundingSphere.radius *= 1.6;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.group.add(mesh);

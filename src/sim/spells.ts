@@ -218,7 +218,7 @@ export interface ManaCounts {
   idle: number;
   /** Step 196: Kin at work who have no home (half as much). */
   homeless: number;
-  /** Step 197: per cent more that working and resting Kin make for the homes they live in, summed over them. */
+  /** Step 201: per cent more that working and resting Kin make for the homes they live in, summed over them. */
   homeBonus: number;
   /** Warriors on the move, and standing. */
   warMoving: number;

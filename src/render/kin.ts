@@ -1,3 +1,4 @@
+import * as shared from './sharedUniforms';
 import * as THREE from 'three/webgpu';
 import { getFile } from './getFile';
 import * as tsl from 'three/tsl';
@@ -41,6 +42,7 @@ const {
   cameraPosition, cos, length, max, min, mix, normalize, screenCoordinate, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform,
   uniformArray, varying, vec2, vec3, vec4, storage, instanceIndex, If,
 } = tsl as any;
+const { fixedArray } = shared as any;
 
 // ---------------------------------------------------------------- assets
 
@@ -381,7 +383,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const vRN = varying(nrm);
   // Face (step 7b2): front planar through this body's eye centres, like tools/faceTextures.mjs placed the photo.
   const F = a.faceManifest;
-  const eyesU = uniformArray(a.manifest.bodies.map((b) => new THREE.Vector3(b.eyes[0], b.eyes[1], b.eyes[2])), 'vec3');
+  const eyesU = fixedArray(a.manifest.bodies.map((b) => new THREE.Vector3(b.eyes[0], b.eyes[1], b.eyes[2])), 'vec3');
   const eyeB = eyesU.element(int(body));
   const fk = float(F.eyeHalf).div(eyeB.x);
   const vF = varying(vec4(pos.x.mul(fk).add(0.5), eyeB.y.sub(pos.y).mul(fk).add(F.eyeV), body, smoothstep(0.1, 0.45, nrm.z).mul(step(eyeB.y.sub(0.2), pos.y))));
@@ -436,7 +438,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const nt = texture(a.tiles.normal, uvT).depth(layer).xy.mul(2).sub(1);
   const lum = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
   // Skin: the tone, with the photo's grain as detail only.
-  const skinTones = uniformArray(SKIN_TONES.map((h) => new THREE.Color(h)), 'color');
+  const skinTones = fixedArray(SKIN_TONES.map((h) => new THREE.Color(h)), 'color');
   // (Step 7f: iL.x = skin tone + 8 if this person wears the ochre face paint.)
   const paintOn = step(7.5, vE.w);
   const st = vE.w.sub(paintOn.mul(8));
@@ -444,7 +446,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const skinCol = mix(skinTones.element(int(sti)), skinTones.element(int(sti.add(1))), st.sub(sti));
   const skinAvg = a.tiles.manifest.materials[0].avgLinear[1];
   let col: N = skinCol.mul(clamp(lum.div(skinAvg), 0.8, 1.2));
-  const hairTones = uniformArray(HAIR_TONES.map((h) => new THREE.Color(h)), 'color');
+  const hairTones = fixedArray(HAIR_TONES.map((h) => new THREE.Color(h)), 'color');
   const hti = min(floor(hairTone), float(2));
   const hairCol = mix(hairTones.element(int(hti)), hairTones.element(int(hti.add(1))), hairTone.sub(hti));
   // Face, where no photo reaches (the sides): brows in the hair colour, lips a little darker and warmer.
@@ -503,7 +505,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   col = mix(col, hideTex.mul(vec3(0.58, 0.44, 0.32)), isPouch);
   // Cord, the tribe's woven sash, bone, turquoise, the axe.
   col = mix(col, tex.rgb.mul(vec3(0.8, 0.7, 0.58)), isCord);
-  const dyes = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
+  const dyes = fixedArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
   // The sash: plant-dyed, worn cloth (step 7b2: the dye a third greyer and darker; it read as bright new fabric).
   const dye = dyes.element(int(tribe));
   // Step 7e: the Shade and the Wanderer wear nothing dyed (their sash is plain worn cloth).
@@ -546,7 +548,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   // Hair: the card's own light and dark, in this person's hair colour; caps are opaque.
   const card = texture(a.cards, uv).depth(int(ex.x.add(0.5)));
   const cardLum = dot(card.rgb, vec3(0.2126, 0.7152, 0.0722));
-  const cardAvg = uniformArray(a.cardManifest.cards.map((c) => 0.2126 * c.avgLinear[0] + 0.7152 * c.avgLinear[1] + 0.0722 * c.avgLinear[2]), 'float');
+  const cardAvg = fixedArray(a.cardManifest.cards.map((c) => 0.2126 * c.avgLinear[0] + 0.7152 * c.avgLinear[1] + 0.0722 * c.avgLinear[2]), 'float');
   col = mix(col, hairCol.mul(clamp(cardLum.div(cardAvg.element(int(ex.x.add(0.5)))), 0.3, 2.2)), isHair);
   // Beards: some skin shows through (a short beard is never a solid black patch).
   col = mix(col, mix(skinCol.mul(0.55), col, 0.7), isKind(kind, K.beard));
@@ -1062,8 +1064,13 @@ export class KinView {
     this.group.add(this.fire.group);
   }
 
+  /** Step 198: told of an order shown on the ground, and of feet and tools as they strike near the camera (their sounds). */
+  ordered: (() => void) | null = null;
+  heard: ((what: 'step' | 'wade' | 'hammer' | 'dig', at: THREE.Vector3) => void) | null = null;
+
   /** Shows the move-target marker at a ground point (world). */
   markTarget(at: THREE.Vector3): void {
+    this.ordered?.();
     const up = at.clone().normalize();
     this.marker.position.copy(up).multiplyScalar(R + this.ground(up.x, up.y, up.z) + 0.04);
     this.marker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
@@ -2545,6 +2552,7 @@ export class KinView {
         if (crossed(x)) {
           const side = new THREE.Vector3().crossVectors(p.dir, p.head).multiplyScalar(x ? -0.11 : 0.11);
           const foot = p.feet.clone().add(side);
+          if (d < 30) this.heard?.(p.wading ? 'wade' : 'step', p.feet);
           if (p.wading) {
             this.fx.burst('drop', p.dir.clone().multiplyScalar(R).add(side), 4, p.head, 0.6);
             this.fx.ripple(foot, 0.1, 0.7, 1.1);
@@ -2818,6 +2826,8 @@ export class KinView {
   }
 
   /** Step 25c: a fight clip's contact time (s), per clip file. */
+  /** Step 198: nearer the camera than this the figures sound their own hammers; farther off happenings.ts does. */
+  static readonly HEARD_M = 45;
   private readonly contacts = new WeakMap<object, Map<string, number>>();
   private contactS(file: { clips: Record<string, any>; bones: string[] }, clip: string): number {
     let m = this.contacts.get(file);
@@ -2998,6 +3008,11 @@ export class KinView {
     if (lead.clip.startsWith('chop') && d < 45 && p.evName === lead.clip && leadF < p.evF) {
       const pl = S.chop;
       this.fx.burst('chip', p.feet.clone().addScaledVector(p.head, Math.max(0.2, pl.dist - 0.17)).addScaledVector(p.dir, pl.height), 8, null, 1);
+    }
+    // Step 198: the hammer's blow and the levelling jump's landing are heard as they are seen.
+    if (this.heard && d < KinView.HEARD_M && p.evName === lead.clip && p.acting) {
+      const dig = C?.prop?.kind === 'dust', at = dig ? C.prop.land * C.frames : lead.clip.startsWith('hammer') ? this.contactS(F, lead.clip) * C.fps : -1;
+      if (at >= 0 && (leadF >= p.evF ? p.evF < at && leadF >= at : p.evF < at || leadF >= at)) this.heard(dig ? 'dig' : 'hammer', p.feet);
     }
     p.evName = lead.clip;
     p.evF = leadF;

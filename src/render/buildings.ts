@@ -18,7 +18,7 @@ import { SIGN_ATLAS } from './tribeSigns';
 import { TRIBE_ARTS, TRIBE_ATLAS } from './tribeArt';
 import { TRIBE_HUTS } from './tribeHut';
 import { buildTribeModels, DRESSED_MODELS, DRESSED_TRIBES, TRIBE_BUILDINGS } from './tribeDress';
-import { uniform, uniformArray } from './sharedUniforms';
+import { fixedArray, uniform } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -208,8 +208,8 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const vUpDotSun = vK.w;
   const vN = vNo.xyz, vT = vTa.xyz;
 
-  const tiles = uniformArray(tex.manifest.materials.map((m) => m.tileM), 'float');
-  const dyes = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
+  const tiles = fixedArray(tex.manifest.materials.map((m) => m.tileM), 'float');
+  const dyes = fixedArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
 
   const fragKind = vA.y;
   const fp = vS.x, fdmg = vS.y, ffire = vS.z, fruin = vS.w;
@@ -468,7 +468,7 @@ function loadKitArt(): KitArt {
   const rects = TRIBE_LOOKS
     ? [...DECAL_RECTS.map(([x, y, rw, rh]) => [x, (y * 1024) / h, rw, (rh * 1024) / h]), ...TRIBE_ARTS.flatMap((a) => Object.values(a)).map(({ rect: r }) => [r[0] / w, r[1] / h, r[2] / w, r[3] / h])]
     : DECAL_RECTS;
-  return { map, rects: uniformArray(rects.map((r) => new THREE.Vector4(...r)), 'vec4'), height: TRIBE_LOOKS ? h : 1024 };
+  return { map, rects: fixedArray(rects.map((r) => new THREE.Vector4(...r)), 'vec4'), height: TRIBE_LOOKS ? h : 1024 };
 }
 
 /** 1 on thatch (shell or card) fragments. */
@@ -483,6 +483,10 @@ interface Batch {
   inst: THREE.InstancedInterleavedBuffer;
   n: number;
   triangles: number;
+  /** Where its copies stand and how far they reach (m): left out of a view that none of them is in. */
+  box: THREE.Box3;
+  reach: number;
+  partR: number;
 }
 
 const INST = ['iO', 'iX', 'iY', 'iS', 'iT'] as const;
@@ -511,13 +515,16 @@ function makeBatch(g: KitGeometry, mat: THREE.Material, name: string, layer: num
   INST.forEach((nm, k) => geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(inst, 4, k * 4)));
   geom.instanceCount = 0;
   const mesh = new THREE.Mesh(geom, mat);
-  mesh.frustumCulled = false;
+  geom.boundingSphere = new THREE.Sphere();
   mesh.castShadow = shadows;
   mesh.receiveShadow = true;
   mesh.layers.set(layer);
   mesh.name = name;
   mesh.visible = false;
-  return { mesh, geom, inst, n: 0, triangles: g.triangles };
+  let far = 0;
+  for (let k = 0; k < g.position.length; k += 3) far = Math.max(far, Math.hypot(g.position[k], g.position[k + 1], g.position[k + 2]));
+  // (A part overshoots by a tenth as it settles in; cloth blows and a quake shakes by under a metre.)
+  return { mesh, geom, inst, n: 0, triangles: g.triangles, box: new THREE.Box3(), reach: 0, partR: far * 1.25 + 2 };
 }
 
 /**
@@ -712,6 +719,8 @@ export class BuildingView {
     b.geom.instanceCount = b.n;
     b.mesh.visible = b.n > 0;
     if (b.n > 0) {
+      const ball = b.box.getBoundingSphere(b.geom.boundingSphere!);
+      ball.radius += b.reach;
       b.inst.clearUpdateRanges();
       b.inst.addUpdateRange(0, b.n * INST_STRIDE);
       b.inst.needsUpdate = true;
@@ -722,6 +731,12 @@ export class BuildingView {
     // Written in place (no temporary array: this runs for every part of every building, every frame).
     const A = b.inst.array as Float32Array;
     const o = b.n * INST_STRIDE;
+    if (b.n === 0) {
+      b.box.makeEmpty();
+      b.reach = 0;
+    }
+    b.box.expandByPoint(s.origin);
+    b.reach = Math.max(b.reach, b.partR * Math.max(1, s.scale[0], s.scale[1], s.scale[2] ?? 1));
     A[o] = s.origin.x; A[o + 1] = s.origin.y; A[o + 2] = s.origin.z; A[o + 3] = s.scale[1];
     A[o + 4] = s.x.x; A[o + 5] = s.x.y; A[o + 6] = s.x.z; A[o + 7] = s.tribe;
     A[o + 8] = s.up.x; A[o + 9] = s.up.y; A[o + 10] = s.up.z; A[o + 11] = down ? 1 : 0;

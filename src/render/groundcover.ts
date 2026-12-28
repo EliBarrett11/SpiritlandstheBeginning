@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { getFile } from './getFile';
 import {
   abs, attribute, cos, cross, dot, float, Fn, fract, int, length, max, mix, normalize, positionGeometry, pow, select, sin,
-  smoothstep, step, texture, transformNormalToView, uniformArray, uv, varying, vec2, vec3, vec4,
+  smoothstep, step, texture, transformNormalToView, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
 import { decodeBC3, decodeBC5 } from './bcDecode';
@@ -12,7 +12,7 @@ import { grassVariation } from './terrainLod';
 import { cubeToDir, dirToFace, R, valueNoise, type FaceST, type HeightField } from './terrainMath';
 import { gustAt, uWind } from './trees';
 import { grassWave, sunShade, uHere } from './weather';
-import { uniform } from './sharedUniforms';
+import { fixedArray, uniform } from './sharedUniforms';
 import { BIG_GROWS, BIG_PLACES, BIG_THIN, BLOCK, BLOCKS, bigPlantAt } from './bigPlants';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -558,7 +558,7 @@ function cardMaterial(tex: PlantTextures, end: number, windScale: number, ground
   // Ground-matched tint per card (so grass meets the ground grass texture), dry / lush variation, base darkening.
   // (A table, not a chain of selects: with 72 layers the chain nested deeper than the 127 levels WebGPU allows, and
   // Chrome refused the whole shader, so no grass clump or plant was drawn.)
-  const match: N = (uniformArray(layerMatch.map((m) => new THREE.Vector4(m.x, m.y, m.z, 0)), 'vec4').element(layer) as N).xyz;
+  const match: N = (fixedArray(layerMatch.map((m) => new THREE.Vector4(m.x, m.y, m.z, 0)), 'vec4').element(layer) as N).xyz;
   let col: N = mix(c.rgb, c.rgb.mul(match), 0.75);
   const dry = varying(ib.y);
   const lush = varying(ib.z);

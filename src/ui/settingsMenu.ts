@@ -1,5 +1,5 @@
 import { UI_SIZES } from './fit';
-import { musicRows } from './music';
+import { soundRows } from './sound';
 import { saveSettings, settings } from './settings';
 import { GATHER_ENOUGH, GATHER_NAMES } from '../sim/food';
 
@@ -111,7 +111,7 @@ export class SettingsMenu {
       si.blur();
     });
     this.el.append(size);
-    musicRows(this.el);
+    soundRows(this.el);
     this.el.append(this.graphicsSlot);
     const fs = document.createElement('button');
     fs.className = 'hud-btn';
@@ -136,8 +136,7 @@ export class SettingsMenu {
     credits.innerHTML =
       'People made with MetaHuman Creator (Epic Games).<br>' +
       'Motion: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura; CC BY 4.0) and the CMU Graphics Lab Motion Capture ' +
-      'Database (mocap.cs.cmu.edu; created with funding from NSF EIA-0196217).<br>' +
-      'Music made for this game with ACE-Step 1.5, an AI music generator.';
+      'Database (mocap.cs.cmu.edu; created with funding from NSF EIA-0196217).';
     this.el.append(credits);
     for (const t of ['pointerdown', 'pointerup', 'contextmenu', 'wheel'] as const) this.el.addEventListener(t, (e) => e.stopPropagation());
     document.body.appendChild(this.el);

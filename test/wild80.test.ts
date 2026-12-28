@@ -144,7 +144,7 @@ describe('wild men and the rival AI (step 80)', () => {
   it('a Normal rival calls wild men it finds near home', () => {
     let ids: number[] = [];
     let called = 0;
-    // (Map 5: called in its 6th minute. Step 197: on map 1 none is called within these ten minutes.)
+    // (Map 5: called in its 6th minute. Step 201: on map 1 none is called within these ten minutes.)
     runDuel(5, 6000, [1, 1], [0, 1], (w) => {
       if (!ids.length) ids = w.units.list.filter((u) => u.role === ROLE_WANDERER).map((u) => u.id);
       called = ids.map((id) => w.units.byId(id)).filter((u) => u && u.role === ROLE_KIN && u.village >= 0).length;

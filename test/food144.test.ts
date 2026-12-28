@@ -175,7 +175,7 @@ describe('step 144: gathering', () => {
     expect(perMin).toBeGreaterThan(2);
     expect(perMin).toBeLessThan(6);
     expect(carried).toBeGreaterThan(0);
-    // (Step 197: some of it has gone on to the homes.)
+    // (Step 201: some of it has gone on to the homes.)
     expect(b.id && U.foodOf(0)).toBeGreaterThan(20);
     // Another order: out of the grove, the basket gone, its place free.
     w.issue({ kind: 'moveUnits', ids: us.map((u) => u.id), target: [...U.villagePos(0)] as [number, number, number] });

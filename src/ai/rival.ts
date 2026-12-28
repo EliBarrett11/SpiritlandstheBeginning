@@ -211,7 +211,7 @@ const HOME_STORE_CM = 3500;
 /** Step 148: ticks a foe's Storehouse stands before it knows of it unseen. */
 const FOUND_TICKS = 2400;
 const STORE_CREW = 3;
-/** Step 197: this many homes with no Storehouse in reach get one of their own. */
+/** Step 201: this many homes with no Storehouse in reach get one of their own. */
 const STORE_HOMES = 3;
 /** Step 159: a Mist Veil is for at least this many of a wave, with the enemy seen within this of it (cm). */
 const VEIL_WAVE = 5;
@@ -961,7 +961,7 @@ export class Rival {
     const ripe = own.filter((b) => U.canGrow(b) && b.growT >= BUILD.growTicks[b.size] * 100).length >= 2;
     let type = -1;
     let anchor: Building | null = null;
-    // Step 197: homes with no spirit fire in reach get a Campfire, and a group of them with no Storehouse one of those.
+    // Step 201: homes with no spirit fire in reach get a Campfire, and a group of them with no Storehouse one of those.
     const bare = this.bareHomes(own);
     if (bare) [type, anchor] = bare;
     else if (full && !ripe && huts < this.tune.maxHuts) type = HUT;
@@ -1068,7 +1068,7 @@ export class Rival {
     return true;
   }
 
-  /** Step 197: what a home of its own lacks that a building beside it would give, and that home; null when none does. */
+  /** Step 201: what a home of its own lacks that a building beside it would give, and that home; null when none does. */
   private bareHomes(own: readonly Building[]): [number, Building] | null {
     const U = this.world.units, v = this.village, homes = own.filter((b) => U.capOf(b) > 0);
     const near = (a: Building, b: Building): boolean => d2(this.bPos(a), this.bPos(b)) < r2(BUILD.homeReachCm);

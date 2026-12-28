@@ -1,0 +1,747 @@
+"""Steps 197 and 198: every sound of the world, of the music and of what people do, worked out here from noise and sine waves: no recordings, nobody else's work.
+
+  python art/sound/make_sounds.py [names...]      (needs numpy, scipy, soundfile; about half a minute)
+
+Writes public/sound/*.mp3, mono (the game plays a bed twice, left and right, from two places in it, which makes it wide).
+All files are equally loud; how loud each one plays is in src/ui/soundscape.ts. Beds need no seam: the game fades one
+run into the next.
+"""
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from scipy.signal import butter, fftconvolve, sosfilt
+
+OUT = Path(__file__).resolve().parents[2] / "public" / "sound"
+SR = 44100
+REF_DB = -26
+BED_S = 26
+
+
+def secs(d):
+    return np.arange(int(d * SR)) / SR
+
+
+def band(x, lo, hi, order=2):
+    if lo and hi:
+        s = butter(order, [lo, hi], "bandpass", fs=SR, output="sos")
+    else:
+        s = butter(order, lo or hi, "highpass" if lo else "lowpass", fs=SR, output="sos")
+    return sosfilt(s, x)
+
+
+def white(r, n):
+    return r.standard_normal(n)
+
+
+def pink(r, n):
+    f = np.fft.rfft(r.standard_normal(n))
+    f /= np.sqrt(np.maximum(np.arange(len(f)), 20))
+    x = np.fft.irfft(f, n)
+    return x / x.std()
+
+
+def slow(r, d, every, lo, hi):
+    """A smooth random curve with a new height about every `every` seconds."""
+    t = secs(d)
+    i = t / every
+    a = np.floor(i).astype(int)
+    f = i - a
+    f = f * f * (3 - 2 * f)
+    p = r.uniform(lo, hi, int(d / every) + 3)
+    return p[a] * (1 - f) + p[a + 1] * f
+
+
+def far(x, r, seconds, bright, wet, tail=None):
+    """The air between the sound and the ear: soft echoes that die away."""
+    n = int(SR * seconds)
+    ir = band(white(r, n), 150, bright) * np.exp(-6.9 * np.arange(n) / n)
+    ir /= np.sqrt((ir ** 2).sum())
+    x = np.concatenate([x, np.zeros(int(SR * (seconds * 0.8 if tail is None else tail)))])
+    return x * (1 - wet * 0.5) + fftconvolve(x, ir)[: len(x)] * wet
+
+
+def put(mix, x, at, vol=1.0):
+    i = int(at * SR)
+    n = min(len(x), len(mix) - i)
+    if n > 0:
+        mix[i:i + n] += x[:n] * vol
+
+
+# ---- beds
+
+def breeze(r):
+    g = slow(r, BED_S, 6, 0.3, 1)
+    n = len(g)
+    return band(pink(r, n), 60, 260) * (0.5 + 0.5 * g) * 0.6 + band(pink(r, n), 250, 900) * g ** 2 * slow(r, BED_S, 2.2, 0.6, 1) * 0.7
+
+
+def gust(r):
+    g = slow(r, BED_S, 3.2, 0.15, 1)
+    n = len(g)
+    x = band(pink(r, n), 70, 420) * (0.4 + 0.6 * g) + band(pink(r, n), 400, 1500) * g ** 2 * 0.9
+    for f in (520, 760, 1130):  # it whistles a little over rock and grass
+        x += band(white(r, n), f * 0.96, f * 1.04) * g ** 4 * slow(r, BED_S, 1.7, 0, 1) * 0.5
+    return x
+
+
+def leaves(r):
+    # (No single leaves: Elliott heard them as a constant crackle.)
+    g = slow(r, BED_S, 5, 0.15, 1) ** 1.4
+    n = len(g)
+    return (band(pink(r, n), 700, 2600) + band(white(r, n), 1500, 3800) * 0.12) * g * slow(r, BED_S, 1.1, 0.75, 1)
+
+
+def sea(r):
+    n = len(secs(BED_S))
+    return band(pink(r, n), 60, 420) * slow(r, BED_S, 3.5, 0.55, 1) + band(white(r, n), 500, 2600) * slow(r, BED_S, 2.4, 0.2, 1) * 0.1
+
+
+def bubbles(r, d, per_s, lo, hi):
+    x = np.zeros(int(d * SR))
+    for _ in range(int(per_s * d)):
+        f, k = np.exp(r.uniform(np.log(lo), np.log(hi))), r.uniform(0.012, 0.05)
+        t = secs(k * 4)
+        put(x, np.sin(2 * np.pi * (f * t + f * r.uniform(1, 5) * t * t)) * np.exp(-t / k) * np.minimum(1, t / 0.002), r.uniform(0, d - 0.3), r.uniform(0.1, 1) ** 2)
+    return x
+
+
+def river(r):
+    n = len(secs(BED_S))
+    return band(pink(r, n), 200, 1100) * slow(r, BED_S, 1.2, 0.7, 1) * 0.5 + band(white(r, n), 1200, 4200) * slow(r, BED_S, 0.8, 0.5, 1) * 0.12 + bubbles(r, BED_S, 42, 350, 1500) * 0.55
+
+
+def fall(r):
+    n = len(secs(BED_S))
+    return band(pink(r, n), 55, 700) * slow(r, BED_S, 1.5, 0.85, 1) + band(white(r, n), 700, 6000) * slow(r, BED_S, 0.6, 0.8, 1) * 0.3
+
+
+def rain(r):
+    n = len(secs(BED_S))
+    x = band(white(r, n), 900, 8000) * slow(r, BED_S, 3, 0.8, 1) * 0.35
+    for lo, hi, per_s, size in ((1800, 5200, 260, 0.5), (700, 1800, 45, 0.8)):  # drops on leaves, and on hides and wood
+        for _ in range(int(per_s * BED_S)):
+            t = secs(r.uniform(0.004, 0.016))
+            put(x, np.sin(2 * np.pi * r.uniform(lo, hi) * t) * np.exp(-t * 5 / t[-1]), r.uniform(0, BED_S - 0.1), r.uniform(0.2, 1) ** 2 * size)
+    return x
+
+
+def fire(r):
+    # A low, soft flutter, and now and then a small dull pop: no crackle.
+    n = len(secs(BED_S))
+    x = band(pink(r, n), 60, 300) * slow(r, BED_S, 0.3, 0.55, 1) + band(pink(r, n), 300, 900) * slow(r, BED_S, 0.22, 0.2, 0.6) * 0.35
+    t = 0.5
+    while t < BED_S - 0.3:
+        u = secs(0.09)
+        put(x, np.sin(2 * np.pi * r.uniform(260, 620) * u) * np.exp(-u / 0.018) * np.minimum(1, u / 0.003), t, r.uniform(0.1, 0.4))
+        t += r.uniform(0.7, 2.8)
+    return x
+
+
+def crickets(r):
+    t = secs(BED_S)
+    x = np.zeros(len(t))
+    for _ in range(9):
+        f, rate, chirps, ph = r.uniform(3000, 4100), r.uniform(20, 28), r.uniform(0.35, 1.1), r.uniform(0, 1)
+        call = band((((t * chirps + ph + 0.02 * np.sin(t * 0.7 + ph * 9)) % 1) < r.uniform(0.25, 0.5)).astype(float), None, 40)
+        x += np.sin(2 * np.pi * f * t) * np.maximum(0, np.sin(2 * np.pi * rate * t)) ** 1.5 * call * slow(r, BED_S, 9, 0.2, 1) * r.uniform(0.2, 1) ** 1.5
+    return far(x, r, 0.9, 6000, 0.4, 0)
+
+
+def cicadas(r):
+    t = secs(BED_S)
+    x = np.zeros(len(t))
+    for _ in range(5):
+        f, rate = r.uniform(4200, 6400), r.uniform(70, 120)
+        x += band(white(r, len(t)), f * 0.93, f * 1.07) * (0.55 + 0.45 * np.sin(2 * np.pi * rate * t)) * slow(r, BED_S, r.uniform(3, 6), 0, 1) ** 2 * r.uniform(0.3, 1)
+    return far(x, r, 0.7, 6000, 0.35, 0)
+
+
+# ---- now and then
+
+def wave(r):
+    d = r.uniform(7, 9)
+    u = secs(d) / d
+    n = len(u)
+    env = np.where(u < 0.32, (u / 0.32) ** 2.2, np.exp(-4.2 * (u - 0.32))) * np.minimum(1, (1 - u) * 6)
+    hiss = np.exp(-((u - 0.42) / 0.2) ** 2) + 0.4 * np.exp(-((u - 0.66) / 0.14) ** 2)
+    return band(pink(r, n), 90, 600) * env + band(white(r, n), 900, 5200) * hiss * env * 0.24 + bubbles(r, d, 30, 900, 2600)[:n] * hiss * env * 0.12
+
+
+def note(f0, f1, d, wob=0.0, rate=30, bend=0.0, rough=0.12):
+    u = secs(d) / d
+    f = f0 + (f1 - f0) * u + bend * np.sin(np.pi * u) + wob * np.sin(2 * np.pi * rate * u * d)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    return (np.sin(ph) + rough * np.sin(2 * ph) + rough * 0.4 * np.sin(3 * ph)) * np.sin(np.pi * u) ** 1.2
+
+
+def song(parts, r, room=1.6, bright=4500, wet=0.5):
+    x = np.zeros(int((max(at + len(p) / SR for p, at in parts) + 0.05) * SR))
+    for p, at in parts:
+        put(x, p, at, r.uniform(0.75, 1))
+    return far(x, r, room, bright, wet)
+
+
+def songbird(r):
+    """Eight kinds of singer, low and soft enough to live with; each file is another bird with another song."""
+    kind = r.integers(8)
+    k = r.uniform(0.8, 1.05)
+    if kind == 0:
+        return song([(note(2700 * k, r.uniform(2000, 2300) * k, 0.22), i * r.uniform(0.34, 0.42)) for i in range(r.integers(2, 4))], r, 2)
+    if kind == 1:  # a soft trill
+        return song([(note(2900 * k, 3150 * k, 0.07, 120, 30), i * 0.12) for i in range(r.integers(4, 8))], r, 2)
+    if kind == 2:
+        return song([(note(1700 * k, 1950 * k, 0.4, 20, 7), 0), (note(1950 * k, 1500 * k, 0.6, 20, 7), 0.5)], r, 2.2)
+    if kind == 3:  # a dove
+        return song([(note(520 * k, 560 * k, d, 6, 9, 30, 0.2), at) for d, at in ((0.22, 0), (0.6, 0.34), (0.4, 1.2), (0.4, 1.8))], r, 2, 2500)
+    if kind == 4:  # two notes, up
+        return song([(note(1500 * k, 1520 * k, 0.3), 0), (note(2000 * k, 2020 * k, 0.5), 0.38)], r, 2.4)
+    if kind == 5:  # a thrush: a few clear notes, no two alike
+        at = np.cumsum(r.uniform(0.25, 0.5, 5))
+        return song([(note(*(r.uniform(1500, 2700, 2) * k), r.uniform(0.14, 0.32), bend=r.uniform(-150, 250)), t) for t in at], r, 2.6, 4000, 0.6)
+    if kind == 6:  # one long falling whistle
+        return song([(note(2400 * k, 1500 * k, 0.9, 12, 6), 0)], r, 2.6, 4000, 0.6)
+    at = np.cumsum(r.uniform(0.12, 0.3, r.integers(5, 9)))
+    return song([(note(*(r.uniform(1900, 3100, 2) * k), r.uniform(0.08, 0.18), bend=r.uniform(-200, 300)), t) for t in at], r, 2.2)
+
+
+def junglebird(r):
+    k = r.uniform(0.85, 1.15)
+    if r.random() < 0.5:  # a rising whoop, over and over
+        return song([(note(620 * k, (980 + 60 * i) * k, 0.24, bend=120, rough=0.3), i * 0.34) for i in range(r.integers(3, 6))], r, 2.2, 3500, 0.6)
+    return song([(note(2600 * k, 1500 * k, 0.5, 60, 18, rough=0.2), 0), (note(1700 * k, 2500 * k, 0.3), 0.62)], r, 2.2, 4000, 0.6)
+
+
+def gull(r):
+    k, parts, t = r.uniform(0.9, 1.1), [], 0.0
+    for i in range(r.integers(2, 5)):
+        d = r.uniform(0.22, 0.42)
+        parts.append((note(1150 * k, 820 * k, d, 35, 45, 330, 0.7), t))
+        t += d + r.uniform(0.06, 0.16)
+    return song(parts, r, 1.4, 4500, 0.5)
+
+
+def hawk(r):
+    return song([(note(2900 * r.uniform(0.95, 1.05), 1900, 1.1, 90, 60, 250, 0.45), 0)], r, 2.8, 4500, 0.65)
+
+
+def owl(r):
+    k = r.uniform(0.9, 1.1)
+    return song([(note(330 * k, 315 * k, d, 4, 6, 18, 0.25), at) for d, at in ((0.32, 0), (0.16, 0.55), (0.16, 0.8), (0.75, 1.1))], r, 2.4, 2500, 0.6)
+
+
+def frog(r):
+    k, parts = r.uniform(0.8, 1.25), []
+    for i in range(r.integers(2, 5)):
+        t = secs(0.26)
+        pulses = np.maximum(0, np.sin(2 * np.pi * 26 * k * t)) ** 3
+        parts.append(((np.sin(2 * np.pi * 480 * k * t) + 0.5 * np.sin(2 * np.pi * 960 * k * t)) * pulses * np.sin(np.pi * t / t[-1]), i * r.uniform(0.42, 0.5)))
+    return song(parts, r, 0.9, 3000, 0.35)
+
+
+def thunder(r):
+    d = r.uniform(7, 9)
+    t = secs(d)
+    n = len(t)
+    roll = np.zeros(n)
+    for _ in range(r.integers(7, 12)):
+        a = r.exponential(1.3)
+        roll += np.exp(-np.maximum(0, t - a) / r.uniform(0.35, 0.9)) * np.clip((t - a) / 0.07, 0, 1) * r.uniform(0.3, 1)
+    x = band(pink(r, n), 28, 160) * roll + band(pink(r, n), 150, 700) * roll * np.exp(-t / 1.6) * 0.5
+    return x * np.minimum(1, (d - t) / 2.5)
+
+
+# ---- the music: thumb piano, balafon, hand drums, a shaker, humming voices and a wooden flute, in a bright five-note scale
+
+def hz(note_):
+    return 440 * 2 ** ((note_ - 69) / 12)
+
+
+def tone(r, note_):
+    d = 8.0
+    t = secs(d)
+    env = np.minimum(1, t / 1.6) * np.minimum(1, (d - t) / 4.5) ** 1.3
+    x = np.zeros(len(t))
+    for _ in range(3):
+        at = np.arange(0, d + 3, 2.5)
+        ph = 2 * np.pi * np.cumsum(hz(note_) * (1 + r.normal(0, 0.0014) + np.interp(t, at, r.normal(0, 0.0016, len(at))))) / SR + r.uniform(0, 6.28)
+        swell = 0.75 + 0.25 * np.sin(2 * np.pi * t / r.uniform(7, 13) + r.uniform(0, 6.28))
+        for k in range(1, 9):
+            x += np.sin(k * ph) * swell * np.exp(-(k - 1) / (2.6 * (0.7 + 0.3 * np.sin(2 * np.pi * t / 17)))) / k ** 0.35
+    return far(band(x * env, 45, 2600, 1), r, 2, 2400, 0.35, 1.2)
+
+
+def flute(r, notes):
+    d = sum(x[1] for x in notes)
+    n = int(d * SR)
+    pitch, env, at = np.full(n, float(notes[-1][0])), np.zeros(n), 0.0
+    for m, sec in notes:
+        i = int(at * SR)
+        u = np.arange(min(int(sec * SR), n - i)) / SR
+        pitch[i:i + len(u)] = m - 0.5 * np.exp(-u / 0.05)
+        env[i:i + len(u)] = np.minimum(1, u / 0.12) * (0.8 + 0.2 * np.exp(-u / 0.8)) * np.clip((sec - u) / min(0.35, sec / 2), 0, 1) ** 0.8
+        at += sec
+    pad = 700
+    pitch = np.convolve(np.pad(pitch, pad, "edge"), np.ones(2 * pad + 1) / (2 * pad + 1), "valid")
+    t = np.arange(n) / SR
+    vib = np.sin(2 * np.pi * 4.6 * t) * np.interp(t, [0, 0.8, 2.2], [0, 0, 1])
+    f = hz(pitch + 0.13 * vib)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x = np.sin(ph) + 0.22 * np.sin(2 * ph) + 0.1 * np.sin(3 * ph) + 0.03 * np.sin(4 * ph)
+    mid = float(np.median(f))
+    breath = band(white(r, n), mid * 0.8, mid * 2.6) * 0.35 + band(white(r, n), 2000, 5000) * 0.05
+    return far((x * (1 + 0.12 * vib) + breath) * env, r, 3, 3000, 0.5, 2)
+
+
+FLUTES = [
+    ((69, .9), (71, .5), (74, 2.6)), ((66, .6), (69, .6), (71, .6), (69, 2.6)), ((74, 1.1), (71, .5), (69, .6), (71, 2.4)), ((62, .6), (66, .6), (69, 2.8)),
+    ((69, .5), (71, .5), (74, .9), (76, .5), (74, 2.4)), ((78, 1.2), (76, .5), (74, 2.6)), ((71, .6), (69, .6), (66, .7), (69, 2.6)), ((64, .6), (66, .6), (69, .6), (71, 2.5)),
+    ((74, .5), (76, .5), (78, 2.6)), ((69, 1.4), (74, 2.6)), ((66, .5), (64, .5), (62, .7), (66, 2.4)), ((71, .7), (74, .7), (76, .5), (74, 2.4)),
+]
+
+
+def struck(r, freqs, decays, vols, d):
+    t = secs(d)
+    return sum(v * np.sin(2 * np.pi * f * t + r.uniform(0, 0.6)) * np.exp(-t / k) for f, k, v in zip(freqs, decays, vols)) * np.minimum(1, t / 0.002)
+
+
+def kalimba(r, m):
+    f = hz(m)
+    x = struck(r, [f, f * 1.003, f * 2, f * 5.4], [0.85, 0.7, 0.3, 0.05], [1, 0.4, 0.14, 0.1], 2.6)
+    return far(x + struck(r, [190], [0.03], [0.18], 2.6), r, 1.4, 3500, 0.32)
+
+
+def balafon(r, m):
+    f = hz(m)
+    x = struck(r, [f, f * 3.98, f * 9.2], [0.42, 0.09, 0.03], [1, 0.22, 0.07], 1.6)
+    return far(x + band(white(r, len(x)), 300, 1500) * np.exp(-secs(1.6) / 0.012) * 0.12, r, 1.2, 3000, 0.3)
+
+
+def handdrum(r, low):
+    t = secs(1.0)
+    k = r.uniform(0.97, 1.03)
+    if low:
+        x = np.sin(2 * np.pi * (84 * k * t + 0.9 * (1 - np.exp(-t / 0.03)))) * np.exp(-t / 0.2)
+        return far(x + band(white(r, len(t)), 150, 900) * np.exp(-t / 0.014) * 0.35, r, 1.3, 2200, 0.3)
+    x = struck(r, [205 * k, 318 * k, 455 * k], [0.09, 0.06, 0.04], [1, 0.6, 0.35], 1.0)
+    return far(x + band(white(r, len(t)), 500, 2600) * np.exp(-t / 0.012) * 0.35, r, 1.3, 2800, 0.3)
+
+
+def shaker(r):
+    t = secs(0.3)
+    return far(band(white(r, len(t)), 2200, 5200) * np.minimum(1, t / 0.03) * np.exp(-np.maximum(0, t - 0.03) / 0.035), r, 0.8, 4500, 0.25)
+
+
+def hum(r, m):
+    """A few people humming one warm note, mouths half open."""
+    d = 7.5
+    t = secs(d)
+    x = np.zeros(len(t))
+    for _ in range(5):
+        f = hz(m + r.normal(0, 0.06)) * (1 + 0.004 * np.sin(2 * np.pi * r.uniform(4.4, 5.4) * t + r.uniform(0, 6)))
+        ph = 2 * np.pi * np.cumsum(f) / SR + r.uniform(0, 6)
+        x += sum(np.sin(k * ph) / k ** 1.2 for k in range(1, 8))
+    x = band(x, 160, 700) + band(x, 700, 1300) * 0.35
+    return far(x * np.minimum(1, t / 1.6) * np.minimum(1, (d - t) / 2.6), r, 2.4, 2600, 0.4)
+
+
+# ---- step 198: what people do and what happens (src/ui/effects.ts)
+
+def ring(r, freqs, decays, d, vols=None):
+    """Something struck: its own tones dying away."""
+    t = secs(d)
+    x = np.zeros(len(t))
+    for i, (f, k) in enumerate(zip(freqs, decays)):
+        x += np.sin(2 * np.pi * f * t + r.uniform(0, 1)) * np.exp(-t / k) * (vols[i] if vols else 1 / (i + 1))
+    return x * np.minimum(1, t / 0.0008)
+
+
+def tick(r, lo, hi, k, d=0.4):
+    t = secs(d)
+    return band(white(r, len(t)), lo, hi) * np.exp(-t / k) * np.minimum(1, t / 0.0005)
+
+
+def swish(r, d, lo, hi, peak=0.5, sharp=2):
+    """Something going by: noise that rises in pitch and falls again."""
+    u = secs(d) / d
+    n = len(u)
+    env = np.where(u < peak, (u / peak) ** sharp, ((1 - u) / (1 - peak)) ** sharp)
+    return band(pink(r, n), lo, (lo + hi) / 2) * env + band(white(r, n), (lo + hi) / 2, hi) * env ** 2 * 0.4
+
+
+def add(*parts):
+    """Sounds laid together: (sound, when, how loud)."""
+    x = np.zeros(int(max(at * SR + len(p) for p, at, _ in parts)) + 1)
+    for p, at, v in parts:
+        put(x, p, at, v)
+    return x
+
+
+def crumble(r, d, per_s, lo, hi, fade=1.0):
+    """Many small knocks, fewer and fewer."""
+    x = np.zeros(int(d * SR))
+    for _ in range(int(per_s * d)):
+        at = d * r.random() ** (1 + fade)
+        put(x, ring(r, np.exp(r.uniform(np.log(lo), np.log(hi), 2)), r.uniform(0.01, 0.05, 2), 0.2) + tick(r, lo, hi * 3, 0.008, 0.2) * 0.4, min(at, d - 0.2), r.uniform(0.1, 1) ** 2)
+    return x
+
+
+def chop(r):
+    k = r.uniform(0.9, 1.12)
+    return far(ring(r, [210 * k, 390 * k, 640 * k, 1150 * k], [0.06, 0.05, 0.03, 0.018], 0.35, [1, 0.8, 0.5, 0.35]) + tick(r, 900, 5000, 0.012) [: int(0.35 * SR)] * 0.9, r, 0.7, 3500, 0.3)
+
+
+def hammer(r):
+    k = r.uniform(0.88, 1.15)
+    return far(ring(r, [330 * k, 545 * k, 910 * k], [0.05, 0.035, 0.02], 0.3, [1, 0.7, 0.4]) + tick(r, 600, 3000, 0.008)[: int(0.3 * SR)] * 0.5, r, 0.6, 3200, 0.28)
+
+
+def dig(r):
+    return far(add((ring(r, [r.uniform(80, 100)], [0.05], 0.3), 0, 0.7), (tick(r, 400, 2600, 0.05), 0, 0.9), (crumble(r, 0.4, 40, 500, 1600), 0.05, 0.12)), r, 0.4, 2500, 0.2)
+
+
+def timber(r):
+    # (As felling.ts draws it: half a second of creaking, a second and a half of falling, then the ground.)
+    d = 2.0
+    t = secs(d)
+    x = np.zeros(int(4.2 * SR))
+    at = 0.0
+    while at < 0.95:
+        put(x, ring(r, [r.uniform(240, 420), r.uniform(600, 900)], [0.02, 0.012], 0.12), at, r.uniform(0.2, 0.7))
+        at += r.uniform(0.015, 0.07)
+    put(x, tick(r, 500, 4500, 0.05), 0.5, 1.0)
+    put(x, band(white(r, len(t)), 700, 5000) * np.clip((t - 0.5) / 1.5, 0, 1) ** 2.2, 0, 0.55)
+    put(x, ring(r, [48, 74, 118], [0.35, 0.22, 0.12], 1.4), 2.0, 2.6)
+    put(x, band(white(r, SR), 400, 5000) * np.exp(-secs(1) / 0.22), 2.0, 0.9)
+    put(x, crumble(r, 1.4, 35, 300, 1500), 2.05, 0.7)
+    return far(x, r, 1.6, 2500, 0.35)
+
+
+def step(r):
+    return add((tick(r, 90, 500, 0.03, 0.18), 0, 1), (tick(r, 1200, 4500, 0.025, 0.18), 0.015, 0.25))
+
+
+def wade(r):
+    return add((swish(r, 0.4, 300, 2600, 0.25), 0, 1), (bubbles(r, 0.5, 45, 500, 1800), 0, 0.5))
+
+
+def cut(r):
+    k = r.uniform(0.9, 1.1)
+    return far(add((swish(r, 0.16, 900, 5000, 0.8, 2), 0, 0.5), (tick(r, 300, 2600, 0.03), 0.13, 1.1), (ring(r, [95 * k, 160 * k], [0.05, 0.04], 0.3), 0.13, 0.9),
+                   (ring(r, [1850 * k, 2740 * k, 4100 * k], [0.09, 0.06, 0.04], 0.35), 0.13, 0.16)), r, 0.6, 3500, 0.22)
+
+
+def thump(r):
+    k = r.uniform(0.85, 1.15)
+    return far(add((swish(r, 0.12, 300, 1600, 0.8), 0, 0.35), (ring(r, [82 * k, 160 * k, 330 * k], [0.05, 0.05, 0.035], 0.35, [0.7, 0.8, 0.6]), 0.1, 1.2), (tick(r, 400, 2600, 0.02), 0.1, 1.5)), r, 0.5, 2500, 0.2)
+
+
+def shield(r):
+    k = r.uniform(0.9, 1.12)
+    return far(add((ring(r, [175 * k, 290 * k, 470 * k, 820 * k], [0.12, 0.09, 0.06, 0.03], 0.5, [1, 0.8, 0.6, 0.4]), 0, 1), (tick(r, 800, 5000, 0.01), 0, 0.8)), r, 0.8, 3500, 0.3)
+
+
+def hew(r):
+    return far(add((chop(r), 0, 1), (crumble(r, 0.5, 40, 300, 1400), 0.03, 0.5)), r, 0.6, 3000, 0.2)
+
+
+def body(r):
+    return far(add((ring(r, [68, 125, 260], [0.06, 0.05, 0.03], 0.4), 0, 1), (tick(r, 300, 2200, 0.045), 0, 1.1), (tick(r, 200, 1500, 0.06), 0.11, 0.35)), r, 0.4, 2000, 0.2)
+
+
+def splash(r):
+    return far(add((swish(r, 0.9, 250, 4500, 0.08, 1.8), 0, 1), (ring(r, [90], [0.08], 0.3), 0, 0.6), (bubbles(r, 1.3, 60, 350, 1700), 0.1, 0.7)), r, 0.9, 3500, 0.3)
+
+
+def hurl(r):
+    t = secs(0.8)
+    roar_ = band(pink(r, len(t)), 90, 700) * (0.7 + 0.3 * np.sin(2 * np.pi * 23 * t)) * np.minimum(1, t / 0.05) * np.exp(-t / 0.3)
+    return far(add((roar_, 0, 1), (swish(r, 0.5, 500, 3500, 0.3), 0, 0.5)), r, 0.7, 2500, 0.25)
+
+
+def blast(r):
+    t = secs(1.6)
+    n = len(t)
+    boom = np.sin(2 * np.pi * (45 * t + 2.2 * (1 - np.exp(-t / 0.05)))) * np.exp(-t / 0.28)
+    return far(boom * 1.3 + band(pink(r, n), 60, 900) * np.exp(-t / 0.22) + band(white(r, n), 900, 5000) * np.exp(-t / 0.07) * 0.5 + crumble(r, 1.6, 30, 400, 2500) * 0.25, r, 1.6, 1800, 0.35)
+
+
+def raised(r):
+    # The last pegs driven home, then the people's low drum and a call on the horn.
+    return far(add((hammer(r), 0, 0.7), (hammer(r), 0.22, 0.8), (drumhit(r, 70), 0.55, 1), (drumhit(r, 70), 0.85, 0.8), (horn(r, [(50, 0.5), (57, 1.1)]), 0.9, 0.6)), r, 1.6, 2500, 0.35)
+
+
+def collapse(r):
+    return far(add((crumble(r, 0.5, 60, 200, 900, 0), 0, 0.5), (ring(r, [42, 66, 104], [0.5, 0.3, 0.16], 1.8), 0.4, 1.8), (band(pink(r, 2 * SR), 60, 1400) * np.exp(-secs(2) / 0.5), 0.4, 0.8), (crumble(r, 2.4, 45, 180, 1300), 0.4, 1)), r, 1.6, 2200, 0.35)
+
+
+def alight(r):
+    t = secs(1.8)
+    return far(band(pink(r, len(t)), 70, 900) * np.minimum(1, t / 0.35) ** 2 * np.exp(-np.maximum(0, t - 0.35) / 0.5) + crumble(r, 1.8, 30, 900, 4000, 0) * 0.35, r, 0.9, 2500, 0.25)
+
+
+def voices(r, notes, d, low, bright):
+    """Many throats on one breath: a low hum with the mouth slowly opened."""
+    t = secs(d)
+    x = np.zeros(len(t))
+    for m in notes:
+        for _ in range(4):
+            f = hz(m + r.normal(0, 0.09)) * (1 + 0.006 * np.sin(2 * np.pi * r.uniform(4.2, 5.6) * t + r.uniform(0, 6)))
+            ph = 2 * np.pi * np.cumsum(f) / SR + r.uniform(0, 6)
+            x += sum(np.sin(k * ph) / k for k in range(1, 9))
+    open_ = np.sin(np.pi * np.minimum(1, t / d))
+    return band(x, low, low * 2.2) * 0.8 + band(x, bright * 0.8, bright * 1.25) * open_ * 0.6
+
+
+def call(r):
+    d = 1.5
+    t = secs(d)
+    env = np.minimum(1, t / 0.12) * np.minimum(1, (d - t) / 0.6)
+    a, b = (50, 57) if r.random() < 0.5 else (53, 60)
+    rise = band(white(r, len(t)), 1500, 5000) * (t / d) ** 2 * np.minimum(1, (d - t) / 0.3)
+    return far(voices(r, (a, b), d, 180, 900) * env * 0.12 + rise * 0.25, r, 2.2, 3000, 0.45)
+
+
+def earth(r):
+    d = 6.6
+    t = secs(d)
+    n = len(t)
+    env = np.minimum(1, t / 0.5) * np.minimum(1, (d - t) / 1.8)
+    shake = 0.55 + 0.45 * np.abs(slow(r, d, 0.09, -1, 1))[:n]
+    return far((band(pink(r, n), 24, 130) * 1.3 + band(pink(r, n), 120, 650) * 0.4) * env * shake + crumble(r, d, 22, 120, 900, 0.3) * 0.9, r, 1.5, 1500, 0.3, 0.4)
+
+
+def water(r):
+    d = 4.5
+    t = secs(d)
+    n = len(t)
+    env = np.minimum(1, t / 0.6) ** 1.5 * np.exp(-np.maximum(0, t - 0.8) / 1.3)
+    return far((band(pink(r, n), 50, 700) + band(white(r, n), 700, 5000) * 0.25) * env + bubbles(r, d, 60, 250, 1400) * env * 0.6, r, 1.4, 3000, 0.3, 0.6)
+
+
+def twister(r):
+    d = 7.0
+    t = secs(d)
+    n = len(t)
+    turn = 0.6 + 0.4 * np.sin(2 * np.pi * (1.1 * t + 0.1 * np.sin(t)))
+    x = band(pink(r, n), 40, 350) * turn + band(pink(r, n), 350, 1400) * turn ** 2 * 0.7
+    for f in (310, 470):
+        x += band(white(r, n), f * 0.94, f * 1.06) * turn ** 3 * 1.2
+    return x * np.minimum(1, t / 1.0) * np.minimum(1, (d - t) / 1.0)
+
+
+def embers(r):
+    d = 7.0
+    t = secs(d)
+    x = band(pink(r, len(t)), 45, 500) * slow(r, d, 0.4, 0.6, 1)[: len(t)] * 0.8
+    for _ in range(22):
+        put(x, hurl(r), r.uniform(0, d - 1.3), r.uniform(0.2, 0.7))
+    return x * np.minimum(1, t / 0.8) * np.minimum(1, (d - t) / 1.0)
+
+
+def swarm(r):
+    d = 5.4
+    t = secs(d)
+    x = np.zeros(len(t))
+    for _ in range(14):
+        f = r.uniform(150, 260) * (1 + 0.12 * slow(r, d, 0.35, -1, 1)[: len(t)])
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        x += sum(np.sin(k * ph) / k for k in range(1, 8)) * slow(r, d, 0.5, 0, 1)[: len(t)] ** 2
+    return band(x, 180, 3200) * np.minimum(1, t / 0.7) * np.minimum(1, (d - t) / 0.8)
+
+
+def glide(f0, f1, d, k):
+    t = secs(d)
+    f = f1 + (f0 - f1) * np.exp(-t / k)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR)
+
+
+def bolt(r):
+    t = secs(0.9)
+    x = sum(glide(1500 * k, 260 * k, 0.9, 0.16) for k in (1, 1.51, 2.03)) * np.exp(-t / 0.2) * 0.4
+    return far(add((x, 0, 1), (tick(r, 1200, 7000, 0.05), 0, 0.8), (swish(r, 0.7, 400, 4000, 0.2), 0, 0.8)), r, 1.3, 4000, 0.4)
+
+
+def spear(r):
+    x = np.zeros(int(3.2 * SR))
+    at = 0.0
+    for _ in range(9):  # the crack is many cracks
+        put(x, tick(r, 900, 9000, r.uniform(0.008, 0.03)), at, r.uniform(0.5, 1.4))
+        at += r.uniform(0.004, 0.035)
+    t = secs(3.0)
+    put(x, band(pink(r, len(t)), 30, 400) * np.exp(-t / 0.8) * (0.5 + 0.5 * slow(r, 3.0, 0.16, 0, 1)[: len(t)]), 0.03, 1.6)
+    return far(x, r, 2.4, 2000, 0.35)
+
+
+def star(r):
+    d = 2.4
+    t = secs(d)
+    f = 520 - 330 * (t / d) ** 1.5
+    x = band(pink(r, len(t)), 70, 900) * (t / d) ** 2 * 1.4 + np.sin(2 * np.pi * np.cumsum(f) / SR) * (t / d) ** 2 * 0.25
+    return far(x * np.minimum(1, (d - t) / 0.08), r, 1.2, 2500, 0.3)
+
+
+def bless(r):
+    d = 2.6
+    x = np.zeros(int(d * SR))
+    t = secs(d)
+    x += voices(r, (62, 69), d, 300, 1100)[: len(x)] * np.minimum(1, t / 0.5) * np.minimum(1, (d - t) / 1.4) * 0.05
+    for i, m in enumerate(r.permutation([74, 77, 79, 81, 86, 84])):  # (bone chimes)
+        put(x, ring(r, [hz(m), hz(m) * 2.76, hz(m) * 5.4], [0.5, 0.2, 0.08], 1.4, [1, 0.25, 0.1]), i * r.uniform(0.09, 0.14), 0.45)
+    return far(x, r, 2.6, 4500, 0.5)
+
+
+def curse(r):
+    d = 2.2
+    t = secs(d)
+    env = np.minimum(1, t / 0.3) * np.minimum(1, (d - t) / 1.0)
+    whisper = band(white(r, len(t)), 1400, 5200) * slow(r, d, 0.11, 0, 1)[: len(t)] ** 2
+    return far(voices(r, (38, 39, 45), d, 90, 480) * env * 0.12 + whisper * env * 0.4, r, 2.4, 2500, 0.5)
+
+
+def leap(r):
+    x = swish(r, 1.0, 400, 5000, 0.6, 2)
+    t = secs(1.0)
+    x += np.sin(2 * np.pi * np.cumsum(300 + 900 * t ** 2) / SR) * np.sin(np.pi * t) ** 2 * 0.3
+    return far(add((x, 0, 1), (ring(r, [hz(74), hz(81)], [0.5, 0.4], 1.2), 0.75, 0.4)), r, 2.0, 4000, 0.45)
+
+
+def roar(r):
+    d = 2.4
+    t = secs(d)
+    u = t / d
+    f = r.uniform(62, 78) * (1 + 0.5 * np.sin(np.pi * u) ** 0.8) * (1 + 0.05 * slow(r, d, 0.03, -1, 1)[: len(t)])
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x = sum(np.sin(k * ph + 0.6 * np.sin(ph * 0.5)) / k ** 0.8 for k in range(1, 22))
+    x = band(x, 250, 700) + band(x, 60, 200) * 0.6 + band(x, 1100, 1900) * 0.5 + band(white(r, len(t)), 400, 2500) * 0.5
+    return far(x * np.minimum(1, u / 0.12) * np.minimum(1, (1 - u) / 0.4), r, 2.4, 2200, 0.45)
+
+
+def drumhit(r, f=60):
+    t = secs(1.0)
+    return np.sin(2 * np.pi * (f * t + 1.1 * (1 - np.exp(-t / 0.03)))) * np.exp(-t / 0.28) + 0.4 * np.sin(2 * np.pi * f * 1.59 * t) * np.exp(-t / 0.12) + tick(r, 200, 1800, 0.012, 1.0) * 0.6
+
+
+def horn(r, notes):
+    """A great horn: the lips slide up into each note and the bell opens as it is blown."""
+    d = sum(x[1] for x in notes)
+    n = int(d * SR)
+    pitch, at = np.zeros(n), 0
+    for m, sec in notes:
+        i = int(at * SR)
+        u = np.arange(min(int(sec * SR), n - i)) / SR
+        pitch[i:i + len(u)] = m - 1.1 * np.exp(-u / 0.06)
+        at += sec
+    t = np.arange(n) / SR
+    ph = 2 * np.pi * np.cumsum(hz(pitch + 0.06 * np.sin(2 * np.pi * 4.8 * t))) / SR
+    env = np.minimum(1, t / 0.09) * np.clip((t[-1] - t) / 0.35, 0, 1)
+    x = sum(np.sin(k * ph) * env ** (1 + 0.35 * k) / k ** 0.75 for k in range(1, 12))
+    return band(x, 60, 1900, 1) * 0.35 + band(white(r, n), 300, 1500) * env * 0.05
+
+
+def great(r):
+    return far(add((horn(r, [(38, 3.2)]), 0, 1), (horn(r, [(45, 2.6)]), 0.6, 0.6), (drumhit(r, 48), 0, 1.4), (drumhit(r, 48), 1.6, 1.4), (earth(r)[: 4 * SR], 0, 0.5)), r, 4, 1800, 0.5)
+
+
+def swayed(r):
+    return far(ring(r, [hz(81), hz(86), hz(88)], [0.35, 0.3, 0.2], 1.0, [0.6, 0.5, 0.3]) + voices(r, (69,), 1.0, 400, 1200) * np.sin(np.pi * secs(1.0)) * 0.05, r, 1.8, 4000, 0.45)
+
+
+def click(r):
+    return ring(r, [r.uniform(620, 760), 1500], [0.018, 0.01], 0.12) + tick(r, 1500, 5000, 0.004, 0.12) * 0.4
+
+
+def pick(r):
+    return far(ring(r, [r.uniform(430, 500), 980], [0.045, 0.02], 0.2), r, 0.3, 3000, 0.15)
+
+
+def order(r):
+    k = r.uniform(0.96, 1.04)
+    return far(add((ring(r, [300 * k, 640 * k], [0.05, 0.025], 0.2), 0, 0.8), (ring(r, [400 * k, 850 * k], [0.06, 0.03], 0.25), 0.09, 1)), r, 0.4, 3000, 0.18)
+
+
+def place(r):
+    return far(add((body(r), 0, 0.8), (hammer(r), 0.16, 0.8)), r, 0.6, 3000, 0.2)
+
+
+def good(r):
+    return far(add(*((ring(r, [hz(m), hz(m) * 2.76], [0.4, 0.12], 1.0, [1, 0.2]), i * 0.13, 0.8) for i, m in enumerate((69, 74, 77)))), r, 1.8, 4000, 0.35)
+
+
+def note_(r):
+    return far(add((drumhit(r, 92), 0, 0.8), (ring(r, [hz(69), hz(69) * 2.76], [0.4, 0.12], 1.0, [1, 0.2]), 0.02, 0.6)), r, 1.4, 3000, 0.3)
+
+
+def warn(r):
+    return far(add((horn(r, [(45, 0.4), (52, 0.9)]) if r.random() < 0.5 else horn(r, [(45, 0.35), (45, 0.35), (50, 0.8)]), 0, 1), (drumhit(r, 64), 0, 0.6)), r, 2.2, 2200, 0.4)
+
+
+def omen(r):
+    return far(add((horn(r, [(38, 1.9)]), 0, 0.9), (horn(r, [(39, 1.6)]), 0.3, 0.45), (drumhit(r, 50), 0, 1.2), (drumhit(r, 50), 0.35, 0.9)), r, 3, 1800, 0.45)
+
+
+def won(r):
+    beat = [(drumhit(r, 62), at, v) for at, v in ((0, 1), (0.4, 0.7), (0.6, 0.8), (1.0, 1), (1.4, 0.7), (1.6, 0.8), (2.0, 1.2), (3.4, 1.2))]
+    return far(add(*beat, (horn(r, [(50, 0.6), (57, 0.4), (62, 2.4)]), 0.4, 1), (horn(r, [(45, 2.4)]), 1.4, 0.6)), r, 3.5, 2500, 0.45)
+
+
+def lost(r):
+    return far(add((horn(r, [(50, 1.1), (48, 0.9), (45, 2.4)]), 0, 0.9), (drumhit(r, 46), 0, 1), (drumhit(r, 46), 2.0, 1), (drumhit(r, 46), 4.2, 0.7)), r, 4, 1800, 0.5)
+
+
+EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
+           ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
+           ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 1), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
+           ("roar", roar, 2), ("great", great, 1), ("swayed", swayed, 1), ("click", click, 2), ("pick", pick, 2), ("order", order, 2), ("place", place, 1), ("good", good, 1), ("note", note_, 1), ("warn", warn, 2),
+           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1))
+
+
+def level(x, struck=False):
+    """The same loudness for every file (its louder quarter seconds; a blow: its loudest), and no peak cut off hard."""
+    n = SR // 4
+    y = np.pad(x, (0, -len(x) % n)).reshape(-1, n)
+    ref = np.percentile(np.sqrt((y ** 2).mean(axis=1)), 100 if struck else 85)
+    if struck:  # (its silent end is left off)
+        loud = np.nonzero(np.abs(x) > np.abs(x).max() * 0.004)[0]
+        x = x[: loud[-1] + 1]
+    x = x * 10 ** (REF_DB / 20) / ref
+    over = np.abs(x) > 0.5
+    x[over] = np.sign(x[over]) * (0.5 + 0.45 * np.tanh((np.abs(x[over]) - 0.5) / 0.45))
+    edge = int((0.001 if struck else 0.01) * SR)
+    end = min(int(0.06 * SR), len(x) // 4)
+    x[:edge] *= np.linspace(0, 1, edge)
+    x[-end:] *= np.linspace(1, 0, end)
+    return x
+
+
+JOBS = {n: (f, 100 + i, ()) for i, (n, f) in enumerate((("breeze", breeze), ("gust", gust), ("leaves", leaves), ("sea", sea), ("river", river), ("fall", fall), ("rain", rain), ("fire", fire), ("crickets", crickets), ("cicadas", cicadas)))}
+for name, f, count in (("wave", wave, 8), ("songbird", songbird, 18), ("junglebird", junglebird, 8), ("gull", gull, 3), ("hawk", hawk, 2), ("owl", owl, 2), ("frog", frog, 3), ("thunder", thunder, 3), ("shaker", shaker, 3)):
+    JOBS.update({f"{name}{i + 1}": (f, 1000 + 37 * i + len(name), ()) for i in range(count)})
+JOBS.update({f"tone{m}": (tone, 2000 + m, (m,)) for m in (50, 57, 62)})
+JOBS.update({f"kalimba{m}": (kalimba, 2100 + m, (m,)) for m in (62, 67, 72, 77, 82)})
+JOBS.update({f"balafon{m}": (balafon, 2200 + m, (m,)) for m in (43, 48, 53, 58, 63)})
+JOBS.update({f"hum{m}": (hum, 2300 + m, (m,)) for m in (52, 57, 62, 67)})
+JOBS.update({f"{n}{i + 1}": (handdrum, 2400 + 10 * low + i, (low,)) for n, low in (("doum", 1), ("tap", 0)) for i in range(3)})
+JOBS.update({f"flute{i + 1}": (flute, 3000 + i, (n,)) for i, n in enumerate(FLUTES)})
+
+DOINGS = {f"{name}{i + 1}" for name, _, count in EFFECTS for i in range(count)}
+for k, (name, f, count) in enumerate(EFFECTS):
+    JOBS.update({f"{name}{i + 1}": (f, 5000 + 50 * k + i, ()) for i in range(count)})
+STRUCK = ("kalimba", "balafon", "doum", "tap", "shaker")
+
+
+def make(name):
+    f, seed, args = JOBS[name]
+    x = level(f(np.random.default_rng(seed), *args), name in DOINGS or name.startswith(STRUCK))
+    file = OUT / f"{name}.mp3"
+    sf.write(file, x.astype(np.float32), SR, format="MP3", bitrate_mode="VARIABLE", compression_level=0.55)
+    return f"{name:12} {len(x) / SR:5.1f} s  peak {20 * np.log10(np.abs(x).max()):5.1f} dB  {file.stat().st_size // 1024} KB", file.stat().st_size
+
+
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(6) as pool:
+        done = list(pool.map(make, sys.argv[1:] or JOBS))
+    print("\n".join(d[0] for d in done), f"\n{len(done)} files, {sum(d[1] for d in done) / 1e6:.1f} MB")

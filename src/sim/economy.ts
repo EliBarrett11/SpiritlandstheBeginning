@@ -154,7 +154,7 @@ export const BUILD = {
    *  (below). Then it takes the wood, and its residents build it. */
   growTicks: [3600, 12000] as readonly number[],
   /**
-   * Step 197 (Elliott): what a home needs: food (a Storehouse of its tribe with food in it) and spirit (a Spirit Circle or
+   * Step 201 (Elliott): what a home needs: food (a Storehouse of its tribe with food in it) and spirit (a Spirit Circle or
    * a Campfire of its tribe, while the Spiritcaller lives), both within reachCm. With neither, one of them or both it is
    * struggling, getting by or thriving (HOME_*): per cent of the speed its children come at, and care gained a tick
    * (hundredths; only a full, whole home gains any). A home goes without food only this many ticks after its last.
@@ -163,7 +163,7 @@ export const BUILD = {
   homePct: [25, 50, 100] as const,
   homeCare: [-25, 0, 100] as const,
   homeHungryTicks: 300,
-  /** Step 197: per cent more mana from people who live in a small, medium and large home; per cent of a tribe's mana its
+  /** Step 201: per cent more mana from people who live in a small, medium and large home; per cent of a tribe's mana its
    *  fires take while they light a home; and how many times as fast people heal inside, by the home's size. */
   homeManaPct: [0, 10, 25] as const,
   lightPct: 5,
@@ -273,7 +273,7 @@ export const FOOD = {
   /** Well fed from this many baskets per 100 people, until there are fewer than the second number. */
   wellPct: 50,
   wellEndPct: 25,
-  /** How fast children come (per cent), and the mana made, hungry, content and well fed. (Step 197: each home's own food
+  /** How fast children come (per cent), and the mana made, hungry, content and well fed. (Step 201: each home's own food
    *  decides how much hunger slows its children: BUILD.homePct.) */
   birthPct: [100, 100, 130] as const,
   manaPct: [90, 100, 100] as const,
@@ -292,7 +292,7 @@ export const FOOD = {
   load: 3,
   /** Step 148: carriers on a route at most. */
   carriers: 4,
-  /** Step 197: trade by itself: a Storehouse sends food to another whose homes are short of at least this many baskets of
+  /** Step 201: trade by itself: a Storehouse sends food to another whose homes are short of at least this many baskets of
    *  their fair share, until fewer than the second number; looked at this often (ticks). */
   tradeFrom: 5,
   tradeUntil: 2,

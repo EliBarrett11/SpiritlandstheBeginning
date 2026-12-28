@@ -904,7 +904,7 @@ interface Blow {
   readonly shove: boolean;
 }
 
-/** Step 197: how a home does: without food or spirit, with one of them, with both. */
+/** Step 201: how a home does: without food or spirit, with one of them, with both. */
 export const HOME_STRUGGLING = 0;
 export const HOME_GETTING_BY = 1;
 export const HOME_THRIVING = 2;
@@ -1475,7 +1475,7 @@ export class Units {
         if (u.walking) c.warMoving++;
         else c.warIdle++;
       } else if (this.atWork(u)) {
-        // Step 196: someone with no home makes half as much. Step 197: a bigger home adds to it.
+        // Step 196: someone with no home makes half as much. Step 201: a bigger home adds to it.
         if (u.homeId) {
           c.working++;
           c.homeBonus += this.homeBonus(u);
@@ -1489,7 +1489,7 @@ export class Units {
     return c;
   }
 
-  /** Step 197: per cent more mana a Kin makes for the home it lives in. */
+  /** Step 201: per cent more mana a Kin makes for the home it lives in. */
   private homeBonus(u: Unit): number {
     const b = u.homeId ? this.building(u.homeId) : undefined;
     return b ? BUILD.homeManaPct[Units.livedSize(b)] : 0;
@@ -5263,31 +5263,31 @@ export class Units {
     return n;
   }
 
-  /** Step 197: per home (building id): the last tick it had food in reach. And per village: whether its fires light any home. */
+  /** Step 201: per home (building id): the last tick it had food in reach. And per village: whether its fires light any home. */
   private readonly homeFood = new Map<number, number>();
   readonly lightsHomes: boolean[] = [];
-  /** Step 197: how each home does (HOME_*), as last looked at (once a second; for drawing). */
+  /** Step 201: how each home does (HOME_*), as last looked at (once a second; for drawing). */
   readonly homeNow = new Map<number, number>();
 
-  /** Step 197: the Storehouse a home eats from: the nearest of its tribe's in reach with food in it, or null. */
+  /** Step 201: the Storehouse a home eats from: the nearest of its tribe's in reach with food in it, or null. */
   homeStore(b: Building, v: number): Store | null {
     const st = this.nearStore(v, this.info(b).c, (q) => q.food && this.food.stored(q.id) > 0), r = unitsFromCm(BUILD.homeReachCm);
     return st && dist2(st.drop, this.info(b).c) <= r * r ? st : null;
   }
 
-  /** Step 197: the nearest Storehouse within reach of a home, with food or without. */
+  /** Step 201: the nearest Storehouse within reach of a home, with food or without. */
   homeStoreNear(b: Building, v: number): Store | null {
     const st = this.nearStore(v, this.info(b).c, (q) => q.food), r = unitsFromCm(BUILD.homeReachCm);
     return st && dist2(st.drop, this.info(b).c) <= r * r ? st : null;
   }
 
-  /** Step 197: whether a home has food: its tribe still feeds itself, or a Storehouse in reach has (or just had) some. */
+  /** Step 201: whether a home has food: its tribe still feeds itself, or a Storehouse in reach has (or just had) some. */
   homeFed(b: Building, v: number): boolean {
     if (!this.food.on || !this.food.eaters.includes(v) || !this.mouths(v)) return true;
     return this.tickNo - (this.homeFood.get(b.id) ?? -BUILD.homeHungryTicks) < BUILD.homeHungryTicks;
   }
 
-  /** Step 197: whether a spirit fire of its tribe stands within reach of a home (lit only while the Spiritcaller lives). */
+  /** Step 201: whether a spirit fire of its tribe stands within reach of a home (lit only while the Spiritcaller lives). */
   homeFire(b: Building, v: number): boolean {
     const c = this.info(b).c, r = unitsFromCm(BUILD.homeReachCm);
     return this.buildings.list.some((f) => (f.type === CIRCLE || f.type === CAMPFIRE) && f.state !== DESTROYED && f.progress >= PROGRESS_FULL && this.villageOfSite(f) === v && dist2(this.info(f).c, c) <= r * r);
@@ -5296,7 +5296,7 @@ export class Units {
     return this.callerReturn(v) < 0 && this.homeFire(b, v);
   }
 
-  /** Step 197: how a home does (HOME_*): thriving with food and spirit, getting by with one of them, struggling with neither. */
+  /** Step 201: how a home does (HOME_*): thriving with food and spirit, getting by with one of them, struggling with neither. */
   homeState(b: Building, v: number): number {
     return (this.homeFed(b, v) ? 1 : 0) + (this.homeLit(b, v) ? 1 : 0);
   }
@@ -5317,7 +5317,7 @@ export class Units {
     return n >= BUILD.family && n < this.capOf(b) && b.fire === 0 && this.birthRoom(v);
   }
 
-  /** Steps 196 and 197: whether a home is cared for, so that it grows bigger: every place taken, whole, and thriving. */
+  /** Steps 196 and 201: whether a home is cared for, so that it grows bigger: every place taken, whole, and thriving. */
   caredFor(b: Building, v: number, state = this.homeState(b, v)): boolean {
     return this.canGrow(b) && b.state === FINISHED && (this.residents.get(b.id) ?? 0) >= this.capOf(b) && state === HOME_THRIVING;
   }
@@ -6159,10 +6159,10 @@ export class Units {
     }
   }
 
-  /** Step 197: per Storehouse (building id): what those who live round it have eaten since its last basket (ticks for one person). */
+  /** Step 201: per Storehouse (building id): what those who live round it have eaten since its last basket (ticks for one person). */
   private readonly storeMeal = new Map<number, number>();
 
-  /** Step 197: every home looks for food in reach; what its people eat counts for the Storehouse it comes from. */
+  /** Step 201: every home looks for food in reach; what its people eat counts for the Storehouse it comes from. */
   private homeNeeds(homes: readonly Building[]): void {
     for (let v = 0; v < this.terrain.villages.length; v++) this.lightsHomes[v] = false;
     if (!this.food.on) return;
@@ -6184,7 +6184,7 @@ export class Units {
   }
 
   /**
-   * Step 197 (Elliott: trade between Storehouses that runs itself): a tribe's food is shared out by how many people live
+   * Step 201 (Elliott: trade between Storehouses that runs itself): a tribe's food is shared out by how many people live
    * round each Storehouse. The one with most to spare sends food to the one shortest of it, carried by idle Kin, until
    * they are about even. A route the player set up, or a Storehouse told to keep its food, stays as it is.
    */
@@ -6488,7 +6488,7 @@ export class Units {
     return m ? Math.max(0, Math.trunc((this.foodOf(v) * FOOD.basketTicks + this.food.meal[v]) / m)) : Infinity;
   }
 
-  /** Step 145, each tick: every tribe in the match eats. Step 197: from the Storehouse whose homes have eaten most since its
+  /** Step 145, each tick: every tribe in the match eats. Step 201: from the Storehouse whose homes have eaten most since its
    *  last basket; with none of those, from the fullest. */
   private eatTick(): void {
     for (const v of this.food.eaters) {
@@ -6915,7 +6915,7 @@ export class Units {
     // (A woodpile holds no food.)
     const w = b && a.food && b.food ? what & (CARRY_FOOD | CARRY_WOOD) : what & CARRY_WOOD;
     if (!b || b.village !== v || a === b || !w) {
-      // Step 197: told to stop, it sends nothing by itself either.
+      // Step 201: told to stop, it sends nothing by itself either.
       R.delete(from);
       this.food.keeps.add(from);
     } else {
@@ -11949,7 +11949,7 @@ export class Units {
     const scanR = unitsFromCm(COMBAT.scanCm), fleeR = unitsFromCm(COMBAT.fleeCm);
     for (const u of this.list) {
       if (u.state === ALIVE && (u.inside || u.eve === EVE_INSIDE)) {
-        // Step 197: people heal in a home too, twice as fast in a large one.
+        // Step 201: people heal in a home too, twice as fast in a large one.
         const h = (T + u.id) % 10 === 0 && u.hp < this.hpMax(u) && T - u.hurt >= COMBAT.healAfter ? this.building(u.eve === EVE_INSIDE ? u.hutId : u.stay) : undefined;
         if (h && this.capOf(h)) u.hp = Math.min(this.hpMax(u), u.hp + BUILD.homeHeal[Units.livedSize(h)]);
       }

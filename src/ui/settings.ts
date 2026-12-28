@@ -19,13 +19,15 @@ export interface Settings {
   playerName: string;
   /** Step 194: how large the interface is, per cent of what fits the window (fit.ts). */
   uiSize: number;
-  /** Step 192: background music, and how loud (0 .. 100). */
-  music: boolean;
-  musicVolume: number;
+  /** Step 197: sound on or off, and how loud the world and the music are (0 .. 100). Step 198: and what people do. */
+  sound: boolean;
+  effectLevel: number;
+  worldLevel: number;
+  musicLevel: number;
 }
 
 const KEY = 'spiritlands.settings.v1';
-const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1, playerName: '', uiSize: 100, music: true, musicVolume: 60 };
+const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1, playerName: '', uiSize: 100, sound: true, effectLevel: 70, worldLevel: 70, musicLevel: 70 };
 
 function load(): Settings {
   try {

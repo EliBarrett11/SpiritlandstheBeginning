@@ -116,7 +116,7 @@ describe('step 196: children', () => {
     expect(mine(e).length).toBe(0);
   });
 
-  it('a larger home is faster, and plenty speeds it (what hunger does: homes197)', () => {
+  it('a larger home is faster, and plenty speeds it (what hunger does: homes201)', () => {
     const w = village(), b = huts(w)[0], g = () => w.units.birthGain(b, 0);
     const small = g();
     expect(small).toBe(Math.trunc((BUILD.birthFull * 10) / BUILD.childTicks[0]));

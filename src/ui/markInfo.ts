@@ -94,7 +94,7 @@ function hutMark(w: World, b: Building): MarkSpec {
   };
 }
 
-/** Step 197: how many of a tribe's homes a building at a place would serve, or serves (Storehouse, Campfire, Spirit Circle). */
+/** Step 201: how many of a tribe's homes a building at a place would serve, or serves (Storehouse, Campfire, Spirit Circle). */
 export function homesInReach(w: World, v: number, p: readonly number[]): number {
   const U = w.units, r = unitsFromCm(BUILD.homeReachCm) ** 2;
   return w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v && U.info(h).c.reduce((n, x, k) => n + (x - p[k]) ** 2, 0) <= r).length;

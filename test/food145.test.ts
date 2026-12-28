@@ -64,7 +64,7 @@ describe('step 145: eating', () => {
     const slow = U.birthGain(b, 0);
     const income = U.spells.tribes[0].income;
     F.fed[0] = FED_CONTENT;
-    // (Step 197: a home without food raises them at half speed.)
+    // (Step 201: a home without food raises them at half speed.)
     expect(slow / U.birthGain(b, 0, HOME_THRIVING)).toBeCloseTo(0.5, 2);
     F.fed[0] = FED_WELL;
     expect(U.birthGain(b, 0, HOME_THRIVING) / slow).toBeCloseTo(1.3 / 0.5, 1);

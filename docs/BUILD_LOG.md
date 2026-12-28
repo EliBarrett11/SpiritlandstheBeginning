@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 197: food and spirit for homes (2026-12-28, on a branch: not live yet)
+## Step 201: food and spirit for homes (2026-12-28, on a branch: not live yet)
 
 Part 2 of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4stAfoFX6aSXJ972u). Elliott: "I love your idea for Mana and especially as a purpose for building campfires"; food should matter more.
 
@@ -13,7 +13,6 @@ Part 2 of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4
 - **Thriving** with both: children at full speed, and a full home's care builds up. **Getting by** with one: half speed, care stands still. **Struggling** with neither: quarter speed, care slowly drains, dark windows. Homes never shrink and nobody starves.
 - **Rewards:** Kin who live in a medium home make 10% more mana, in a large one 25%. People now heal inside a home, twice as fast in a large one.
 - **Trade runs itself** (brought forward from part 3): idle Kin carry food from the Storehouse with most to spare to the one whose homes are shortest of it. Without this the starting base, whose own grove is 70 to 90 m off, was never fed. A route the player sets up stays the player's; Stop keeps the food where it is.
-- **Residents' faces:** Elliott asked for the unit banners' pictures in place of the line signs: each resident is now the painted face of its unit in its tribe's dress, lit when inside, dim when out.
 - **On screen:** a home says how it does, with a food and a fire sign, lit or out, and what it needs. A Campfire says how many homes it lights. While placing a Campfire, Spirit Circle or Storehouse the tip counts the homes in reach.
 - **Rivals** build a Campfire by homes with no fire in reach, and a Storehouse by three or more homes with none.
 
@@ -21,11 +20,95 @@ Part 2 of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4
 
 **Ends older saved matches.**
 
-**Tests:** 1,230 of 1,235 passed in the main run (16 skipped). The other 5 were changed for the new rules and pass: `spells12a` and `spellbook6` (the light's twentieth of the mana), `food144` (food moves on to the homes), `wild80` (another map). Also changed: `food145`, `homes196`, `raids148`. The three worst-tick tests miss on the cloud machine, as at every step. The build passes. New: `test/homes197.test.ts`.
+**Tests:** 1,230 of 1,235 passed in the main run (16 skipped). The other 5 were changed for the new rules and pass: `spells12a` and `spellbook6` (the light's twentieth of the mana), `food144` (food moves on to the homes), `wild80` (another map). Also changed: `food145`, `homes196`, `raids148`. The three worst-tick tests miss on the cloud machine, as at every step. The build passes. New: `test/homes201.test.ts`.
 
 **Looked at:** the home signs by themselves, not the running game.
 
 **Time (minutes, about):** reading and design 10, coding 30, tests 30, pace and rivals 15, fixing 10. Wasted: nothing much.
+
+---
+
+## Step 200: the faces of who lives in a home (2026-12-28)
+
+Elliott: "Is it possible to use the unit banner images to show the units that live in the homes and would that be better do you think?" Then: "much better! Need to add this for sure!"
+
+- Each resident over a home is now the painted face from its unit's banner, in its tribe's dress: lit when inside, dim when out and about; a dashed ring is a free place. A click still goes to that person. Medium homes show two rows of four.
+- The pictures are the banners' own (`FACES` in `src/ui/marks.ts` says which part of each shows), so nothing new is downloaded.
+- Looks only: saved matches go on.
+
+**Tests:** 1,236 passed, 16 skipped, none failed in the main run. The three worst-tick tests (under 4 ms) miss on the cloud machine, as at every step. The build passes.
+
+**Looked at:** the signs drawn from a real village by themselves, `docs/shots/step-200/faces.png`; not in the running game.
+
+**Time (minutes, about):** reading 2, coding 8, looking at it 5, tests 15. Wasted: nothing.
+
+---
+
+## Step 199: less work per frame in big battles (2026-12-28)
+
+Elliott: "Yes please go ahead", to making big battles faster as a job of its own. Nothing looks or plays differently, and the rules did not change, so saves go on.
+
+First looked for something that had slowed the game since step 184: nothing had. Steps 184, 194 and 195 gave the same range of speeds in the same battle, over ten runs. Then counted what one frame of a 200 v 200 battle sends and draws. Over half of the 1,300 pieces of data sent to the graphics card repeated what it already had.
+
+- **Clocks** (`seaTime`, the people's `flameT`): sent once a pass, no longer for each object that reads them.
+- **Fixed tables** (dyes, outfits, tile sizes, picture bounds): `fixedArray` in `sharedUniforms.ts` sends a table when its buffer is made and not again. `keepTables` sends it again if the buffer is made anew during a match. Only for tables that never change: one that does would stay as it was.
+- **Sky Stone:** its 26 rocks are one mesh, no longer 26 draws in every pass. Their heights are rewritten only when the ground under them changes.
+- **Out of view:** huts, spirit staffs and deer are left out of any view, or shadow pass, that none of them stands in. Before, they were drawn from the far side of the planet too. Their bounds are kept generous, so nothing goes missing at an edge.
+
+**Speed** (Elliott's PC, RTX 4070 Ti Super, 2560 x 1440, Ultra; 200 v 200, camera 40 m up, a new browser each time, the two versions in turn, four runs each):
+
+| | Step 195 | This step |
+|---|---|---|
+| Frames a second | 45.0, 44.1, 44.9, 45.0 | 57.9, 51.4, 59.1, 59.6 |
+| Processor ms (middle frame) | 20.2 to 20.7 | 14.8 to 17.5 |
+| Shadow draws | 929 | 795 |
+| Draws in the view | 330 | 287 |
+| Pieces of data sent a frame | 1,257 | 651 |
+
+The first pair overlapped another program's check on the same card. The one slower run after (51.4) has no known cause; the same version has always varied from run to run on this PC. These were measured before joining steps 196 to 198.
+
+Joined with steps 196 to 198, the same test picks another battle spot, with more huts and people in it. There, two runs each in turn: step 198 at 40.5 and 40.2 fps, this step at 46.2 and 45.6 (processor 22.7 -> 19.5 ms). Two earlier runs of this step there gave 35.6 and 39.2, the first with other programs busy. So big battles are faster than they were, but do not hold 60 fps everywhere.
+
+**Looked at** side by side with step 195: the battle, a village at sunset and at night, and the Sky Stone by day and at sunset. No difference seen.
+
+**Tests:** 1,241 of 1,245 passed in the full run, made at low priority while another program filmed on the same PC. Three of the misses were time limits, and pass at normal priority. The fourth, `wood`'s cost per tick, passed when run alone. The three strict checks of the slowest rules step (4 ms) miss on this PC, at 4 to 6 ms with the film running; no rules file differs from main. `check:shaders`: all accepted, 16 textures at most.
+
+---
+
+## Step 198: the sounds of what people do (2026-12-28)
+
+Elliott: "expand into Sound Effects for in game actions and events, anything else that needs sound." The rules did not change, so saves go on.
+
+- **What is heard** (`src/ui/effects.ts`: loudness, how far up it carries, how many at once): axes, hammers, the levelling jump, falling trees; feet and wading close by; blades, fists, shield blocks, blows on buildings, falls, splashes, fireballs; buildings finished, burning, fallen; her call before every spell and a sound for each of the 35 (28 as they land, 7 by what they bring); buttons, selecting, orders, plots; good news, notices, the horn when you are attacked, the omen of an enemy's big spell; victory and defeat.
+- **When** (`src/render/happenings.ts`): read from the rules' state tick by tick; nothing the player cannot see is heard (but the two spells that touch everyone). The axe keeps the rules' own count, so it is in time with the arm; hammers near the camera are in time with their clip (`kin.heard`), farther ones keep their own rhythm. After a jump of more than 40 ticks (a replay, a hidden page) it only takes note.
+- **Where**: left or right by the camera, softer farther off and higher up; at most 22 at once, a few of each kind.
+- **Settings:** a third slider, "Actions and events". It leads; the world and the music lie under it.
+- 90 sounds, 1.1 MB, calculated by `art/sound/make_sounds.py` like the rest, fetched a few at a time as a match begins.
+
+**Tests:** joined with steps 195 and 196: 1,251 of 1,252 passed; the one that missed, a speed limit in `wood.test.ts`, passed when run alone (the PC was busy). The three worst-tick tests (10a, 10b, 12a) were left out: they miss on this PC, and the rules did not change. New: `test/effects198.test.ts`. `npm run check:sound` passed whole: title, home by day and night, the shore, high above, her call, a blessing, a bolt and its blast, feet and work, silence at 0, and no missing file on any page.
+**Perf:** budget "Sound" 0.15 ms.
+
+**Time (minutes, about):** reading and planning 6, coding 8, the sounds 5, tests and checks 15.
+
+---
+
+## Step 197: the sound of the world, and music that never repeats (2026-12-28)
+
+Elliott on the ten tracks of step 192, after playing with them: not what was needed; something calm "that fits the vibe and atmosphere, but also doesn't take focus away from the player", the same for everyone, not repeating. On six lofi samples: "more like a tribal lounge than a natural ambience". On a demo of two quiet layers (https://claude.ai/artifact/QQCLYgZp4a2EQhnUWC5wpk): "I'm also really enjoying this background sound demo, this is way better than what we previously made, I love that." This step puts those two layers in the game in place of the ten tracks. The rules did not change, so saves go on.
+
+- **The world** (`src/ui/soundscape.ts`, `src/render/hearing.ts`): what is heard is what is where the camera looks. Wind everywhere, stronger over savanna and rock, in storms and from high up; leaves; birds by day, crickets and owls by night; jungle birds, cicadas and frogs in their lands; surf, waves and gulls at the shore; rivers, waterfalls and campfires on the side they are on; rain; thunder after each flash. Animals fall silent in rain. Above about 260 m only the wind is left. Fires hidden by the fog are not heard.
+- **The music**: thumb piano, balafon, hand drums, a shaker, humming voices and a wooden flute in a bright major scale, easy and unhurried. Each piece is put together as it plays (40 to 90 s, then 2 to 6 s of breath): its key, pace, tune, chords and players are drawn anew, so no two are alike however long the match. It does not follow the game or the tribe.
+- **Two rounds with Elliott** on the listening page. First, long low tones with rests of up to 100 s: "I'm just not getting the music enough" (they lay under 300 Hz, where the wind is loudest). Then brought forward: "it sounds quite depressing, the music should be more uplifting and use more tribal instruments ... more constant with shorter breaks"; "some of the world sounds are highly repetitive"; "this constant crackling sound". The crackle was single leaves in the leaves bed (4 ticks a second, everywhere) and the campfire (peaks 65 times its average): both are gone, measured at 0. Birds: 18 songs in place of 9, lower and softer, half as often, and they fall silent for a while; waves 8, jungle birds 8; every bed starts at a random place and drifts in loudness; insects 6 dB softer.
+- **All of it is calculated** (`art/sound/make_sounds.py`): no recordings and no music generator. 95 small files, 3.6 MB (the ten tracks were 19.5 MB), fetched when first needed.
+- **Settings** (title and match): Sound on or off, "The world" and "Music", each 70% at first, which is the loudness of the demo.
+- **Room on the site:** 938 MB with steps 195 and 198.
+
+**Tests:** 1,246 of 1,247 passed in the main run on Elliott's PC. The one that missed is a speed limit in `wood.test.ts` (7.0 ms a tick against 6), run while two browser checks were going. New: `test/sound197.test.ts` and `npm run check:sound`, which passed for the title, home by day and night, the shore, from high above and silence at 0, on the PC's weak graphics chip. On that chip the arena page also reported a lost graphics device while another Ultra match was open beside it; every page asked only for files the site has.
+**Perf:** the camera's place is looked at 3 times a second (budget "Sound", 0.05 ms). `npm run perf` was not run: nothing drawn has changed.
+
+How it sounds was checked by measurement only.
+
+**Time (minutes, about):** reading and planning 8, making the sounds 6, coding 10, tests and checks 12, waiting for the PC to be free 15.
 
 ---
 

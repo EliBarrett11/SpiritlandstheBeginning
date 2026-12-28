@@ -106,7 +106,7 @@ export interface Route {
   readonly from: number;
   readonly to: number;
   readonly what: number;
-  /** Step 197: the tribe set it up by itself (trade()); it ends when the stores are even. */
+  /** Step 201: the tribe set it up by itself (trade()); it ends when the stores are even. */
   readonly auto?: boolean;
 }
 
@@ -118,7 +118,7 @@ export class Food {
   private nextHeap = 1;
   /** Carriers' routes, by the store they start from. */
   readonly routes = new Map<number, Route>();
-  /** Step 197: Storehouses the player told to send nothing by themselves. */
+  /** Step 201: Storehouses the player told to send nothing by themselves. */
   readonly keeps = new Set<number>();
   /** Baskets by Storehouse (building id). */
   readonly stock = new Map<number, number>();
