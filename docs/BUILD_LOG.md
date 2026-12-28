@@ -11,19 +11,19 @@ Part 4 of the homes, food and outposts design. Elliott: bigger empty spaces near
 - **Where food lies:** groves and herds now go first where the land round them is open enough to build on, then by distance. A shared source is never less fair for it: its distances to the tribes stay within 20% of each other unless there is no other place.
 - **The ground beside it** (`EASE` in `economy.ts`, `Units.easeGround`): at the start of a match the slopes within 30 m are smoothed and lowered towards their middle height, fading out by 50 m. Loose boulders there are taken away, but for one in six. Water and its banks, every natural landmark (`src/sim/ease.ts`), the old stones, bones, blowholes and the home bases keep their shape. Trees stay.
 - **Drawing:** the ground, trees, rocks and plants there are redrawn once as the match begins (`showEasedGround` in `main.ts`).
-- **Walking, an older fault:** someone whose straightened way ran into a building's corner pressed against it until they gave up, and their tribe then left that grove alone for a minute. They now go back to the way point by point (`losFrom`).
+- **Walking, an older fault:** someone whose straightened way ran into a building's corner pressed against it until they gave up, and their tribe then left that grove alone for a minute. A Kin now goes back to the way point by point (`losFrom`). Armies walk as before: tried on them too, a crowd's own jostling held up the rivals' first attacks.
 
 **Homes that fit within 33 m of a food source** (12 maps, small Huts packed tight): beside each tribe's own grove 11 to 20, about 17 (step 203: about 8); beside shared groves 3 to 23, about 12, and herds 0 to 16, about 10 (step 203: mostly 1 to 5). A few shared sources on narrow or wet land still have room for only a few. Checked on every ready-made kind of planet too.
 
-**Rivals:** Hard ahead of Easy on 6 of 6 maps in 30 minutes. **Start of a match:** placing the food takes 0.3 to 0.6 s on the cloud machine (step 203: 0.1 to 0.55 s), once.
+**Rivals:** Hard ahead of Easy on 3 of 3 maps in 25 minutes, two won outright (and on 6 of 6 before the last change to walking). **Start of a match:** placing the food takes 0.3 to 0.6 s on the cloud machine (step 203: 0.1 to 0.55 s), once.
 
 **Ends older saved matches.**
 
-**Tests:** TESTS
+**Tests:** 1,272 of 1,272 passed in the main run; the three worst-tick tests are left out on the cloud machine, where they always miss. The build passes. New: `test/room204.test.ts`. Changed for the new places of food: `food144`, `herds146`, `stores203`.
 
 **Looked at:** the shape of the land round three shared groves, drawn from the rules' heights (`docs/shots/step-204/ground-before-after.png`, before above, after below). Not in the running game, which does not load in the cloud machine's browser.
 
-**Time (minutes, about):** reading and design 8, coding 10, measuring room on the maps 10, finding why Kin got stuck 12, tests and rivals 20.
+**Time (minutes, about):** reading and design 8, coding 10, measuring room on the maps 10, finding why Kin got stuck 12, tests and rivals 60, of which about 25 lost to a restart of the cloud machine and to that first version of the walking fix.
 
 ---
 

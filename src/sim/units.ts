@@ -9899,9 +9899,15 @@ export class Units {
           u.best = d;
           u.stuck = 0;
         } else u.stuck++;
-        // Step 204: held up on a straightened stretch (a wall's corner or a trunk beside the line): point by point there.
-        if (u.stuck > RU.stuckTicks && u.losFrom !== undefined && u.losFrom < u.pathI && u.losPath === u.path) {
-          u.pathI = u.losAt = u.losFrom;
+        // Step 204: a Kin at work held up on a straightened stretch (a wall's corner or a trunk beside the line): point by
+        // point there, from the nearest one it cut out. (Not armies: a crowd's own jostling would send them back.)
+        if (u.stuck > RU.stuckTicks && u.losFrom !== undefined && u.losFrom < u.pathI && u.losPath === u.path && u.type === KIN && !isWarrior(u)) {
+          let near = u.losFrom, nd = Infinity;
+          for (let k = u.losFrom; k < u.pathI; k++) {
+            const dk = this.graph.d2(u.path[k], u.p);
+            if (dk < nd) { nd = dk; near = k; }
+          }
+          u.pathI = u.losAt = near;
           u.losFrom = undefined;
           u.best = 1 << 30;
           u.stuck = 0;
