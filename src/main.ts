@@ -157,7 +157,8 @@ const vesselPreview: HutTarget[] = [];
 import { BUILD, FOOD } from './sim/economy';
 import { FED_HUNGRY } from './sim/food';
 import { SecretCards } from './ui/secrets';
-import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, type Unit } from './sim/units';
+import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, onSphere, type Unit } from './sim/units';
+import { TrailGround } from './render/trails';
 import { WILD_NORMAL } from './sim/wild';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, setHutClock, spawnHuts, toNextStage } from './render/hutGame';
@@ -516,6 +517,9 @@ async function boot(): Promise<void> {
   let layoutSeen = 0;
   // Step 9b: plots levelled step by step by their builders: the ground is redone at most every 1.5 s, round those plots.
   let editsSeen = 0, groundAt = 0, birthSeen = 0, groundBooted = false;
+  /** Step 203: trade trails worn into the ground: when last looked at, and whether they have to be drawn anew. */
+  const trails = new TrailGround();
+  let trailsAt = 0, trailsNew = false;
   const birthAt = new THREE.Vector3();
   const spotById = new Map<number, { x: number; y: number; z: number; r: number }>();
   const groundRedoLog: { ms: number; region: boolean; layout: boolean; spots?: number; t: number }[] = [];
@@ -1466,7 +1470,7 @@ async function boot(): Promise<void> {
       const r = Math.hypot(i1 - i0, j1 - j0) * 0.5 * ((Math.PI / 2) * R / GRID_N) + 16;
       const h = R + heightField.groundDir(d[0], d[1], d[2]);
       const spot = { x: d[0] * h, y: d[1] * h, z: d[2] * h, r };
-      terrain.refreshRegion(world.buildings.plotPoints, hutSites(world), [spot], face, i0, j0, i1, j1);
+      terrain.refreshRegion(world.buildings.plotPoints, trails.withSites(hutSites(world)), [spot], face, i0, j0, i1, j1);
       return spot;
     },
     reground: (x, y, z, r) => {
@@ -3625,9 +3629,19 @@ async function boot(): Promise<void> {
       const B = world.buildings;
       const layoutNew = B.layoutVersion !== layoutSeen;
       const groundNew = B.edits.length !== editsSeen;
-      if (layoutNew || (groundNew && now - groundAt > 1500)) {
+      // Step 203: trade trails worn deeper or fading, looked at every few seconds.
+      if (now - trailsAt > 4000 && groundBooted) {
+        trailsAt = now;
+        const G = world.units.graph;
+        const inSight = (d: readonly number[]): boolean => {
+          const p = onSphere(d.map((c) => Math.round(c * 1e6)));
+          return world.vision.sees(playerTribe, G.nearest(p, G.locate(p)));
+        };
+        trailsNew = trails.update(world.units.food.trails, (village, d) => !fogMap || village === PLAYER_VILLAGE || inSight(d)) || trailsNew;
+      }
+      if (layoutNew || trailsNew || (groundNew && now - groundAt > 1500)) {
         const all = hutSpots(world);
-        const sites = hutSites(world);
+        const sites = trails.withSites(hutSites(world));
         let spots: { x: number; y: number; z: number; r: number }[] = [];
         const tg = performance.now();
         // The first build (while loading, every plot at once) is not a frame cost: kept out of the budget.
@@ -3654,6 +3668,15 @@ async function boot(): Promise<void> {
               terrain.refreshRegion(B.plotPoints, sites, spot, face, i0, j0, i1, j1);
               spots.push(spot[0]);
             }
+          }
+          if (trailsNew) {
+            const worn = trails.spots.splice(0).map((s) => {
+              const k = 1 + heightField.groundDir(s.x / R, s.y / R, s.z / R) / R;
+              return { x: s.x * k, y: s.y * k, z: s.z * k, r: s.r };
+            });
+            spots.push(...worn);
+            if (!layoutNew) terrain.refreshSites(sites, worn);
+            trailsNew = false;
           }
           if (layoutNew) {
             // Plots placed or removed since: their trampled earth.

@@ -85,6 +85,9 @@ export const HERD_ID = 100;
 export const HEAP_ID = 1000;
 export const ROUTE_ID = 1000000;
 
+/** Step 203: the work plan's share of wood that means: idle Kin fill whichever store is lower, food or wood, until both are full. */
+export const STOCK_BOTH = 101;
+
 /** What a route carries (bits). */
 export const CARRY_FOOD = 1;
 export const CARRY_WOOD = 2;
@@ -110,7 +113,20 @@ export interface Route {
   readonly auto?: boolean;
 }
 
+/** Step 203: the way carriers walk between two stores (building ids, the lower first), worn into the ground by their loads. */
+export interface Trail {
+  readonly village: number;
+  readonly a: number;
+  readonly b: number;
+  /** Where the first carrier walked, from one store to the other (sphere positions). */
+  readonly pts: readonly V[];
+  /** How worn it is, 0 .. FOOD.trailMax. */
+  wear: number;
+}
+
 export class Food {
+  /** Step 203: trade trails. */
+  readonly trails: Trail[] = [];
   /** Step 146: the herds. */
   readonly herds = new Herds();
   readonly groves: Grove[] = [];
@@ -393,6 +409,7 @@ export class Food {
     for (const h of this.heaps) { mix(h.id); mix(h.point); mix(h.food); mix(h.until); mix(h.logs.length); }
     for (const r of this.routes.values()) { mix(r.from); mix(r.to); mix(r.what); }
     for (const id of this.keeps) mix(id);
+    for (const t of this.trails) { mix(t.a); mix(t.b); mix(t.wear); mix(t.pts.length); }
     this.herds.checksum(mix);
   }
 }

@@ -297,6 +297,18 @@ export const FOOD = {
   tradeFrom: 5,
   tradeUntil: 2,
   tradeEvery: 50,
+  /** Step 203: the same for wood, in logs. A pair of Storehouses with no way between them is tried again after noWayTicks. */
+  woodFrom: 8,
+  woodUntil: 3,
+  noWayTicks: 1200,
+  /** Step 203: idle Kin fill a store up to this many logs (food: storeMax). */
+  woodFull: 50,
+  /** Step 203: the trail a trade route wears: what a load adds, the most, and what it loses a second. A point of it every
+   *  so many ticks of the carrier's walk; at most so many trails a tribe. */
+  trailLoad: 60,
+  trailMax: 600,
+  trailFade: 1,
+  trailStep: 15,
 } as const;
 
 /** Step 146: herds to hunt (src/sim/herds.ts). Lengths in cm, times in ticks. */

@@ -136,7 +136,7 @@ function storeMark(w: World, b: Building): MarkSpec {
   const hands = U.list.filter((u) => u.village === v && u.grove > 0 && ids.has(u.grove)).length;
   const r = U.food.routes.get(b.id), stores = U.stores[v] ?? [], to = r && stores.find((s) => s.id === r.to);
   let foot = work.text;
-  if (!foot && r) foot = `${U.carriersOn(r)} ${r.auto ? 'Kin carry' : 'carry'} ${r.what === (CARRY_FOOD | CARRY_WOOD) ? 'food and wood' : r.what === CARRY_FOOD ? 'food' : 'wood'} to ${r.auto ? 'homes that need it' : 'another Storehouse'}`;
+  if (!foot && r) foot = `${U.carriersOn(r)} ${r.auto ? 'Kin carry' : 'carry'} ${r.what === (CARRY_FOOD | CARRY_WOOD) ? 'food and wood' : r.what === CARRY_FOOD ? 'food' : 'wood'} to ${r.auto ? 'where it is needed' : 'another Storehouse'}`;
   if (!foot && U.food.on) {
     const eat = U.mouths(v), lasts = Math.trunc(U.foodLasts(v) / 600);
     if (U.food.fed[v] === FED_HUNGRY) foot = 'Your tribe is hungry: bring food here';

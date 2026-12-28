@@ -1,10 +1,10 @@
 import { UI_SIZES } from './fit';
 import { soundRows } from './sound';
 import { saveSettings, settings } from './settings';
-import { GATHER_ENOUGH, GATHER_NAMES } from '../sim/food';
+import { GATHER_ENOUGH, GATHER_NAMES, STOCK_BOTH } from '../sim/food';
 
 /** Step 102: the work slider's steps: the share (per cent) of working Kin that stock the Storehouses. */
-const WOOD_SHARES: readonly [number, string][] = [[0, 'building first'], [25, 'a quarter on wood'], [50, 'half on wood'], [75, 'mostly wood']];
+const WOOD_SHARES: readonly [number, string][] = [[STOCK_BOTH, 'both stores kept full'], [0, 'building first'], [25, 'a quarter on wood'], [50, 'half on wood'], [75, 'mostly wood']];
 
 /**
  * Step 9b: the settings menu (Esc when nothing is selected, or the stone by the map): Kin work on their own (step 12b,
@@ -67,7 +67,7 @@ export class SettingsMenu {
       i.addEventListener('change', () => i.blur()); // the keys go back to the game
       this.el.append(l);
     };
-    slide(this.wood, 'Kin work', 'Left: they build, and chop only for what is being built. Right: more of them stock your Storehouses first.', WOOD_SHARES.length - 1, this.woodText);
+    slide(this.wood, 'Kin work', 'Left: they build first, then fill whichever store is lower, food or wood. Next: they build, and chop only for what is being built. Right: more of them chop for your Storehouses first.', WOOD_SHARES.length - 1, this.woodText);
     slide(this.food, 'Food', 'Left: they gather none on their own. Middle: enough that nobody goes hungry. Right: as much as keeps everyone well fed.', GATHER_NAMES.length - 1, this.foodText);
     this.food.value = String(GATHER_ENOUGH);
     slide(this.free, 'Kept free', 'This many Kin never take work on their own, so they are ready for your orders.', 20, this.freeText);
