@@ -25,7 +25,7 @@ Part 1 of five of the homes, food and outposts design (https://claude.ai/artifac
 
 **Ends older saved matches; online play needs both players on this version.**
 
-**Tests:** @@T@@
+**Tests:** 1,229 passed, 16 skipped, none failed in the main run, joined with step 195. The three worst-tick tests (10a, 10b, 12a: under 4 ms) miss on the cloud machine, as at every step. The build passes.
 
 New: `test/homes196.test.ts` (in place of `population130`). Changed because the rules did: `front103` (limit 150), `huts9b`, `training10b` (warriors have homes; the cap test uses medium homes), `food145`, `look194`, `mana135`, `match10b`, `online160`, `qol102` (half of the people, who are now more), `raids148` (75 of 80 baskets counts as full: people eat while it fills), `night157` (another map and time).
 
