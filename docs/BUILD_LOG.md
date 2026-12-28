@@ -13,6 +13,7 @@ Part 2 of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4
 - **Thriving** with both: children at full speed, and a full home's care builds up. **Getting by** with one: half speed, care stands still. **Struggling** with neither: quarter speed, care slowly drains, dark windows. Homes never shrink and nobody starves.
 - **Rewards:** Kin who live in a medium home make 10% more mana, in a large one 25%. People now heal inside a home, twice as fast in a large one.
 - **Trade runs itself** (brought forward from part 3): idle Kin carry food from the Storehouse with most to spare to the one whose homes are shortest of it. Without this the starting base, whose own grove is 70 to 90 m off, was never fed. A route the player sets up stays the player's; Stop keeps the food where it is.
+- **Residents' faces:** Elliott asked for the unit banners' pictures in place of the line signs: each resident is now the painted face of its unit in its tribe's dress, lit when inside, dim when out.
 - **On screen:** a home says how it does, with a food and a fire sign, lit or out, and what it needs. A Campfire says how many homes it lights. While placing a Campfire, Spirit Circle or Storehouse the tip counts the homes in reach.
 - **Rivals** build a Campfire by homes with no fire in reach, and a Storehouse by three or more homes with none.
 
