@@ -1,6 +1,7 @@
 /**
  * Spell book, batch 6 (great): Last Gathering, Swallowed Sun.
  */
+import { BUILD } from '../src/sim/economy';
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { isqrt } from '../src/sim/cube';
@@ -56,7 +57,7 @@ describe('spell book batch 6: Swallowed Sun', () => {
     S.land(SPELL_SUN, 0, c.p, c.p);
     run(w, 11);
     expect(S.tribes[0].income).toBe(inc0);
-    expect(S.tribes[1].income).toBe(Math.trunc((Spells.income(S.tribes[1].from) * LAND.sun.incomePct) / 100));
+    expect(S.tribes[1].income).toBe(Math.trunc((Math.trunc((Spells.income(S.tribes[1].from) * (100 - BUILD.lightPct)) / 100) * LAND.sun.incomePct) / 100));
     const eyes = w.eyes();
     const theirs = eyes.find((e) => e.tribe === 1)!;
     const mine = eyes.find((e) => e.tribe === 0)!;

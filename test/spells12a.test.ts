@@ -2,6 +2,7 @@
  * Step 12a: mana, charging, casting and the four land spells (Land Bridge, Level Ground, Sea's Hunger, Fire Mountain)
  * with lava, in the rules.
  */
+import { BUILD } from '../src/sim/economy';
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { FACES, copiesOf, cubePos, isqrt, SPHERE_UNITS } from '../src/sim/cube';
@@ -103,7 +104,7 @@ describe('step 12a: mana', () => {
     }
     const T = w.units.spells.tribes[0];
     expect(T.from.working).toBeGreaterThanOrEqual(5);
-    expect(T.income).toBe(Spells.income(T.from));
+    expect(T.income).toBe(Math.trunc((Spells.income(T.from) * (100 - BUILD.lightPct)) / 100)); // (Step 197: the homes' light.)
     // Another order ends the prayer.
     const before = kin.filter((u) => u.act === DO_PRAY && u.order === ORDER_ACT).length;
     w.issue({ kind: 'stop', ids: [kin[0].id] });
@@ -123,7 +124,7 @@ describe('step 12a: mana', () => {
       const dancers = w.units.list.filter((u) => u.village === 0 && u.type === KIN && u.order === ORDER_WANDER && u.eve === EVE_DANCE && u.acting).length;
       if (dancers > 0 && w.units.manaCounts(0).working >= dancers) {
         seen++;
-        expect(T.income).toBe(Spells.income(T.from));
+        expect(T.income).toBe(Math.trunc((Spells.income(T.from) * (100 - BUILD.lightPct)) / 100)); // (Step 197: the homes' light.)
       }
     });
     expect(seen).toBeGreaterThan(0);

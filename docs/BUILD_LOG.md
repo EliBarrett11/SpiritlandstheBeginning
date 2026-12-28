@@ -16,11 +16,13 @@ Part 2 of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4
 - **On screen:** a home says how it does, with a food and a fire sign, lit or out, and what it needs. A Campfire says how many homes it lights. While placing a Campfire, Spirit Circle or Storehouse the tip counts the homes in reach.
 - **Rivals** build a Campfire by homes with no fire in reach, and a Storehouse by three or more homes with none.
 
-**The pace** (as in step 196): 85 people at minute 15, 118 at 20, 150 at 23.6, with 10 medium homes at minute 20. **Rivals:** Hard ahead in all 16 test matches against Easy and Normal.
+**The pace** (as in step 196): 85 people at minute 15, 118 at 20, 150 at 23.6, with 10 medium homes at minute 20. **Rivals:** Hard ahead in all 15 test matches against Easy and Normal.
 
 **Ends older saved matches.**
 
-**Tests:** @@T@@ New: `test/homes197.test.ts`.
+**Tests:** 1,230 of 1,235 passed in the main run (16 skipped). The other 5 were changed for the new rules and pass: `spells12a` and `spellbook6` (the light's twentieth of the mana), `food144` (food moves on to the homes), `wild80` (another map). Also changed: `food145`, `homes196`, `raids148`. The three worst-tick tests miss on the cloud machine, as at every step. The build passes. New: `test/homes197.test.ts`.
+
+**Looked at:** the home signs by themselves, not the running game.
 
 **Time (minutes, about):** reading and design 10, coding 30, tests 30, pace and rivals 15, fixing 10. Wasted: nothing much.
 
