@@ -88,6 +88,9 @@ export interface Tumble {
   topple: { x: number; z: number; hold: number } | null;
   /** Hip to ankle at the start (left, right). */
   leg: [number, number];
+  /** Step 198: how far knees and feet may part (m; nobody lands in the splits, and a robe holds the legs closer), and how far apart they began. */
+  part: readonly [number, number];
+  part0: readonly [number, number];
 }
 
 // ---- small vector and quaternion maths on plain arrays
@@ -165,7 +168,7 @@ export function clipPose(data: Float32Array, cols: number, a0: number, a1: numbe
  * Starts a fall from a pose with a speed (m/s). tip: how much faster (m/s) the head goes than the hips along the same
  * way (negative: the legs are swept out). spin: a turn about the up axis (rad/s). flail: a number -1..1 for each k.
  */
-export function startTumble(rig: TumbleRig, pose: Float32Array, vel: readonly number[], tip: readonly number[], spin: number, flail: (k: number) => number = () => 0): Tumble {
+export function startTumble(rig: TumbleRig, pose: Float32Array, vel: readonly number[], tip: readonly number[], spin: number, flail: (k: number) => number = () => 0, robe = false): Tumble {
   const x = new Float64Array(N * 3), px = new Float64Array(N * 3);
   POINTS.forEach(([name], i) => {
     const o = rig.at[name === 'skull' ? 'head' : name] * 8;
@@ -181,7 +184,8 @@ export function startTumble(rig: TumbleRig, pose: Float32Array, vel: readonly nu
     for (let k = 0; k < 3; k++) px[o + k] = x[o + k] - v[k] * TUMBLE_STEP;
   }
   const len = Float64Array.from(LINKS, (_, l) => Math.hypot(...diff(x, LA[l], LB[l])));
-  return { x, px, len, start: pose.slice(), x0: x.slice(), low0: lowOf(x), up0: upOf(x), t: 0, still: 0, topple: null, leg: [Math.hypot(...diff(x, I.thigh_l, I.foot_l)), Math.hypot(...diff(x, I.thigh_r, I.foot_r))] };
+  return { x, px, len, start: pose.slice(), x0: x.slice(), low0: lowOf(x), up0: upOf(x), t: 0, still: 0, topple: null, leg: [Math.hypot(...diff(x, I.thigh_l, I.foot_l)), Math.hypot(...diff(x, I.thigh_r, I.foot_r))],
+    part: robe ? [0.32, 0.42] : [0.52, 0.8], part0: [Math.hypot(...diff(x, I.calf_l, I.calf_r)), Math.hypot(...diff(x, I.foot_l, I.foot_r))] };
 }
 
 /**
@@ -224,7 +228,11 @@ export function stepTumble(r: Tumble, ground: TumbleGround, target: readonly [nu
       x[i * 3 + 2] += T.z * k;
     }
   }
+  // (From however wide a stride they fell in, drawn in over half a second.)
+  const wide = Math.max(0, 1 - r.t / 0.5), knees = Math.max(r.part[0], r.part0[0] * wide), feet = Math.max(r.part[1], r.part0[1] * wide);
   for (let it = 0; it < 8; it++) {
+    push(x, I.calf_l, I.calf_r, knees, false, true);
+    push(x, I.foot_l, I.foot_r, feet, false, true);
     for (let l = 0; l < LA.length; l++) push(x, LA[l], LB[l], r.len[l], false);
     for (let l = 0; l < AA.length; l++) push(x, AA[l], AB[l], AD[l], true);
     if (legs > 0.47) {
@@ -246,12 +254,12 @@ export function stepTumble(r: Tumble, ground: TumbleGround, target: readonly [nu
 const FLOOR = new Float64Array(N);
 const TRUNK = [I.neck_01, I.skull, I.upperarm_l, I.upperarm_r, I.spine_03];
 
-/** Moves two points to their distance (min: only when closer), the lighter one more. */
-function push(x: A, a: number, b: number, d: number, min: boolean): void {
+/** Moves two points to their distance (min: only when closer; max: only when further), the lighter one more. */
+function push(x: A, a: number, b: number, d: number, min: boolean, max = false): void {
   const i = a * 3, j = b * 3;
   const dx = x[j] - x[i], dy = x[j + 1] - x[i + 1], dz = x[j + 2] - x[i + 2];
   const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
-  if (min && l >= d) return;
+  if ((min && l >= d) || (max && l <= d)) return;
   const k = (l - d) / (l * (LIGHT[a] + LIGHT[b])), ka = k * LIGHT[a], kb = k * LIGHT[b];
   x[i] += dx * ka; x[i + 1] += dy * ka; x[i + 2] += dz * ka;
   x[j] -= dx * kb; x[j + 1] -= dy * kb; x[j + 2] -= dz * kb;

@@ -634,7 +634,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 /** Step 198: under a chant: how long the knees take to give, and how long before it wins them they start to rise (s). */
 const HEED_SINK = 1.5, HEED_UP = 1.5, HEED_UP_WARRIOR = 1.15;
 const heldBy = (role: number): string => (role === ROLE_SHIELD ? '-shield' : role === ROLE_SHADE ? '-shade' : '');
-const MELEE = (role: number): boolean => role === ROLE_KIN || role === ROLE_SHIELD || role === ROLE_SHADE;
+const MELEE = (role: number): boolean => role === ROLE_KIN || role === ROLE_SHIELD || role === ROLE_SHADE || role === ROLE_SINGER;
 /** A clip played once over the rest. `back` (step 198): a blow interrupted by a hit, taken up again in time to land. */
 interface Ov { name: string; t: number; next?: string; as?: string; dur?: number; rate?: number; amp?: number; fight?: boolean; hurt?: boolean; back?: Ov }
 interface Person {
@@ -900,7 +900,7 @@ export class KinView {
   strikeInfo(id: number, foe: number): { clip: string; t: number; land: number; stepTo: number; stepIn: number; room: number; off: number[] } | null {
     const p = this.people.get(id), o = this.people.get(foe), S = STRIKES[(p?.ov?.as ?? '') as keyof typeof STRIKES];
     if (!p?.ov || !o || !S) return null;
-    const v = this.boneAt(o, S.at, new THREE.Vector3()).sub(this.boneAt(p, /kick|stomp/.test(p.ov.as as string) ? 'ball_r' : 'middle_01_r', new THREE.Vector3())).applyQuaternion(this.frameQuat(p, new THREE.Quaternion()).invert());
+    const v = this.boneAt(o, S.at, new THREE.Vector3()).sub(this.boneAt(p, /kick|stomp/.test(p.ov.as as string) ? 'ball_r' : /truth-(drum|over)/.test(p.ov.as as string) ? 'middle_01_l' : 'middle_01_r', new THREE.Vector3())).applyQuaternion(this.frameQuat(p, new THREE.Quaternion()).invert());
     return { clip: p.ov.as as string, t: p.ov.t, land: this.landS(p), stepTo: p.stepTo, stepIn: p.stepIn, room: p.room, off: v.toArray() };
   }
   private readonly animF: Float32Array;
@@ -2423,15 +2423,17 @@ export class KinView {
     if (near && (near.tumble ? near.tumble.riseT > 0.2 : near.ust === ALIVE) && near.feet.distanceToSquared(p.feet) < 6 && p.feet.distanceToSquared(cam) < 45 * 45) {
       const mine = this.boneAt(p, 'head', this.stepV).dot(p.head) + by;
       const gap = Math.min(this.boneAt(near, 'head', this.stepV).dot(p.head), this.boneAt(near, 'spine_04', this.stepV).dot(p.head)) - mine;
-      const arm = p.drawRole === ROLE_SHIELD || near.drawRole === ROLE_SHIELD ? 0.92 : 0.68; // (a shield between them: further off)
+      const arm = p.drawRole === ROLE_SHIELD || near.drawRole === ROLE_SHIELD ? 0.92 : p.drawRole === ROLE_SINGER || near.drawRole === ROLE_SINGER ? 0.8 : 0.68; // (a shield between them: further off)
       // (Two Shades both lunge head first, hooded: further apart, and sooner.)
       const two = p.drawRole === ROLE_SHADE && near.drawRole === ROLE_SHADE;
       p.clear = Math.max(0, Math.min(two ? 0.55 : 0.4, p.clear + ((near.drawRole === ROLE_SHIELD ? 0.48 : two ? 0.42 : 0.3) - gap) * Math.min(1, dt * (two ? 16 : 9))));
       // On guard between blows, both of them: back out to arm's length, as the rules let them stand nose to nose.
       if (k < 0.5 && (gap < arm || (k === 0 && !near.ov?.fight && !near.ov?.hurt))) p.room = Math.max(0, Math.min(0.45, p.room + (arm - gap) * Math.min(1, dt * 3.5)));
     } else {
-      p.clear = Math.max(0, p.clear - dt);
-      p.room = Math.max(0, p.room - dt);
+      // (One just struck down is still falling there: not on through them.)
+      const back = dt * (near?.tumble && near.tumble.t.t < 0.9 ? 0.15 : 1);
+      p.clear = Math.max(0, p.clear - back);
+      p.room = Math.max(0, p.room - back);
     }
     by = p.stepIn - p.room * (1 - k) - p.clear;
     if (Math.abs(by) < 1e-3) return;
@@ -2475,7 +2477,7 @@ export class KinView {
     away.normalize();
     const S = STRIKES[by.blow as keyof typeof STRIKES], at = this.boneAt(p, S?.at ?? 'head', new THREE.Vector3());
     if (S?.at === 'head' && !S.ground) at.addScaledVector(p.dir, 0.06);
-    this.fx.burst('dust', at.addScaledVector(away, -0.12), 5, away.clone().negate(), 0.5);
+    this.fx.burst('grit', at.addScaledVector(away, -0.12), 14, away.clone().negate(), 1.5);
     if (p.ust === DOWN && p.tumble && p.tumble.riseT <= 0) {
       const f = p.tumble, v = away.clone().multiplyScalar(0.7).addScaledVector(p.dir, 0.9).applyQuaternion(this.stepQ.copy(f.q).invert());
       nudgeTumble(f.t, [v.x, v.y, v.z]);
@@ -2688,7 +2690,7 @@ export class KinView {
       p.stepIn = p.room = p.clear = 0;
       p.tumble = startFall(a, sex, {
         why, pose: p.tumble?.pose ?? poseOf(a, sex, L), q: this.frameQuat(p), feet, scale: sc, land: p.land, flyS: p.flyS, wind: p.windFly > 0,
-        front: p.knockFront, speed: p.speed, high: high > 1 ? high : 0, rnd: (k) => seedU((p.id * 2654435761 + this.frameNo * 40503) >>> 0, k) * 2 - 1,
+        front: p.knockFront, speed: p.speed, high: high > 1 ? high : 0, robe: p.drawRole === ROLE_SINGER, rnd: (k) => seedU((p.id * 2654435761 + this.frameNo * 40503) >>> 0, k) * 2 - 1,
       });
       // Seen for the first time already on the ground: they lie there.
       if (!L && why !== 'thrown') for (let k = 0; k < 40; k++) stepFall(p.tumble, 0.083, DEAD, 9, 0, p.feet, sc, ground, false);

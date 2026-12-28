@@ -65,6 +65,8 @@ export interface FallStart {
   speed: number;
   /** How far over the ground they are thrown from (a tower, a balloon), m. */
   high: number;
+  /** Step 198: in a long robe, which holds the legs together. */
+  robe?: boolean;
   /** -1..1 for each k. */
   rnd: (k: number) => number;
 }
@@ -110,7 +112,7 @@ export function startFall(a: PeopleAssets, sex: Sex, s: FallStart): Fall {
     spin = 1.6 * r(3);
     topple = { x: Math.sin(w) * 4, z: Math.cos(w) * 4, hold: 1 + 0.5 * r(4) };
   }
-  const t = startTumble(S.rig, s.pose, vel, tip, spin, r);
+  const t = startTumble(S.rig, s.pose, vel, tip, spin, r, s.robe);
   t.topple = topple;
   return {
     t, q: s.q.clone(), feet: s.feet.clone(), at: [t.x[0], t.x[2]], to, flyS: T, led: s.why !== 'dies', acc: 0, held: false, riseT: 0,

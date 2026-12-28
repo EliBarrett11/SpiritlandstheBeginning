@@ -52,6 +52,16 @@ describe('step 150: ragdolls', () => {
     if (where === 'flat') expect(r.still).toBeGreaterThan(0.5);
   });
 
+  it('step 198: nobody lands in the splits, and a robe holds the legs closer', () => {
+    for (const [name, vel, tip, spin] of throws) for (let k = 0; k < 6; k++) for (const robe of [false, true]) {
+      const r = startTumble(rig, stand, vel, tip, spin, (i) => Math.sin(i * 7.3 + k * 2.1), robe), out = new Float32Array(stand.length);
+      for (let f = 0; f < 300; f++) stepTumble(r, () => 0, null, 0);
+      tumblePose(r, rig, out);
+      const at = (b: string): number => names.indexOf(b);
+      expect(gap(out, at('calf_l'), at('calf_r')), name).toBeLessThan(robe ? 0.38 : 0.58);
+      expect(gap(out, at('foot_l'), at('foot_r')), name).toBeLessThan(robe ? 0.5 : 0.88);
+    }
+  });
   it('getting up starts as it lies, ends in the clip, and keeps every bone its length', () => {
     const r = startTumble(rig, stand, [0, 2, -4], [0, 0, -2], 0.4);
     for (let f = 0; f < 90; f++) stepTumble(r, () => 0, null, 0);

@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { R } from './terrainMath';
 
-export type FxKind = 'chip' | 'dust' | 'dirt' | 'drop' | 'bubble' | 'puff' | 'needle' | 'leaf' | 'blood' | 'spark' | 'spirit';
+export type FxKind = 'chip' | 'dust' | 'dirt' | 'drop' | 'bubble' | 'puff' | 'needle' | 'leaf' | 'blood' | 'spark' | 'spirit' | 'grit';
 
 interface Bit {
   p: THREE.Vector3;
@@ -56,6 +56,8 @@ const COLS: Record<FxKind, number> = {
   spark: 0xd9ccb0,
   // Step 198: one won over by a Truthsinger: golden motes rising round them.
   spirit: 0xff9e1c,
+  // Step 198: dust beaten out of hide and hair by a blow: a quick spray of specks that falls, no floating lumps.
+  grit: 0xb09c82,
 };
 
 export class KinFx {
@@ -153,6 +155,14 @@ export class KinFx {
           b.size = 0.006 + Math.random() * 0.008;
           b.life = 0.45 + Math.random() * 0.25;
           b.drag = 0.8;
+          break;
+        case 'grit':
+          b.v.addScaledVector(up, 0.3 + Math.random() * 0.7);
+          b.size = 0.003 + Math.random() * 0.005;
+          b.life = 0.35 + Math.random() * 0.3;
+          b.g = 5;
+          b.drag = 2.4;
+          b.col.offsetHSL(0, 0, (Math.random() - 0.5) * 0.12);
           break;
         case 'spirit':
           // From all round the body, rising slowly, tiny and bright.
