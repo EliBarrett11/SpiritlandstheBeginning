@@ -3,6 +3,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { nearest } from '../src/render/hearing';
 import { PLANET_RADIUS_M as R } from '../src/sim/planetConstants';
+import { EFFECT_NAMES, EFFECTS } from '../src/ui/effects';
 import { BEDS, beds, CALL_KINDS, CALLS, calls, DRUMS, FLUTES, hear, passage, type Place, sliderGain, TITLE, TONES, toneFor } from '../src/ui/soundscape';
 
 const at = (p: Partial<Place> = {}): Place => ({ ...TITLE, ...p });
@@ -12,10 +13,10 @@ const seeded = (n: number) => () => { n = (n * 1103515245 + 12345) % 2147483648;
 describe('step 196: the world', () => {
   it('has a file for every sound, and all of them are small', () => {
     const want = [...BEDS, ...CALL_KINDS.flatMap((k) => Array.from({ length: CALLS[k].files }, (_, i) => `${k}${i + 1}`)), ...TONES.map((t) => `tone${t}`),
-      ...Array.from({ length: FLUTES }, (_, i) => `flute${i + 1}`), ...Array.from({ length: DRUMS }, (_, i) => `drum${i + 1}`)].map((n) => `${n}.mp3`);
+      ...Array.from({ length: FLUTES }, (_, i) => `flute${i + 1}`), ...Array.from({ length: DRUMS }, (_, i) => `drum${i + 1}`), ...EFFECT_NAMES.flatMap((k) => Array.from({ length: EFFECTS[k].files }, (_, i) => `${k}${i + 1}`))].map((n) => `${n}.mp3`);
     for (const f of want) expect(existsSync(`public/sound/${f}`), f).toBe(true);
     expect(readdirSync('public/sound').sort()).toEqual(want.sort());
-    expect(want.reduce((n, f) => n + statSync(`public/sound/${f}`).size, 0)).toBeLessThan(6_000_000);
+    expect(want.reduce((n, f) => n + statSync(`public/sound/${f}`).size, 0)).toBeLessThan(7_000_000);
   });
 
   it('changes birds for insects and owls at night', () => {

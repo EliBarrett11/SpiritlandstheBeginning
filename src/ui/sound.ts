@@ -4,6 +4,7 @@
  *
  * Nothing here may import anything that derives from the planet's size (the title loads it; test/front103.test.ts).
  */
+import { AT_ONCE, EFFECT_NAMES, type EffectName, EFFECTS, type Heard } from './effects';
 import { saveSettings, settings } from './settings';
 import { BED_GAIN, BEDS, type Bed, beds, CALL_KINDS, CALLS, type Call, calls, MUSIC_GAIN, type Near, passage, type Place, sliderGain, TITLE } from './soundscape';
 
@@ -18,6 +19,12 @@ class Sound {
   private ctx: AudioContext | null = null;
   private world!: GainNode;
   private music!: GainNode;
+  private doings!: GainNode;
+  /** Step 197: the effects sounding now, when each last began and which of its files that was; files still to fetch ahead. */
+  private readonly going = new Map<EffectName, number>();
+  private together = 0;
+  private readonly lastEffect = new Map<EffectName, { at: number; n: number }>();
+  private ahead: string[] = [];
   private readonly buffers = new Map<string, AudioBuffer | 'coming'>();
   private readonly failed = new Map<string, { at: number; times: number }>();
   private readonly voices = new Map<Bed, BedVoice>();
@@ -45,6 +52,32 @@ class Sound {
     const wake = (): void => { this.awake(); if (this.ctx?.state === 'running') for (const t of ['pointerdown', 'keydown']) window.removeEventListener(t, wake, true); };
     for (const t of ['pointerdown', 'keydown']) window.addEventListener(t, wake, true);
     document.addEventListener('visibilitychange', () => this.awake());
+    // Step 197: every button of the title, the panels and the menus.
+    document.addEventListener('click', (e) => { if ((e.target as Element | null)?.closest?.('button, [role="button"], input[type="checkbox"]')) this.effect('click'); }, true);
+    this.ahead = ['click1', 'click2'];
+  }
+
+  /** Step 197: a match begins: its effects are fetched ahead, a few at a time, so the first blow is heard. */
+  ready(): void { this.ahead = EFFECT_NAMES.flatMap((k) => Array.from({ length: EFFECTS[k].files }, (_, i) => `${k}${i + 1}`)); }
+
+  /** Step 197: something was done or happened. Too many at once, or one too soon after the last, are left out. */
+  effect(name: EffectName, heard: Heard = { gain: EFFECTS[name].gain, pan: 0 }): boolean {
+    if (!this.on || settings.effectLevel <= 0 || heard.gain < 0.008) return false;
+    const c = this.ctx!, E = EFFECTS[name], now = c.currentTime, was = this.lastEffect.get(name), n0 = this.going.get(name) ?? 0;
+    if ((was && now - was.at < E.gap) || n0 >= E.most || (this.together >= AT_ONCE && E.high)) return false;
+    let n = 1 + Math.floor(Math.random() * E.files);
+    if (n === was?.n) n = 1 + (n % E.files);
+    const b = this.get(`${name}${n}`);
+    if (!b) return false;
+    this.lastEffect.set(name, { at: now, n });
+    this.going.set(name, n0 + 1);
+    this.together++;
+    // (Things that fall in the same tick do not sound as one.)
+    const soon = E.high ? Math.random() * 0.04 : 0, vary = E.high ? 0.93 + Math.random() * 0.14 : 1;
+    this.play(b, this.doings, now + soon, heard.gain * (E.high ? 0.8 + Math.random() * 0.3 : 1), heard.pan, vary)
+      .addEventListener('ended', () => { this.going.set(name, this.going.get(name)! - 1); this.together--; });
+    this.note(`${name}${n}`);
+    return true;
   }
 
   /** What is where the camera looks; a few times a second is enough. */
@@ -60,6 +93,7 @@ class Sound {
     this.awake();
     if (!this.ctx) return;
     this.world.gain.setTargetAtTime(settings.sound ? sliderGain(settings.worldLevel) : 0, this.ctx.currentTime, 0.05);
+    this.doings.gain.setTargetAtTime(settings.sound ? sliderGain(settings.effectLevel) : 0, this.ctx.currentTime, 0.05);
     this.music.gain.setTargetAtTime(settings.sound ? sliderGain(settings.musicLevel) * MUSIC_GAIN : 0, this.ctx.currentTime, 0.05);
   }
 
@@ -96,6 +130,9 @@ class Sound {
       guard.connect(this.meter);
       this.world = c.createGain();
       this.music = c.createGain();
+      this.doings = c.createGain();
+      this.doings.gain.value = sliderGain(settings.effectLevel);
+      this.doings.connect(guard);
       this.world.gain.value = sliderGain(settings.worldLevel);
       this.music.gain.value = sliderGain(settings.musicLevel) * MUSIC_GAIN;
       this.world.connect(guard);
@@ -145,6 +182,7 @@ class Sound {
     if (!c || c.state !== 'running') return;
     const now = c.currentTime, dt = Math.min(1, now - this.last);
     this.last = now;
+    if (settings.effectLevel > 0) for (const f of this.ahead.splice(0, 4)) this.get(f);
     if (settings.worldLevel > 0) { this.stepBeds(now); this.stepCalls(now, dt); }
     this.stepMusic(now);
   }
@@ -258,7 +296,7 @@ export function soundRows(parent: HTMLElement): void {
   const tick = on.querySelector('input')!;
   tick.checked = settings.sound;
   const slides: HTMLInputElement[] = [];
-  const slider = (key: 'worldLevel' | 'musicLevel', name: string, says: string): HTMLLabelElement => {
+  const slider = (key: 'effectLevel' | 'worldLevel' | 'musicLevel', name: string, says: string): HTMLLabelElement => {
     const l = document.createElement('label');
     l.className = 'set-row set-slide';
     l.innerHTML = `<span>${name}: <b></b><small>${says}</small><input type="range" min="0" max="100" step="5" data-sound="${key}" style="width: 100%"></span>`;
@@ -272,6 +310,7 @@ export function soundRows(parent: HTMLElement): void {
     slides.push(i);
     return l;
   };
+  const doings = slider('effectLevel', 'Actions and events', 'Work, fights, spells, news and buttons.');
   const world = slider('worldLevel', 'The world', 'Wind, water, animals, rain and fire, by where you look.');
   const music = slider('musicLevel', 'Music', 'Long low tones that come and go.');
   tick.addEventListener('change', () => {
@@ -280,5 +319,5 @@ export function soundRows(parent: HTMLElement): void {
     sound.apply();
     for (const i of slides) i.disabled = !tick.checked;
   });
-  parent.append(on, world, music);
+  parent.append(on, doings, world, music);
 }

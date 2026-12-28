@@ -51,7 +51,9 @@ import { HerdMemory } from './ui/herdMemory';
 import { HoverShape, logsTarget, treeTarget, type HoverTarget } from './render/hoverShape';
 import { AlertFeed } from './ui/alerts';
 import { sound } from './ui/sound';
+import { Happenings } from './render/happenings';
 import { Hearing } from './render/hearing';
+import { type EffectName, reach } from './ui/effects';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
@@ -1537,7 +1539,7 @@ async function boot(): Promise<void> {
     },
   );
   // Step 196: the world's sounds follow the camera: its height, the land, water, weather, light and fires there.
-  budget.register('Sound', 0.05);
+  budget.register('Sound', 0.15);
   const hearing = new Hearing(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z)), rightV = new THREE.Vector3();
   let soundAt = -1e9;
   const tellSound = (now: number): void => {
@@ -1552,7 +1554,35 @@ async function boot(): Promise<void> {
     });
   };
   stormView.struck = () => sound.flash();
-  if (matchMode && !viewMode && !unitView) sound.start();
+  // Step 197: what people do and what happens, heard where it is; orders, a selection and news by themselves.
+  const soundOf = (what: EffectName, p: { x: number; y: number; z: number }): void => {
+    sound.effect(what, reach(what, ...hearing.where(p, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude));
+  };
+  const seesPlace = (p: readonly number[]): boolean => !fogMap || fogMap.at(p[0], p[1], p[2]) > 0.9;
+  const happenings = new Happenings(world, (what, p) => soundOf(what, { x: p[0], y: p[1], z: p[2] }),
+    (u) => !kin.hidden.has(u.id) && !callers.hidden.has(u.id), seesPlace,
+    (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2);
+  const heardAt = new THREE.Vector3();
+  let pickedWas = '', placedWas = -1;
+  const tellEffects = (): void => {
+    if (loading.shown || net?.replaying) return;
+    happenings.update();
+    const first = kin.selected.values().next().value, picked = `${kin.selected.size}.${first ?? ''}`;
+    if (picked !== pickedWas && first !== undefined) sound.effect('pick');
+    pickedWas = picked;
+    // (A plot of yours put down.)
+    let plots = 0;
+    for (const b of world.buildings.list) if (b.village === PLAYER_VILLAGE) plots++;
+    if (placedWas >= 0 && plots > placedWas) sound.effect('place');
+    placedWas = plots;
+  };
+  if (matchMode && !viewMode && !unitView) {
+    sound.start();
+    sound.ready();
+    kin.ordered = () => sound.effect('order');
+    kin.heard = soundOf;
+    alerts.heard = (kind) => sound.effect(kind === 'attack' ? 'warn' : kind === 'spell' ? 'omen' : kind === 'good' ? 'good' : 'note');
+  }
   // Step 133: a spell shakes the screen only where the player can see it happen.
   shakeGate.felt = (at) => (onScreen(at, cam.camera) && (!fogMap || fogMap.at(at.x, at.y, at.z) > 0.9) ? 1 : 0);
   if (viewMode || unitView) alerts.el.style.display = 'none';
@@ -3904,6 +3934,7 @@ async function boot(): Promise<void> {
         endShown = true;
         if (!net) dropMatch(); // step 102: nothing left to continue
         const order = [mine, ...M.sides.map((_, k) => k).filter((k) => k !== mine)];
+        sound.effect(M.winner === PLAYER_VILLAGE ? 'won' : 'lost');
         screens.showEnd({
           result: M.winner === PLAYER_VILLAGE ? 'win' : M.winner === -2 && outAt < 0 ? 'draw' : 'lose',
           ticks: outAt >= 0 && M.endedAt < 0 ? outAt : M.endedAt,
@@ -3925,7 +3956,7 @@ async function boot(): Promise<void> {
       budget.report('Fog', performance.now() - t0);
     }
     if (!viewMode && !unitView) alerts.update(now / 1000);
-    if (matchMode && !viewMode && !unitView) budget.measure('Sound', () => tellSound(now));
+    if (matchMode && !viewMode && !unitView) budget.measure('Sound', () => { tellSound(now); tellEffects(); });
     updateInspect();
     if (minimap.el.isConnected) {
       minimap.update(cam.rig.up.toArray(), cam.rig.forward.toArray(), footprint, mapDots, now);

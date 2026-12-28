@@ -45,6 +45,8 @@ const KIND_NAME = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade'
 export class AlertFeed {
   readonly el = document.createElement('div');
   private readonly notes: Note[] = [];
+  /** Step 197: told of each note as it comes up (its sound). */
+  heard: ((kind: 'attack' | 'good' | 'caller' | 'spell') => void) | null = null;
   private last: Note | null = null;
   private lastCheck = 0;
   private readonly attackAt: { at: V3; t: number }[] = [];
@@ -116,6 +118,7 @@ export class AlertFeed {
   }
 
   private add(text: string, at: readonly number[], kind: 'attack' | 'good' | 'caller' | 'spell', now: number): void {
+    this.heard?.(kind);
     const el = document.createElement('button');
     el.className = `strap alert-note alert-${kind}`;
     // Step 194: the news in large letters, what follows a colon under it, and a sign of what it is about.

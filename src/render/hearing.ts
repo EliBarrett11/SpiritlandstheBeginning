@@ -33,6 +33,12 @@ export class Hearing {
     }
   }
 
+  /** Step 197: how far a place is from where the camera looks along the ground, and how much of that to the right (m). */
+  where(p: { x: number; y: number; z: number }, focus: THREE.Vector3, right: THREE.Vector3): [along: number, side: number] {
+    const a = unit([p.x, p.y, p.z]), f = unit(focus.toArray());
+    return [Math.acos(Math.min(1, dot(a, f))) * R, dot(a, right.toArray()) * R];
+  }
+
   /** The water and the fires round a place. `right`: the camera's right hand; `fires`: world positions the player can see. */
   at(focus: THREE.Vector3, right: THREE.Vector3, fires: readonly { x: number; y: number; z: number }[]): { sea: Near; river: Near; fall: Near; fire: Near } {
     const f = unit(focus.toArray()), r = right.toArray();
