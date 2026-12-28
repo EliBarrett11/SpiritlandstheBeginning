@@ -273,7 +273,7 @@ export function soundRows(parent: HTMLElement): void {
     return l;
   };
   const world = slider('worldLevel', 'The world', 'Wind, water, animals, rain and fire, by where you look.');
-  const music = slider('musicLevel', 'Music', 'Long low tones that come and go.');
+  const music = slider('musicLevel', 'Music', 'Slow tones and a flute that come and go.');
   tick.addEventListener('change', () => {
     settings.sound = tick.checked;
     saveSettings();
