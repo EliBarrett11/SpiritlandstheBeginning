@@ -740,7 +740,7 @@ async function boot(): Promise<void> {
   hallView.addTo(scene);
   const skyView = new SkyStoneView(world.units.sky, textures, kin.fire, (a, b, c) => heightField.groundDir(a, b, c), () => world.units.list);
   skyView.addTo(scene);
-  scene.add(callers.group, callers.lightGroup);
+  scene.add(callers.group, callers.lightGroup, callers.aura.group);
   // Step 13b: the new Spiritcaller (the KinWoman in her tribe's mask and headdress, her spirit staff), drawn with the people.
   {
     const staffs = new SpiritStaffs(await staffTextures());
@@ -3426,7 +3426,7 @@ async function boot(): Promise<void> {
           for (const u of callerUnits) {
             if (u.state !== ALIVE || callers.hidden.has(u.id)) continue;
             const f = callers.feetOf(u.id);
-            if (f) seeThrough.add(f, 1.1, u.tribe, 1);
+            if (f) seeThrough.add(f, 1.9, u.tribe, 1);
           }
         }
         seeThrough.end();

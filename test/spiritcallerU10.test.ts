@@ -2,27 +2,34 @@
 // step 41 adds the Serpent and step 42 the Owl: every tribe. Which parts each tribe shows, and her clips.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { GAITS, WOMAN_ONLY_CLIPS, spiritClip, spiritKeepsColour, spiritShowMask, spiritV2, type SpiritState } from '../src/render/peopleClips';
+import { GAITS, WOMAN_ONLY_CLIPS, spiritClip, spiritKeepsColour, spiritV2, type SpiritState } from '../src/render/peopleClips';
 
 const s = (o: Partial<SpiritState>): SpiritState => ({ state: 'alive', speed: 0, wading: false, act: null, ...o });
-const shows = (mask: number, tribe: number): boolean => ((mask >> tribe) & 1) === 1;
+/** people.ts SPIRIT_SCALE. */
+const SCALE = 1.6;
 
 describe('U10 Spiritcaller', () => {
   it('every tribe wears the new look', () => {
     expect([0, 1, 2, 3].map(spiritV2)).toEqual([true, true, true, true]);
   });
-  it('no tribe shows v1 parts; each U10 part only for its own tribe', () => {
-    for (const p of ['cCloak', 'cShawl', 'cSash']) expect(spiritShowMask(p)).toBe(0);
-    expect(spiritShowMask('cMask_bison')).toBe(0);
-    expect(spiritShowMask('cMask_heron')).toBe(0);
-    expect(spiritShowMask('cMask_serpent')).toBe(0);
-    expect(spiritShowMask('qMask_serpent', 2)).toBe(0b0100);
-    expect(spiritShowMask('cHd_owl_band')).toBe(0);
-    expect(spiritShowMask('qMask_owl', 3)).toBe(0b1000);
-    expect(spiritShowMask('chorn_l')).toBe(0);
-    expect(shows(spiritShowMask('qBreast', 0), 0)).toBe(true);
-    expect(shows(spiritShowMask('qBreast', 0), 1)).toBe(false);
-    expect(spiritShowMask('qMask_lion', 1)).toBe(0b0010);
+  it.skipIf(!existsSync('public/people/woman_spirit4.json'))('each tribe has its own outfit: about twice a Kin tall, its cloth marked to swing, every corner on the body', () => {
+    for (const [t, mask] of ['bison', 'lion', 'serpent', 'owl'].entries()) {
+      const o = JSON.parse(readFileSync(`public/people/woman_spirit${4 + t}.json`, 'utf8')) as { sway?: boolean; joints: string[]; parts: { name: string; mat: string; pos: number[]; j: number[]; w: number[]; hem?: number[] }[] };
+      let top = 0;
+      for (const p of o.parts) {
+        const n = p.pos.length / 3;
+        for (let i = 2; i < p.pos.length; i += 3) top = Math.max(top, p.pos[i]);
+        expect(p.pos.every(Number.isFinite), p.name).toBe(true);
+        expect(Math.max(...p.j), p.name).toBeLessThan(o.joints.length);
+        if (p.hem) expect(p.hem.length, p.name).toBe(n);
+      }
+      // (The Kin stand about 1.7 to 1.8 m; the stance and the stride lower her a little.)
+      expect(top * SCALE / 100, mask).toBeGreaterThan(3.4);
+      expect(top * SCALE / 100, mask).toBeLessThan(3.8);
+      expect(o.sway).toBe(true);
+      expect(o.parts.some((p) => p.name === 'qMask_' + mask), mask).toBe(true);
+      expect(o.parts.filter((p) => p.name.startsWith('cloak')).every((p) => p.hem!.every((h) => h < 0)), mask).toBe(true); // hangs behind the legs
+    }
   });
   it('the U10 pieces keep their own painted colours (no tribe dye on top)', () => {
     for (const m of ['p_qbreast', 'p_qmask_bison', 'p_qfRed', 'p_lbreast', 'p_lf3', 'p_qmask_lion', 'tuftDark', 'tuftLion', 'p_sbreast', 'p_sf4', 'p_sscale', 'p_ssnake', 'p_qmask_serpent', 'p_obreast', 'p_of9', 'p_qmask_owl']) expect(spiritKeepsColour(m), m).toBe(true);
@@ -42,10 +49,10 @@ describe('U10 Spiritcaller', () => {
     expect(WOMAN_ONLY_CLIPS.has('spirit-boss')).toBe(true);
   });
   const f = 'public/people/woman_clips.json';
-  it.skipIf(!existsSync(f))('the strut moves at the Kin run pace (3.3 m/s at her 1.08 scale) and carries its own staff grip', () => {
+  it.skipIf(!existsSync(f))('the strut moves at the Kin run pace (3.3 m/s at her size) and carries its own staff grip', () => {
     const c = JSON.parse(readFileSync(f, 'utf8')).clips['spirit-strut'];
-    expect(c.speed * 1.08).toBeGreaterThan(3.2);
-    expect(c.speed * 1.08).toBeLessThan(3.45);
+    expect(c.speed * SCALE).toBeGreaterThan(3.2);
+    expect(c.speed * SCALE).toBeLessThan(3.45);
     expect(c.prop.kind).toBe('staff');
     expect(c.prop.bone).toBe('hand_r');
     expect(c.prop.m).toHaveLength(16);
