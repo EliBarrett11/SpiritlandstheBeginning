@@ -29,6 +29,7 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { COMBAT, ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
 import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Posed, type Sex } from './people';
+import type { Fighter, Fighters } from './callerFight';
 import { BLOW_S, CAST_S, FIGHT_STAND, SHIELD_FRONT, STRIKES, blowOf, fightGait, hurtBy, lowBlow } from './brawl';
 import { nudgeTumble } from './tumble';
 import { BRISK_FROM, GAITS, PEOPLE_ROLES, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
@@ -634,6 +635,8 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 
 /** Step 198: who steps into their blows, keeps a distance on guard and shows each hit. */
 /** Step 198: how long a guard is kept once nobody is fought (s). */
+/** Step 198: how far in front of a Shaman's hips her clothes are (m). */
+const SHAMAN_SKIN = 0.24;
 const FOUGHT_S = 1.2;
 /** Step 198: under a chant: how long the knees take to give, and how long before it wins them they start to rise (s). */
 const HEED_SINK = 1.5, HEED_UP = 1.5, HEED_UP_WARRIOR = 1.15;
@@ -905,6 +908,20 @@ export class KinView {
   private readonly markerOpacity = uniform(0);
   private markerT = 9;
   private readonly people = new Map<number, Person>();
+  /** Step 198: the Shamans (caller.ts draws them), as those they fight see them. */
+  shamans: (Fighters & { struck(id: number, blow: string, away: THREE.Vector3): void }) | null = null;
+  fighter(id: number): Fighter | null {
+    const p = this.people.get(id);
+    if (!p || p.inside) return null;
+    const pose = p.tumble && p.tumble.riseT > 0.2 ? 'rising' : p.ust === DOWN ? 'lying' : p.ust === ALIVE ? 'up' : 'gone';
+    return { id, dir: p.dir, feet: p.feet, head: p.head, blow: p.blow ?? '', pose, tall: false };
+  }
+  boneOf(id: number, bone: string, out: THREE.Vector3): boolean {
+    const p = this.people.get(id);
+    if (!p || !this.isNew(p)) return false;
+    this.boneAt(p, bone, out);
+    return true;
+  }
   /** Fight Viewer: the blow drawn for someone now. */
   blowDrawn(id: number): string {
     return this.people.get(id)?.ov?.as ?? '';
@@ -1300,7 +1317,9 @@ export class KinView {
       if (h.at <= this.struckSeen || tick - h.at > 4) continue;
       seen = Math.max(seen, h.at);
       const to = this.people.get(h.to), from = this.people.get(h.from);
-      if (to && from) this.hit(to, from, h.shove, cam);
+      const by = from ?? this.shamans?.fighter(h.from);
+      if (to && by) this.hit(to, by, h.shove, cam);
+      else if (by) this.hitShaman(h.to, by, cam);
     }
     this.struckSeen = seen;
     let list = [...this.people.values()];
@@ -1953,7 +1972,7 @@ export class KinView {
     // few dark flecks of blood (a small mark where they land); a shield block throws chips off the shield instead.
     if (u.hitT !== p.hitTick) {
       p.hitTick = u.hitT;
-      const by = this.people.get(u.hitBy);
+      const by = this.people.get(u.hitBy) ?? this.shamans?.fighter(u.hitBy);
       if (u.hitT >= 0 && tick - u.hitT < 4 && by && p.ust === ALIVE) {
         const away = p.dir.clone().sub(by.dir);
         away.addScaledVector(p.dir, -away.dot(p.dir));
@@ -2164,8 +2183,8 @@ export class KinView {
   /** Step 119: the blow drawn for a swing (as the player sees them: a disguised Shade fights like a Kin). */
   private blow(p: Person, swing: number, shove: boolean, foe = 0, close = false): string | undefined {
     // Step 198: still on the ground as it lands (not already getting up).
-    const o = foe ? this.people.get(foe) : undefined;
-    const down = o?.ust === DOWN ? (o.secLeft > COMBAT.meleeLand * 0.1 + 0.6 ? 'lying' : 'rising') : '';
+    const o = foe ? this.people.get(foe) : undefined, she = foe && !o ? this.shamans?.fighter(foe)?.pose : undefined;
+    const down = she ? (she === 'lying' || she === 'rising' ? she : '') : o?.ust === DOWN ? (o.secLeft > COMBAT.meleeLand * 0.1 + 0.6 ? 'lying' : 'rising') : '';
     if (!this.isNew(p)) return shove ? 'push' : undefined;
     return (p.blow = lowBlow(blowOf(p.drawRole, p.id, swing, shove, p.blow, down, close), o?.drawRole));
   }
@@ -2468,6 +2487,10 @@ export class KinView {
         const front = foe.drawRole === ROLE_SHIELD && !foe.tumble ? SHIELD_FRONT[o.as as keyof typeof SHIELD_FRONT] : undefined;
         const d = at - (S.ground ? 0 : (front ?? S.skin) * this.scaleOf(foe)) - S.reach * s * (p.look.man ? 1 : 0.955);
         p.stepTo = Math.max(-0.5, Math.min(0.75, d));
+      } else if (o.t <= land && !foe && p.foeId && this.shamans?.boneOf(p.foeId, 'pelvis', this.stepV) && p.feet.distanceToSquared(cam) < 45 * 45) {
+        // A Shaman, half as tall again: whatever they strike with meets her at the hips.
+        const d = this.stepV.sub(p.feet).dot(p.head) - (S.ground ? 0 : o.as === 'push' ? 0.36 : SHAMAN_SKIN) - S.reach * this.scaleOf(p) * (p.look.man ? 1 : 0.955);
+        p.stepTo = Math.max(-0.5, Math.min(1.3, d));
       } else if (!foe) p.stepTo = 0;
       k = smooth(0.08, land - 0.02, o.t) * (1 - smooth(land + 0.2, 1.1, o.t));
       want = p.stepTo * k;
@@ -2477,6 +2500,7 @@ export class KinView {
     if (p.ust !== ALIVE) p.stepIn = p.room = p.clear = 0;
     const near = p.foeId && p.ust === ALIVE && MELEE(p.drawRole) && this.isNew(p) ? this.people.get(p.foeId) : undefined;
     let by = p.stepIn - p.room * (1 - k) - p.clear;
+    const she = !near && p.foeId && p.ust === ALIVE && MELEE(p.drawRole) && this.isNew(p) ? this.shamans?.fighter(p.foeId) : null;
     // (Not from one lying down; from one getting up, yes.)
     if (near && (near.tumble ? near.tumble.riseT > 0.2 : near.ust === ALIVE) && near.feet.distanceToSquared(p.feet) < 6 && p.feet.distanceToSquared(cam) < 45 * 45) {
       const mine = this.boneAt(p, 'head', this.stepV).dot(p.head) + by;
@@ -2487,6 +2511,11 @@ export class KinView {
       p.clear = Math.max(0, Math.min(two ? 0.55 : 0.4, p.clear + ((near.drawRole === ROLE_SHIELD ? 0.48 : two ? 0.42 : 0.3) - gap) * Math.min(1, dt * (two ? 16 : 9))));
       // On guard between blows, both of them: back out to arm's length, as the rules let them stand nose to nose.
       if (k < 0.5 && (gap < arm || (k === 0 && !near.ov?.fight && !near.ov?.hurt))) p.room = Math.max(0, Math.min(0.45, p.room + (arm - gap) * Math.min(1, dt * 3.5)));
+    } else if (she && she.pose !== 'gone' && she.feet.distanceToSquared(p.feet) < 9 && this.shamans!.boneOf(p.foeId, 'pelvis', this.stepV)) {
+      // Out of a Shaman's skirts; and between blows, out where both can be seen.
+      const gap = this.stepV.sub(p.feet).dot(p.head) - (this.boneAt(p, 'head', this.stepV).sub(p.feet).dot(p.head) + by) - SHAMAN_SKIN;
+      p.clear = Math.max(0, Math.min(0.5, p.clear + (0.16 - gap) * Math.min(1, dt * 9)));
+      if (k < 0.5) p.room = Math.max(0, Math.min(0.6, p.room + (0.95 - gap) * Math.min(1, dt * 3.5)));
     } else {
       // (One just struck down is still falling there: not on through them.)
       const back = dt * (near?.tumble && near.tumble.t.t < 0.9 ? 0.15 : 1);
@@ -2527,7 +2556,7 @@ export class KinView {
   private struckSeen = -1;
 
   /** Step 198: a blow has landed on a Kin or a Shieldbearer: dust where it struck, and the body gives to it. */
-  private hit(p: Person, by: Person, shove: boolean, cam: THREE.Vector3): void {
+  private hit(p: Person, by: { dir: THREE.Vector3; blow?: string }, shove: boolean, cam: THREE.Vector3): void {
     if (!this.isNew(p) || !MELEE(p.drawRole) || p.inside || p.feet.distanceToSquared(cam) > 45 * 45) return;
     const away = p.dir.clone().sub(by.dir);
     away.addScaledVector(p.dir, -away.dot(p.dir));
@@ -2536,7 +2565,7 @@ export class KinView {
     const S = STRIKES[by.blow as keyof typeof STRIKES], at = this.boneAt(p, S?.at ?? 'head', new THREE.Vector3());
     if (S?.at === 'head' && !S.ground) at.addScaledVector(p.dir, 0.06);
     this.fx.burst('grit', at.addScaledVector(away, -0.12), 14, away.clone().negate(), 1.5);
-    if (/^ember-(slap|palm|scoop)/.test(by.blow)) this.fx.burst('cinder', at, 22, away, 1.6);
+    if (/^ember-(slap|palm|scoop)/.test(by.blow ?? '')) this.fx.burst('cinder', at, 22, away, 1.6);
     if (p.ust === DOWN && p.tumble && p.tumble.riseT <= 0) {
       const f = p.tumble, v = away.clone().multiplyScalar(0.7).addScaledVector(p.dir, 0.9).applyQuaternion(this.stepQ.copy(f.q).invert());
       nudgeTumble(f.t, [v.x, v.y, v.z]);
@@ -2545,7 +2574,7 @@ export class KinView {
     }
     if (p.ust !== ALIVE || p.tumble || shove) return;
     p.joltDir.copy(away);
-    const hurt = hurtBy(by.blow, p.drawRole), F = this.newView!.a.sexes[p.look.man ? 'man' : 'woman'].file.clips;
+    const hurt = hurtBy(by.blow ?? '', p.drawRole), F = this.newView!.a.sexes[p.look.man ? 'man' : 'woman'].file.clips;
     // Half-way through its own blow it carries on, and only the head and the body show it.
     const own = p.ov?.back ?? (p.ov?.fight && !p.ov.hurt ? p.ov : undefined), left = own ? this.landS(p) - own.t : -1;
     if (own && left > -0.05 && left < 0.24) {
@@ -2556,6 +2585,22 @@ export class KinView {
     }
     p.jolt = 0.6;
     if (F[hurt]) p.ov = { name: 'flinch-front', t: 0, as: hurt, dur: clipSeconds(F[hurt]), hurt: true, fight: left > 0, back: left > 0 ? own : undefined };
+  }
+
+  /** Step 198: and on a Shaman (hers to draw, caller.ts). */
+  private hitShaman(id: number, by: { dir: THREE.Vector3; blow?: string }, cam: THREE.Vector3): void {
+    const o = this.shamans?.fighter(id), blow = by.blow ?? '';
+    if (!o || o.feet.distanceToSquared(cam) > 45 * 45) return;
+    const away = o.dir.clone().sub(by.dir);
+    away.addScaledVector(o.dir, -away.dot(o.dir));
+    if (away.lengthSq() < 1e-14) return;
+    away.normalize();
+    const at = new THREE.Vector3();
+    if (this.shamans!.boneOf(id, 'pelvis', at)) {
+      this.fx.burst('grit', at.addScaledVector(away, -0.28), 14, away.clone().negate(), 1.5);
+      if (/^ember-(slap|palm|scoop)/.test(blow)) this.fx.burst('cinder', at, 22, away, 1.6);
+    }
+    this.shamans!.struck(id, blow, away);
   }
 
   /** Step 198: fireballs and the people they strike (combatFx.ts). */

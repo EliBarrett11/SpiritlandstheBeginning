@@ -753,6 +753,8 @@ async function boot(): Promise<void> {
     const staffs = new SpiritStaffs(await staffTextures());
     scene.add(staffs.group);
     callers.setPeople(people, staffs);
+    callers.foes = kin;
+    kin.shamans = callers;
     kin.morePeople = (v) => { if (spiritShow.people) callers.drawPeople(v); };
     spiritShow.staffs = staffs.group;
     budget.register('spiritcaller-people', 0.2);
@@ -1285,7 +1287,7 @@ async function boot(): Promise<void> {
         villageDirs: () => Array.from({ length: world.terrain.villages.length }, (_, i) => villageDir(i).toArray() as V3),
         ground: (d) => heightField.groundDir(d[0], d[1], d[2]),
         setView: (dir, toward, altitude) => cam.setView({ dir, toward, altitude }),
-        blow: (id) => kin.blowDrawn(id),
+        blow: (id) => kin.blowDrawn(id) || callers.blowDrawn(id),
         strike: (a, b) => kin.strikeInfo(a, b),
       }, PLANET_RADIUS, renderer.domElement, params.get('duel') ?? '')
     : null;

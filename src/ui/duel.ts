@@ -24,12 +24,15 @@ export interface DuelHooks {
   strike(id: number, foe: number): unknown;
 }
 
+/** Not a role in the rules: each tribe's own Spiritcaller, brought here. */
+const SHAMAN = -1;
 const ROLES: Record<string, { role: number; name: string; gap: number }> = {
   kin: { role: ROLE_KIN, name: 'Kin', gap: 4 },
   shield: { role: ROLE_SHIELD, name: 'Shieldbearer', gap: 4 },
   ember: { role: ROLE_EMBER, name: 'Emberthrower', gap: 7 },
   singer: { role: ROLE_SINGER, name: 'Truthsinger', gap: 5 },
   shade: { role: ROLE_SHADE, name: 'Shade', gap: 4 },
+  shaman: { role: SHAMAN, name: 'Shaman', gap: 5 },
 };
 const TRIBE = ['Bison', 'Lion'] as const;
 const VIEWS = [['Side', 90, 8, 3.6], ['Behind Bison', 20, 14, 3.4], ['Behind Lion', 200, 14, 3.4], ['Low', 65, 1, 2.4], ['Above', 90, 55, 6], ['Wide', 90, 22, 11]] as const;
@@ -157,13 +160,15 @@ export class Duel {
 
   replay(): void {
     const W = this.h.world;
-    const old = W.units.list.filter((u) => this.ids.includes(u.id)).map((u) => u.id);
+    // (A Shaman still on the ground from the last fight gets up first.)
+    if (this.roles.some((r, v) => ROLES[r].role === SHAMAN && W.units.list.some((u) => u.type === CALLER && u.village === v && (u.state === DOWN || u.state === FLYING)))) { this.t0 = -1; return; }
+    const old = W.units.list.filter((u) => this.ids.includes(u.id) && u.type !== CALLER).map((u) => u.id);
     if (old.length) W.issue({ kind: 'despawn', ids: old });
     this.spot ??= this.clear(findArenaSpot('flat', this.h.stand, this.h.villageDirs(), (d) => this.h.ground(d), this.rM));
     if (!this.spot) return;
     W.issue({ kind: 'combatRules', on: false });
     const gap = Math.max(...this.roles.map((r) => ROLES[r].gap));
-    this.roles.forEach((r, v) => W.issue({ kind: 'spawnArmy', village: v, role: ROLES[r].role, count: 1, at: this.at(v ? gap : -gap) }));
+    this.roles.forEach((r, v) => ROLES[r].role === SHAMAN ? this.bring(v, false) : W.issue({ kind: 'spawnArmy', village: v, role: ROLES[r].role, count: 1, at: this.at(v ? gap : -gap) }));
     this.maxId = W.units.list.reduce((m, u) => Math.max(m, u.id), 0);
     this.ids = [0, 0];
     this.t0 = W.tick;
@@ -175,6 +180,18 @@ export class Duel {
     else this.h.setView(this.spot.c.toArray() as V3, this.spot.c.clone().add(this.spot.axis).toArray() as V3, 10);
     this.log.replaceChildren();
     this.draw();
+  }
+
+  /** A tribe's Spiritcaller to her end of the line, whole again (a new one if she is dead). */
+  private bring(v: number, came: boolean): Unit | undefined {
+    const W = this.h.world, all = W.units.list.filter((u) => u.type === CALLER && u.village === v), her = all.find((u) => u.state === ALIVE);
+    if (!came && all.length > (her ? 1 : 0)) W.issue({ kind: 'despawn', ids: all.filter((u) => u !== her).map((u) => u.id) });
+    if (!her) { if (!came) W.issue({ kind: 'spawnCaller', village: v }); return undefined; }
+    const gap = Math.max(...this.roles.map((r) => ROLES[r].gap));
+    W.issue({ kind: 'stop', ids: [her.id] });
+    W.issue({ kind: 'warp', ids: [her.id], target: this.at(v ? gap : -gap) });
+    W.issue({ kind: 'heal', ids: [her.id] });
+    return her;
   }
 
   gameView(alt: number): void {
@@ -210,7 +227,7 @@ export class Duel {
     if (!this.ids[0]) {
       if (dt < 2) return;
       const fresh = W.units.list.filter((u) => u.id > this.maxId && u.type !== CALLER);
-      const a = fresh.find((u) => u.village === 0), b = fresh.find((u) => u.village === 1);
+      const [a, b] = [0, 1].map((v) => (ROLES[this.roles[v]].role === SHAMAN ? this.bring(v, true) : fresh.find((u) => u.village === v)));
       if (!a || !b) return;
       this.ids = [a.id, b.id];
       this.was = [a, b].map((u) => ({ swing: u.swing, hp: u.hp, state: u.state, listen: u.listen }));
@@ -252,7 +269,7 @@ export class Duel {
 
   private bars(f: (Unit | undefined)[]): void {
     this.top.replaceChildren(...f.map((u, v) => {
-      const max = COMBAT.hp[ROLES[this.roles[v]].role], hp = Math.max(0, u?.state === DEAD ? 0 : u?.hp ?? 0);
+      const max = ROLES[this.roles[v]].role === SHAMAN ? COMBAT.callerHp : COMBAT.hp[ROLES[this.roles[v]].role], hp = Math.max(0, u?.state === DEAD ? 0 : u?.hp ?? 0);
       const d = el('div'), bar = el('div', 'bar'), i = el('i');
       i.style.width = `${(hp / max) * 100}%`;
       i.style.background = v ? '#5b93dd' : '#cf5444';
@@ -276,7 +293,7 @@ export class Duel {
     if (!this.midSet) { this.mid.copy(to); this.midSet = f.length > 0; } else this.mid.lerp(to, 1 - Math.exp(-rawS * 4 * Math.max(0.3, this.rate))).normalize();
     const up = this.mid, ax = this.spot.axis.clone().addScaledVector(up, -this.spot.axis.dot(up)).normalize(), side = new THREE.Vector3().crossVectors(up, ax);
     const y = (this.yaw * Math.PI) / 180, p = (this.pitch * Math.PI) / 180;
-    const aim = up.clone().multiplyScalar(this.rM + this.h.ground(up.toArray() as V3) + (this.back < 8 ? 1 : 0.8));
+    const aim = up.clone().multiplyScalar(this.rM + this.h.ground(up.toArray() as V3) + (this.roles.includes('shaman') ? 1.5 : this.back < 8 ? 1 : 0.8));
     // Yaw 0 looks from behind the Bison side along the line.
     const dir = ax.multiplyScalar(-Math.cos(y)).addScaledVector(side, Math.sin(y)).multiplyScalar(Math.cos(p)).addScaledVector(up, Math.sin(p));
     c.position.copy(aim).addScaledVector(dir, this.back);

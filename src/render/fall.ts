@@ -92,8 +92,8 @@ export function startFall(a: PeopleAssets, sex: Sex, s: FallStart): Fall {
     to = [v3.x, v3.z];
     const far = Math.hypot(v3.x, v3.z), speed = far / T;
     const dx = far > 1e-3 ? v3.x / far : 0, dz = far > 1e-3 ? v3.z / far : -1;
-    // Hit at the chest (the legs trail), or now and then low (the legs are swept from under them).
-    const over = s.wind ? 6 * (r(1) > 0 ? 1 : -1) : (r(1) > -0.6 ? 1 : -0.7) * (1.6 + 0.35 * speed + 0.5 * r(2));
+    // Hit at the chest (the legs trail), or now and then low (the legs are swept from under them; never the Shaman's: she goes over backwards).
+    const over = s.wind ? 6 * (r(1) > 0 ? 1 : -1) : (s.scale > 1.4 ? 1.4 : r(1) > -0.6 ? 1 : -0.7) * (1.6 + 0.35 * speed + 0.5 * r(2));
     // Down again after three quarters of the throw, then sliding the rest.
     const air = T * (s.wind ? 0.95 : 0.75), up = upFor(air, 0.85 + s.high / s.scale);
     vel = [v3.x / T, s.high > 1 ? Math.max(-14, up) : Math.max(1.3, up), v3.z / T];
