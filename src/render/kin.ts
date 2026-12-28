@@ -872,6 +872,10 @@ export class KinView {
   private readonly markerOpacity = uniform(0);
   private markerT = 9;
   private readonly people = new Map<number, Person>();
+  /** Fight Viewer: the blow drawn for someone now. */
+  blowDrawn(id: number): string {
+    return this.people.get(id)?.ov?.as ?? '';
+  }
   private readonly animF: Float32Array;
   /** The baked animation for the CPU poses (kinPose.ts). */
   private readonly anim: KinAnim;
