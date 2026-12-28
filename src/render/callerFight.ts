@@ -24,9 +24,9 @@ export interface Fighters {
 
 /** How far in front of her feet the staff (or her foot) strikes as it lands (cm in her own measure, times her scale), the bone it goes for, the body's surface in front of that. */
 const REACH: Readonly<Partial<Record<PeopleClip, { reach: number; at: string; skin: number }>>> = {
-  'spirit-smash-low': { reach: 118, at: 'head', skin: 0 }, 'spirit-sweep-low': { reach: 116, at: 'head', skin: 0.08 }, 'spirit-thrust-low': { reach: 138, at: 'head', skin: 0.12 },
-  'spirit-smash': { reach: 118, at: 'head', skin: 0 }, 'spirit-sweep': { reach: 116, at: 'spine_04', skin: 0.1 }, 'spirit-kick': { reach: 98, at: 'spine_04', skin: 0.12 },
-  'spirit-thrust': { reach: 140, at: 'spine_04', skin: 0.14 }, 'spirit-fell': { reach: 116, at: 'spine_04', skin: 0 },
+  'spirit-smash-low': { reach: 118, at: 'head', skin: 0 }, 'spirit-sweep-low': { reach: 116, at: 'head', skin: 0.08 }, 'spirit-thrust-low': { reach: 148, at: 'head', skin: 0.12 },
+  'spirit-smash': { reach: 121, at: 'head', skin: 0 }, 'spirit-sweep': { reach: 116, at: 'spine_04', skin: 0.1 }, 'spirit-kick': { reach: 98, at: 'spine_04', skin: 0.12 },
+  'spirit-thrust': { reach: 150, at: 'spine_04', skin: 0.14 }, 'spirit-fell': { reach: 116, at: 'spine_04', skin: 0 },
 };
 const BLOWS: readonly PeopleClip[] = ['spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-kick'];
 /** How far apart she keeps their feet and hers between blows (cm in her measure); how long she stays on guard after a fight (s). */
