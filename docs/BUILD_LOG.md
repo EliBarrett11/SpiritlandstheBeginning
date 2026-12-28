@@ -16,7 +16,7 @@ Elliott: "Overhaul of the Shaman model design and animation ... her movements ar
 
 **Tests:** the full run passed 1,242 of 1,243; the one miss, `wood`'s cost per tick, passes when run alone, as on earlier steps. Changed: `test/spiritcallerU10.test.ts` (each tribe's outfit: height, swing marks, bones; her stride's speed) and `test/peopleClips13b.test.ts` (the check of the retired outfit is gone). `check:shaders` on Ultra: all accepted, 16 textures at most. `check:people`: clean.
 
-**Perf:** on Elliott's PC, Ultra, drawing her takes 0.1 ms of CPU. Close up, frames took about 1 ms longer with her drawn than hidden (18.2 to 21.1 ms against 17.0 to 22.8), but the music generator was using a third of the graphics card, so this is not a clean figure. The 400-unit run is still to do with the card free.
+**Perf:** a 200 against 200 battle on Elliott's PC, Ultra, 2576 x 1317, camera 40 m up, three Shamans of one tribe there, 20 s a run: this step 40.2 and 41.1 fps (99th percentile 34 and 33 ms), the live step 194 39.9 fps (35 ms). A second run of 194 gave 36.4, but another test browser was open for part of it. So the new Shaman costs no speed that shows, and neither version holds 60 fps in this battle. Drawing her takes 0.1 ms of CPU.
 
 **Looked at** in the unit viewer (all four tribes, standing, walking from every side, casting) and in the Spell Test Range (Wall of Earth and Earthshake in a night battle).
 
