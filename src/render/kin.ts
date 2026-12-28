@@ -647,6 +647,8 @@ interface Person {
   dir: THREE.Vector3;
   head: THREE.Vector3;
   feet: THREE.Vector3;
+  /** How far the feet are from the camera this frame (m). */
+  camM: number;
   groundM: number;
   speed: number;
   turnRate: number;
@@ -1321,8 +1323,9 @@ export class KinView {
     // Nearest first: the closest MAX_POSED get the close treatment.
     const dist = this.distOf;
     dist.clear();
-    for (const p of list) dist.set(p, p.feet.distanceTo(cam));
-    list.sort((x, y) => (dist.get(x) as number) - (dist.get(y) as number));
+    for (const p of list) dist.set(p, (p.camM = p.feet.distanceTo(cam)));
+    // (The distance kept on the person: a sort asks for it thousands of times.)
+    list.sort((x, y) => x.camM - y.camM);
     for (const row of [...this.batches, ...this.gearBatches.flat()]) for (const b of row) b.n = 0;
     for (const b of [...this.shadowBatches, ...this.gearShadow.flat()]) b.n = 0;
     let posedN = 0;
@@ -1525,7 +1528,7 @@ export class KinView {
 
   private newPerson(id: number, look: KinLook, tribe: number, d: THREE.Vector3, h: THREE.Vector3): Person {
     return {
-      id, look, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(),
+      id, look, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(), camM: 0,
       groundM: 0, speed: 0, turnRate: 0, carrying: false, running: false, runW: 0, group: 0, speaking: false, listenTo: 0,
       standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, guardTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, ranS: 0, slope: { x: 0, z: 0, drop: 0 },
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
@@ -2980,8 +2983,10 @@ export class KinView {
     const L = S.headLook, ra = (S.start[pose.a.clip] + a0) * 2, rb = (S.start[pose.b.clip] + b0) * 2;
     this.lookAbout(p, d, lead.clip, L[ra] + (L[rb] - L[ra]) * pose.w, L[ra + 1] + (L[rb + 1] - L[ra + 1]) * pose.w);
     const slot = V.slot(sex, S.start[pose.a.clip] + a0, S.start[pose.a.clip] + a1, fa, S.start[pose.b.clip] + b0, S.start[pose.b.clip] + b1, fb, pose.w, { id: p.id, since: p.deadT, dur: p.deadDur, switched }, body ? undefined : p.look3, body ? undefined : this.footing(p, d, lead.clip, S, pose, a0, b0), body);
+    let turned = !!body;
     // The dance travels forward (1.08 m/s): drawn, the dancers turn round the fire's centre at that speed.
     if (p.act === DO_DANCE && p.acting && p.ust === ALIVE && p.speed < 0.3 && (pose.a.clip === 'dance' || pose.b.clip === 'dance')) {
+      turned = true;
       const c = p.face;
       const r = Math.max(1, p.dir.angleTo(c) * R);
       p.danceA = (p.danceA + (this.lastDt * F.clips.dance.speed * this.scaleOf(p)) / r) % (Math.PI * 2);
@@ -2991,7 +2996,8 @@ export class KinView {
       p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
     } else p.danceA = 0;
-    q.copy(this.leaning(p, this.frameQuat(p, this.leadQ), false));
+    // (Only a dancer has moved on since the turn worked out above, and a fall may have used it.)
+    if (turned) q.copy(this.leaning(p, this.frameQuat(p, this.leadQ), false));
     const jaws = this.held.get(p.id);
     if (jaws) {
       p.feet.copy(jaws.p);
@@ -3239,16 +3245,19 @@ export class KinView {
     }
   }
 
+  private readonly toScreen = new THREE.Matrix4();
   /** Screen positions of everyone (for box selection), and world feet. */
   screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[]; ph: number }[] {
     const out: { id: number; x: number; y: number; feet: number[]; ph: number }[] = [];
     const v = new THREE.Vector3(), t = new THREE.Vector3();
+    // (Vector3.project with its two matrices made one, once for everybody.)
+    const M = this.toScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     for (const p of this.people.values()) {
       if (p.id < 0 || this.hidden.has(p.id)) continue;
-      v.copy(p.dir).multiplyScalar(R + p.groundM + 0.9).project(camera);
+      v.copy(p.dir).multiplyScalar(R + p.groundM + 0.9).applyMatrix4(M);
       if (v.z > 1) continue;
       // 13a-fix: the person's height on screen (px), for a click that must be on the person itself.
-      t.copy(p.dir).multiplyScalar(R + p.groundM + 1.8).project(camera);
+      t.copy(p.dir).multiplyScalar(R + p.groundM + 1.8).applyMatrix4(M);
       const ph = 2 * Math.hypot(((t.x - v.x) / 2) * w, ((t.y - v.y) / 2) * h);
       out.push({ id: p.id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, feet: p.feet.toArray(), ph });
     }
