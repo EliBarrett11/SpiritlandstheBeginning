@@ -60,7 +60,7 @@ describe.skipIf(!files[0]?.clips['kin-combo'] || !files[1]?.clips['kin-combo'])(
   it('new blows land with the damage; every reaction is quick and ends back on guard', () => {
     for (const F of files) {
       for (const c of ['kin-combo', 'kin-upper', 'kin-stomp', 'kin-pound', 'shield-chop', 'shield-spike']) expect(F!.clips[c].prop!.hit! / F!.clips[c].fps, c).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);
-      for (const c of ['kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab', 'shield-hurt-high', 'shield-hurt-low', 'shield-hurt-down']) {
+      for (const c of ['kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down']) {
         const G = F!.clips[c.startsWith('kin') ? 'kin-guard' : 'shield-guard'], C = F!.clips[c], last = C.frames - 1;
         expect(clipSeconds(C), c).toBeLessThan(1);
         for (const b of ['spine_03', 'thigh_l', 'upperarm_r']) {

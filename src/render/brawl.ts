@@ -37,10 +37,11 @@ export const STRIKES: Readonly<Partial<Record<PeopleClip, { reach: number; at: '
   'kin-stomp': { reach: 0.9, at: 'pelvis', skin: 0, ground: true }, 'kin-pound': { reach: 0.88, at: 'spine_04', skin: 0, ground: true },
 };
 /** Step 198: how far in front of a Shieldbearer's body its shield keeps each of these blows (m, from the bone it goes for). */
-export const SHIELD_FRONT: Readonly<Partial<Record<PeopleClip, number>>> = { 'kin-kick': 0.42, push: 0.36, 'kin-upper': 0.3, 'kin-hook': 0.18, 'kin-combo': 0.18 };
+export const SHIELD_FRONT: Readonly<Partial<Record<PeopleClip, number>>> = { 'kin-kick': 0.42, push: 0.36, 'kin-upper': 0.3, 'kin-hook': 0.18, 'kin-combo': 0.18,
+  'shield-cut': 0.28, 'shield-sweep': 0.2, 'shield-stab': 0.36, 'shield-bash': 0.44 };
 /** Step 198: what a blow does to the Kin or the Shieldbearer it lands on (any other blow: from the side). */
 export const hurtBy = (blow: string, role = ROLE_KIN): PeopleClip =>
-  role === ROLE_SHIELD ? (blow === 'kin-kick' ? 'shield-hurt-low' : blow === 'kin-smash' ? 'shield-hurt-down' : 'shield-hurt-high') :
+  role === ROLE_SHIELD ? (blow === 'kin-kick' || blow === 'shield-stab' ? 'shield-hurt-low' : blow === 'kin-smash' || blow === 'shield-cut' ? 'shield-hurt-down' : blow === 'shield-sweep' ? 'shield-hurt-side' : 'shield-hurt-high') :
   blow === 'shield-cut' ? 'kin-hurt-cut' : blow === 'shield-sweep' ? 'kin-hurt-sweep' : blow === 'shield-stab' ? 'kin-hurt-stab' :
   blow === 'kin-combo' || blow === 'kin-upper' ? 'kin-hurt-face' : blow === 'kin-smash' ? 'kin-hurt-down' : blow === 'kin-kick' ? 'kin-hurt-gut' : 'kin-hurt-side';
 /** The stance between blows. */

@@ -134,11 +134,28 @@ export class Duel {
     return [Math.round(v.x * SPHERE_UNITS), Math.round(v.y * SPHERE_UNITS), Math.round(v.z * SPHERE_UNITS)];
   }
 
+  /** The nearest flat place with no tree within 13 m (or the one furthest from any), so that nothing stands before the camera. */
+  private clear(sp: Spot | null): Spot | null {
+    if (!sp) return null;
+    const t = this.h.world.trees, side = new THREE.Vector3().crossVectors(sp.c, sp.axis), near: THREE.Vector3[] = [], v = new THREE.Vector3();
+    for (let k = 0; k < t.count; k++) if (v.set(t.pos[3 * k], t.pos[3 * k + 1], t.pos[3 * k + 2]).normalize().distanceTo(sp.c) * this.rM < 60) near.push(v.clone());
+    let best = sp, bs = -Infinity;
+    for (let a = -30; a <= 30; a += 3) for (let b = -30; b <= 30; b += 3) {
+      const c = sp.c.clone().addScaledVector(sp.axis, a / this.rM).addScaledVector(side, b / this.rM).normalize();
+      const h = [[0, 0], [-7, 0], [7, 0], [0, -7], [0, 7]].map(([x, y]) => this.h.ground(c.clone().addScaledVector(sp.axis, x / this.rM).addScaledVector(side, y / this.rM).normalize().toArray() as V3));
+      const lo = Math.min(...h), rough = Math.max(...h) - lo;
+      if (lo < 1 || rough > 1.6) continue;
+      const room = near.reduce((m, d) => Math.min(m, d.distanceTo(c) * this.rM), 99), score = Math.min(room, 13) * 4 - Math.hypot(a, b) * 0.3 - rough * 3;
+      if (score > bs) { bs = score; best = { ...sp, c, axis: sp.axis.clone().addScaledVector(c, -sp.axis.dot(c)).normalize() }; }
+    }
+    return best;
+  }
+
   replay(): void {
     const W = this.h.world;
     const old = W.units.list.filter((u) => this.ids.includes(u.id)).map((u) => u.id);
     if (old.length) W.issue({ kind: 'despawn', ids: old });
-    this.spot ??= findArenaSpot('flat', this.h.stand, this.h.villageDirs(), (d) => this.h.ground(d), this.rM);
+    this.spot ??= this.clear(findArenaSpot('flat', this.h.stand, this.h.villageDirs(), (d) => this.h.ground(d), this.rM));
     if (!this.spot) return;
     W.issue({ kind: 'combatRules', on: false });
     const gap = Math.max(...this.roles.map((r) => ROLES[r].gap));
