@@ -81,7 +81,7 @@ function hutMark(w: World, b: Building): MarkSpec {
     left: { icon: ICON_KIN, v: `${folk.length} of ${cap}`, l: 'live here' },
     ring: { icon: ICON_BIRTH, v: raises ? clock(secs) : free ? 'waits' : 'full', part: free ? (b.birthT * 100) / BUILD.birthFull : 100, tint: free && !raises ? 'bad' : 'gold' },
     right: { icon: ICON_BUILD, v: grow ? `${care}%` : 'Large', l: grow ? 'grown' : 'fully grown' },
-    folk: folk.map((u) => ({ id: u.id, icon: ROLE_ICONS[u.role] ?? ICON_KIN, name: ROLE_ONE[u.role] ?? 'Kin', inside: u.inside || (u.eve === EVE_INSIDE && u.hutId === b.id) })),
+    folk: folk.map((u) => ({ id: u.id, role: u.role, tribe: u.tribe, name: ROLE_ONE[u.role] ?? 'Kin', inside: u.inside || (u.eve === EVE_INSIDE && u.hutId === b.id) })),
     free, foot, tone, actions,
   };
 }

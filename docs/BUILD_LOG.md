@@ -25,7 +25,25 @@ A profile of the 200 v 200 battle showed no single large cost, so this is severa
 | People, ms a frame | 7.3, 5.8, 5.9 | 5.1, 4.9, 5.2 |
 | Map markers, ms a frame | 1.03, 0.91, 0.97 | 0.24, 0.23, 0.30 |
 
-The first step 199 run was slow in everything, not only in what changed here, so take 56 to 58 as its usual speed. These runs are quicker than step 199's own because the measuring script no longer times every drawn object, which slowed both versions. This is one battle spot: heavier ones, and slower PCs, will still fall below 60.
+The first step 199 run was slow in everything, not only in what changed here, so take 56 to 58 as its usual speed. Don't compare them with step 199's own table: the measuring script has since stopped timing every drawn object, which cost both versions some time. This is one battle spot: heavier ones, and slower PCs, will still fall below 60.
+
+---
+
+## Step 200: the faces of who lives in a home (2026-12-28)
+
+Elliott: "Is it possible to use the unit banner images to show the units that live in the homes and would that be better do you think?" Then: "much better! Need to add this for sure!"
+
+- Each resident over a home is now the painted face from its unit's banner, in its tribe's dress: lit when inside, dim when out and about; a dashed ring is a free place. A click still goes to that person. Medium homes show two rows of four.
+- The pictures are the banners' own (`FACES` in `src/ui/marks.ts` says which part of each shows), so nothing new is downloaded.
+- Looks only: saved matches go on.
+
+**Tests:** 1,236 passed, 16 skipped, none failed in the main run. The three worst-tick tests (under 4 ms) miss on the cloud machine, as at every step. The build passes.
+
+**Looked at:** the signs drawn from a real village by themselves, `docs/shots/step-200/faces.png`; not in the running game.
+
+**Time (minutes, about):** reading 2, coding 8, looking at it 5, tests 15. Wasted: nothing.
+
+---
 
 ## Step 199: less work per frame in big battles (2026-12-28)
 
