@@ -18,6 +18,7 @@
  */
 import { sharedCorners } from './sharedCorners';
 import { daggerOut } from './brawl';
+import { BoneFade, DEAD_DECAY, DEAD_MAX_TURN } from './deadBlend';
 import { getFile } from './getFile';
 import * as THREE from 'three/webgpu';
 import { AURA_LIGHT } from './spiritAura';
@@ -1263,10 +1264,6 @@ export const HIST_CAP = 1024;
 const JOB_FLOATS = 20;
 /** Step 150: people drawn from a ragdoll's pose at once (falling, lying or getting up). */
 export const TUMBLE_CAP = 256;
-/** Step 58 (dead blending): how fast the old motion's speed dies away after a switch (1/s), and its largest turn (rad). */
-export const DEAD_DECAY = 9;
-const DEAD_MAX_TURN = 0.6;
-
 /**
  * The bone pass: per person (slot), each column's turn and shift, blended from two clips (each between two frames).
  * Jobs: (rowA0, rowA1, fracA, restRow), (rowB0, rowB1, fracB, weight B), (history, seconds since a switch, the
@@ -2212,6 +2209,53 @@ export class PeopleView {
     this.bpA.y += drop;
     return out.compose(this.bpA, this.bqA, this.bs);
   }
+  /**
+   * Step 198: posed(), and then the same fade from the last move that the bone pass gives the body (Step 58), so what is
+   * held stays in the hand: at the start of a blow the sword used to jump ahead of it.
+   */
+  private inHand(it: PeopleItem, name: string, out: THREE.Matrix4): THREE.Matrix4 | null {
+    const S = this.a.sexes[it.sex];
+    if (!this.posed(it, name, out)) return null;
+    const J = this.gpu.jobs.array as Float32Array, o = it.slot * JOB_FLOATS, h = J[o + 8];
+    if (h < 0) return out;
+    const col = S.boneCols[name], key = h * this.a.cols + col;
+    let f = this.fades.get(key);
+    if (!f) this.fades.set(key, (f = new BoneFade()));
+    const P = this.fadePose, drop = it.body ? 0 : it.drop ?? 0;
+    if (f.frame !== this.frameNo) {
+      if (it.body) for (let i = 0; i < 7; i++) P[i] = it.body[col * 8 + i];
+      else this.column(it, S, col, P);
+      this.fading.set(key, f.step(P, this.frameNo, J[o + 9], J[o + 10], J[o + 11] > 0.5, this.gpu.dt.value as number, !!it.body));
+    } else if (this.fading.get(key)) this.column(it, S, col, P);
+    if (!this.fading.get(key)) return out;
+    // From the clips' own bone to the faded one.
+    this.bm.compose(this.bpA.set(P[4], P[5] + drop, P[6]), this.bqA.set(P[0], P[1], P[2], P[3]), this.bs.setScalar(1)).invert();
+    const F = f.out;
+    this.bm2.compose(this.bpA.set(F[4], F[5] + drop, F[6]), this.bqA.set(F[0], F[1], F[2], F[3]), this.bs.setScalar(1)).multiply(this.bm);
+    return out.premultiply(this.bm2);
+  }
+  /** One bone column in the clips' pose, as the bone pass blends it (turn, then place). */
+  private column(it: PeopleItem, S: SexData, col: number, out: Float64Array): void {
+    const D = this.a.boneTex.image.data as Float32Array, w = it.clipB === undefined ? 0 : it.blend ?? 0, base = this.a.rowBase[it.sex];
+    const side = (clip: string, f0: number, f1: number, f: number, q: THREE.Quaternion, p: THREE.Vector3): void => {
+      const at = (r: number): number => ((base + S.start[clip] + r) * S.cols + col) * 8, a = at(f0), b = at(f1);
+      nlerpQ(q.fromArray(D, a), this.bq2.fromArray(D, b), f);
+      p.fromArray(D, a + 4).lerp(this.bp2.fromArray(D, b + 4), f);
+    };
+    side(it.clip, it.frame, it.frame1 ?? it.frame, it.frac ?? 0, this.bqA, this.bpA);
+    if (w > 0) {
+      side(it.clipB!, it.frameB!, it.frameB1 ?? it.frameB!, it.fracB ?? 0, this.bqB, this.bpB);
+      nlerpQ(this.bqA, this.bqB, w);
+      this.bpA.lerp(this.bpB, w);
+    }
+    this.bqA.toArray(out, 0);
+    this.bpA.toArray(out, 4);
+  }
+  /** By a person's history index and the bone's column. */
+  private readonly fades = new Map<number, BoneFade>();
+  private readonly fading = new Map<number, boolean>();
+  private readonly fadePose = new Float64Array(7);
+  private readonly bm2 = new THREE.Matrix4();
   private readonly bm = new THREE.Matrix4();
   private readonly bqA = new THREE.Quaternion();
   private readonly bqB = new THREE.Quaternion();
@@ -2262,7 +2306,7 @@ export class PeopleView {
         const B = this.bone(it.sex, pr.bone ?? 'root', lead, frame, this.m4);
         if (B) this.load(name, it, B.multiply(this.m4b.fromArray(pr.track, 16 * frame)));
       } else if (pr.m && name) {
-        const B = this.posed(it, pr.bone, this.m4);
+        const B = this.inHand(it, pr.bone, this.m4);
         if (B) this.load(name, it, B.multiply(this.m4b.fromArray(pr.m)));
       } else if (kind === 'cord' && pr.fixture) {
         // Lashing: a cord from the right fist to the joint.
@@ -2287,7 +2331,7 @@ export class PeopleView {
     if (it.carry && !(pr?.kind === 'log')) {
       // Carrying (any clip): the log rides the right shoulder, as in carry-idle.
       const cc = S.file.clips['carry-idle'].prop;
-      const B = this.posed(it, cc.bone, this.m4);
+      const B = this.inHand(it, cc.bone, this.m4);
       if (B) this.load('log', it, B.multiply(this.m4b.fromArray(cc.m)));
     }
     // Warriors' gear.
@@ -2295,14 +2339,14 @@ export class PeopleView {
     const hold = (name: string, key: string, out?: THREE.Matrix4): void => {
       const u = U[key];
       if (!u) return;
-      const B = this.posed(it, u.bone, this.m4);
+      const B = this.inHand(it, u.bone, this.m4);
       if (B) this.put(name, it, out ? B.multiply(u.m).multiply(out) : B.multiply(u.m));
     };
     // Step 21b: a lantern strapped to the left hip at night, hanging straight down from the belt and swinging a little
     // with the stride; a small flame inside.
     if (it.torch && it.torch > 0.03) {
-      const P = this.posed(it, 'pelvis', this.m4);
-      const T = P && this.posed(it, 'thigh_l', this.m4b);
+      const P = this.inHand(it, 'pelvis', this.m4);
+      const T = P && this.inHand(it, 'thigh_l', this.m4b);
       if (P && T) {
         const s = it.torch;
         const pv = this.tv.setFromMatrixPosition(P);
@@ -2333,7 +2377,7 @@ export class PeopleView {
     else if (isEmber(it.outfit) && it.flame > 0.03) {
       for (const k of ['flame_l', 'flame_r']) {
         const u = U[k];
-        const B = u && this.posed(it, u.bone, this.m4);
+        const B = u && this.inHand(it, u.bone, this.m4);
         if (!B) continue;
         const at = new THREE.Vector3().setFromMatrixPosition(B.multiply(u.m));
         this.put('flame', it, new THREE.Matrix4().compose(at, new THREE.Quaternion(), new THREE.Vector3(it.flame, it.flame, it.flame)));
