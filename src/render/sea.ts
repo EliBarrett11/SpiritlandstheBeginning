@@ -8,6 +8,7 @@ import { classifyWater, LAKE } from '../sim/water';
 import { dirToFace, type FaceST } from './terrainMath';
 import { PLANET_RADIUS } from './planet';
 import { ATMO } from './atmosphere';
+import { uniform as passUniform } from './sharedUniforms';
 import { shareNode } from './weatherKinds';
 import { fallAt, moonShade, rainRings, roughSea, skyShade, sunShade, uWindDir } from './weather';
 import {
@@ -29,7 +30,7 @@ const SEGMENTS = 256;
 const CUBE_N = 320;
 
 /** Seconds of sea time (waves, foam, wet sand); shared with the ground shader. */
-export const seaTime = uniform(0);
+export const seaTime = passUniform(0);
 
 /**
  * The sea: a camera-centred polar grid wrapped onto the sea-level sphere (fine rings under the camera, coarser

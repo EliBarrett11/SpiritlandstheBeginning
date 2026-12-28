@@ -1,3 +1,4 @@
+import * as shared from './sharedUniforms';
 import * as THREE from 'three/webgpu';
 import { getFile } from './getFile';
 import { lookColour, lookNum, SPELL_LOOKS } from './spellLooks';
@@ -39,8 +40,9 @@ const CALLER_MAX_RATE = 1.7;
 type N = any;
 const {
   abs, attribute, clamp, dot, float, floor, Fn, fract, int, ivec2, cameraPosition, max, min, mix, normalize, sin, smoothstep, step, texture,
-  textureLoad, transformNormalToView, uniform, uniformArray, varying, vec2, vec3, vec4, length, positionWorld, uv: uvNode, instanceColor,
+  textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4, length, positionWorld, uv: uvNode, instanceColor,
 } = tsl as any;
+const { fixedArray } = shared as any;
 
 export interface CallerManifest {
   floatsPerVertex: number;
@@ -163,7 +165,7 @@ function callerMaterial(a: CallerAssets, pose: THREE.Texture, uTime: N): THREE.M
   const isBone = isK(K.bone), isTurq = isK(K.turq), isDrift = isK(K.drift), isMask = isK(K.mask), isCrys = isK(K.crystal), isFeather = isK(K.feather);
   const isHair = isK(K.hair), isHorn = isK(K.horn), isDark = isK(K.dark), isSnake = isK(K.snake);
   const tr = vE.w;
-  const dyes = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
+  const dyes = fixedArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
   const dye = dyes.element(int(tr));
   // Triplanar from the rest pose (the clothes have no seams to hide), per material scale.
   const rp = vR.xyz;
@@ -213,7 +215,7 @@ function callerMaterial(a: CallerAssets, pose: THREE.Texture, uTime: N): THREE.M
   const dw = lum(woodT.rgb);
   col = mix(col, vec3(dw).mul(vec3(1.0, 0.86, 0.68)).mul(1.15).add(0.02), isDrift);
   // The masks: carved wood per mask, its painted lines in the tribe dye, the back raw and darker.
-  const maskBase = uniformArray([new THREE.Color(0.2, 0.11, 0.07), new THREE.Color(0.72, 0.68, 0.6), new THREE.Color(0.17, 0.2, 0.11), new THREE.Color(0.5, 0.4, 0.27)], 'color');
+  const maskBase = fixedArray([new THREE.Color(0.2, 0.11, 0.07), new THREE.Color(0.72, 0.68, 0.6), new THREE.Color(0.17, 0.2, 0.11), new THREE.Color(0.5, 0.4, 0.27)], 'color');
   const mBase = maskBase.element(int(ex.y.add(0.5)));
   const carved = vec3(lum(carvedT.rgb).mul(1.4).add(0.45));
   // Serpent scales: a staggered round-scale pattern on the face and the snake.
@@ -251,7 +253,7 @@ function callerMaterial(a: CallerAssets, pose: THREE.Texture, uTime: N): THREE.M
   alpha = alpha.mul(float(1).sub(fringe));
   alpha = mix(alpha, card.a, isFeather);
   // The masks' eye holes, cut along the exact ellipse (front and back shells; the dark recess shows through).
-  const eyeDefs = uniformArray(a.manifest.maskEyes.map((e) => new THREE.Vector4(e[0], e[1], e[2], e[3])), 'vec4');
+  const eyeDefs = fixedArray(a.manifest.maskEyes.map((e) => new THREE.Vector4(e[0], e[1], e[2], e[3])), 'vec4');
   const eD = eyeDefs.element(int(ex.y.add(0.5)));
   const ua = uv.x.div(0.12), dy = uv.y.sub(eD.y).div(eD.w);
   const inE = (sx: number): N => { const dx = ua.mul(sx).sub(eD.x).div(eD.z); return step(dx.mul(dx).add(dy.mul(dy)), 1); };

@@ -1,5 +1,6 @@
 import { AgXToneMapping, SRGBColorSpace, WebGPURenderer } from 'three/webgpu';
 import { classify, readAdapter, type Backend, type GpuInfo } from './gpuProbe';
+import { keepTables } from './sharedUniforms';
 
 export type { Backend, GpuInfo } from './gpuProbe';
 export { probeChip } from './gpuProbe';
@@ -36,6 +37,7 @@ export async function createRenderer(
   renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = SRGBColorSpace;
   await renderer.init();
+  keepTables(renderer.backend);
   canvasParent.appendChild(renderer.domElement);
 
   const backend: Backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2';

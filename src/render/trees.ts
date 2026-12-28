@@ -19,7 +19,7 @@ import {
   buildAll, speciesSet, impostorBandColumns, IMPOSTOR_AZIMUTHS, IMPOSTOR_ELEVATIONS, IMPOSTOR_VIEWS, impostorLayout, impostorViewDir,
   treeScale, buildElder, ELDER, type CardInfo, type TreePart, type TreeShape,
 } from './treeShapes';
-import { uniform } from './sharedUniforms';
+import { fixedArray, uniform } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -509,7 +509,7 @@ function impostorMaterial(atlas: Atlas, cols: number): THREE.MeshStandardNodeMat
   const mat = new THREE.MeshStandardNodeMaterial();
   const iPos = attribute('iPos', 'vec3');
   const iData = attribute('iData', 'vec4'); // yaw, scale, column, tint
-  const bounds = uniformArray(atlas.bounds, 'vec4');
+  const bounds = fixedArray(atlas.bounds, 'vec4');
   const col = int(iData.z.add(0.5));
   const b: N = bounds.element(col);
 
