@@ -28,7 +28,7 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { COMBAT, ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
 import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Posed, type Sex } from './people';
-import { BLOW_S, CAST_S, FIGHT_STAND, STRIKES, blowOf, fightGait, hurtBy } from './brawl';
+import { BLOW_S, CAST_S, FIGHT_STAND, SHIELD_FRONT, STRIKES, blowOf, fightGait, hurtBy } from './brawl';
 import { nudgeTumble } from './tumble';
 import { BRISK_FROM, GAITS, PEOPLE_ROLES, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
 import { steppingVeil, type Stepping } from './stepFx';
@@ -630,6 +630,8 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 
 // ---------------------------------------------------------------- per-person animation state
 
+/** Step 198: who steps into their blows, keeps a distance on guard and shows each hit. */
+const MELEE = (role: number): boolean => role === ROLE_KIN || role === ROLE_SHIELD;
 /** A clip played once over the rest. `back` (step 198): a blow interrupted by a hit, taken up again in time to land. */
 interface Ov { name: string; t: number; next?: string; as?: string; dur?: number; rate?: number; amp?: number; fight?: boolean; hurt?: boolean; back?: Ov }
 interface Person {
@@ -1886,7 +1888,7 @@ export class KinView {
             p.ov = { name: 'club-swing-b', t: t0, as: this.blow(p, u.swing, false), dur: CAST_S };
             p.fireWant = 1;
           } else // (Step 198: on the clock people are drawn by, a tick behind the rules: it lands as its hurt shows, not 0.1 s before.)
-          p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: Math.max(0, t0 - 0.1), as: this.blow(p, u.swing, u.swingKind === 2, u.foeU), dur: BLOW_S, rate, amp: p.drawRole === ROLE_KIN ? 1 : amp, fight: true };
+          p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: Math.max(0, t0 - 0.1), as: this.blow(p, u.swing, u.swingKind === 2, u.foeU), dur: BLOW_S, rate, amp: MELEE(p.drawRole) ? 1 : amp, fight: true };
         } else if (u.role === ROLE_EMBER && isWarrior(u)) this.emberSwing(p, u);
         else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0, as: this.blow(p, u.swing, false), dur: BLOW_S };
       }
@@ -2378,7 +2380,7 @@ export class KinView {
   }
 
   /**
-   * Step 198: a Kin steps into (or half a step back from) its blow, so that fist or foot meets the other's body as it is
+   * Step 198: a Kin or a Shieldbearer steps into (or half a step back from) its blow, so that fist or foot meets the other's body as it is
    * drawn just then, whatever the rules' distance between them; and back again after. Drawing only.
    */
   private stepInto(p: Person, dt: number, cam: THREE.Vector3): void {
@@ -2388,7 +2390,8 @@ export class KinView {
       const land = this.landS(p), foe = p.foeId ? this.people.get(p.foeId) : undefined;
       if (o.t <= land && foe && !foe.inside && p.feet.distanceToSquared(cam) < 45 * 45) {
         const s = this.scaleOf(p), at = this.boneAt(foe, S.at, this.stepV).sub(p.feet).dot(p.head);
-        const d = at - (S.ground ? 0 : S.skin * this.scaleOf(foe)) - S.reach * s * (p.look.man ? 1 : 0.955);
+        const front = foe.drawRole === ROLE_SHIELD && !foe.tumble ? SHIELD_FRONT[o.as as keyof typeof SHIELD_FRONT] : undefined;
+        const d = at - (S.ground ? 0 : (front ?? S.skin) * this.scaleOf(foe)) - S.reach * s * (p.look.man ? 1 : 0.955);
         p.stepTo = Math.max(-0.5, Math.min(0.75, d));
       } else if (!foe) p.stepTo = 0;
       k = smooth(0.08, land - 0.02, o.t) * (1 - smooth(land + 0.2, 1.1, o.t));
@@ -2397,15 +2400,16 @@ export class KinView {
     const most = 3.5 * dt;
     p.stepIn += Math.max(-most, Math.min(most, want - p.stepIn));
     if (p.ust !== ALIVE) p.stepIn = p.room = p.clear = 0;
-    const near = p.foeId && p.ust === ALIVE && p.drawRole === ROLE_KIN && this.isNew(p) ? this.people.get(p.foeId) : undefined;
+    const near = p.foeId && p.ust === ALIVE && MELEE(p.drawRole) && this.isNew(p) ? this.people.get(p.foeId) : undefined;
     let by = p.stepIn - p.room * (1 - k) - p.clear;
     // (Not from one lying down; from one getting up, yes.)
     if (near && (near.tumble ? near.tumble.riseT > 0.2 : near.ust === ALIVE) && near.feet.distanceToSquared(p.feet) < 6 && p.feet.distanceToSquared(cam) < 45 * 45) {
       const mine = this.boneAt(p, 'head', this.stepV).dot(p.head) + by;
       const gap = Math.min(this.boneAt(near, 'head', this.stepV).dot(p.head), this.boneAt(near, 'spine_04', this.stepV).dot(p.head)) - mine;
-      p.clear = Math.max(0, Math.min(0.4, p.clear + (0.3 - gap) * Math.min(1, dt * 9)));
+      const arm = p.drawRole === ROLE_SHIELD || near.drawRole === ROLE_SHIELD ? 0.92 : 0.68; // (a shield between them: further off)
+      p.clear = Math.max(0, Math.min(0.4, p.clear + ((near.drawRole === ROLE_SHIELD ? 0.48 : 0.3) - gap) * Math.min(1, dt * 9)));
       // On guard between blows, both of them: back out to arm's length, as the rules let them stand nose to nose.
-      if (k < 0.5 && (gap < 0.68 || (k === 0 && !near.ov?.fight && !near.ov?.hurt))) p.room = Math.max(0, Math.min(0.45, p.room + (0.68 - gap) * Math.min(1, dt * 3.5)));
+      if (k < 0.5 && (gap < arm || (k === 0 && !near.ov?.fight && !near.ov?.hurt))) p.room = Math.max(0, Math.min(0.45, p.room + (arm - gap) * Math.min(1, dt * 3.5)));
     } else {
       p.clear = Math.max(0, p.clear - dt);
       p.room = Math.max(0, p.room - dt);
@@ -2443,9 +2447,9 @@ export class KinView {
   struck: readonly { at: number; from: number; to: number; shove: boolean }[] = [];
   private struckSeen = -1;
 
-  /** Step 198: a blow has landed on a Kin: dust where it struck, and the body gives to it. */
+  /** Step 198: a blow has landed on a Kin or a Shieldbearer: dust where it struck, and the body gives to it. */
   private hit(p: Person, by: Person, shove: boolean, cam: THREE.Vector3): void {
-    if (!this.isNew(p) || p.drawRole !== ROLE_KIN || p.inside || p.feet.distanceToSquared(cam) > 45 * 45) return;
+    if (!this.isNew(p) || !MELEE(p.drawRole) || p.inside || p.feet.distanceToSquared(cam) > 45 * 45) return;
     const away = p.dir.clone().sub(by.dir);
     away.addScaledVector(p.dir, -away.dot(p.dir));
     if (away.lengthSq() < 1e-14) return;
@@ -2461,13 +2465,13 @@ export class KinView {
     }
     if (p.ust !== ALIVE || p.tumble || shove) return;
     p.joltDir.copy(away);
-    const hurt = hurtBy(by.blow), F = this.newView!.a.sexes[p.look.man ? 'man' : 'woman'].file.clips;
+    const hurt = hurtBy(by.blow, p.drawRole), F = this.newView!.a.sexes[p.look.man ? 'man' : 'woman'].file.clips;
     // Half-way through its own blow it carries on, and only the head and the body show it.
     const own = p.ov?.back ?? (p.ov?.fight && !p.ov.hurt ? p.ov : undefined), left = own ? this.landS(p) - own.t : -1;
     if (own && left > -0.05 && left < 0.24) {
       p.jolt = 1.3;
-      p.look3.x += hurt === 'kin-hurt-side' ? -0.7 : 0;
-      p.look3.y += hurt === 'kin-hurt-face' ? -0.5 : hurt === 'kin-hurt-down' ? 0.5 : 0.15;
+      p.look3.x += /side|cut|high/.test(hurt) ? -0.7 : hurt === 'kin-hurt-sweep' ? 0.4 : 0;
+      p.look3.y += hurt === 'kin-hurt-face' ? -0.5 : /down/.test(hurt) ? 0.5 : 0.15;
       return;
     }
     p.jolt = 0.6;

@@ -52,6 +52,8 @@ export const PEOPLE_CLIPS = [
   'truth-guard', 'truth-rap', 'truth-drum', 'truth-step',
   // Step 198 (tools/brawl.mjs): the Kin's left and right, uppercut and blows at one on the ground; and what each blow does to them.
   'kin-combo', 'kin-upper', 'kin-stomp', 'kin-pound', 'kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut',
+  // And the Shieldbearer against them: its blows at one on the ground, what its blade does to a Kin, what a Kin's blows do to it.
+  'shield-chop', 'shield-spike', 'shield-hurt-high', 'shield-hurt-low', 'shield-hurt-down', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
