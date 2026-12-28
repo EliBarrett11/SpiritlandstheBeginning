@@ -266,8 +266,8 @@ describe('step 160: online', () => {
     expect(ok({ kind: 'setBusy', village: 0, on: true })).toBe(true);
     expect(ok({ kind: 'setBusy', village: 1, on: true })).toBe(false);
     const hut = (v: number): number => w.buildings.list.find((b) => w.units.villageOfSite(b) === v)!.id;
-    expect(ok({ kind: 'growHut', hut: hut(0) })).toBe(true);
-    expect(ok({ kind: 'growHut', hut: hut(1) })).toBe(false);
+    expect(ok({ kind: 'leaveHut', hut: hut(0) })).toBe(true);
+    expect(ok({ kind: 'leaveHut', hut: hut(1) })).toBe(false);
     expect(ok({ kind: 'placeHut', village: 0, face: 0, i: 5, j: 5, facing: 0, ids: [] })).toBe(true);
     expect(ok({ kind: 'placeHut', village: 1, face: 0, i: 5, j: 5, facing: 0, ids: [] })).toBe(false);
     for (const kind of ['warp', 'heal', 'burn', 'clock', 'setupVillage', 'startMatch', 'blast', 'train', 'spawnKin']) expect(ok({ kind, ids: mine, village: 0, id: mine[0] } as unknown as Command)).toBe(false);

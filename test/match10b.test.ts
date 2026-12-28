@@ -41,7 +41,7 @@ export function playMatch(seed: number): { rows: number[][]; reached: number; w:
       }
       // A Hut plot whenever the Huts are nearly full and none is being built.
       const open = sites(HUT).some((b) => U.siteOpen(b));
-      if (!open && U.kinPop[0] >= U.housing[0] - 1) {
+      if (!open && U.population[0] >= U.housing[0] - 4) {
         for (let tries = 0; tries < 6; tries++) {
           try {
             w.issue({ kind: 'placeHut', village: 0, ...lodgeSpot(w, HUT, 0, hutSkip), ids: [], type: HUT });

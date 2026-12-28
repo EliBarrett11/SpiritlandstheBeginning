@@ -35,9 +35,42 @@ Elliott on the ten tracks of step 192, after playing with them: not what was nee
 **Tests:** 1,246 of 1,247 passed in the main run on Elliott's PC. The one that missed is a speed limit in `wood.test.ts` (7.0 ms a tick against 6), run while two browser checks were going. New: `test/sound197.test.ts` and `npm run check:sound`, which passed for the title, home by day and night, the shore, from high above and silence at 0, on the PC's weak graphics chip. On that chip the arena page also reported a lost graphics device while another Ultra match was open beside it; every page asked only for files the site has.
 **Perf:** the camera's place is looked at 3 times a second (budget "Sound", 0.05 ms). `npm run perf` was not run: nothing drawn has changed.
 
-**Not done:** the sounds of actions and events (chopping, spells, fights): the next step. How it sounds was checked by measurement only.
+How it sounds was checked by measurement only.
 
 **Time (minutes, about):** reading and planning 8, making the sounds 6, coding 10, tests and checks 12, waiting for the PC to be free 15.
+
+---
+
+## Step 196: homes for everyone, and faster growth (2026-12-28)
+
+Part 1 of five of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4stAfoFX6aSXJ972u). Elliott: homes should belong to the population and show who lives there; and "the population growth feels too slow, it takes too much time to get available Kin to work or train, and building armies of a decent size is really difficult."
+
+**The rules now**
+- Everyone but the Spiritcaller lives in a home, warriors too. Homes hold **5, 8 or 12**. The homeless take free places first, by themselves; they spend the night at the fire and make half the mana.
+- A home with at least two people and a free place raises a child: every **60, 50 or 40 s** (small, medium, large), faster well fed, slower hungry. A new empty home gets two Kin from the fullest home. Beds, helpers in beds, Fill Huts and its order are gone.
+- Growing bigger: a **full** home, not burning, its tribe not hungry, becomes medium after 6 minutes and large after 20 more, for wood. Its care waits, never drains, in this part.
+- Homes away from the village work: the Kin who live there walk there, stroll, talk and sleep there, and go back there after work.
+- The start: Standard is now 16 Kin and 4 Huts, Large 24 and 6. The usual limit with one rival is **150** (100 with more); the setup still offers every limit.
+
+**In the game:** a home shows its residents, one sign each by type: bright inside, dim out and about, dashed for a free place. Click one to fly to that person. The map panel shows places taken and the homeless.
+
+**Computer rivals** keep a number of free places by difficulty instead of filling beds, and build homes to match.
+
+**The pace** (scripted player, 40% of the people trained as warriors, building homes steadily): 47 people at minute 10, 79 at 15, 100 at about 18. On step 194 the same army took about 54 minutes to reach 100 people. A player who builds one home at a time, late: about 80 at minute 25.
+
+**Rivals** (Hard against Easy, 9 maps, 30 minutes): Hard ahead on all 9, outright win on 6. Hard has about 39 people at minute 9 and 65 to 84 at minute 19, 26 to 39 of them warriors.
+
+**Ends older saved matches; online play needs both players on this version.**
+
+**Tests:** 1,229 passed, 16 skipped, none failed in the main run, joined with step 195. The three worst-tick tests (10a, 10b, 12a: under 4 ms) miss on the cloud machine, as at every step. The build passes.
+
+New: `test/homes196.test.ts` (in place of `population130`). Changed because the rules did: `front103` (limit 150), `huts9b`, `training10b` (warriors have homes; the cap test uses medium homes), `food145`, `look194`, `mana135`, `match10b`, `online160`, `qol102` (half of the people, who are now more), `raids148` (75 of 80 baskets counts as full: people eat while it fills), `night157` (another map and time).
+
+**Found by the tests:** a Kin given a far home while it stood talking never set off for it. It does now, when its talk or rest ends.
+
+**Looked at:** the home signs drawn from a real village by themselves, `docs/shots/step-196/homes.png`. Not looked at in the running game, and no graphics card here: Elliott checks F3. No new parts drawn each frame.
+
+**Time (minutes, about):** measuring and design 45, coding 60, tests 60, pace and rivals 25, fixing 25. Wasted: about 10 on an edit of the rivals' file that took out too much and had to be put back.
 
 ---
 

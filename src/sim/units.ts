@@ -57,7 +57,7 @@ import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FUL
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
 import { BUILD, COMBAT, COMBAT2, ECONOMY, FOOD, FORMATION, HERD, PATHING, WAR } from './economy';
-import { CARRY_FOOD, CARRY_WOOD, FED_WELL, Food, GATHER_ENOUGH, GATHER_NONE, GATHER_PLENTY, HEAP_ID, HERD_ID, ROUTE_ID, type Grove, type GroveGround, type Heap, type Route } from './food';
+import { CARRY_FOOD, CARRY_WOOD, FED_HUNGRY, FED_WELL, Food, GATHER_ENOUGH, GATHER_NONE, GATHER_PLENTY, HEAP_ID, HERD_ID, ROUTE_ID, type Grove, type GroveGround, type Heap, type Route } from './food';
 import { HERD_GRAZE, Herds, type Herd } from './herds';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
@@ -438,12 +438,10 @@ type UnitOrder =
   | { readonly kind: 'build'; readonly ids: readonly number[]; readonly site: number }
   /** Step 9b: cancel a plot or unfinished Hut; its wood is carried back to the woodpile. */
   | { readonly kind: 'cancelSite'; readonly id: number }
-  /** Step 130: people (Kin or warriors) go inside a finished Hut and stay there (at most BUILD.beds; they speed its births and growth). */
+  /** Step 130: people (Kin or warriors) go inside a finished Hut and stay there (at most BUILD.houses). */
   | { readonly kind: 'enterHut'; readonly ids: readonly number[]; readonly hut: number }
   /** Step 130: everyone sent inside a Hut comes out. */
   | { readonly kind: 'leaveHut'; readonly hut: number }
-  /** Step 130: a Hut grows now instead of when its growth bar is full, for a few logs more (growCost). */
-  | { readonly kind: 'growHut'; readonly hut: number }
   /** Step 9b: the Busy village option (idle Kin help build, fetch wood, and chop when there is no wood). */
   | { readonly kind: 'setBusy'; readonly village: number; readonly on: boolean }
   /** Step 9b: the match start for a village: finished small Huts, Kin living in them, logs on the woodpile. */
@@ -537,7 +535,7 @@ type UnitOrder =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'growHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** What a village's (or a selection's) Kin are doing, for the interface. */
 export interface WorkCounts { chopping: number; gathering: number; carrying: number; moving: number; idle: number; building: number; training: number; total: number }
@@ -1272,9 +1270,11 @@ export class Units {
   readonly births: { id: number; hut: number; tick: number }[] = [];
   /** Per Hut (building id): its residents, capacity, and the tribe's numbers per village (counted every housing pass). */
   readonly residents = new Map<number, number>();
-  /** Step 130: per Hut, who speeds its births and growth now (at most its beds), and how many of them were sent inside. */
+  /** Per Hut, how many people are inside it at the moment. */
   readonly occupants = new Map<number, number>();
   readonly housing: number[] = [];
+  /** Step 196: per village, how many of its people have a home. */
+  readonly housed: number[] = [];
   readonly population: number[] = [];
   /** Step 43: each tribe's population limit (the match setup's choice; births stop there). */
   popCap: number = BUILD.popCap;
@@ -1427,6 +1427,7 @@ export class Units {
       this.logsCut.push(0);
       this.casts.push(0);
       this.housing.push(0);
+      this.housed.push(0);
       this.population.push(0);
       this.kinPop.push(0);
       this.warPop.push([0, 0, 0, 0, 0]);
@@ -1460,8 +1461,7 @@ export class Units {
 
   /** Step 135: who makes a village's mana, by what they are doing (never a phantom or a Wanderer). */
   manaCounts(v: number): ManaCounts {
-    const c: ManaCounts = { caller: 0, working: 0, resting: 0, idle: 0, warMoving: 0, warIdle: 0 };
-    const beds = new Map<number, number>();
+    const c: ManaCounts = { caller: 0, working: 0, resting: 0, idle: 0, homeless: 0, warMoving: 0, warIdle: 0 };
     for (const u of this.list) {
       if (u.village !== v || u.state !== ALIVE || u.phantomT || u.role === ROLE_WANDERER) continue;
       if (u.type === CALLER) c.caller++;
@@ -1469,17 +1469,12 @@ export class Units {
       else if (isWarrior(u)) {
         if (u.walking) c.warMoving++;
         else c.warIdle++;
-      } else if (this.atWork(u)) c.working++;
-      else {
-        // Resting: sent inside a Hut, or at home in its own (village life), as births count them (step 130), up to its beds.
-        const hut = u.stay && u.inside ? u.stay : u.order === ORDER_WANDER ? u.homeId : 0;
-        const b = hut ? this.building(hut) : undefined;
-        const n = beds.get(hut) ?? 0;
-        if (b && n < this.bedsOf(b)) {
-          beds.set(hut, n + 1);
-          c.resting++;
-        } else c.idle++;
-      }
+      } else if (this.atWork(u)) {
+        // Step 196: someone with no home makes half as much.
+        if (u.homeId) c.working++;
+        else c.homeless++;
+      } else if ((u.stay && u.inside) || (u.homeId && u.order === ORDER_WANDER)) c.resting++; // In a Hut, or at home in the village.
+      else c.idle++;
     }
     return c;
   }
@@ -3679,6 +3674,7 @@ export class Units {
     if (hit.size) {
       const treePoints = new Set<number>();
       for (let t = 0; t < W.count; t++) if (W.state[t] !== T_GONE && !W.uprooted[t]) treePoints.add(g.idOf[W.trees.face[t]][pointIndex(W.trees.i[t], W.trees.j[t])]);
+      this.clearOutposts();
       for (const v of [...hit].sort((a, b) => a - b)) {
         for (const p of this.safeList[v] ?? []) if (this.safe[p] === v) this.safe[p] = -1;
         this.buildFriendlyArea(v, treePoints);
@@ -3852,20 +3848,48 @@ export class Units {
     for (let v = 0; v < this.terrain.villages.length; v++) this.buildFriendlyArea(v, treePoints);
   }
 
+  /** Whether village life may walk a point: dry, no cliff beside it. */
+  private lifeGround(pt: number): boolean {
+    const g = this.graph, RU = UNIT_RULES, h = this.heightAt(pt);
+    if (this.wetAt(pt) < RU.waterCm + RU.shoreCm) return false;
+    for (let n = g.nStart[pt]; n < g.nStart[pt + 1]; n++) {
+      const nb = g.nList[n];
+      if (this.wetAt(nb) < RU.waterCm || Math.abs(this.heightAt(nb) - h) > RU.cliffCm) return false;
+    }
+    return true;
+  }
+
+  /** Step 196: friendly ground round the homes that stand outside a village's own area (grid points), and how far it reaches. */
+  private readonly outpost = new Set<number>();
+  private readonly outR = unitsFromCm(1500);
+  private clearOutposts(): void {
+    for (const p of this.outpost) this.safe[p] = -1;
+    this.outpost.clear();
+  }
+  private addOutpost(door: number, v: number): void {
+    const g = this.graph, list = [door];
+    if (!this.lifeGround(door)) return;
+    this.safe[door] = v;
+    this.outpost.add(door);
+    for (let q = 0; q < list.length; q++) {
+      const pt = list[q];
+      for (let n = g.nStart[pt]; n < g.nStart[pt + 1]; n++) {
+        const nb = g.nList[n];
+        if (this.safe[nb] !== -1 || g.d2(nb, [g.pos[door * 3], g.pos[door * 3 + 1], g.pos[door * 3 + 2]]) > this.outR * this.outR || !this.lifeGround(nb)) continue;
+        this.safe[nb] = v;
+        this.outpost.add(nb);
+        list.push(nb);
+        if (list.length % 6 === 0) this.places[v].doors.push(nb); // (Places to stroll to.)
+      }
+    }
+  }
+
   /** One village's friendly area (its safe points must be -1 first). */
   private buildFriendlyArea(v: number, treePoints: ReadonlySet<number>): void {
     const g = this.graph;
     const RU = UNIT_RULES;
     const H = (pt: number): number => this.heightAt(pt);
-    const okGround = (pt: number): boolean => {
-      const h = H(pt);
-      if (this.wetAt(pt) < RU.waterCm + RU.shoreCm) return false;
-      for (let n = g.nStart[pt]; n < g.nStart[pt + 1]; n++) {
-        const hn = H(g.nList[n]);
-        if (this.wetAt(g.nList[n]) < RU.waterCm || Math.abs(hn - h) > RU.cliffCm) return false;
-      }
-      return true;
-    };
+    const okGround = (pt: number): boolean => this.lifeGround(pt);
     const areaR2 = RU.areaR * RU.areaR;
     {
       const c = this.villagePos(v);
@@ -4245,11 +4269,6 @@ export class Units {
       case 'leaveHut':
         for (const u of this.list) if (u.stay === cmd.hut && u.order === ORDER_STAY) this.comeOut(u);
         break;
-      case 'growHut': {
-        const b = this.building(cmd.hut);
-        if (b) this.growEarly(b);
-        break;
-      }
       case 'setBusy':
         if (cmd.village >= 0 && cmd.village < this.busy.length) this.busy[cmd.village] = cmd.on ? 1 : 0;
         break;
@@ -4713,6 +4732,8 @@ export class Units {
     this.stopAct(u);
     if (u.order === ORDER_WANDER) return;
     const v = u.village % this.terrain.villages.length;
+    // Step 196: someone who lives in another settlement goes back there.
+    if (u.type === KIN && u.homeId && this.homeFar(u)) return this.walkHome(u);
     if (this.safe[u.point] === v || u.type !== KIN) {
       u.order = ORDER_NONE;
       this.enterLife(u);
@@ -5219,11 +5240,6 @@ export class Units {
     return b.fromSize >= 0 ? b.fromSize : b.size;
   }
 
-  /** Step 130: how many occupants count in a Hut (0 until it is first finished). */
-  bedsOf(b: Building): number {
-    return this.capOf(b) ? BUILD.beds[Units.livedSize(b)] : 0;
-  }
-
   /** Step 130: how many were sent inside a Hut (or are on their way in). */
   staying(hut: number): number {
     let n = 0;
@@ -5231,31 +5247,30 @@ export class Units {
     return n;
   }
 
-  /** Step 130: how slow births are for a tribe of this size (per cent of the time in BUILD.birthTicks). */
-  birthBand(v: number): number {
-    const k = Math.trunc((this.population[v] * 100) / this.popCap / 5);
-    return BUILD.birthBands[Math.max(0, Math.min(BUILD.birthBands.length - 1, k))];
+  /** Step 196: what a home's birth bar gains a second (of BUILD.birthFull) while it raises a child, in village v. */
+  birthGain(b: Building, v: number): number {
+    return Math.trunc((BUILD.birthFull * FOOD.birthPct[this.food.fed[v]]) / (10 * BUILD.childTicks[Units.livedSize(b)]));
   }
 
-  /** Step 130: what a Hut's birth bar gains a second (of BUILD.birthFull) with this many occupants in village v. */
-  birthGain(b: Building, v: number, occupants: number): number {
-    return Math.trunc((BUILD.birthFull * 5 * FOOD.birthPct[this.food.fed[v]] * (occupants + 1)) / (BUILD.birthTicks[Units.livedSize(b)] * this.birthBand(v)));
-  }
-
-  /** Step 130: whether village v has room for one more Kin. */
+  /** Step 196: whether village v can have one more person: below its limit, with a free place in some home. */
   birthRoom(v: number): boolean {
-    return this.population[v] > 0 && this.population[v] < this.popCap && this.kinPop[v] < this.housing[v] + BUILD.birthSlack;
+    return this.population[v] > 0 && this.population[v] < this.popCap && this.housed[v] < this.housing[v];
+  }
+
+  /** Step 196: whether a home raises a child now: enough people live there, a place is free, and it is not on fire. */
+  raises(b: Building, v: number): boolean {
+    const n = this.residents.get(b.id) ?? 0;
+    return n >= BUILD.family && n < this.capOf(b) && b.fire === 0 && this.birthRoom(v);
+  }
+
+  /** Step 196: whether a home is cared for, so that it grows bigger: every place taken, whole, and its tribe not hungry. */
+  caredFor(b: Building, v: number): boolean {
+    return this.canGrow(b) && b.state === FINISHED && (this.residents.get(b.id) ?? 0) >= this.capOf(b) && this.food.fed[v] !== FED_HUNGRY;
   }
 
   /** Step 130: whether a Hut's growth can start (finished, not yet large, not burning). */
   canGrow(b: Building): boolean {
     return b.type === HUT && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && b.fromSize < 0 && b.size < SIZE_LARGE && b.fire === 0;
-  }
-
-  /** Step 130: the logs it takes to grow a Hut now: its wood, and more the emptier its growth bar is. */
-  growCost(b: Building): number {
-    const full = BUILD.growTicks[b.size] * 100;
-    return BUILD.hutWood[b.size + 1] + Math.trunc((BUILD.growEarlyWood * (full - b.growT) + full - 1) / full);
   }
 
   /** Step 130: logs on a village's woodpile not yet promised to its growing Huts. */
@@ -5272,22 +5287,11 @@ export class Units {
     b.growT = 0;
   }
 
-  /** Step 130: grows a Hut before its bar is full; the logs beyond its own wood are used up at once. */
-  private growEarly(b: Building): void {
-    const v = this.villageOfSite(b);
-    if (!this.canGrow(b) || !this.stores[v]?.length || this.spareWood(v) < this.growCost(b)) return;
-    for (let n = this.growCost(b) - BUILD.hutWood[b.size + 1]; n > 0; n--) {
-      const st = this.nearStore(v, this.info(b).c, (q) => (this.woods.pile.get(q.id) ?? 0) > 0);
-      if (st && this.woods.take(st.id, v & 3)) this.woods.builtIn++;
-    }
-    this.startGrowing(b);
-  }
-
   /** Step 130: people go inside a finished Hut of their village, the nearest first, while it has beds. */
   private enterHut(ids: readonly number[], hut: number): void {
     const b = this.building(hut);
     if (!b || b.fire > 0) return;
-    let room = this.bedsOf(b) - this.staying(hut);
+    let room = this.capOf(b) - this.staying(hut);
     const v = this.villageOfSite(b), door = this.info(b).door;
     const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && u.role !== ROLE_WANDERER && u.village === v && !u.vessel && !u.inside && !(u.order === ORDER_STAY && u.stay === hut));
     us.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
@@ -5798,7 +5802,8 @@ export class Units {
     this.apply({ kind: 'spawnKin', village: v, count: cmd.kin, wander: true });
     let k = 0;
     for (let n = before; n < this.list.length; n++) {
-      const h = huts[Math.trunc(k / BUILD.houses[0])];
+      // Step 196: shared out evenly, so every home has a family and a free place.
+      const h = k < huts.length * BUILD.houses[0] ? huts[k % huts.length] : undefined;
       if (h) this.list[n].homeId = h.id;
       k++;
     }
@@ -5839,7 +5844,35 @@ export class Units {
     return pile;
   }
 
-  /** Moves a homeless Kin into a Hut: it walks to the door and goes in for a moment. */
+  /** Step 196: gives a person a home. A Kin with nothing to do goes there now; anyone else just lives there from now on. */
+  private settle(u: Unit, b: Building): void {
+    u.homeId = b.id;
+    if (isWarrior(u) || u.order !== ORDER_WANDER || u.eve !== EVE_NONE || u.moveIn || u.activity === ACT_TALK) return;
+    const r = unitsFromCm(2500);
+    if (this.homeFar(u) || dist2(u.p, this.info(b).door) > r * r) this.walkHome(u);
+    else this.moveIn(u, b);
+  }
+
+  /** Step 196: whether a person's home stands in another settlement than the one it is in. */
+  private homeFar(u: Unit): boolean {
+    const b = u.homeId ? this.building(u.homeId) : undefined;
+    if (!b || !this.capOf(b)) return false;
+    const door = this.info(b).door, r = unitsFromCm(6000), there = this.outpost.has(this.pointOf(door));
+    return there !== this.outpost.has(u.point) || (there && dist2(u.p, door) > r * r);
+  }
+
+  /** Step 196: along the paths to its own home's door, then village life there. */
+  private walkHome(u: Unit): void {
+    const door = this.info(this.building(u.homeId)!).door;
+    this.leaveLife(u);
+    this.setTarget(u, door);
+    u.order = ORDER_TASK;
+    u.walking = true;
+    u.running = true;
+    this.seek(u, door);
+  }
+
+  /** Moves a Kin into a Hut near by: it walks to the door and goes in for a moment. */
   private moveIn(u: Unit, b: Building): void {
     u.homeId = b.id;
     this.leaveGroup(u);
@@ -5969,45 +6002,53 @@ export class Units {
     }
   }
 
-  /** Every second: who lives where, homeless Kin moving in, births, and Huts growing. */
+  /**
+   * Every second. Step 196 (Elliott): everyone but the Spiritcaller lives in a home, warriors too. Homeless people take
+   * the free places first; then a home with nobody gets a family from the fullest one; a home with a family and a free
+   * place raises a child to live there; a full, cared for home grows bigger.
+   */
   private houseTick(): void {
     const nv = this.terrain.villages.length;
     for (let v = 0; v < nv; v++) {
-      this.housing[v] = this.population[v] = this.kinPop[v] = 0;
+      this.housing[v] = this.housed[v] = this.population[v] = this.kinPop[v] = 0;
       this.warPop[v].fill(0);
     }
     this.residents.clear();
     this.occupants.clear();
+    const homeless: Unit[] = [];
     for (const u of this.list) {
       // Step 80: wild men (Wanderers) belong to no tribe: they count for nobody until they are called.
       if (u.type !== KIN || u.state === DEAD || u.state === DROWNED || u.role === ROLE_WANDERER || u.phantomT) continue; // (Step 165: nor a Shadow Host.)
-      // Step 10b: the cap of 100 counts Kin and warriors; births follow the Kin (warriors don't live in Huts).
-      this.population[u.village % nv]++;
-      if (isWarrior(u)) this.warPop[u.village % nv][u.role]++;
-      else this.kinPop[u.village % nv]++;
-      if (u.stay && u.inside) this.occupants.set(u.stay, (this.occupants.get(u.stay) ?? 0) + 1);
-      if (!u.homeId) continue;
-      const b = this.building(u.homeId);
-      if (!b || this.capOf(b) === 0) {
+      const v = u.village % nv;
+      this.population[v]++;
+      if (isWarrior(u)) this.warPop[v][u.role]++;
+      else this.kinPop[v]++;
+      // Who is inside a Hut at the moment, whoever lives there.
+      const at = u.stay && u.inside ? u.stay : u.eve === EVE_INSIDE ? u.hutId : 0;
+      if (at) this.occupants.set(at, (this.occupants.get(at) ?? 0) + 1);
+      const b = u.homeId ? this.building(u.homeId) : undefined;
+      if (!b || !this.capOf(b) || this.villageOfSite(b) !== u.village) {
         u.homeId = 0;
+        if (u.state === ALIVE) homeless.push(u);
         continue;
       }
       this.residents.set(b.id, (this.residents.get(b.id) ?? 0) + 1);
-      // Step 130: at home (village life, the evening routine too), not out on a job or an order.
-      if (!isWarrior(u) && u.state === ALIVE && u.order === ORDER_WANDER) this.occupants.set(b.id, (this.occupants.get(b.id) ?? 0) + 1);
+      this.housed[v]++;
     }
+    const homes: Building[] = [];
     for (const b of this.buildings.list) {
       const cap = this.capOf(b);
-      if (cap) this.housing[this.villageOfSite(b) % nv] += cap;
+      if (!cap) continue;
+      homes.push(b);
+      this.housing[this.villageOfSite(b) % nv] += cap;
     }
-    // Homeless Kin living village life (by day) move into the nearest Hut of their village with room.
-    for (const u of this.list) {
-      if (u.homeId || u.type !== KIN || u.state !== ALIVE || u.order !== ORDER_WANDER || u.eve !== EVE_NONE || u.activity === ACT_TALK) continue;
-      if (!this.housing[u.village % nv]) continue;
+    // The homeless take the nearest free place.
+    for (const u of homeless) {
+      const v = u.village % nv;
+      if (this.housed[v] >= this.housing[v]) continue;
       let best: Building | null = null, bd = Infinity;
-      for (const b of this.buildings.list) {
-        const cap = this.capOf(b);
-        if (!cap || (this.residents.get(b.id) ?? 0) >= cap || this.villageOfSite(b) !== u.village) continue;
+      for (const b of homes) {
+        if (b.fire > 0 || (this.residents.get(b.id) ?? 0) >= this.capOf(b) || this.villageOfSite(b) !== u.village) continue;
         const d = dist2(this.info(b).door, u.p);
         if (d < bd) {
           bd = d;
@@ -6016,38 +6057,30 @@ export class Units {
       }
       if (!best) continue;
       this.residents.set(best.id, (this.residents.get(best.id) ?? 0) + 1);
-      this.moveIn(u, best);
+      this.housed[v]++;
+      this.settle(u, best);
     }
+    for (const b of homes) this.foundFamily(b, homes);
     // Wood already promised to Huts growing (still to come off the woodpile), per village.
     const promised = this.promised;
     for (let v = 0; v < nv; v++) promised[v] = 0;
     for (const b of this.buildings.list) if (this.siteOpen(b) && b.fromSize >= 0) promised[this.villageOfSite(b) % nv] += Math.max(0, this.siteShort(b));
-    // Step 130: every Hut's own birth bar and growth bar, side by side. The birth bar fills by the Hut's size, its
-    // occupants and the tribe's size (an empty Hut slowly), and stands still, kept, while the tribe has no room. (The
-    // newborn stays if there is room, else it finds a Hut with room.)
-    for (const b of this.buildings.list) {
-      const cap = this.capOf(b);
-      if (!cap) continue;
+    for (const b of homes) {
       const v = this.villageOfSite(b) % nv;
-      const res = this.residents.get(b.id) ?? 0;
-      const occ = Math.min(this.bedsOf(b), this.occupants.get(b.id) ?? 0);
-      this.occupants.set(b.id, occ);
-      if (this.birthRoom(v)) {
-        b.birthT += this.birthGain(b, v, occ);
+      if (this.raises(b, v)) {
+        b.birthT += this.birthGain(b, v);
         if (b.birthT >= BUILD.birthFull) {
           b.birthT -= BUILD.birthFull;
-          const u = this.birth(b, v);
+          this.birth(b, v).homeId = b.id;
           this.population[v]++;
           this.kinPop[v]++;
-          if (res < cap) {
-            u.homeId = b.id;
-            this.residents.set(b.id, res + 1);
-          }
+          this.housed[v]++;
+          this.residents.set(b.id, (this.residents.get(b.id) ?? 0) + 1);
         }
       }
       if (this.canGrow(b)) {
         const full = BUILD.growTicks[b.size] * 100;
-        if (occ > 0) b.growT = Math.min(full, b.growT + 10 * 50 * (occ + 1));
+        if (this.caredFor(b, v)) b.growT = Math.min(full, b.growT + 1000);
         if (b.growT >= full && this.woods.wood[v & 3] - promised[v] >= BUILD.hutWood[b.size + 1]) {
           promised[v] += BUILD.hutWood[b.size + 1];
           this.startGrowing(b);
@@ -6064,6 +6097,33 @@ export class Units {
         if (us.length) this.sendBuilders(b, us);
       }
     }
+  }
+
+  /** Step 196: a home with too few people for a family gets Kin from the fullest home that can spare them (the nearest of those). */
+  private foundFamily(b: Building, homes: readonly Building[]): void {
+    const n = this.residents.get(b.id) ?? 0, need = BUILD.family - n;
+    if (need <= 0 || b.fire > 0) return;
+    const v = this.villageOfSite(b), door = this.info(b).door;
+    let from: Building | null = null, most = 0, bd = Infinity;
+    for (const h of homes) {
+      const r = this.residents.get(h.id) ?? 0;
+      if (h === b || r - need < BUILD.family || this.villageOfSite(h) !== v) continue;
+      const full = Math.trunc((r * 1000) / this.capOf(h)), d = dist2(this.info(h).door, door);
+      if (full > most || (full === most && d < bd)) {
+        most = full;
+        bd = d;
+        from = h;
+      }
+    }
+    if (!from) return;
+    const id = from.id;
+    const us = this.list.filter((u) => u.homeId === id && u.type === KIN && u.state === ALIVE && !isWarrior(u) && !u.stay);
+    if (us.length < need) return;
+    const busy = (u: Unit): number => (u.order === ORDER_WANDER ? 0 : 1);
+    us.sort((x, y) => busy(x) - busy(y) || x.id - y.id);
+    for (const u of us.slice(0, need)) this.settle(u, b);
+    this.residents.set(id, (this.residents.get(id) ?? 0) - need);
+    this.residents.set(b.id, n + need);
   }
 
   private readonly promised: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -7495,8 +7555,6 @@ export class Units {
     u.role = Units.lodgeRole(b.type);
     u.disguisedAs = -1;
     u.hp = this.hpMax(u);
-    // It leaves its Hut (the Hut has room for births again); warriors live at their lodge.
-    u.homeId = 0;
     u.lodge = b.id;
     u.hold = false;
     u.sneak = false;
@@ -8399,6 +8457,9 @@ export class Units {
       if (d2v < minD * minD || d2v > maxD * maxD) continue;
       const point = this.graph.nearest(t, pt);
       if (this.safe[point] !== v || !this.free(t, point, unitsFromCm(20))) continue;
+      // Step 196: nobody strolls from one settlement to another.
+      const out = this.outpost.has(point);
+      if (this.safe[u.point] === v && (out !== this.outpost.has(u.point) || (out && d2v > this.outR * this.outR * 4))) continue;
       return t;
     }
     return null;
@@ -8414,6 +8475,11 @@ export class Units {
       else if (w === 2) this.goHome(u);
       else this.endEvening(u);
       return;
+    }
+    // Step 196: someone whose home is in another settlement sets off for it (again after a minute, if the way was cut off).
+    if (this.tickNo >= u.retry && this.homeFar(u)) {
+      u.retry = this.tickNo + 600;
+      return this.walkHome(u);
     }
     const RU = UNIT_RULES;
     const v = u.village % this.lifeCount.length;
@@ -8711,18 +8777,19 @@ export class Units {
   /** Home: walks to its Hut's door (the village's Huts shared out by id); with no Hut, the night watch instead. */
   private goHome(u: Unit): void {
     const fp = this.fires[u.village % Math.max(1, this.fires.length)];
-    // Step 9b: its own home Hut; a homeless Kin still finds a roof in one of the village's Huts (shared out by id).
+    // Its own home. Step 196: the homeless spend the night by the fire.
     const home = u.homeId ? this.building(u.homeId) : undefined;
-    if (!home && (!fp || !fp.huts.length)) return this.goWatch(u);
+    if (!home) return this.goWatch(u);
+    if (this.homeFar(u)) return this.walkHome(u);
     this.toEvening(u);
     this.leavePlace(u);
     if (u.group) this.leaveGroup(u);
-    const id = home ? home.id : (fp as FirePlace).huts[hash32(u.id, 0x40e) % (fp as FirePlace).huts.length];
+    const id = home.id;
     u.hutId = id;
     u.eve = EVE_HOME;
     u.walking = true;
     u.face[0] = u.face[1] = u.face[2] = 0;
-    const door = (fp && fp.doors.get(id)) ?? this.info(home as Building).door;
+    const door = (fp && fp.doors.get(id)) ?? this.info(home).door;
     this.setTarget(u, door);
     // A long way home (more than 20 m) at a jog; otherwise a stroll.
     u.running = dist2(u.p, door) > unitsFromCm(2000) * unitsFromCm(2000);
@@ -8747,7 +8814,9 @@ export class Units {
     const RU = UNIT_RULES;
     for (const u of this.list) {
       if (u.order !== ORDER_WANDER || u.state !== ALIVE || u.type !== KIN) continue;
-      const want = this.eveWant(u);
+      let want = this.eveWant(u);
+      // Step 196: those of an outpost spend the evening at home (the village's fire is far off).
+      if ((want === 1 || want === 3) && this.outpost.has(u.point)) want = 2;
       if (want === 0) {
         // Step 9b: moving into a new home: in at the door, a moment inside, then back out to village life.
         if (u.moveIn) {
@@ -8978,6 +9047,7 @@ export class Units {
     if (this.hutVersion === key) return;
     this.hutVersion = key;
     this.huts.clear();
+    this.clearOutposts();
     for (const P of this.places) P.doors.length = 0;
     const nv = this.terrain.villages.length;
     const old = this.fires.slice();
@@ -9107,6 +9177,8 @@ export class Units {
       const ii = b.i + 2 * di, jj = b.j + 2 * dj;
       if (ii < 0 || jj < 0 || ii > N || jj > N) continue;
       const door = ids[pointIndex(ii, jj)];
+      const hers = this.villageOfSite(b);
+      if (b.type === HUT && b.progress >= PROGRESS_FULL && this.safe[door] === -1 && hers >= 0 && hers < nv) this.addOutpost(door, hers);
       const v = this.safe[door];
       if (v >= 0) this.places[v].doors.push(door);
       // Step 8: a finished Hut is someone's home: its door is where they go in at night.

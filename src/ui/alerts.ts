@@ -28,7 +28,7 @@ type V3 = [number, number, number];
 
 /** Step 194: the sign beside a note, by what it speaks of. */
 const SIGNS: readonly [RegExp, string][] = [
-  [/homes|births/i, ICON_HUT], [/food|hungry/i, ICON_FOOD], [/canoe/i, ICON_CANOE], [/balloon/i, ICON_BALLOON], [/under attack|has fallen/i, ICON_ATTACK],
+  [/homes?\b|births/i, ICON_HUT], [/food|hungry/i, ICON_FOOD], [/canoe/i, ICON_CANOE], [/balloon/i, ICON_BALLOON], [/under attack|has fallen/i, ICON_ATTACK],
   [/shieldbearer/i, ICON_SHIELD], [/emberthrower/i, ICON_EMBER], [/truthsinger/i, ICON_SINGER], [/shade|stolen/i, ICON_SHADE], [/night/i, ICON_TIME],
   [/spiritcaller|mana|sky stone|starwyrm/i, ICON_MANA],
 ];
@@ -231,8 +231,8 @@ export class AlertFeed {
     this.homesTold = s;
     this.homesAt = T;
     const at = this.world.units.villagePos(me);
-    if (s === 'nearly') this.add('Homes nearly full: build a Hut, or births will stop', at, 'caller', now);
-    else this.add('Every home is taken, births have stopped: build a Hut', at, 'attack', now);
+    if (s === 'nearly') this.add('Homes nearly full: build a Hut, or no more children will come', at, 'caller', now);
+    else this.add('Every home is full, so no children come: build a Hut', at, 'attack', now);
   }
 
   /** Step 157: night falls on your village: everyone sees less far. */

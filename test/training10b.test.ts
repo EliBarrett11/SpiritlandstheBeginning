@@ -113,34 +113,29 @@ describe('Step 10b: training at the lodges', () => {
     });
   });
 
-  it('a trained warrior leaves its Hut and births resume; warriors count toward the cap of 100', () => {
-    // 3 small Huts house 12; with 14 Kin the village is full (14 = 12 + birthSlack): no births.
-    const w = matchWorld(3, 14, 0, 3);
+  it('a trained warrior keeps its home (step 196); warriors count toward the cap of 100', () => {
+    // 3 small Huts, 15 places, all taken: no children, before or after two of them train.
+    const w = matchWorld(3, 15, 0, 3);
     const b = finishedLodge(w, LODGE_SHIELD);
     run(w, 600);
-    const kin0 = w.units.kinPop[0];
-    expect(kin0).toBe(14);
-    const housed = mine(w).filter((u) => u.homeId).slice(0, 2);
-    expect(housed.length).toBe(2);
+    const housed = mine(w).slice(0, 2), homes = housed.map((u) => u.homeId);
     trainAll(w, b.id, housed.map((u) => u.id));
-    for (const u of housed) {
-      expect(isWarrior(u)).toBe(true);
-      expect(u.homeId).toBe(0);
-    }
+    expect(housed.every(isWarrior)).toBe(true);
+    expect(housed.map((u) => u.homeId)).toEqual(homes);
     run(w, 1800);
-    // Two Kin trained away; births brought the Kin back to 14; the population counts the warriors too.
-    expect(w.units.kinPop[0]).toBe(14);
-    expect(w.units.population[0]).toBe(16);
+    expect(w.units.kinPop[0]).toBe(13);
+    expect(w.units.population[0]).toBe(15);
     expect(w.units.warPop[0][ROLE_SHIELD]).toBe(2);
-    // The cap: 100 counts Kin and warriors. 20 Huts (80 room), 60 Kin + 40 warriors: no births though the Huts have room.
-    const c = matchWorld(4, 100, 0, 20);
+    // The cap: 100 counts Kin and warriors. The Huts that find room, all medium (120 places), 60 Kin + 40 warriors: no births though the Huts have room.
+    const c = matchWorld(4, 100, 0, 22);
+    for (const h of c.buildings.list) if (!h.type) h.size = 1;
     const war = mine(c).slice(0, 40).map((u) => u.id);
     c.issue({ kind: 'train', ids: war, role: ROLE_SHIELD });
     run(c, 30);
     const n0 = c.units.list.length;
     expect(c.units.kinPop[0]).toBe(60);
     // Room for more Kin (births would come if the cap did not count the warriors).
-    expect(c.units.housing[0] + BUILD.birthSlack).toBeGreaterThan(c.units.kinPop[0]);
+    expect(c.units.housing[0]).toBeGreaterThan(c.units.population[0]);
     run(c, 800);
     expect(c.units.list.length).toBe(n0);
     expect(c.units.population[0]).toBe(BUILD.popCap);
@@ -283,7 +278,7 @@ describe('Step 10b: warrior orders and dummies', () => {
     let practised = 0, sat = 0, bad = 0;
     run(w, 1000, () => {
       for (const u of war) {
-        if (u.order === ORDER_WANDER || u.eve !== EVE_NONE || u.group || u.homeId) bad++;
+        if (u.order === ORDER_WANDER || u.eve !== EVE_NONE || u.group) bad++;
         if (u.drill === 1) practised++;
         if (u.drill === 2) sat++;
       }

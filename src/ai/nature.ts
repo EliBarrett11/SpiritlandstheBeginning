@@ -23,7 +23,7 @@ export interface Tune {
   maxHuts: number;
   armyPct: number;
   armyMax: number;
-  homePct: number;
+  freeHomes: number;
   woodPct: number;
   prayers: number;
   heads: number;

@@ -59,13 +59,13 @@ describe('step 145: eating', () => {
     run(w, 60);
     expect(F.fed[0]).toBe(FED_HUNGRY);
     // Hungry: slower births and less mana, never deaths.
-    const b = w.buildings.list.find((x) => U.bedsOf(x) > 0 && U.villageOfSite(x) === 0)!;
-    const slow = U.birthGain(b, 0, 2);
+    const b = w.buildings.list.find((x) => U.capOf(x) > 0 && U.villageOfSite(x) === 0)!;
+    const slow = U.birthGain(b, 0);
     const income = U.spells.tribes[0].income;
     F.fed[0] = FED_CONTENT;
-    expect(slow / U.birthGain(b, 0, 2)).toBeCloseTo(0.75, 2);
+    expect(slow / U.birthGain(b, 0)).toBeCloseTo(0.75, 2);
     F.fed[0] = FED_WELL;
-    expect(U.birthGain(b, 0, 2) / slow).toBeCloseTo(1.3 / 0.75, 1);
+    expect(U.birthGain(b, 0) / slow).toBeCloseTo(1.3 / 0.75, 1);
     F.fed[0] = FED_HUNGRY;
     run(w, 1800);
     expect(U.population[0]).toBeGreaterThanOrEqual(n);
@@ -103,8 +103,8 @@ describe('step 145: eating', () => {
     expect(w.units.food.groves.length).toBe(0);
     expect(w.units.mouths(0)).toBe(0);
     expect(w.units.food.fed[0]).toBe(FED_CONTENT);
-    const b = w.buildings.list.find((x) => w.units.bedsOf(x) > 0)!;
-    expect(w.units.birthGain(b, 0, 1)).toBe(Math.trunc((BUILD.birthFull * 500 * 2) / (BUILD.birthTicks[b.fromSize >= 0 ? b.fromSize : b.size] * w.units.birthBand(0))));
+    const b = w.buildings.list.find((x) => w.units.capOf(x) > 0)!;
+    expect(w.units.birthGain(b, 0)).toBe(Math.trunc((BUILD.birthFull * 10) / BUILD.childTicks[b.fromSize >= 0 ? b.fromSize : b.size]));
   });
 });
 
