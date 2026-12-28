@@ -78,6 +78,11 @@ export class BlowholeView {
   update(tick: number, alpha: number, camera: THREE.Camera): void {
     const mesh = this.spray, fade = this.fade;
     if (!mesh || !fade) return;
+    // (Between blasts there is nothing in the air to place, send or draw.)
+    let live = this.hold !== null;
+    for (let k = 0; k < this.list.count && !live; k++) live = (sinceBlast(this.list, k, tick) + alpha - BLOWHOLES.blastTicks) * TICK_S <= LIFE_S;
+    mesh.visible = live;
+    if (!live) return;
     const F = fade.array as Float32Array;
     for (let k = 0; k < this.list.count; k++) {
       const vent = this.vents[k];

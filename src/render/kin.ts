@@ -647,6 +647,8 @@ interface Person {
   dir: THREE.Vector3;
   head: THREE.Vector3;
   feet: THREE.Vector3;
+  /** How far the feet are from the camera this frame (m). */
+  camM: number;
   groundM: number;
   speed: number;
   turnRate: number;
@@ -1193,7 +1195,7 @@ export class KinView {
       const nh = this.v.copy(p.h0).lerp(p.h1, alpha);
       if (nh.lengthSq() < 1e-6) nh.copy(p.h1);
       nh.addScaledVector(p.dir, -nh.dot(p.dir)).normalize();
-      const prevHead = p.head.clone();
+      const prevHead = this.wasHead.copy(p.head);
       p.head.copy(nh);
       if (p.faceTo && (p.stance === 'kneel' || p.vesselFace)) {
         const f = p.faceTo.clone().sub(p.dir.clone().multiplyScalar(R));
@@ -1202,12 +1204,12 @@ export class KinView {
       }
       // Step 58: turns ease in and out (about 0.2 s), so someone the rules turn round in one tick never snaps.
       if (p.ust === ALIVE) {
-        const ph = prevHead.clone().addScaledVector(p.dir, -prevHead.dot(p.dir));
+        const ph = this.easedHead.copy(prevHead).addScaledVector(p.dir, -prevHead.dot(p.dir));
         if (ph.lengthSq() > 1e-8) {
           ph.normalize();
           const ang = Math.acos(Math.max(-1, Math.min(1, ph.dot(p.head))));
           if (ang > 1e-3) {
-            const sgn = ph.clone().cross(p.head).dot(p.dir) >= 0 ? 1 : -1;
+            const sgn = this.turnV.copy(ph).cross(p.head).dot(p.dir) >= 0 ? 1 : -1;
             ph.applyAxisAngle(p.dir, sgn * ang * (1 - Math.exp(-dt * TURN_EASE)));
             p.head.copy(ph);
           }
@@ -1216,7 +1218,7 @@ export class KinView {
       // Ground speed (m/s), smoothed; turn rate (rad/s).
       const sp = p.p1.distanceTo(p.p0) * R * 10;
       p.speed += (sp - p.speed) * Math.min(1, dt * 8);
-      const turn = Math.atan2(prevHead.clone().cross(p.head).dot(p.dir), prevHead.dot(p.head)) / Math.max(1e-3, dt);
+      const turn = Math.atan2(this.turnV.copy(prevHead).cross(p.head).dot(p.dir), prevHead.dot(p.head)) / Math.max(1e-3, dt);
       p.turnRate += (turn - p.turnRate) * Math.min(1, dt * 6);
     }
     for (const [id, p] of this.people) {
@@ -1321,8 +1323,9 @@ export class KinView {
     // Nearest first: the closest MAX_POSED get the close treatment.
     const dist = this.distOf;
     dist.clear();
-    for (const p of list) dist.set(p, p.feet.distanceTo(cam));
-    list.sort((x, y) => (dist.get(x) as number) - (dist.get(y) as number));
+    for (const p of list) dist.set(p, (p.camM = p.feet.distanceTo(cam)));
+    // (The distance kept on the person: a sort asks for it thousands of times.)
+    list.sort((x, y) => x.camM - y.camM);
     for (const row of [...this.batches, ...this.gearBatches.flat()]) for (const b of row) b.n = 0;
     for (const b of [...this.shadowBatches, ...this.gearShadow.flat()]) b.n = 0;
     let posedN = 0;
@@ -1377,7 +1380,9 @@ export class KinView {
           nLv = 2;
         } else this.setLv(0, lod, 1, 0);
       }
-      const q = this.frameQuat(p, this.drawQ);
+      // (Their turn: only the old figures and the ring round someone chosen need it here.)
+      const q = this.drawQ, ringed = this.selected.has(p.id);
+      if (ringed) this.frameQuat(p, q);
       // Step 13a: Kin and the first three warriors are the new people (out to the stand-ins' distance).
       if (this.newView && forced < 0 && d < lodDist[2] && this.isNew(p)) {
         const nearW = newN < this.nearMax + 2 ? Math.max(0, Math.min(1, (this.nearEdge + FADE_M / 2 - d) / FADE_M)) : 0;
@@ -1387,6 +1392,7 @@ export class KinView {
           nLv = 0;
         }
       }
+      if (nLv && !ringed) this.frameQuat(p, q);
       for (let li = 0; li < nLv; li++) {
         const [l, fade, other] = levels[li];
         if (l === 3) {
@@ -1525,7 +1531,7 @@ export class KinView {
 
   private newPerson(id: number, look: KinLook, tribe: number, d: THREE.Vector3, h: THREE.Vector3): Person {
     return {
-      id, look, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(),
+      id, look, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(), camM: 0,
       groundM: 0, speed: 0, turnRate: 0, carrying: false, running: false, runW: 0, group: 0, speaking: false, listenTo: 0,
       standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, guardTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, ranS: 0, slope: { x: 0, z: 0, drop: 0 },
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
@@ -1548,6 +1554,9 @@ export class KinView {
     return out.setFromRotationMatrix(m);
   }
   private readonly fqX = new THREE.Vector3();
+  private readonly wasHead = new THREE.Vector3();
+  private readonly easedHead = new THREE.Vector3();
+  private readonly turnV = new THREE.Vector3();
   private readonly fqM = new THREE.Matrix4();
   // Step 8 (fewer per-frame allocations, so fewer GC pauses): scratch for the draw loop.
   private readonly drawQ = new THREE.Quaternion();
@@ -2980,8 +2989,10 @@ export class KinView {
     const L = S.headLook, ra = (S.start[pose.a.clip] + a0) * 2, rb = (S.start[pose.b.clip] + b0) * 2;
     this.lookAbout(p, d, lead.clip, L[ra] + (L[rb] - L[ra]) * pose.w, L[ra + 1] + (L[rb + 1] - L[ra + 1]) * pose.w);
     const slot = V.slot(sex, S.start[pose.a.clip] + a0, S.start[pose.a.clip] + a1, fa, S.start[pose.b.clip] + b0, S.start[pose.b.clip] + b1, fb, pose.w, { id: p.id, since: p.deadT, dur: p.deadDur, switched }, body ? undefined : p.look3, body ? undefined : this.footing(p, d, lead.clip, S, pose, a0, b0), body);
+    let turned = !!body;
     // The dance travels forward (1.08 m/s): drawn, the dancers turn round the fire's centre at that speed.
     if (p.act === DO_DANCE && p.acting && p.ust === ALIVE && p.speed < 0.3 && (pose.a.clip === 'dance' || pose.b.clip === 'dance')) {
+      turned = true;
       const c = p.face;
       const r = Math.max(1, p.dir.angleTo(c) * R);
       p.danceA = (p.danceA + (this.lastDt * F.clips.dance.speed * this.scaleOf(p)) / r) % (Math.PI * 2);
@@ -2991,7 +3002,8 @@ export class KinView {
       p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
     } else p.danceA = 0;
-    q.copy(this.leaning(p, this.frameQuat(p, this.leadQ), false));
+    // (Only a dancer has moved on since the turn worked out above, and a fall may have used it.)
+    if (turned) q.copy(this.leaning(p, this.frameQuat(p, this.leadQ), false));
     const jaws = this.held.get(p.id);
     if (jaws) {
       p.feet.copy(jaws.p);
@@ -3239,16 +3251,19 @@ export class KinView {
     }
   }
 
+  private readonly toScreen = new THREE.Matrix4();
   /** Screen positions of everyone (for box selection), and world feet. */
   screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[]; ph: number }[] {
     const out: { id: number; x: number; y: number; feet: number[]; ph: number }[] = [];
     const v = new THREE.Vector3(), t = new THREE.Vector3();
+    // (Vector3.project with its two matrices made one, once for everybody.)
+    const M = this.toScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     for (const p of this.people.values()) {
       if (p.id < 0 || this.hidden.has(p.id)) continue;
-      v.copy(p.dir).multiplyScalar(R + p.groundM + 0.9).project(camera);
+      v.copy(p.dir).multiplyScalar(R + p.groundM + 0.9).applyMatrix4(M);
       if (v.z > 1) continue;
       // 13a-fix: the person's height on screen (px), for a click that must be on the person itself.
-      t.copy(p.dir).multiplyScalar(R + p.groundM + 1.8).project(camera);
+      t.copy(p.dir).multiplyScalar(R + p.groundM + 1.8).applyMatrix4(M);
       const ph = 2 * Math.hypot(((t.x - v.x) / 2) * w, ((t.y - v.y) / 2) * h);
       out.push({ id: p.id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, feet: p.feet.toArray(), ph });
     }

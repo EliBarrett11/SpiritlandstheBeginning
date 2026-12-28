@@ -104,12 +104,18 @@ const rot = (q: ArrayLike<number>, x: number, y: number, z: number): number[] =>
   return [x + q[3] * tx + q[1] * tz - q[2] * ty, y + q[3] * ty + q[2] * tx - q[0] * tz, z + q[3] * tz + q[0] * ty - q[1] * tx];
 };
 const unit = (v: number[]): number[] => {
-  const l = Math.hypot(...v) || 1;
-  return v.map((c) => c / l);
+  // (Written out for three and four numbers: every joint of every falling body comes through here.)
+  if (v.length === 3) {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  }
+  const l = Math.hypot(v[0], v[1], v[2], v[3]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l, v[3] / l];
 };
 const slerpish = (a: ArrayLike<number>, b: ArrayLike<number>, w: number): Q => {
   const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -w : w;
-  return unit([0, 1, 2, 3].map((k) => a[k] * (1 - w) + b[k] * s));
+  const u = 1 - w;
+  return unit([a[0] * u + b[0] * s, a[1] * u + b[1] * s, a[2] * u + b[2] * s, a[3] * u + b[3] * s]);
 };
 /** The shortest turn taking direction a to b (unit). */
 const between = (a: number[], b: number[]): Q => {
