@@ -1195,7 +1195,7 @@ export class KinView {
       const nh = this.v.copy(p.h0).lerp(p.h1, alpha);
       if (nh.lengthSq() < 1e-6) nh.copy(p.h1);
       nh.addScaledVector(p.dir, -nh.dot(p.dir)).normalize();
-      const prevHead = p.head.clone();
+      const prevHead = this.wasHead.copy(p.head);
       p.head.copy(nh);
       if (p.faceTo && (p.stance === 'kneel' || p.vesselFace)) {
         const f = p.faceTo.clone().sub(p.dir.clone().multiplyScalar(R));
@@ -1204,12 +1204,12 @@ export class KinView {
       }
       // Step 58: turns ease in and out (about 0.2 s), so someone the rules turn round in one tick never snaps.
       if (p.ust === ALIVE) {
-        const ph = prevHead.clone().addScaledVector(p.dir, -prevHead.dot(p.dir));
+        const ph = this.easedHead.copy(prevHead).addScaledVector(p.dir, -prevHead.dot(p.dir));
         if (ph.lengthSq() > 1e-8) {
           ph.normalize();
           const ang = Math.acos(Math.max(-1, Math.min(1, ph.dot(p.head))));
           if (ang > 1e-3) {
-            const sgn = ph.clone().cross(p.head).dot(p.dir) >= 0 ? 1 : -1;
+            const sgn = this.turnV.copy(ph).cross(p.head).dot(p.dir) >= 0 ? 1 : -1;
             ph.applyAxisAngle(p.dir, sgn * ang * (1 - Math.exp(-dt * TURN_EASE)));
             p.head.copy(ph);
           }
@@ -1218,7 +1218,7 @@ export class KinView {
       // Ground speed (m/s), smoothed; turn rate (rad/s).
       const sp = p.p1.distanceTo(p.p0) * R * 10;
       p.speed += (sp - p.speed) * Math.min(1, dt * 8);
-      const turn = Math.atan2(prevHead.clone().cross(p.head).dot(p.dir), prevHead.dot(p.head)) / Math.max(1e-3, dt);
+      const turn = Math.atan2(this.turnV.copy(prevHead).cross(p.head).dot(p.dir), prevHead.dot(p.head)) / Math.max(1e-3, dt);
       p.turnRate += (turn - p.turnRate) * Math.min(1, dt * 6);
     }
     for (const [id, p] of this.people) {
@@ -1380,7 +1380,9 @@ export class KinView {
           nLv = 2;
         } else this.setLv(0, lod, 1, 0);
       }
-      const q = this.frameQuat(p, this.drawQ);
+      // (Their turn: only the old figures and the ring round someone chosen need it here.)
+      const q = this.drawQ, ringed = this.selected.has(p.id);
+      if (ringed) this.frameQuat(p, q);
       // Step 13a: Kin and the first three warriors are the new people (out to the stand-ins' distance).
       if (this.newView && forced < 0 && d < lodDist[2] && this.isNew(p)) {
         const nearW = newN < this.nearMax + 2 ? Math.max(0, Math.min(1, (this.nearEdge + FADE_M / 2 - d) / FADE_M)) : 0;
@@ -1390,6 +1392,7 @@ export class KinView {
           nLv = 0;
         }
       }
+      if (nLv && !ringed) this.frameQuat(p, q);
       for (let li = 0; li < nLv; li++) {
         const [l, fade, other] = levels[li];
         if (l === 3) {
@@ -1551,6 +1554,9 @@ export class KinView {
     return out.setFromRotationMatrix(m);
   }
   private readonly fqX = new THREE.Vector3();
+  private readonly wasHead = new THREE.Vector3();
+  private readonly easedHead = new THREE.Vector3();
+  private readonly turnV = new THREE.Vector3();
   private readonly fqM = new THREE.Matrix4();
   // Step 8 (fewer per-frame allocations, so fewer GC pauses): scratch for the draw loop.
   private readonly drawQ = new THREE.Quaternion();
