@@ -15,6 +15,8 @@ const out = resolve('public', 'people');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(resolve(root, 'data'), out, { recursive: true });
+// The Spiritcaller's outfits before woman_spirit4..7: kept in the people repo, not worn any more.
+for (const f of ['woman_spirit', 'woman_spirit2', 'woman_spirit2L', 'woman_spirit2S', 'woman_spirit2O']) rmSync(resolve(out, f + '.json'), { force: true });
 console.log(`people: copied ${readdirSync(out).length} files from ${root}\\data to public/people`);
 // Step 11a: action clips made after a step's main clip file (`<who>_clips_<tag>.json`, e.g. 13c: shield-attack,
 // ember-attack, truth-chant) are merged into `<who>_clips.json` (same bones; a clip already there is kept).
