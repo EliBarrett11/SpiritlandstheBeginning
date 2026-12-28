@@ -19,7 +19,7 @@ export interface Settings {
   playerName: string;
   /** Step 194: how large the interface is, per cent of what fits the window (fit.ts). */
   uiSize: number;
-  /** Step 196: sound on or off, and how loud the world and the music are (0 .. 100). Step 197: and what people do. */
+  /** Step 196: sound on or off, and how loud the world and the music are (0 .. 100). Step 198: and what people do. */
   sound: boolean;
   effectLevel: number;
   worldLevel: number;

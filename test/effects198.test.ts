@@ -1,4 +1,4 @@
-/** step 197: the sounds of what people do: which are heard from where, that each spell has one, and that a watched world tells them. */
+/** step 198: the sounds of what people do: which are heard from where, that each spell has one, and that a watched world tells them. */
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BY_THEMSELVES, Happenings, LANDS } from '../src/render/happenings';
@@ -6,7 +6,7 @@ import { SPELL_BOLT, SPELL_COUNT, SPELL_DRAKE, SPELL_EMBERS, SPELL_SPEAR, SPELL_
 import { DO_CHOP } from '../src/sim/units';
 import { EFFECT_NAMES, EFFECTS, reach } from '../src/ui/effects';
 
-describe('step 197: effects', () => {
+describe('step 198: effects', () => {
   it('has a file for every one', () => {
     for (const k of EFFECT_NAMES) for (let i = 1; i <= EFFECTS[k].files; i++) expect(existsSync(`public/sound/${k}${i}.mp3`), `${k}${i}`).toBe(true);
   });

@@ -1554,7 +1554,7 @@ async function boot(): Promise<void> {
     });
   };
   stormView.struck = () => sound.flash();
-  // Step 197: what people do and what happens, heard where it is; orders, a selection and news by themselves.
+  // Step 198: what people do and what happens, heard where it is; orders, a selection and news by themselves.
   const soundOf = (what: EffectName, p: { x: number; y: number; z: number }): void => {
     sound.effect(what, reach(what, ...hearing.where(p, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude));
   };

@@ -1062,7 +1062,7 @@ export class KinView {
     this.group.add(this.fire.group);
   }
 
-  /** Step 197: told of an order shown on the ground, and of feet and tools as they strike near the camera (their sounds). */
+  /** Step 198: told of an order shown on the ground, and of feet and tools as they strike near the camera (their sounds). */
   ordered: (() => void) | null = null;
   heard: ((what: 'step' | 'wade' | 'hammer' | 'dig', at: THREE.Vector3) => void) | null = null;
 
@@ -2824,7 +2824,7 @@ export class KinView {
   }
 
   /** Step 25c: a fight clip's contact time (s), per clip file. */
-  /** Step 197: nearer the camera than this the figures sound their own hammers; farther off happenings.ts does. */
+  /** Step 198: nearer the camera than this the figures sound their own hammers; farther off happenings.ts does. */
   static readonly HEARD_M = 45;
   private readonly contacts = new WeakMap<object, Map<string, number>>();
   private contactS(file: { clips: Record<string, any>; bones: string[] }, clip: string): number {
@@ -3007,7 +3007,7 @@ export class KinView {
       const pl = S.chop;
       this.fx.burst('chip', p.feet.clone().addScaledVector(p.head, Math.max(0.2, pl.dist - 0.17)).addScaledVector(p.dir, pl.height), 8, null, 1);
     }
-    // Step 197: the hammer's blow and the levelling jump's landing are heard as they are seen.
+    // Step 198: the hammer's blow and the levelling jump's landing are heard as they are seen.
     if (this.heard && d < KinView.HEARD_M && p.evName === lead.clip && p.acting) {
       const dig = C?.prop?.kind === 'dust', at = dig ? C.prop.land * C.frames : lead.clip.startsWith('hammer') ? this.contactS(F, lead.clip) * C.fps : -1;
       if (at >= 0 && (leadF >= p.evF ? p.evF < at && leadF >= at : p.evF < at || leadF >= at)) this.heard(dig ? 'dig' : 'hammer', p.feet);

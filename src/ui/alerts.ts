@@ -45,7 +45,7 @@ const KIND_NAME = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade'
 export class AlertFeed {
   readonly el = document.createElement('div');
   private readonly notes: Note[] = [];
-  /** Step 197: told of each note as it comes up (its sound). */
+  /** Step 198: told of each note as it comes up (its sound). */
   heard: ((kind: 'attack' | 'good' | 'caller' | 'spell') => void) | null = null;
   private last: Note | null = null;
   private lastCheck = 0;

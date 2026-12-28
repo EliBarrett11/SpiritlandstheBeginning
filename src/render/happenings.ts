@@ -1,5 +1,5 @@
 /**
- * Step 197: what has just happened in the world that makes a sound (ui/effects.ts), read from the rules' state tick by
+ * Step 198: what has just happened in the world that makes a sound (ui/effects.ts), read from the rules' state tick by
  * tick. Reads only, and tells of nothing the player cannot see. A match just loaded or replayed makes no sound for
  * what was there already.
  */

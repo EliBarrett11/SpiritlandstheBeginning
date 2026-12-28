@@ -329,7 +329,7 @@ export function contactFrame(file: ClipsFile, clip: string): number {
     for (let k = 0; k < 4; k++) d += q[4 * i + k] * q[4 * j + k];
     return 2 * Math.acos(Math.min(1, Math.abs(d)));
   };
-  // (Step 197: the hammer is in the left hand.)
+  // (Step 198: the hammer is in the left hand.)
   const arm = clip.startsWith('hammer') ? 'l' : 'r';
   const up = c.q[file.bones.indexOf(`upperarm_${arm}`)], lo = c.q[file.bones.indexOf(`lowerarm_${arm}`)];
   if (!up || !lo) return Math.floor(c.frames / 2);

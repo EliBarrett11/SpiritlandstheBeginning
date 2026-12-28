@@ -20,7 +20,7 @@ class Sound {
   private world!: GainNode;
   private music!: GainNode;
   private doings!: GainNode;
-  /** Step 197: the effects sounding now, when each last began and which of its files that was; files still to fetch ahead. */
+  /** Step 198: the effects sounding now, when each last began and which of its files that was; files still to fetch ahead. */
   private readonly going = new Map<EffectName, number>();
   private together = 0;
   private readonly lastEffect = new Map<EffectName, { at: number; n: number }>();
@@ -52,15 +52,15 @@ class Sound {
     const wake = (): void => { this.awake(); if (this.ctx?.state === 'running') for (const t of ['pointerdown', 'keydown']) window.removeEventListener(t, wake, true); };
     for (const t of ['pointerdown', 'keydown']) window.addEventListener(t, wake, true);
     document.addEventListener('visibilitychange', () => this.awake());
-    // Step 197: every button of the title, the panels and the menus.
+    // Step 198: every button of the title, the panels and the menus.
     document.addEventListener('click', (e) => { if ((e.target as Element | null)?.closest?.('button, [role="button"], input[type="checkbox"]')) this.effect('click'); }, true);
     this.ahead = ['click1', 'click2'];
   }
 
-  /** Step 197: a match begins: its effects are fetched ahead, a few at a time, so the first blow is heard. */
+  /** Step 198: a match begins: its effects are fetched ahead, a few at a time, so the first blow is heard. */
   ready(): void { this.ahead = EFFECT_NAMES.flatMap((k) => Array.from({ length: EFFECTS[k].files }, (_, i) => `${k}${i + 1}`)); }
 
-  /** Step 197: something was done or happened. Too many at once, or one too soon after the last, are left out. */
+  /** Step 198: something was done or happened. Too many at once, or one too soon after the last, are left out. */
   effect(name: EffectName, heard: Heard = { gain: EFFECTS[name].gain, pan: 0 }): boolean {
     if (!this.on || settings.effectLevel <= 0 || heard.gain < 0.008) return false;
     const c = this.ctx!, E = EFFECTS[name], now = c.currentTime, was = this.lastEffect.get(name), n0 = this.going.get(name) ?? 0;

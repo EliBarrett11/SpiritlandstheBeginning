@@ -1,4 +1,4 @@
-"""Steps 196 and 197: every sound of the world, of the music and of what people do, worked out here from noise and sine waves: no recordings, nobody else's work.
+"""Steps 196 and 198: every sound of the world, of the music and of what people do, worked out here from noise and sine waves: no recordings, nobody else's work.
 
   python art/sound/make_sounds.py [names...]      (needs numpy, scipy, soundfile; about half a minute)
 
@@ -301,7 +301,7 @@ def drum(r):
     return far(x + band(white(r, len(t)), 100, 700) * np.exp(-t / 0.03) * 0.3, r, 5, 2000, 0.75, 3)
 
 
-# ---- step 197: what people do and what happens (src/ui/effects.ts)
+# ---- step 198: what people do and what happens (src/ui/effects.ts)
 
 def ring(r, freqs, decays, d, vols=None):
     """Something struck: its own tones dying away."""
