@@ -31,7 +31,7 @@ const ROLES: Record<string, { role: number; name: string; gap: number }> = {
 };
 const TRIBE = ['Bison', 'Lion'] as const;
 const RATES = [[1, 'Full speed'], [0.5, 'Half'], [0.25, 'Quarter'], [0.1, 'Tenth']] as const;
-const VIEWS = [['Side', 270, 8, 3.6], ['Behind Bison', 20, 14, 3.4], ['Behind Lion', 200, 14, 3.4], ['Low', 295, 1, 2.4], ['Above', 270, 55, 6], ['Wide', 270, 22, 11]] as const;
+const VIEWS = [['Side', 90, 8, 3.6], ['Behind Bison', 20, 14, 3.4], ['Behind Lion', 200, 14, 3.4], ['Low', 65, 1, 2.4], ['Above', 90, 55, 6], ['Wide', 90, 22, 11]] as const;
 const CSS = `body.duel > *:not(#app):not(canvas):not(.duel-ui):not(.loading):not(script) { display: none !important; }
 .duel-ui { position: fixed; z-index: 40; color: #f3e4c4; font: 15px/1.35 'Palatino Linotype', Georgia, serif; text-shadow: 0 1px 2px #000; }
 .duel-box { background: rgba(24, 15, 9, 0.84); border: 1px solid rgba(255, 220, 160, 0.22); border-radius: 10px; padding: 10px 12px; }
@@ -64,7 +64,7 @@ export class Duel {
   over = false;
   private free = true;
   private gameAlt = 10;
-  yaw = 270;
+  yaw = 90;
   pitch = 8;
   dist = 3.6;
   private readonly mid = new THREE.Vector3();
@@ -234,7 +234,7 @@ export class Duel {
       bar.append(i);
       d.append(el('div', '', `${TRIBE[v]} ${ROLES[this.roles[v]].name}   ${hp} / ${max}`), bar);
       return d;
-    }));
+    }).reverse());
   }
 
   /** After the game camera: the close camera, round the middle of the two. */
