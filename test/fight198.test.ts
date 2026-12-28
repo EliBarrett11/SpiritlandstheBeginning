@@ -5,15 +5,16 @@ import { BLOWS, GROUND_BLOWS, STRIKES, blowOf, hurtBy } from '../src/render/braw
 import { PEOPLE_CLIPS, clipSeconds, type ClipsFile } from '../src/render/peopleClips';
 import { COMBAT } from '../src/sim/economy';
 import { World } from '../src/sim/world';
-import { FLYING, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD } from '../src/sim/units';
+import { FLYING, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../src/sim/units';
 
 describe('Step 198: the blows of the Kin', () => {
   it('each one knows where it meets the other, and what it does to them', () => {
-    for (const [c] of [ROLE_KIN, ROLE_SHIELD].flatMap((r) => [...BLOWS[r], ...GROUND_BLOWS[r]])) {
+    for (const [c] of [ROLE_KIN, ROLE_SHIELD, ROLE_SHADE].flatMap((r) => [...BLOWS[r], ...GROUND_BLOWS[r]])) {
       expect(STRIKES[c], c).toBeDefined();
-      for (const r of [ROLE_KIN, ROLE_SHIELD]) expect(PEOPLE_CLIPS).toContain(hurtBy(c, r));
+      for (const r of [ROLE_KIN, ROLE_SHIELD, ROLE_SHADE]) expect(PEOPLE_CLIPS).toContain(hurtBy(c, r));
     }
     expect(new Set(BLOWS[ROLE_SHIELD].map(([c]) => hurtBy(c))).size).toBe(3);
+    expect(new Set(BLOWS[ROLE_SHADE].map(([c]) => hurtBy(c))).size).toBe(3);
     expect(new Set(BLOWS[ROLE_KIN].map(([c]) => hurtBy(c))).size).toBe(4);
   });
   it('strikes down at one on the ground, and only then; the others as ever', () => {
@@ -22,7 +23,8 @@ describe('Step 198: the blows of the Kin', () => {
       expect(STRIKES[blowOf(ROLE_KIN, 5, t, false)]?.ground).toBeUndefined();
       expect(STRIKES[blowOf(ROLE_SHIELD, 5, t, false, '', 'lying')]?.ground).toBe(true);
       expect(STRIKES[blowOf(ROLE_SHIELD, 5, t, false)]?.ground).toBeUndefined();
-      expect(blowOf(ROLE_SHADE, 5, t, false, '', 'lying')).toBe(blowOf(ROLE_SHADE, 5, t, false));
+      expect(STRIKES[blowOf(ROLE_SHADE, 5, t, false, '', 'lying')]?.ground).toBe(true);
+      expect(blowOf(ROLE_SINGER, 5, t, false, '', 'lying')).toBe(blowOf(ROLE_SINGER, 5, t, false));
     }
   });
   it('the rules say which blows landed: each one costs health or comes with a shove', () => {
@@ -59,9 +61,9 @@ const files = [load('man'), load('woman')];
 describe.skipIf(!files[0]?.clips['kin-combo'] || !files[1]?.clips['kin-combo'])('Step 198: the clips', () => {
   it('new blows land with the damage; every reaction is quick and ends back on guard', () => {
     for (const F of files) {
-      for (const c of ['kin-combo', 'kin-upper', 'kin-stomp', 'kin-pound', 'shield-chop', 'shield-spike']) expect(F!.clips[c].prop!.hit! / F!.clips[c].fps, c).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);
-      for (const c of ['kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down']) {
-        const G = F!.clips[c.startsWith('kin') ? 'kin-guard' : 'shield-guard'], C = F!.clips[c], last = C.frames - 1;
+      for (const c of ['kin-combo', 'kin-upper', 'kin-stomp', 'kin-pound', 'shield-chop', 'shield-spike', 'shade-pin', 'shade-rake']) expect(F!.clips[c].prop!.hit! / F!.clips[c].fps, c).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);
+      for (const c of ['kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab', 'kin-hurt-lift', 'shade-hurt-high', 'shade-hurt-low', 'shade-hurt-down', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down']) {
+        const G = F!.clips[`${c.split('-')[0]}-guard`], C = F!.clips[c], last = C.frames - 1;
         expect(clipSeconds(C), c).toBeLessThan(1);
         for (const b of ['spine_03', 'thigh_l', 'upperarm_r']) {
           const k = F!.bones.indexOf(b);
