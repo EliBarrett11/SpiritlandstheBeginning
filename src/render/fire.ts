@@ -121,6 +121,23 @@ class Particles {
   }
 }
 
+/**
+ * Step 198: fires burning close together share their light. One lights a fight as it always did; five or six in one
+ * battle no longer add up until everyone there is plain orange. From: the first of the list that belongs to this.
+ */
+export function shareLight(out: FireSource[], from: number): void {
+  const n = out.length - from, near = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = out[from + i];
+    for (let j = 0; j < n; j++) {
+      const b = out[from + j], q = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / Math.max(a.range, b.range);
+      if (q < 1) near[i] += b.r * (1 - q * q);
+    }
+  }
+  // (Up to 22 together, one ground fire, nothing changes; beyond that the whole grows by its fourth root.)
+  for (let i = 0; i < n; i++) if (near[i] > 22) { const k = Math.pow(22 / near[i], 0.75), a = out[from + i]; a.r *= k; a.g *= k; a.b *= k; }
+}
+
 export class FireFx {
   readonly group = new THREE.Group();
   private readonly flames = new Particles(1400, true, 'fire-flames');
@@ -158,6 +175,7 @@ export class FireFx {
   /** Step 8: this frame's fire lights: burning palms, fireballs in flight, ground fires. */
   lights(out: FireSource[]): void {
     let k = 0;
+    const from = out.length;
     for (const p of this.lastPalms) out.push({ x: p.at.x, y: p.at.y, z: p.at.z, r: 3.2 * p.s, g: 1.3 * p.s, b: 0.35 * p.s, range: 5, flicker: 0.35, seed: k++ * 1.7 });
     for (const b of this.balls) out.push({ x: b.x.x, y: b.x.y, z: b.x.z, r: 14, g: 5.5, b: 1.4, range: 9, flicker: 0.25, seed: k++ * 1.7 });
     for (const z of this.blazes) {
@@ -165,6 +183,7 @@ export class FireFx {
       const up = this.t.copy(z.at).normalize();
       out.push({ x: z.at.x + up.x * 0.6, y: z.at.y + up.y * 0.6, z: z.at.z + up.z * 0.6, r: 22 * s, g: 8.5 * s, b: 2.2 * s, range: 11, flicker: 0.4, seed: k++ * 1.7 });
     }
+    shareLight(out, from);
   }
 
   /** Flames in a palm this frame (strength 0..1; dt for the rate). */
