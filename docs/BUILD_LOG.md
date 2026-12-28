@@ -19,7 +19,7 @@ Part 3 of the homes, food and outposts design. Elliott: at least one Kin on food
 
 **Ends older saved matches.**
 
-**Tests:** 1,264 of 1,265 passed in the main run. The miss, `spiritcallerU10` (her strut's speed), came from an old copy of the private people files on this machine. After that run finding trees was made cheaper and the Hut's tooltip corrected; the tests of those parts passed again. The three worst-tick tests miss on the cloud machine, as at every step, by as much as v201. The build passes. Changed for the new rules: `food144`. New: `test/stores203.test.ts`, `test/trails203.test.ts`.
+**Tests:** joined with step 202: 1,265 of 1,267 passed in the main run. The two misses are speed limits (`wood`, `vision14c`) and pass alone. The three worst-tick tests miss on the cloud machine, as at every step, by as much as v201. The build passes. Changed for the new rules: `food144`. New: `test/stores203.test.ts`, `test/trails203.test.ts`.
 
 **Cost:** two villages of 110 Kin each: the mean rules step is 2.8 ms on the cloud machine, against 2.3 in step 201, as more people are at work and on the move.
 
