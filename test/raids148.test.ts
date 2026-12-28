@@ -83,8 +83,8 @@ describe('step 148: goods on the ground', () => {
     run(w, 900, () => { for (const u of us) most = Math.max(most, u.load); });
     expect(most).toBe(FOOD.load);
     expect(F.heaps).toHaveLength(0);
-    // (They have eaten a basket or two since.)
-    expect(F.stored(b.id) + F.eaten[1]).toBeGreaterThanOrEqual(12);
+    // (They have eaten a basket or two since, and step 201: some went on to the homes that need it.)
+    expect(w.units.foodOf(1) + F.eaten[1]).toBeGreaterThanOrEqual(12);
   }, 60000);
 
   it('one killed or called away with baskets drops them; what nobody fetches is gone in the end', () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { BUILD, FOOD } from '../src/sim/economy';
 import { PROGRESS_FULL, STOREHOUSE, type Building } from '../src/sim/buildings';
+import { HOME_THRIVING } from '../src/sim/units';
 import { FED_CONTENT, FED_HUNGRY, FED_WELL, GATHER_NONE } from '../src/sim/food';
 import { pointIndex } from '../src/sim/cube';
 import { runDuel } from '../src/ai/duel';
@@ -63,9 +64,10 @@ describe('step 145: eating', () => {
     const slow = U.birthGain(b, 0);
     const income = U.spells.tribes[0].income;
     F.fed[0] = FED_CONTENT;
-    expect(slow / U.birthGain(b, 0)).toBeCloseTo(0.75, 2);
+    // (Step 201: a home without food raises them at half speed.)
+    expect(slow / U.birthGain(b, 0, HOME_THRIVING)).toBeCloseTo(0.5, 2);
     F.fed[0] = FED_WELL;
-    expect(U.birthGain(b, 0) / slow).toBeCloseTo(1.3 / 0.75, 1);
+    expect(U.birthGain(b, 0, HOME_THRIVING) / slow).toBeCloseTo(1.3 / 0.5, 1);
     F.fed[0] = FED_HUNGRY;
     run(w, 1800);
     expect(U.population[0]).toBeGreaterThanOrEqual(n);
@@ -76,9 +78,9 @@ describe('step 145: eating', () => {
     expect(F.fed[0]).toBe(FED_CONTENT);
     expect(F.stored(s.id)).toBeLessThan(12);
     // From here: mouths / 5 baskets a minute.
-    const had = F.stored(s.id), m = U.mouths(0);
+    const had = F.eaten[0], m = U.mouths(0);
     run(w, 1200);
-    expect(Math.abs(had - F.stored(s.id) - (m * 1200) / FOOD.basketTicks)).toBeLessThanOrEqual(1.2);
+    expect(Math.abs(F.eaten[0] - had - (m * 1200) / FOOD.basketTicks)).toBeLessThanOrEqual(1.2);
   });
 
   it('one basket for every two people makes a tribe well fed: then all of them eat, until there is one for every four', () => {

@@ -9,7 +9,7 @@ import { CALLER, DEAD, isWarrior, ORDER_CHOP } from '../src/sim/units';
 import type { World } from '../src/sim/world';
 import { finishedLodge, matchWorld, mine } from './train10b.helpers';
 
-const none: ManaCounts = { caller: 0, working: 0, resting: 0, idle: 0, homeless: 0, warMoving: 0, warIdle: 0 };
+const none: ManaCounts = { caller: 0, working: 0, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 };
 const run = (w: World, n: number): void => {
   for (let k = 0; k < n; k++) w.step();
 };

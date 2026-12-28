@@ -80,6 +80,11 @@
 .lk .fk i { position:absolute;inset:0;border-radius:50%;background-repeat:no-repeat;filter:grayscale(.55) brightness(.72) }
 .lk .fk.in { background:radial-gradient(circle at 50% 35%,#ffd58c,#a8611f);border-color:#ffd27a;box-shadow:0 0 10px 1px rgba(255,190,90,.75) }
 .lk .fk.in i { filter:none }
+.lk .needs { display:flex;justify-content:center;gap:18px;margin-top:7px }
+.lk .nd { display:flex;align-items:center;gap:6px;font-size:16px;font-weight:700;color:#ffb39c }
+.lk .nd .ic { opacity:.6 }
+.lk .nd.on { color:#ffe3ab }
+.lk .nd.on .ic { opacity:1;filter:drop-shadow(0 0 5px rgba(255,190,90,.9)) }
 .lk .fk.none { cursor:default;background:none;border-style:dashed }
 .lk .dt.on { background:#ffd27a;box-shadow:0 0 0 1px #fff0c8,0 0 9px 1px rgba(255,190,90,.85) }
 .lk .dt.log { transform:none;width:20px;height:8px;border-radius:3px }

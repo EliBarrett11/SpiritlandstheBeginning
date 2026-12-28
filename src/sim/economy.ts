@@ -150,9 +150,24 @@ export const BUILD = {
   /** A Hut's birth bar when full (Building.birthT). It stands still, and is kept, while the home raises no child. */
   birthFull: 1000000,
   popCap: 100,
-  /** A home grows bigger after this many ticks of good care (small to medium, medium to large): full, whole, its tribe not
-   *  hungry. Then it takes the wood, and its residents build it. */
+  /** A home grows bigger after this many ticks of good care (small to medium, medium to large): full, whole and thriving
+   *  (below). Then it takes the wood, and its residents build it. */
   growTicks: [3600, 12000] as readonly number[],
+  /**
+   * Step 201 (Elliott): what a home needs: food (a Storehouse of its tribe with food in it) and spirit (a Spirit Circle or
+   * a Campfire of its tribe, while the Spiritcaller lives), both within reachCm. With neither, one of them or both it is
+   * struggling, getting by or thriving (HOME_*): per cent of the speed its children come at, and care gained a tick
+   * (hundredths; only a full, whole home gains any). A home goes without food only this many ticks after its last.
+   */
+  homeReachCm: 4500,
+  homePct: [25, 50, 100] as const,
+  homeCare: [-25, 0, 100] as const,
+  homeHungryTicks: 300,
+  /** Step 201: per cent more mana from people who live in a small, medium and large home; per cent of a tribe's mana its
+   *  fires take while they light a home; and how many times as fast people heal inside, by the home's size. */
+  homeManaPct: [0, 10, 25] as const,
+  lightPct: 5,
+  homeHeal: [1, 1, 2] as const,
   /** Residents who come out to build a growing Hut. */
   growBuilders: 3,
   /** Village area for placing (step 16b): this many grid steps (about 20 m) round its Spirit Circle and each of its
@@ -258,8 +273,9 @@ export const FOOD = {
   /** Well fed from this many baskets per 100 people, until there are fewer than the second number. */
   wellPct: 50,
   wellEndPct: 25,
-  /** How fast children come (per cent), and the mana made, hungry, content and well fed. */
-  birthPct: [75, 100, 130] as const,
+  /** How fast children come (per cent), and the mana made, hungry, content and well fed. (Step 201: each home's own food
+   *  decides how much hunger slows its children: BUILD.homePct.) */
+  birthPct: [100, 100, 130] as const,
   manaPct: [90, 100, 100] as const,
   /** Before anyone eats: the interface tells a tribe this many short of its first mouth that it will need food. */
   soonPeople: 5,
@@ -276,6 +292,11 @@ export const FOOD = {
   load: 3,
   /** Step 148: carriers on a route at most. */
   carriers: 4,
+  /** Step 201: trade by itself: a Storehouse sends food to another whose homes are short of at least this many baskets of
+   *  their fair share, until fewer than the second number; looked at this often (ticks). */
+  tradeFrom: 5,
+  tradeUntil: 2,
+  tradeEvery: 50,
 } as const;
 
 /** Step 146: herds to hunt (src/sim/herds.ts). Lengths in cm, times in ticks. */
