@@ -54,8 +54,8 @@ export const PEOPLE_CLIPS = [
   'kin-combo', 'kin-upper', 'kin-stomp', 'kin-pound', 'kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut',
   // And the Shieldbearer against them: its blows at one on the ground, what its blade does to a Kin, what a Kin's blows do to it.
   'shield-chop', 'shield-spike', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down', 'shade-pin', 'shade-rake', 'shade-hurt-high', 'shade-hurt-low', 'shade-hurt-down', 'kin-hurt-lift', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab',
-  // The Kin's punches brought down to the head of a crouching Shade.
-  'kin-hook-low', 'kin-combo-low', 'kin-upper-low',
+  // Blows brought down to a crouching Shade.
+  'kin-hook-low', 'kin-combo-low', 'kin-upper-low', 'shield-sweep-low', 'shield-stab-low', 'shield-bash-low',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
