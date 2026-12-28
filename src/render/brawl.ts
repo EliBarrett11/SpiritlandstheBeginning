@@ -41,11 +41,12 @@ export const STRIKES: Readonly<Partial<Record<PeopleClip, { reach: number; at: '
   'shield-cut': { reach: 1.12, at: 'head', skin: 0.04 }, 'shield-sweep': { reach: 1.19, at: 'spine_04', skin: 0.08 }, 'shield-stab': { reach: 1.46, at: 'spine_04', skin: 0.1 },
   'shield-bash': { reach: 0.95, at: 'spine_04', skin: 0.26 }, 'shield-chop': { reach: 1.1, at: 'spine_04', skin: 0, ground: true }, 'shield-spike': { reach: 1.08, at: 'spine_04', skin: 0, ground: true },
   'shade-slash': { reach: 1.17, at: 'spine_04', skin: 0.08 }, 'shade-gut': { reach: 1.12, at: 'spine_04', skin: 0.09 }, 'shade-leap': { reach: 1.23, at: 'head', skin: 0.03 },
+  'shade-slash-low': { reach: 1.17, at: 'spine_04', skin: 0.08 }, 'shade-gut-low': { reach: 1.12, at: 'spine_04', skin: 0.09 },
   'shade-pin': { reach: 0.8, at: 'spine_04', skin: 0, ground: true }, 'shade-rake': { reach: 0.98, at: 'spine_04', skin: 0, ground: true },
   'kin-stomp': { reach: 0.9, at: 'pelvis', skin: 0, ground: true }, 'kin-pound': { reach: 0.88, at: 'spine_04', skin: 0, ground: true },
 };
 /** Step 198: blows at a Shade, which fights so crouched that they would pass over it. */
-const LOWER: ReadonlySet<PeopleClip> = new Set<PeopleClip>(['kin-hook', 'kin-combo', 'kin-upper', 'shield-sweep', 'shield-stab', 'shield-bash']);
+const LOWER: ReadonlySet<PeopleClip> = new Set<PeopleClip>(['kin-hook', 'kin-combo', 'kin-upper', 'shield-sweep', 'shield-stab', 'shield-bash', 'shade-slash', 'shade-gut']);
 export const lowBlow = (blow: PeopleClip, foe: number | undefined): PeopleClip =>
   foe === ROLE_SHADE && LOWER.has(blow) ? `${blow}-low` as PeopleClip : blow;
 /** Step 198: how far in front of a Shieldbearer's body its shield keeps each of these blows (m, from the bone it goes for). */
@@ -95,4 +96,4 @@ export function blowOf(role: number, id: number, swing: number, shove: boolean, 
 export const fightGait = (role: number, clip: string): string => ((clip === 'walk' || clip === 'brisk') && FIGHT_STEP[role] ? FIGHT_STEP[role] : clip);
 
 /** Clips the Shade has its dagger in hand for. */
-export const daggerOut = (clip: string): boolean => /^shade-(guard|step|leap|slash|gut|pin|rake|hurt-high|hurt-low|hurt-down)$/.test(clip);
+export const daggerOut = (clip: string): boolean => /^shade-(guard|step|leap|slash|gut|slash-low|gut-low|pin|rake|hurt-high|hurt-low|hurt-down)$/.test(clip);

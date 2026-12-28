@@ -28,7 +28,7 @@ describe('Step 198: the blows of the Kin', () => {
     }
   });
   it('blows go lower at a crouching Shade, to the same effect, and not the same way twice running', () => {
-    for (const [role, c] of [ROLE_KIN, ROLE_SHIELD].flatMap((r) => [...BLOWS[r].map(([b]) => [r, b] as const), [r, blowOf(r, 5, 1, true)] as const])) {
+    for (const [role, c] of [ROLE_KIN, ROLE_SHIELD, ROLE_SHADE].flatMap((r) => [...BLOWS[r].map(([b]) => [r, b] as const), [r, blowOf(r, 5, 1, true)] as const])) {
       const low = lowBlow(c, ROLE_SHADE);
       expect(lowBlow(c, ROLE_KIN)).toBe(c);
       expect(lowBlow(c, undefined)).toBe(c);
@@ -73,7 +73,7 @@ const files = [load('man'), load('woman')];
 describe.skipIf(!files[0]?.clips['kin-combo'] || !files[1]?.clips['kin-combo'])('Step 198: the clips', () => {
   it('new blows land with the damage; every reaction is quick and ends back on guard', () => {
     for (const F of files) {
-      for (const c of ['kin-combo', 'kin-upper', 'kin-hook-low', 'kin-combo-low', 'kin-upper-low', 'shield-sweep-low', 'shield-stab-low', 'shield-bash-low', 'kin-stomp', 'kin-pound', 'shield-chop', 'shield-spike', 'shade-pin', 'shade-rake']) expect(F!.clips[c].prop!.hit! / F!.clips[c].fps, c).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);
+      for (const c of ['kin-combo', 'kin-upper', 'kin-hook-low', 'kin-combo-low', 'kin-upper-low', 'shield-sweep-low', 'shield-stab-low', 'shield-bash-low', 'shade-slash-low', 'shade-gut-low', 'kin-stomp', 'kin-pound', 'shield-chop', 'shield-spike', 'shade-pin', 'shade-rake']) expect(F!.clips[c].prop!.hit! / F!.clips[c].fps, c).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);
       for (const c of ['kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab', 'kin-hurt-lift', 'shade-hurt-high', 'shade-hurt-low', 'shade-hurt-down', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down']) {
         const G = F!.clips[`${c.split('-')[0]}-guard`], C = F!.clips[c], last = C.frames - 1;
         expect(clipSeconds(C), c).toBeLessThan(1);

@@ -2410,7 +2410,9 @@ export class KinView {
       const mine = this.boneAt(p, 'head', this.stepV).dot(p.head) + by;
       const gap = Math.min(this.boneAt(near, 'head', this.stepV).dot(p.head), this.boneAt(near, 'spine_04', this.stepV).dot(p.head)) - mine;
       const arm = p.drawRole === ROLE_SHIELD || near.drawRole === ROLE_SHIELD ? 0.92 : 0.68; // (a shield between them: further off)
-      p.clear = Math.max(0, Math.min(0.4, p.clear + ((near.drawRole === ROLE_SHIELD ? 0.48 : 0.3) - gap) * Math.min(1, dt * 9)));
+      // (Two Shades both lunge head first, hooded: further apart, and sooner.)
+      const two = p.drawRole === ROLE_SHADE && near.drawRole === ROLE_SHADE;
+      p.clear = Math.max(0, Math.min(two ? 0.55 : 0.4, p.clear + ((near.drawRole === ROLE_SHIELD ? 0.48 : two ? 0.42 : 0.3) - gap) * Math.min(1, dt * (two ? 16 : 9))));
       // On guard between blows, both of them: back out to arm's length, as the rules let them stand nose to nose.
       if (k < 0.5 && (gap < arm || (k === 0 && !near.ov?.fight && !near.ov?.hurt))) p.room = Math.max(0, Math.min(0.45, p.room + (arm - gap) * Math.min(1, dt * 3.5)));
     } else {
