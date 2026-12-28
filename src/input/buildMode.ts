@@ -73,7 +73,8 @@ export function siteName(type: number): string {
 export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
   // Step 10b: training and warriors.
   if (u.order === ORDER_TRAIN) return u.inside ? `Training in ${site}` : `Waiting to train at ${site}`;
-  if (u.order === ORDER_STAY) return u.inside ? 'Inside a Hut' : 'Going inside a Hut';
+  if (u.order === ORDER_STAY) return u.shelter ? (u.inside ? 'Sheltering at home' : 'Running home from enemies') : isWarrior(u) ? (u.inside ? 'Guarding a home' : 'Going to guard a home') : u.inside ? 'Inside a home' : 'Going inside a home';
+  if (u.storm) return 'Driving people out of a home';
   // Step 11a: fights.
   if (u.listen) return 'Listening to a Truthsinger';
   if (u.fireB) return u.errand === ERRAND_STEAL ? (u.acting ? 'Stealing secrets · disguised' : 'Going to steal secrets · disguised') : u.errand === ERRAND_MARK ? 'Getting near enough to mark' : 'Setting a fire';
@@ -169,7 +170,7 @@ export class BuildInput {
   private itemList: PickItem[] = [];
   /** 13a-fix: the building under the cursor (this frame), the right-click order it takes, and its label. */
   hover: Building | null = null;
-  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Climb in' | 'Go inside' | 'Gather food' | 'Hunt' | 'Fetch' | 'Send goods here' = '';
+  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Climb in' | 'Go inside' | 'Guard this home' | 'Gather food' | 'Hunt' | 'Fetch' | 'Send goods here' = '';
   private readonly tag = document.createElement('div');
   private hoverTree = -1;
   private hoverGrove: Grove | null = null;
@@ -678,7 +679,11 @@ export class BuildInput {
       else if (isYard(b.type) && b.progress >= PROGRESS_FULL) order = b.type === DOCK ? 'Make a canoe' : 'Make a balloon';
     }
     // Step 130: Kin and warriors go inside a finished Hut (while it has beds).
-    if (!order && b && mine && this.orders.own().length && this.homeAt(pointer.x, pointer.y) && U.staying(b.id) < U.capOf(b)) order = 'Go inside';
+    // Step 205: warriors guard it (they go before Kin).
+    if (!order && b && mine && this.orders.own().length && this.homeAt(pointer.x, pointer.y)) {
+      if (this.orders.warriors().length && U.guards(b.id) < U.capOf(b)) order = 'Guard this home';
+      else if (kinSel && U.staying(b.id) < U.capOf(b)) order = 'Go inside';
+    }
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.heapAt(pointer.x, pointer.y)) order = 'Fetch';
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.groveAt(pointer.x, pointer.y)) order = 'Gather food';
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.herdAt(pointer.x, pointer.y)) order = 'Hunt';

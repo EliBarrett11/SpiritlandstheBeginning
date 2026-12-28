@@ -4,6 +4,33 @@ Newest entry at the top.
 
 ---
 
+## Step 205: guarding and storming homes (2026-12-28)
+
+Part 5, the last of the homes, food and outposts design. Elliott: combat units can be placed in homes, each using them in its own way, and opponents can go in to force them out. Numbers: `HOME_WAR` in `economy.ts`; rules: `Units` from `hutAlarm` to `driveOut`.
+
+- **Guarding:** right-click a home of yours with warriors selected ("Guard this home"). They live there from then on. When it is full, a Kin of it moves to the warrior's old home. Kin can still be sent inside, after the warriors. "All out" on the home calls everyone out.
+  - Shieldbearers charge out at attackers within 12 m of the door (20 m when the home is being hit), then go back in.
+  - Emberthrowers throw from inside and stay there.
+  - Truthsingers come out to win over attackers within 11 m, then go back in.
+  - With a Shade the home sees 45 m, as a Watch Tower does, and unmasks enemy Shades within 25 m.
+- **Kin shelter:** those without an order run home when attackers come within 12 m, if their own door is within 30 m and not behind the enemy. They come out 6 seconds after the last one has gone. With no home near they fight, as before. In a home they no longer come out by themselves to defend it (step 152).
+- **Storming:** attack an enemy home that has people in it, and the first attacker at the door goes in. Every 3 seconds one of its people is thrown out of the door, guards first, and fights in the open. The others wait round the door and turn on whoever comes out. Blows and fireballs do nothing to a home with people in it; spells and a fire set by a Shade still do, and a burning home empties at once. The empty home is then torn down or burned. Nobody goes back in for 20 seconds.
+- **Rivals:** Normal and Hard put guards in some homes (outposts first; one for every six warriors, from nine warriors on), an Emberthrower for choice. Their waves go for homes full of people as they do for lodges. Their Kin shelter as yours do.
+- **An older fault:** two fighters with a home or a rock straight between them could walk at each other for minutes. After 1.5 seconds without getting nearer they now go round it.
+- **Another:** a tribe whose last people were all knocked over at the same moment counted as beaten. They count as alive now.
+
+**Rivals:** Hard beat Easy outright on 5 of 6 maps within 30 minutes and led on the sixth. Few homes are stormed in those matches (none to two each), as most people are out by day. First attacks arrive about as often and as late as in step 204, though on other maps.
+
+**Ends older saved matches.**
+
+**Tests:** 1,282 of 1,282 passed in the main run; the three worst-tick tests are left out on the cloud machine, where they always miss. The build passes. New: `test/guard205.test.ts`. Changed: `units152` (Kin inside stay in shelter), `night157` (map 3 in place of map 2, where the two armies now meet on the way).
+
+**Looked at:** nothing in the running game, which does not load in the cloud machine's browser. Someone storming a home fades out at the door and back in, as people do who go home.
+
+**Time (minutes, about):** reading and design 8, coding 6, rival matches and why homes were not stormed 14, tests 40. The whole suite ran twice: the first run found the Last Gathering and knocked-over faults.
+
+---
+
 ## Step 204: open ground near food (2026-12-28)
 
 Part 4 of the homes, food and outposts design. Elliott: bigger empty spaces near food, natural, not obviously forcing players.

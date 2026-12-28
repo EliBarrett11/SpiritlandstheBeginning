@@ -30,7 +30,7 @@ import { BUILD, COMBAT, FOOD } from '../sim/economy';
 import { GATHER_ENOUGH, GATHER_PLENTY, HEAP_ID, type Grove } from '../sim/food';
 import { GRID_N } from '../sim/planetConstants';
 import { SKY_RULES } from '../sim/skystone';
-import { ALIVE, CALLER, DO_CHOP, DO_PRAY, inFight, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DO_CHOP, DO_PRAY, EVE_INSIDE, inFight, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
   SPELL_DRAKE, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
@@ -100,6 +100,8 @@ const OUTPOST_DEFEND_CM = 3000;
 const HOME_CM = 4000;
 /** A tower further than this from the village centre is an outpost (cm). */
 const OUTPOST_CM = 3500;
+/** Step 205: with this many warriors it puts guards in homes. */
+const GUARD_LEAST = 9;
 /** A wave marches in legs this long (cm), within the paths' search reach. */
 const LEG_CM = 8000;
 /** How far aside a waypoint steps when asked to (cm). */
@@ -273,6 +275,8 @@ export interface RivalLog {
   /** Plans changed, feints, and foes changed for a grudge. */
   plans: number;
   feints: number;
+  /** Step 205: warriors sent to guard homes. */
+  guards: number;
   grudges: number;
 }
 
@@ -401,7 +405,7 @@ export class Rival {
     });
     this.nextWave = this.tune.firstWave;
     this.waveSize = this.tune.waveStart;
-    this.log = { placed: [], trained: 0, waves: 0, casts: SPELLS.map(() => 0), defends: 0, raids: 0, legs: 0, outposts: 0, retreats: 0, saves: 0, recalls: 0, charged: [], flights: 0, plans: 0, feints: 0, grudges: 0 };
+    this.log = { placed: [], trained: 0, waves: 0, casts: SPELLS.map(() => 0), defends: 0, raids: 0, legs: 0, outposts: 0, retreats: 0, saves: 0, recalls: 0, charged: [], flights: 0, plans: 0, feints: 0, guards: 0, grudges: 0 };
   }
 
   get tribe(): number {
@@ -435,6 +439,7 @@ export class Rival {
     const defending = this.defend(mine);
     if (!defending) {
       this.manTowers(mine);
+      this.guardHomes(mine);
       this.attack(mine);
       this.sendBand(mine);
     }
@@ -579,6 +584,29 @@ export class Rival {
   }
 
   /**
+   * Step 205: with warriors to spare it puts a guard in some of its homes: those of its outposts first, then those at
+   * home nearest its foe; an Emberthrower for choice, and now and then a Shade.
+   */
+  private guardHomes(m: { warriors: Unit[]; shades: Unit[] }): void {
+    const w = this.world, U = w.units;
+    if (this.level === EASY || m.warriors.length < GUARD_LEAST || w.tick % 300 >= this.tune.thinkTicks) return;
+    const mine = U.list.filter((u) => u.village === this.village && u.state === ALIVE && u.order === ORDER_STAY && isWarrior(u));
+    if (mine.length >= Math.trunc(m.warriors.length / 6)) return;
+    const foe = U.villagePos(this.foe), posts = this.outposts().map((o) => this.bPos(o));
+    const away = (b: Building): number => (posts.some((p) => d2(p, this.bPos(b)) < r2(OUTPOST_DEFEND_CM)) ? 0 : 1);
+    const b = this.ownBuildings()
+      .filter((x) => U.capOf(x) > 0 && x.fire === 0 && !U.guards(x.id))
+      .sort((a, z) => away(a) - away(z) || d2(this.bPos(a), foe) - d2(this.bPos(z), foe) || a.id - z.id)[0];
+    if (!b) return;
+    const at = this.bPos(b), rank = (u: Unit): number => (u.role === ROLE_EMBER ? 0 : u.role === ROLE_SHIELD ? 1 : 2);
+    const shade = m.shades.length > 1 && !mine.some((u) => u.role === ROLE_SHADE) ? m.shades.find((u) => !u.fireB && !u.lookout && u.disguisedAs < 0 && !u.foeU) : undefined;
+    const u = shade ?? this.idleWarriors(m).sort((a, z) => rank(a) - rank(z) || d2(a.p, at) - d2(z.p, at) || a.id - z.id)[0];
+    if (!u) return;
+    w.issue({ kind: 'enterHut', ids: [u.id], hut: b.id });
+    this.log.guards++;
+  }
+
+  /**
    * Step 40: in a match, when its foe is out (or not playing), it turns on the nearest side still in (ties: the lower
    * village). Its route, landing spot and what it knew of the old foe's army are forgotten; a wave out marches on.
    */
@@ -615,6 +643,8 @@ export class Rival {
       // (Step 152: one making a canoe or a balloon is left to finish it.)
       if (u.village !== this.village || u.state !== ALIVE || u.phantomT || u.craft) continue;
       if (u.type === CALLER) caller = u;
+      // (Step 205: nor are the guards of a home called away.)
+      else if (u.type === KIN && isWarrior(u) && (u.order === ORDER_STAY || u.backIn)) continue;
       else if (u.type === KIN && isWarrior(u)) (u.role === ROLE_SHADE ? shades : warriors).push(u);
       else if (u.type === KIN && u.role === ROLE_KIN) kin.push(u);
     }
@@ -2095,9 +2125,12 @@ export class Rival {
     return out;
   }
 
-  /** The enemy building to raze first near a point: towers and lodges before Huts, then the nearest (ties by id). */
+  /** The enemy building to raze first near a point: towers, then lodges and homes full of people, before other Huts, then the nearest (ties by id). */
   private bestSeenBuilding(at: V, rCm: number): Building | null {
-    const rank = (b: Building): number => (b.type === TOWER ? 0 : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? 1 : 2);
+    // Step 205: a home whose people hide inside is worth a lodge.
+    const U = this.world.units, full = new Set<number>();
+    for (const u of U.list) if (u.village !== this.village && (u.shelter || u.eve === EVE_INSIDE)) full.add(u.shelter ? u.stay : u.hutId);
+    const rank = (b: Building): number => (b.type === TOWER ? 0 : (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE) || full.has(b.id) ? 1 : 2);
     const list = this.seenBuildings(at, rCm).sort((a, b) => rank(a) - rank(b) || d2(this.bPos(a), at) - d2(this.bPos(b), at) || a.id - b.id);
     return list[0] ?? null;
   }

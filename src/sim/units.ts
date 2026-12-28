@@ -57,7 +57,7 @@ import { KIND_FOREST, KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
-import { BUILD, COMBAT, COMBAT2, EASE, ECONOMY, FOOD, FORMATION, HERD, PATHING, WAR } from './economy';
+import { BUILD, COMBAT, COMBAT2, EASE, ECONOMY, FOOD, FORMATION, HERD, HOME_WAR, PATHING, WAR } from './economy';
 import { CARRY_FOOD, CARRY_WOOD, FED_WELL, Food, GATHER_ENOUGH, GATHER_NONE, GATHER_PLENTY, HEAP_ID, HERD_ID, ROUTE_ID, STOCK_BOTH, type Grove, type GroveGround, type Heap, type Route } from './food';
 import { HERD_GRAZE, Herds, type Herd } from './herds';
 import { queueMaxOf, ringSpot } from './lodgeLine';
@@ -704,6 +704,10 @@ export interface Unit {
   inside: boolean;
   /** Step 130: the Hut it was sent inside (building id, 0 none; order ORDER_STAY). */
   stay: number;
+  /** Step 205: a Kin that ran home from attackers (ORDER_STAY too); it comes out when they are gone. */
+  shelter: boolean;
+  /** Step 205: the enemy home it is inside of, driving its people out (building id, 0 none; inside is true too). */
+  storm: number;
   /** A warrior's place when idle (its rally point, yard spot or where it was last sent), and its guard spot. */
   readonly post: [number, number, number];
   readonly guard: [number, number, number];
@@ -3323,7 +3327,8 @@ export class Units {
     for (const u of us) {
       // Out of boats, Huts, lodges and towers first.
       if (u.vessel) this.unseat(u);
-      u.stay = u.backIn = u.tower = 0;
+      u.stay = u.backIn = u.tower = u.storm = 0;
+      u.shelter = false;
       u.inside = u.onTower = false;
       this.leaveWar(u);
       u.queue.length = 0;
@@ -4062,7 +4067,7 @@ export class Units {
       eve: EVE_NONE, seat: -1, hutId: 0,
       path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0, basket: 0, load: 0, grove: 0, plant: -1, store: 0,
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [], patrol: null,
-      lodge: 0, inside: false, stay: 0, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, towerSoak: 0, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
+      lodge: 0, inside: false, stay: 0, shelter: false, storm: 0, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, towerSoak: 0, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
       spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, errand: ERRAND_FIRE, lookout: false, lookT: 0, noticed: 0, douse: 0, backB: 0, guardSlot: -1, backIn: 0, castU: 0, hitV: -1, hitVT: 0,
@@ -5265,7 +5270,14 @@ export class Units {
   /** Step 130: how many were sent inside a Hut (or are on their way in). */
   staying(hut: number): number {
     let n = 0;
-    for (const u of this.list) if (u.stay === hut && u.order === ORDER_STAY && u.state === ALIVE) n++;
+    for (const u of this.list) if (u.stay === hut && u.order === ORDER_STAY && u.state === ALIVE && !u.shelter) n++;
+    return n;
+  }
+
+  /** Step 205: how many warriors guard a home (or are on their way in). */
+  guards(hut: number): number {
+    let n = 0;
+    for (const u of this.list) if (u.stay === hut && u.order === ORDER_STAY && u.state === ALIVE && isWarrior(u)) n++;
     return n;
   }
 
@@ -5347,28 +5359,56 @@ export class Units {
     b.growT = 0;
   }
 
-  /** Step 130: people go inside a finished Hut of their village, the nearest first, while it has beds. */
+  /**
+   * Step 130: people go inside a finished Hut of their village, the nearest first, while it has beds. Step 205 (Elliott):
+   * warriors guard it: they go before Kin, and live there from now on.
+   */
   private enterHut(ids: readonly number[], hut: number): void {
     const b = this.building(hut);
     if (!b || b.fire > 0) return;
-    let room = this.capOf(b) - this.staying(hut);
+    const cap = this.capOf(b);
     const v = this.villageOfSite(b), door = this.info(b).door;
     const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && u.role !== ROLE_WANDERER && u.village === v && !u.vessel && !u.inside && !(u.order === ORDER_STAY && u.stay === hut));
-    us.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
+    us.sort((a, z) => (isWarrior(a) ? 0 : 1) - (isWarrior(z) ? 0 : 1) || dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
     for (const u of us) {
-      if (room-- <= 0) break;
+      if ((isWarrior(u) ? this.guards(hut) : this.staying(hut)) >= cap) break;
       this.warOrder(u, ORDER_STAY);
       u.tower = 0;
       u.moveIn = 0;
       u.stay = b.id;
+      u.shelter = false;
       this.setPost(u, door);
+      if (!isWarrior(u)) continue;
+      u.disguisedAs = -1;
+      this.liveIn(u, b);
+      // A Kin you had sent inside makes room.
+      if (this.staying(hut) > cap) {
+        const k = this.list.find((w) => w.stay === hut && w.order === ORDER_STAY && !isWarrior(w) && !w.shelter);
+        if (k) this.comeOut(k);
+      }
     }
+  }
+
+  /** Step 205: a guard lives in the home it guards. When that is full, a Kin of it moves to the guard's old home. */
+  private liveIn(u: Unit, b: Building): void {
+    if (u.homeId === b.id) return;
+    const old = u.homeId ? this.building(u.homeId) : undefined;
+    const folk = this.list.filter((w) => w.homeId === b.id && w.type === KIN && w.state !== DEAD && w.state !== DROWNED);
+    u.homeId = b.id;
+    if (folk.length < this.capOf(b)) return;
+    const rank = (w: Unit): number => (isWarrior(w) ? (w.stay === b.id ? 2 : 1) : 0);
+    const out = folk.sort((a, z) => rank(a) - rank(z) || a.id - z.id)[0];
+    out.homeId = 0;
+    if (out.stay === b.id && out.order === ORDER_STAY) this.comeOut(out);
+    if (out.order === ORDER_WANDER && out.hutId === b.id && (out.eve === EVE_INSIDE || out.eve === EVE_HOME)) this.endEvening(out);
+    if (old && this.capOf(old) && old.fire === 0) this.settle(out, old);
   }
 
   /** Step 130: out of a Hut's door: a Kin back to village life, a warrior a few steps away, ready. */
   private comeOut(u: Unit): void {
     const door: V = [u.post[0], u.post[1], u.post[2]];
     u.stay = 0;
+    u.shelter = false;
     u.inside = false;
     if (isWarrior(u)) return this.startMove(u, this.spotNear(door, 1 + (u.id % 6), 130));
     u.order = ORDER_NONE;
@@ -5381,13 +5421,15 @@ export class Units {
       if (!u.stay) continue;
       if (u.state !== ALIVE || u.order !== ORDER_STAY) {
         u.stay = 0;
+        u.shelter = false;
         if (u.order !== ORDER_TRAIN) u.inside = false;
         continue;
       }
       const b = this.building(u.stay);
       if (!b || !this.capOf(b) || b.fire > 0 || this.villageOfSite(b) !== u.village) {
+        const sent = !u.shelter;
         this.comeOut(u);
-        if (b && b.fire > 0) u.backIn = b.id;
+        if (sent && b && b.fire > 0) u.backIn = b.id;
         continue;
       }
       if (u.inside) continue;
@@ -7556,6 +7598,7 @@ export class Units {
     u.drill = DRILL_NONE;
     u.hold = false;
     u.inside = false;
+    u.storm = 0;
     if (!isWarrior(u)) u.lodge = 0;
   }
 
@@ -9300,7 +9343,8 @@ export class Units {
       }
       u.moveIn = 0;
       if (want === 2) {
-        if (u.eve !== EVE_HOME && u.eve !== EVE_INSIDE) this.goHome(u);
+        // (Step 205: not while enemies are at its home.)
+        if (u.eve !== EVE_HOME && u.eve !== EVE_INSIDE && !this.unsafe(u.homeId)) this.goHome(u);
         continue;
       }
       if (want === 3) {
@@ -11318,12 +11362,16 @@ export class Units {
     let dir = scaleTo(tangent([side[0] - tp[0], side[1] - tp[1], side[2] - tp[2]], tp), Q);
     if (!len(dir)) dir = [-u.h[0], -u.h[1], -u.h[2]];
     const spot = onSphere([tp[0] + Math.trunc((dir[0] * stayU) / Q), tp[1] + Math.trunc((dir[1] * stayU) / Q), tp[2] + Math.trunc((dir[2] * stayU) / Q)]);
-    if (u.walking && dist2(u.target, spot) <= unitsFromCm(60) * unitsFromCm(60)) return;
+    // Step 205: no nearer for a while (a home or a rock in the straight way): round it, along the paths.
+    const near = dist2(u.p, spot) <= unitsFromCm(1200) * unitsFromCm(1200);
+    const blocked = near && u.walking && !u.path && !u.pend && u.stuck >= 15;
+    const same = unitsFromCm(near && (u.path || u.pend) ? 200 : 60);
+    if (u.walking && !blocked && dist2(u.target, spot) <= same * same) return;
     this.setTarget(u, spot);
     u.walking = true;
     u.running = true;
     u.acting = false;
-    if (dist2(u.p, spot) > unitsFromCm(1200) * unitsFromCm(1200)) this.seek(u, spot);
+    if (!near || blocked) this.seek(u, spot);
     else {
       this.unwait(u);
       u.path = null;
@@ -11381,6 +11429,8 @@ export class Units {
         u.foeU = f.id;
       }
     }
+    // Step 205: a home with people in it is stormed first.
+    if (b && !u.vessel && !hold && this.stormAt(u, b)) return;
     const tp = foe ? foe.p : this.info(b as Building).c;
     const tPoint = foe ? foe.point : this.pointOf(tp, u.point);
     const d2v = dist2(u.p, tp);
@@ -11665,6 +11715,11 @@ export class Units {
       const r = this.bRadius(b) + unitsFromCm(50);
       if (dist2(this.info(b).c, c) > r * r) continue;
       if (!ball.pct) continue;
+      // Step 205: fireballs do nothing to a home with people in it (its guards know it was hit): it is stormed first.
+      if (this.capOf(b) && this.list.some((w) => w.state === ALIVE && this.homeInside(w) === b.id)) {
+        this.buildingHurt.set(b.id, T);
+        continue;
+      }
       this.hurtBuilding(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuildingPct * ball.pct) / 10000));
       // Step 136: fireballs wear it down first; it only catches fire once badly damaged.
       if (isKinBuilt(b.type) && b.health * 100 <= HEALTH_FULL * COMBAT.ballBurnPct) this.buildings.apply({ kind: 'burn', id: b.id });
@@ -12157,9 +12212,9 @@ export class Units {
   private spotShades(): void {
     const hidden = this.fighters.filter((u) => u.role === ROLE_SHADE && u.disguisedAs >= 0 && u.state === ALIVE);
     if (!hidden.length) return;
-    for (const s of this.fighters) {
-      if (s.role !== ROLE_SHADE || s.disguisedAs >= 0 || s.state !== ALIVE || s.listen) continue;
-      const r = unitsFromCm(s.onTower ? COMBAT.spotTowerCm : COMBAT.spotCm);
+    for (const s of this.list) {
+      if (s.role !== ROLE_SHADE || s.disguisedAs >= 0 || s.state !== ALIVE || s.listen || (s.inside && !this.guardsHome(s))) continue;
+      const r = unitsFromCm(s.onTower ? COMBAT.spotTowerCm : s.inside ? HOME_WAR.spotCm : COMBAT.spotCm);
       for (const h of hidden) {
         if (h.disguisedAs < 0 || h.tribe === s.tribe || dist2(h.p, s.p) > r * r) continue;
         h.disguisedAs = -1;
@@ -12168,47 +12223,180 @@ export class Units {
     }
   }
 
-  /** Step 152: each Hut's last tick in trouble (attacked, burning, or an armed enemy at its door). */
+  /** Step 152: each Hut's last tick in trouble (an armed enemy at its door). */
   private readonly alarms = new Map<number, number>();
   /**
-   * Step 152: people inside a Hut come out to defend it when it is attacked, burns, or an armed enemy comes near its
-   * door (never for a Truthsinger: inside, they can't hear it). Those you sent inside go back in once all is calm.
+   * Step 152, step 205 (Elliott): what those inside a home do when enemies come. Kin stay in shelter. Of its guards,
+   * Shieldbearers charge out at attackers near it, Truthsingers come out to win them over, and both go back in when all
+   * is calm; Emberthrowers throw from inside (fightTick), Shades keep watch. A fire brings everyone out.
    */
   private hutAlarm(): void {
-    const T = this.tickNo;
-    // One answer for each Hut: null calm, else whom they go for (0: nobody near, it burns or was just hit).
-    const trouble = new Map<number, Unit | 0 | null>();
+    const T = this.tickNo, H = HOME_WAR;
+    const near = new Map<number, Unit | null>();
     for (const u of this.list) {
       if (u.state !== ALIVE || u.type !== KIN) continue;
-      const hut = u.inside && u.order === ORDER_STAY ? u.stay : u.eve === EVE_INSIDE ? u.hutId || u.homeId : 0;
+      const hut = this.homeInside(u);
       if (!hut) {
         if (u.backIn) this.backInside(u);
         continue;
       }
-      let foe = trouble.get(hut);
-      if (foe === undefined) {
-        const b = this.building(hut);
-        const hit = T - (this.buildingHurt.get(hut) ?? -1000) <= 10;
-        const near = b ? this.raiderNear(u, this.info(b).door, unitsFromCm(hit ? COMBAT.defendCm : COMBAT.fleeCm)) : undefined;
-        foe = near ?? (b && (hit || b.fire > 0) ? 0 : null);
-        trouble.set(hut, foe);
-        if (foe !== null) this.alarms.set(hut, T);
+      const b = this.building(hut);
+      if (!b) continue;
+      if (b.fire > 0) {
+        if (u.order !== ORDER_STAY) this.endEvening(u);
+        continue; // (Those who stay come out in stayTick.)
       }
-      if (foe === null) continue;
-      if (u.order === ORDER_STAY) {
-        this.comeOut(u);
-        if (foe && isWarrior(u)) u.order = ORDER_NONE;
-        u.backIn = hut;
-      } else this.endEvening(u);
-      if (foe && !(u.role === ROLE_SINGER || (u.role === ROLE_SHADE && u.disguisedAs >= 0))) this.autoFight(u, foe);
+      const door = this.info(b).door;
+      let foe = near.get(hut);
+      if (foe === undefined) {
+        foe = this.nearestEnemy(u, door, unitsFromCm(H.calmCm), true) ?? null;
+        near.set(hut, foe);
+        if (foe) this.alarms.set(hut, T);
+      }
+      if (u.shelter) {
+        if (!foe && T - (this.alarms.get(hut) ?? -1000) >= H.calmTicks) this.comeOut(u);
+        continue;
+      }
+      if (!foe || !this.guardsHome(u)) continue;
+      let go: Unit | undefined;
+      if (u.role === ROLE_SHIELD) go = this.raiderNear(u, door, unitsFromCm(T - (this.buildingHurt.get(hut) ?? -1000) <= 10 ? H.chargeHitCm : H.chargeCm));
+      else if (u.role === ROLE_SINGER && T >= u.chantCool) go = this.raiderNear(u, door, unitsFromCm(H.singCm), true);
+      if (!go) continue;
+      this.comeOut(u);
+      u.order = ORDER_NONE;
+      u.backIn = hut;
+      this.autoFight(u, go);
+    }
+  }
+
+  /** Step 205: the home someone is inside of now (0 none). */
+  private homeInside(u: Unit): number {
+    return u.order === ORDER_STAY ? (u.inside ? u.stay : 0) : u.eve === EVE_INSIDE ? u.hutId || u.homeId : 0;
+  }
+
+  /** Step 205: a warrior inside the home it guards. */
+  guardsHome(u: Unit): boolean {
+    return u.inside && u.order === ORDER_STAY && isWarrior(u);
+  }
+
+  /** Step 205: enemies went into this home a short while ago: nobody goes back there yet. */
+  private unsafe(home: number): boolean {
+    return this.tickNo < (this.storms.get(home)?.until ?? 0);
+  }
+
+  /** Step 205: a Kin without an order runs home from attackers and shelters there, when its door is near and not behind them. */
+  private runHome(u: Unit): boolean {
+    const H = HOME_WAR, b = u.homeId ? this.building(u.homeId) : undefined;
+    if (!b || !this.capOf(b) || b.fire > 0 || this.unsafe(b.id) || u.vessel || u.gathered) return false;
+    const door = this.info(b).door, d = dist2(u.p, door), far = unitsFromCm(H.shelterCm);
+    if (d > far * far) return false;
+    const f = this.nearestEnemy(u, u.p, unitsFromCm(H.fearCm), true);
+    if (!f || dist2(f.p, door) <= d) return false;
+    this.warOrder(u, ORDER_STAY);
+    u.tower = 0;
+    u.moveIn = 0;
+    u.stay = b.id;
+    u.shelter = true;
+    this.setPost(u, door);
+    return true;
+  }
+
+  // ---------------------------------------------------------------- step 205: storming a home
+  /** Per home being stormed: who is inside (0: nobody just now), the tick the next of its people is driven out, and until when nobody goes back in. */
+  readonly storms = new Map<number, { by: number; next: number; until: number }>();
+
+  /** The people in a home whom u's side can drive out: its guards first. */
+  private folkInside(b: Building, u: Unit): Unit[] {
+    return this.list.filter((w) => w.state === ALIVE && w.type === KIN && this.homeInside(w) === b.id && this.hostile(u, w)).sort((a, z) => (isWarrior(a) ? 0 : 1) - (isWarrior(z) ? 0 : 1) || a.id - z.id);
+  }
+
+  /** An attacker of a home with people in it: the first at the door goes in, the others wait round it. False: nobody is in there. */
+  private stormAt(u: Unit, b: Building): boolean {
+    const T = this.tickNo, H = HOME_WAR;
+    if (!this.capOf(b) || b.fire > 0 || u.gathered) return false;
+    const S = this.storms.get(b.id), open = !S || !S.by;
+    if (open && !this.folkInside(b, u).length) return false;
+    const door = this.info(b).door, d = dist2(u.p, door), at = unitsFromCm(open ? H.doorCm : H.waitCm);
+    if (d > at * at) {
+      // (Along the paths: the home itself often stands in the straight way to its door.)
+      if (!(u.walking && dist2(u.target, door) <= unitsFromCm(20) ** 2)) {
+        this.setTarget(u, door);
+        u.walking = true;
+        u.running = true;
+        u.acting = false;
+        this.seek(u, door);
+      }
+      return true;
+    }
+    if (!open) {
+      this.stand(u, door);
+      u.acting = false;
+      return true;
+    }
+    if (S) S.by = u.id;
+    else this.storms.set(b.id, { by: u.id, next: T + H.stormTicks, until: T + H.stormTicks });
+    u.storm = b.id;
+    u.inside = true;
+    u.speed = 0;
+    u.walking = u.running = u.acting = false;
+    this.unwait(u);
+    u.path = null;
+    return true;
+  }
+
+  /** Each tick: whoever is inside an enemy home drives one of its people out every stormTicks, and comes out when it is empty. */
+  private stormTick(): void {
+    const T = this.tickNo, H = HOME_WAR;
+    for (const [id, S] of this.storms) {
+      const b = this.building(id), u = S.by ? this.byId(S.by) : undefined;
+      if (!S.by) {
+        if (T >= S.until && T >= S.next) this.storms.delete(id);
+        continue;
+      }
+      const on = !!u && u.state === ALIVE && u.storm === id && u.inside && u.order === ORDER_ATTACK && u.foeB === id && this.hittable(b) && b.fire === 0;
+      const folk = on ? this.folkInside(b, u) : [];
+      if (!on || !folk.length) {
+        S.by = 0;
+        if (u && u.storm === id) {
+          u.storm = 0;
+          if (u.order !== ORDER_TRAIN && u.order !== ORDER_STAY) u.inside = false;
+        }
+        continue;
+      }
+      S.until = T + H.unsafeTicks;
+      if (T < S.next) continue;
+      S.next = T + H.stormTicks;
+      this.buildingHurt.set(id, T);
+      this.driveOut(folk[0], b, u);
+    }
+  }
+
+  /** Someone is thrown out of the door of their home, and fights whoever is there; attackers waiting outside turn on them. */
+  private driveOut(p: Unit, b: Building, by: Unit): void {
+    const guard = p.order === ORDER_STAY && !p.shelter, door = this.info(b).door, r = unitsFromCm(HOME_WAR.fightCm);
+    if (p.order === ORDER_STAY) this.comeOut(p);
+    else this.endEvening(p);
+    if (isWarrior(p)) {
+      p.order = ORDER_NONE;
+      this.setPost(p, door);
+    }
+    const foe = this.nearestEnemy(p, door, r, true);
+    if (foe && !(p.role === ROLE_SINGER && (foe.role === ROLE_SINGER || foe.type === CALLER))) this.autoFight(p, foe);
+    this.knock(p, this.info(b).c, unitsFromCm(HOME_WAR.throwCm), true);
+    if (guard) p.backIn = b.id;
+    let n = 0;
+    for (const w of this.armed) {
+      if (n >= HOME_WAR.setOn || w === by || w.order !== ORDER_ATTACK || w.foeB !== b.id || w.storm || dist2(w.p, door) > r * r) continue;
+      this.autoFight(w, p);
+      n++;
     }
   }
 
   /** The nearest armed enemy (no Truthsinger) within r of p. */
-  private raiderNear(u: Unit, p: readonly number[], r: number): Unit | undefined {
+  private raiderNear(u: Unit, p: readonly number[], r: number, noCaller = false): Unit | undefined {
     let best: Unit | undefined, bd = r * r;
     this.nearFighters(p, r, (w) => {
-      if (!this.fArmed.has(w) || w.role === ROLE_SINGER || w.vessel || w.onTower || !this.fightable(w) || !this.hostile(u, w)) return;
+      if (!this.fArmed.has(w) || w.role === ROLE_SINGER || (noCaller && w.type === CALLER) || w.vessel || w.onTower || !this.fightable(w) || !this.hostile(u, w)) return;
       const d = dist2(p, w.p);
       if (d < bd || (d === bd && best && w.id < best.id)) {
         bd = d;
@@ -12225,12 +12413,13 @@ export class Units {
       u.backIn = 0;
       return;
     }
-    if (b.fire > 0 || this.tickNo - Math.max(this.alarms.get(b.id) ?? 0, this.buildingHurt.get(b.id) ?? 0) < COMBAT.calmTicks) return;
+    if (b.fire > 0 || this.unsafe(b.id) || this.tickNo - (this.buildingHurt.get(b.id) ?? -1000) < HOME_WAR.calmTicks) return;
     if (u.listen || u.foeU || (u.order !== ORDER_WANDER && u.order !== ORDER_NONE)) return;
-    if (this.raiderNear(u, this.info(b).door, unitsFromCm(COMBAT.fleeCm))) {
+    if (this.raiderNear(u, this.info(b).door, unitsFromCm(HOME_WAR.chargeCm))) {
       this.alarms.set(b.id, this.tickNo);
       return;
     }
+    if (this.tickNo - (this.alarms.get(b.id) ?? -1000) < (isWarrior(u) ? HOME_WAR.guardCalm : HOME_WAR.calmTicks)) return;
     u.backIn = 0;
     this.enterHut([u.id], b.id);
   }
@@ -12296,6 +12485,7 @@ export class Units {
     this.armed = this.fighters.filter((u) => this.armedUnit(u) && u.state === ALIVE);
     this.fillFighterGrid();
     this.pairTick();
+    this.stormTick();
     this.landBlows();
     if (this.balls.length && this.balls.some((b) => b.at <= T)) {
       const landing = this.balls.filter((b) => b.at <= T);
@@ -12314,6 +12504,11 @@ export class Units {
         // Step 201: people heal in a home too, twice as fast in a large one.
         const h = (T + u.id) % 10 === 0 && u.hp < this.hpMax(u) && T - u.hurt >= COMBAT.healAfter ? this.building(u.eve === EVE_INSIDE ? u.hutId : u.stay) : undefined;
         if (h && this.capOf(h)) u.hp = Math.min(this.hpMax(u), u.hp + BUILD.homeHeal[Units.livedSize(h)]);
+        // Step 205: an Emberthrower on guard throws from inside.
+        if (u.role === ROLE_EMBER && u.order === ORDER_STAY && T >= u.nextSwing && (T + u.id) % COMBAT.scanTicks === 0) {
+          const f = this.fireAt(u);
+          if (f) this.attackNow(u, f, undefined, f.p);
+        }
       }
       if (u.state !== ALIVE || u.inside || u.eve === EVE_INSIDE) continue;
       // Healing: 1 a second after 10 s unhurt.
@@ -12424,6 +12619,7 @@ export class Units {
       } else if (u.type === KIN && u.role === ROLE_KIN) {
         // Step 149 (Elliott): Kin join a fight close by (not those on your orders: moving, working).
         if (u.order === ORDER_ACT || u.order === ORDER_TRAIN || u.order === ORDER_STAY || u.order === ORDER_MOVE || (this.ordered(u) && u.self === 0)) continue;
+        if (!this.combat2 && this.runHome(u)) continue;
         // (Not from Truthsingers: Kin stop to hear them.)
         if (this.combat2) {
           // Step 25b (COMBAT2): Kin stand and fight the enemies that come near (Truthsingers are listened to).
@@ -12499,7 +12695,7 @@ export class Units {
       if (u.patrol) { mix(u.patrol[0]); mix(u.patrol[1]); mix(u.patrol[2]); }
       mix(u.site); mix(u.homeId); mix(u.dest); mix(u.moveIn); mix(u.born);
       mix(u.path ? u.pathI : -1); mix(u.path ? u.path.length : -1); mix(u.pend ? u.pend.id : 0);
-      mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.stay); mix(u.hold ? 1 : 0); mix(u.tower); mix(u.onTower ? 1 : 0); mix(u.towerSoak); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
+      mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.stay); mix(u.shelter ? 1 : 0); mix(u.storm); mix(u.hold ? 1 : 0); mix(u.tower); mix(u.onTower ? 1 : 0); mix(u.towerSoak); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
       mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]); mix(u.guard[0]); mix(u.nextSwing);
       mix(u.spell); mix(u.castTick);
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
@@ -12511,6 +12707,7 @@ export class Units {
       mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);
     }
     mix(this.combat2 ? 1 : 0);
+    for (const [id, S] of this.storms) { mix(id); mix(S.by); mix(S.next); mix(S.until); }
     for (const m of this.marks) { mix(m.tribe); mix(m.by); mix(m.until); for (const id of m.ids) mix(id); }
     for (const k of this.secrets) { mix(k.tribe); mix(k.of); mix(k.kind); mix(k.until); }
     this.vessels.checksum(mix);

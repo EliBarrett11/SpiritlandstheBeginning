@@ -474,6 +474,35 @@ export const WAR = {
   sitTicks: 25,
 } as const;
 
+/** Step 205 (Elliott): warriors guard homes, Kin shelter in them, enemies storm them. Lengths in cm, times in ticks. */
+export const HOME_WAR = {
+  /** Kin at work or idle see attackers within fearCm and run home when its door is within shelterCm. */
+  fearCm: 1200,
+  shelterCm: 3000,
+  /** They come out once no enemy has been within calmCm of the door for calmTicks; guards go back in after guardCalm. */
+  calmCm: 2000,
+  calmTicks: 60,
+  guardCalm: 30,
+  /** Shieldbearers charge at attackers within chargeCm of the door (chargeHitCm when the home is being hit); Truthsingers
+   *  come out for those within singCm. */
+  chargeCm: 1200,
+  chargeHitCm: 2000,
+  singCm: 1100,
+  /** With a Shade on guard the home sees sightM metres and unmasks enemy Shades within spotCm. */
+  sightM: 45,
+  spotCm: 2500,
+  /** Storming: whoever comes within doorCm of the door goes in and drives one out every stormTicks, thrown throwCm; the
+   *  others wait within waitCm. Up to setOn of those within fightCm turn on whoever comes out. Nobody goes back in for
+   *  unsafeTicks. */
+  doorCm: 130,
+  waitCm: 450,
+  stormTicks: 30,
+  throwCm: 250,
+  fightCm: 900,
+  setOn: 2,
+  unsafeTicks: 200,
+} as const;
+
 /**
  * Step 11a: fighting. Starting numbers (Elliott tunes them in play). Per role: Kin, Shieldbearer, Emberthrower,
  * Truthsinger, Shade, Wanderer; the Spiritcaller has her own.

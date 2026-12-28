@@ -60,7 +60,11 @@ function hutMark(w: World, b: Building): MarkSpec {
   const care = grow ? Math.min(100, Math.floor(b.growT / BUILD.growTicks[b.size])) : 100;
   const work = workLine(w, b);
   let foot = '', tone: MarkSpec['tone'];
-  if (work.text) {
+  const guards = U.guards(b.id);
+  if (U.storms.get(b.id)?.by) {
+    foot = 'Enemies are inside, driving your people out';
+    tone = 'bad';
+  } else if (work.text) {
     foot = work.text;
     tone = b.fire > 0 || work.short ? 'bad' : 'warn';
   } else if (!ate) {
@@ -78,7 +82,7 @@ function hutMark(w: World, b: Building): MarkSpec {
     foot = 'Ready to grow: it waits for wood';
     tone = 'warn';
   } else foot = grow ? 'Full and cared for: growing bigger' : 'Full, and as large as a home gets';
-  const actions: MarkAction[] = staying ? [{ id: 'out', label: 'All out', face: ICON_KIN, tip: 'Everyone you sent inside comes out' }] : [];
+  const actions: MarkAction[] = staying ? [{ id: 'out', label: 'All out', face: ICON_KIN, tip: guards ? 'Its guards and everyone you sent inside come out' : 'Everyone you sent inside comes out' }] : [];
   return {
     title: `${['Small', 'Medium', 'Large'][b.fromSize >= 0 ? b.fromSize : b.size]} home`,
     left: { icon: ICON_KIN, v: `${folk.length} of ${cap}`, l: 'live here' },

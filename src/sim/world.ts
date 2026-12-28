@@ -16,6 +16,7 @@ import { Vision, VISION, type Eye, type Glow } from './vision';
 import { Night, NIGHT, nightSight } from './night';
 import { CAMPFIRE, CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
 import { ALIVE, CALLER, ROLE_KIN, ROLE_SHADE, ROLE_WANDERER, type Unit } from './units';
+import { HOME_WAR } from './economy';
 import { SCOUT } from './scouting';
 import { DESERT_RULES, SINGING_DUNE } from './desert';
 import { MIRE_RULES } from './mire';
@@ -266,7 +267,8 @@ export class World {
           continue;
         }
       }
-      let sight: number = this.baseSightM(u);
+      // Step 205: a Shade guarding a home sees from it as from a tower.
+      let sight: number = u.role === ROLE_SHADE && this.units.guardsHome(u) ? HOME_WAR.sightM : this.baseSightM(u);
       // Step 81: open desert: people standing on it see further.
       // (Step 87: much further from the Singing Dune's crest.)
       if (this.units.dry[u.point] === 3) sight = Math.trunc((sight * SINGING_DUNE.sightPct) / 100);
