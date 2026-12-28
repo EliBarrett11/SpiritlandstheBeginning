@@ -28,7 +28,7 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { COMBAT, ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
 import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Posed, type Sex } from './people';
-import { BLOW_S, CAST_S, FIGHT_STAND, SHIELD_FRONT, STRIKES, blowOf, fightGait, hurtBy } from './brawl';
+import { BLOW_S, CAST_S, FIGHT_STAND, SHIELD_FRONT, STRIKES, blowOf, fightGait, hurtBy, lowBlow } from './brawl';
 import { nudgeTumble } from './tumble';
 import { BRISK_FROM, GAITS, PEOPLE_ROLES, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
 import { steppingVeil, type Stepping } from './stepFx';
@@ -753,6 +753,8 @@ interface Person {
   clear: number;
   /** Step 25c: fighting (an attack order with an enemy): steps start and stop sooner (no sliding feet), turns show sooner. */
   inFight: boolean;
+  /** Step 198: they were fighting when last on their feet (a Shade's dagger stays in its hand as it falls and gets up). */
+  blade: boolean;
   /** Step 119: the last blow struck (never the same twice running). */
   blow: string;
   /** Wading (eased 0..1). */
@@ -1558,7 +1560,7 @@ export class KinView {
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, hungry: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
-      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
+      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, blade: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
       wading: false, sick: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
@@ -2078,6 +2080,7 @@ export class KinView {
   private takeWar(p: Person, u: Unit): void {
     p.inside = u.inside;
     p.inFight = u.order === ORDER_ATTACK && (!!u.foeU || !!u.foeB) && u.state === ALIVE;
+    if (u.state === ALIVE && !p.gu && !p.tumble) p.blade = p.inFight;
     p.foeId = p.inFight ? u.foeU : 0;
     p.planted = !u.walking;
     if (u.sneak !== p.uSneak) {
@@ -2109,7 +2112,7 @@ export class KinView {
     const o = foe ? this.people.get(foe) : undefined;
     const down = o?.ust === DOWN ? (o.secLeft > COMBAT.meleeLand * 0.1 + 0.6 ? 'lying' : 'rising') : '';
     if (!this.isNew(p)) return shove ? 'push' : undefined;
-    return (p.blow = blowOf(p.drawRole, p.id, swing, shove, p.blow, down));
+    return (p.blow = lowBlow(blowOf(p.drawRole, p.id, swing, shove, p.blow, down), o?.drawRole));
   }
 
   /** An Emberthrower's strike: a fireball at the dummy it attacks; in practice, a swipe of flame. */
@@ -3170,7 +3173,7 @@ export class KinView {
       seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), (body ? (p.windFly && p.ust === FLYING ? 9 : 3.5) : 1.4) * scale)),
       near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: (this.stepping.get(p.id)?.light ?? 0) > 0 ? steppingVeil(this.stepping.get(p.id)!) : this.shades.get(p.id)?.own && p.veilW <= 0 ? 3 : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : p.sickW > 0.01 ? 5 + p.sickW : 0,
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w, frame1: a1, frac: fa, frameB1: b1, fracB: fb, drop: p.slope.drop,
-      body, carry: p.carryVis && !body, basket: p.basket, workProp: p.act !== DO_GATHER && !body, dust, flame: p.drawRole === ROLE_EMBER ? p.fire * (this.stepping.get(p.id)?.there ?? 1) : 0, distance: d,
+      body, carry: p.carryVis && !body, basket: p.basket, workProp: p.act !== DO_GATHER && !body, dust, blade: p.blade && (p.ust !== ALIVE || !!p.gu || !!p.tumble), flame: p.drawRole === ROLE_EMBER ? p.fire * (this.stepping.get(p.id)?.there ?? 1) : 0, distance: d,
       torch: this.torchOf(p),
       hl: p.id === this.hoverId && p.id >= 0 ? 1 : 0,
     };

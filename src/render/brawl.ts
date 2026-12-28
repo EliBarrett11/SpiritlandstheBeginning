@@ -33,6 +33,7 @@ const RISING_BLOWS: Readonly<Record<number, readonly (readonly [PeopleClip, numb
  */
 export const STRIKES: Readonly<Partial<Record<PeopleClip, { reach: number; at: 'head' | 'spine_04' | 'pelvis'; skin: number; ground?: boolean }>>> = {
   'kin-hook': { reach: 0.89, at: 'head', skin: 0.07 }, 'kin-combo': { reach: 0.94, at: 'head', skin: 0.11 }, 'kin-upper': { reach: 0.62, at: 'head', skin: 0.09 },
+  'kin-hook-low': { reach: 0.89, at: 'head', skin: 0.07 }, 'kin-combo-low': { reach: 0.94, at: 'head', skin: 0.11 }, 'kin-upper-low': { reach: 0.66, at: 'head', skin: 0.09 },
   'kin-smash': { reach: 1.0, at: 'head', skin: 0.02 }, 'kin-kick': { reach: 0.94, at: 'pelvis', skin: 0.13 }, push: { reach: 0.89, at: 'spine_04', skin: 0.13 },
   'shield-cut': { reach: 1.12, at: 'head', skin: 0.04 }, 'shield-sweep': { reach: 1.19, at: 'spine_04', skin: 0.08 }, 'shield-stab': { reach: 1.46, at: 'spine_04', skin: 0.1 },
   'shield-bash': { reach: 0.95, at: 'spine_04', skin: 0.26 }, 'shield-chop': { reach: 1.1, at: 'spine_04', skin: 0, ground: true }, 'shield-spike': { reach: 1.08, at: 'spine_04', skin: 0, ground: true },
@@ -40,12 +41,16 @@ export const STRIKES: Readonly<Partial<Record<PeopleClip, { reach: number; at: '
   'shade-pin': { reach: 0.8, at: 'spine_04', skin: 0, ground: true }, 'shade-rake': { reach: 0.98, at: 'spine_04', skin: 0, ground: true },
   'kin-stomp': { reach: 0.9, at: 'pelvis', skin: 0, ground: true }, 'kin-pound': { reach: 0.88, at: 'spine_04', skin: 0, ground: true },
 };
+/** Step 198: the Kin's punches at a Shade, which fights so crouched that they would pass over its head. */
+export const lowBlow = (blow: PeopleClip, foe: number | undefined): PeopleClip =>
+  foe === ROLE_SHADE && (blow === 'kin-hook' || blow === 'kin-combo' || blow === 'kin-upper') ? `${blow}-low` : blow;
 /** Step 198: how far in front of a Shieldbearer's body its shield keeps each of these blows (m, from the bone it goes for). */
 export const SHIELD_FRONT: Readonly<Partial<Record<PeopleClip, number>>> = { 'kin-kick': 0.42, push: 0.36, 'kin-upper': 0.3, 'kin-hook': 0.18, 'kin-combo': 0.18,
   'shield-cut': 0.52, 'shield-sweep': 0.46, 'shield-stab': 0.42, 'shield-bash': 0.44,
   'shade-slash': 0.46, 'shade-gut': 0.4, 'shade-leap': 0.36 };
 /** Step 198: what a blow does to the Kin, the Shieldbearer or the Shade it lands on (any other blow: from the side). */
 export const hurtBy = (blow: string, role = ROLE_KIN): PeopleClip =>
+  blow.endsWith('-low') ? hurtBy(blow.slice(0, -4), role) :
   role === ROLE_SHADE ? (/kick|stab|sweep|gut/.test(blow) ? 'shade-hurt-low' : /smash|leap|shield-cut/.test(blow) ? 'shade-hurt-down' : 'shade-hurt-high') :
   role === ROLE_SHIELD ? (/kick|stab|gut/.test(blow) ? 'shield-hurt-low' : /smash|leap|shield-cut/.test(blow) ? 'shield-hurt-down' : /sweep|slash/.test(blow) ? 'shield-hurt-side' : 'shield-hurt-high') :
   blow === 'shade-gut' ? 'kin-hurt-lift' : blow === 'shade-leap' ? 'kin-hurt-down' : blow === 'shield-cut' || blow === 'shade-slash' ? 'kin-hurt-cut' : blow === 'shield-sweep' ? 'kin-hurt-sweep' : blow === 'shield-stab' ? 'kin-hurt-stab' :
@@ -76,7 +81,7 @@ function roll(id: number, swing: number): number {
 export function blowOf(role: number, id: number, swing: number, shove: boolean, last = '', down: '' | 'lying' | 'rising' = ''): PeopleClip {
   if (shove) return role === ROLE_SHIELD ? 'shield-bash' : 'push';
   const set = (down === 'lying' && GROUND_BLOWS[role]) || (down === 'rising' && RISING_BLOWS[role]) || (BLOWS[role] ?? BLOWS[ROLE_KIN]);
-  const w = set.map(([c, n]) => (c === last ? 0 : n));
+  const w = set.map(([c, n]) => (last === c || last === `${c}-low` ? 0 : n));
   let x = roll(id, swing) * w.reduce((a, b) => a + b, 0);
   for (let k = 0; k < set.length; k++) if ((x -= w[k]) < 0) return set[k][0];
   return set[0][0];

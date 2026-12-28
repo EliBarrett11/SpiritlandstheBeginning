@@ -1646,6 +1646,8 @@ export interface PeopleItem {
   drop?: number;
   /** Step 150: the ragdoll's pose drawn in place of the clips (what is held goes with it). */
   body?: Float32Array;
+  /** Step 198: thrown down or getting up in a fight: a Shade keeps its dagger in hand. */
+  blade?: boolean;
   carry: boolean;
   /** Step 144: what it carries, picks up or puts down is a basket of food, not a log. */
   basket?: boolean;
@@ -2373,7 +2375,7 @@ export class PeopleView {
     else if (it.outfit === 'shield3') { hold('sword', 'sword'); hold('shield', 'shield'); hold('shieldFace', 'shield'); }
     else if (it.outfit === 'truth' || it.outfit === 'truth4' || it.outfit === 'truth5' || it.outfit === 'truth6' || it.outfit === 'truth7') { hold('rattle', 'sword'); hold('drum', 'shield'); hold(it.outfit === 'truth4' ? 'drumFaceBison' : it.outfit === 'truth5' ? 'drumFaceLion' : it.outfit === 'truth7' ? 'drumFaceOwl' : it.outfit === 'truth6' ? 'drumFaceSerpent' : 'drumFace', 'shield'); }
     // Step 119: a Shade fights with its dagger drawn.
-    else if (it.outfit === 'shade' || it.outfit === 'shade4' || it.outfit === 'shade5' || it.outfit === 'shade6' || it.outfit === 'shade7') { if (daggerOut(it.blend >= 0.5 ? it.clipB : it.clip)) hold('dagger', 'sword'); }
+    else if (it.outfit === 'shade' || it.outfit === 'shade4' || it.outfit === 'shade5' || it.outfit === 'shade6' || it.outfit === 'shade7') { if (it.blade || daggerOut(it.blend >= 0.5 ? it.clipB : it.clip)) hold('dagger', 'sword'); }
     else if (isEmber(it.outfit) && it.flame > 0.03) {
       for (const k of ['flame_l', 'flame_r']) {
         const u = U[k];
