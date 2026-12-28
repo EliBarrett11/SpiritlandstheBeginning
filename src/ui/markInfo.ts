@@ -64,7 +64,7 @@ function hutMark(w: World, b: Building): MarkSpec {
     foot = work.text;
     tone = b.fire > 0 || work.short ? 'bad' : 'warn';
   } else if (!ate) {
-    foot = `${U.homeStoreNear(b, v) ? 'Its Storehouse has no food' : 'It needs a Storehouse with food'}${lit ? '' : ', and a spirit fire'}`;
+    foot = !lit ? 'It needs food and a spirit fire' : U.homeStoreNear(b, v) ? 'Its Storehouse has no food' : 'It needs a Storehouse with food';
     tone = 'bad';
   } else if (!lit) {
     foot = U.homeFire(b, v) ? 'Its fire is out until your Spiritcaller returns' : 'It needs a Campfire near it';
