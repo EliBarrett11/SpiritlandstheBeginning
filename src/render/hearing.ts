@@ -1,4 +1,4 @@
-/** Step 196: what can be heard where the camera looks (soundscape.ts): the sea, rivers, waterfalls and fires near it. Reads only. */
+/** Step 197: what can be heard where the camera looks (soundscape.ts): the sea, rivers, waterfalls and fires near it. Reads only. */
 import type * as THREE from 'three';
 import { cubePos, spherifyInt } from '../sim/cube';
 import { GRID_N, PLANET_RADIUS_M as R } from '../sim/planetConstants';

@@ -118,7 +118,7 @@ export class StormView {
     for (const o of [this.bolt, this.bow]) { o.frustumCulled = false; o.visible = false; this.group.add(o); }
   }
 
-  /** Step 196: called at each flash (its thunder). */
+  /** Step 197: called at each flash (its thunder). */
   struck: (() => void) | null = null;
 
   /**

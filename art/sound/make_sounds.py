@@ -1,4 +1,4 @@
-"""Steps 196 and 198: every sound of the world, of the music and of what people do, worked out here from noise and sine waves: no recordings, nobody else's work.
+"""Steps 197 and 198: every sound of the world, of the music and of what people do, worked out here from noise and sine waves: no recordings, nobody else's work.
 
   python art/sound/make_sounds.py [names...]      (needs numpy, scipy, soundfile; about half a minute)
 
