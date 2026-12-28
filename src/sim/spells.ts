@@ -218,6 +218,8 @@ export interface ManaCounts {
   idle: number;
   /** Step 196: Kin at work who have no home (half as much). */
   homeless: number;
+  /** Step 197: per cent more that working and resting Kin make for the homes they live in, summed over them. */
+  homeBonus: number;
   /** Warriors on the move, and standing. */
   warMoving: number;
   warIdle: number;
@@ -674,13 +676,13 @@ export class Spells {
     this.floodTop = new Int32Array(n);
     const zeros = (): number[] => Array.from({ length: SPELL_COUNT }, () => 0);
     for (let v = 0; v < villages; v++)
-      this.tribes.push({ start: MANA.startMilli, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, from: { caller: 0, working: 0, resting: 0, idle: 0, homeless: 0, warMoving: 0, warIdle: 0 }, rate: chargeRates(0), sky: 0, charging: 0, training: 0, unlimited: false });
+      this.tribes.push({ start: MANA.startMilli, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, from: { caller: 0, working: 0, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 }, rate: chargeRates(0), sky: 0, charging: 0, training: 0, unlimited: false });
   }
 
   // ---------------------------------------------------------------- mana and charging
   /** Step 135: what a tribe's people make (milli-mana a minute). */
   static income(c: ManaCounts): number {
-    return MANA.callerMilli * c.caller + MANA.busyMilli * (c.working + c.resting) + MANA.warMoveMilli * c.warMoving + MANA.idleMilli * (c.idle + c.warIdle) + (MANA.busyMilli >> 1) * c.homeless;
+    return MANA.callerMilli * c.caller + MANA.busyMilli * (c.working + c.resting) + MANA.warMoveMilli * c.warMoving + MANA.idleMilli * (c.idle + c.warIdle) + (MANA.busyMilli >> 1) * c.homeless + Math.trunc((MANA.busyMilli * c.homeBonus) / 100);
   }
 
   /** Step 135: what each spell charging and each lodge training gets now (milli-mana a minute). */

@@ -4,6 +4,28 @@ Newest entry at the top.
 
 ---
 
+## Step 197: food and spirit for homes (2026-12-28, on a branch: not live yet)
+
+Part 2 of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4stAfoFX6aSXJ972u). Elliott: "I love your idea for Mana and especially as a purpose for building campfires"; food should matter more.
+
+- **Food:** once a tribe outgrows the people who feed themselves (30% of its limit), a home needs a Storehouse with food within 45 m. What its people eat comes from there.
+- **Spirit:** a home needs a Spirit Circle or a Campfire within 45 m, and the Spiritcaller alive. The fires take a twentieth of the tribe's mana.
+- **Thriving** with both: children at full speed, and a full home's care builds up. **Getting by** with one: half speed, care stands still. **Struggling** with neither: quarter speed, care slowly drains, dark windows. Homes never shrink and nobody starves.
+- **Rewards:** Kin who live in a medium home make 10% more mana, in a large one 25%. People now heal inside a home, twice as fast in a large one.
+- **Trade runs itself** (brought forward from part 3): idle Kin carry food from the Storehouse with most to spare to the one whose homes are shortest of it. Without this the starting base, whose own grove is 70 to 90 m off, was never fed. A route the player sets up stays the player's; Stop keeps the food where it is.
+- **On screen:** a home says how it does, with a food and a fire sign, lit or out, and what it needs. A Campfire says how many homes it lights. While placing a Campfire, Spirit Circle or Storehouse the tip counts the homes in reach.
+- **Rivals** build a Campfire by homes with no fire in reach, and a Storehouse by three or more homes with none.
+
+**The pace** (as in step 196): 85 people at minute 15, 118 at 20, 150 at 23.6, with 10 medium homes at minute 20. **Rivals:** Hard ahead in all 16 test matches against Easy and Normal.
+
+**Ends older saved matches.**
+
+**Tests:** @@T@@ New: `test/homes197.test.ts`.
+
+**Time (minutes, about):** reading and design 10, coding 30, tests 30, pace and rivals 15, fixing 10. Wasted: nothing much.
+
+---
+
 ## Step 196: homes for everyone, and faster growth (2026-12-28)
 
 Part 1 of five of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4stAfoFX6aSXJ972u). Elliott: homes should belong to the population and show who lives there; and "the population growth feels too slow, it takes too much time to get available Kin to work or train, and building armies of a decent size is really difficult."

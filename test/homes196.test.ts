@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { FINISHED, HUT, SIZE_MEDIUM, type Building } from '../src/sim/buildings';
-import { FED_HUNGRY, FED_WELL } from '../src/sim/food';
+import { FED_WELL } from '../src/sim/food';
 import { ALIVE, CALLER, isWarrior, KIN, ORDER_STAY, ORDER_WANDER, ROLE_SHIELD } from '../src/sim/units';
 import { BUILD } from '../src/sim/economy';
 
@@ -116,12 +116,10 @@ describe('step 196: children', () => {
     expect(mine(e).length).toBe(0);
   });
 
-  it('a larger home is faster; hunger slows and plenty speeds it', () => {
+  it('a larger home is faster, and plenty speeds it (what hunger does: homes197)', () => {
     const w = village(), b = huts(w)[0], g = () => w.units.birthGain(b, 0);
     const small = g();
     expect(small).toBe(Math.trunc((BUILD.birthFull * 10) / BUILD.childTicks[0]));
-    w.units.food.fed[0] = FED_HUNGRY;
-    expect(g() / small).toBeCloseTo(0.75, 2);
     w.units.food.fed[0] = FED_WELL;
     expect(g() / small).toBeCloseTo(1.3, 2);
     b.size = 2;
@@ -143,17 +141,18 @@ describe('step 196: children', () => {
 });
 
 describe('step 196: homes grow by themselves', () => {
-  it('care builds up only in a full, whole home whose tribe is not hungry; then it takes wood and grows', () => {
+  it('care builds up only in a full, whole home that has what it needs; then it takes wood and grows', () => {
     const w = village(14, 0);
     const full = huts(w).find((b) => living(w, b) === 5)!, part = huts(w).find((b) => living(w, b) < 5)!;
     run(w, 100);
     expect(full.growT).toBeGreaterThan(0);
     expect(part.growT).toBe(0);
-    w.units.food.fed[0] = FED_HUNGRY;
+    // No Spiritcaller, no light.
+    w.units['callerBack'].push({ village: 0, at: 1e9 });
     const at = full.growT;
     run(w, 50);
     expect(full.growT).toBe(at);
-    w.units.food.fed[0] = 1;
+    w.units['callerBack'].length = 0;
     run(w, BUILD.growTicks[0]);
     expect(full.growT).toBe(BUILD.growTicks[0] * 100);
     expect(full.fromSize).toBe(-1); // no wood

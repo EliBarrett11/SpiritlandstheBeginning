@@ -42,11 +42,12 @@ function manaTip(T: TribeMagic): string {
   part(f.caller, MANA.callerMilli, 'your Spiritcaller');
   part(f.working, MANA.busyMilli, `${f.working} Kin working`);
   part(f.resting, MANA.busyMilli, `${f.resting} resting at home`);
+  part(f.homeBonus, MANA.busyMilli / 100, 'medium and large homes');
   part(f.homeless, MANA.busyMilli / 2, `${f.homeless} homeless Kin working`);
   part(f.idle, MANA.idleMilli, `${f.idle} idle Kin`);
   part(f.warMoving, MANA.warMoveMilli, `${f.warMoving} warriors moving`);
   part(f.warIdle, MANA.idleMilli, `${f.warIdle} warriors standing`);
-  return `Mana a minute: ${out.join(', ') || 'none'}. A Kin working or resting makes nearly four times as much as an idle one.`;
+  return `Mana a minute: ${out.join(', ') || 'none'}. The fires that light your homes take a twentieth. A Kin working or resting makes nearly four times as much as an idle one.`;
 }
 
 /** Each live spell's glyph (40 x 40, stroked) and its paint. */

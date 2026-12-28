@@ -198,7 +198,7 @@ export class AlertFeed {
       this.foodSoon = true;
       if (!foodInReach(this.world, me)) this.add('Your tribe will soon need food: build a Storehouse by fruit', at, 'caller', now);
     }
-    if (hungry && !this.wasHungry) this.add(`Your tribe is hungry: fewer births and less mana`, at, 'attack', now);
+    if (hungry && !this.wasHungry) this.add(`Your tribe is hungry: fewer children and less mana`, at, 'attack', now);
     else if (!hungry && this.wasHungry) this.add('Your tribe has food again', at, 'good', now);
     else if (!hungry && U.mouths(me) > 0 && foodInReach(this.world, me) && U.foodLasts(me) < 1200 && T - this.foodLowAt > 3000) {
       this.foodLowAt = T;

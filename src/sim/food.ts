@@ -106,6 +106,8 @@ export interface Route {
   readonly from: number;
   readonly to: number;
   readonly what: number;
+  /** Step 197: the tribe set it up by itself (trade()); it ends when the stores are even. */
+  readonly auto?: boolean;
 }
 
 export class Food {
@@ -116,6 +118,8 @@ export class Food {
   private nextHeap = 1;
   /** Carriers' routes, by the store they start from. */
   readonly routes = new Map<number, Route>();
+  /** Step 197: Storehouses the player told to send nothing by themselves. */
+  readonly keeps = new Set<number>();
   /** Baskets by Storehouse (building id). */
   readonly stock = new Map<number, number>();
   /** Baskets ever picked, per village (the interface, the tools). */
@@ -388,6 +392,7 @@ export class Food {
     for (const [k, n] of this.stock) { mix(k); mix(n); }
     for (const h of this.heaps) { mix(h.id); mix(h.point); mix(h.food); mix(h.until); mix(h.logs.length); }
     for (const r of this.routes.values()) { mix(r.from); mix(r.to); mix(r.what); }
+    for (const id of this.keeps) mix(id);
     this.herds.checksum(mix);
   }
 }

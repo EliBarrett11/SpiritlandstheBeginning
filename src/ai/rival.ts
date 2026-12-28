@@ -25,7 +25,7 @@ import { chargePct } from '../sim/spellNature';
 import { SKY_STORM } from '../sim/skyKinds';
 import type { World } from '../sim/world';
 import { isqrt, pointIndex } from '../sim/cube';
-import { BALLOON_HUT, CIRCLE, DESTROYED, DOCK, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
+import { BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { BUILD, COMBAT, FOOD } from '../sim/economy';
 import { GATHER_ENOUGH, GATHER_PLENTY, HEAP_ID, type Grove } from '../sim/food';
 import { GRID_N } from '../sim/planetConstants';
@@ -211,6 +211,8 @@ const HOME_STORE_CM = 3500;
 /** Step 148: ticks a foe's Storehouse stands before it knows of it unseen. */
 const FOUND_TICKS = 2400;
 const STORE_CREW = 3;
+/** Step 197: this many homes with no Storehouse in reach get one of their own. */
+const STORE_HOMES = 3;
 /** Step 159: a Mist Veil is for at least this many of a wave, with the enemy seen within this of it (cm). */
 const VEIL_WAVE = 5;
 const VEIL_AHEAD_CM = 4000;
@@ -945,7 +947,7 @@ export class Rival {
     const U = this.world.units;
     if (this.savesWood(m.warriors.length)) return;
     const own = this.ownBuildings();
-    const sites = own.filter((b) => b.progress < PROGRESS_FULL && (b.type === HUT || b.type === STOREHOUSE || (b.type >= LODGE_SHIELD && b.type <= TOWER))).length;
+    const sites = own.filter((b) => b.progress < PROGRESS_FULL && (b.type === HUT || b.type === STOREHOUSE || b.type === CAMPFIRE || (b.type >= LODGE_SHIELD && b.type <= TOWER))).length;
     const most = this.tune.sites + (m.kin.length >= 30 ? 1 : 0);
     if (m.kin.length < 2 || this.storehouse(m, own, sites < most) || sites >= most) return;
     const count = (t: number): number => own.filter((b) => b.type === t).length;
@@ -959,7 +961,10 @@ export class Rival {
     const ripe = own.filter((b) => U.canGrow(b) && b.growT >= BUILD.growTicks[b.size] * 100).length >= 2;
     let type = -1;
     let anchor: Building | null = null;
-    if (full && !ripe && huts < this.tune.maxHuts) type = HUT;
+    // Step 197: homes with no spirit fire in reach get a Campfire, and a group of them with no Storehouse one of those.
+    const bare = this.bareHomes(own);
+    if (bare) [type, anchor] = bare;
+    else if (full && !ripe && huts < this.tune.maxHuts) type = HUT;
     else {
       // Step 130: the first lodge at once, each other one as the tribe grows (early wood goes into growing the Huts).
       for (const [k, t] of this.tune.lodges.entries()) if (count(t) === 0 && U.population[v] >= LODGE_PEOPLE * k && !(k && ripe)) { type = t; break; }
@@ -1061,6 +1066,20 @@ export class Rival {
     w.issue({ kind: 'placeHut', village: v, ...spot, ids: [], type: STOREHOUSE });
     this.log.placed.push(STOREHOUSE);
     return true;
+  }
+
+  /** Step 197: what a home of its own lacks that a building beside it would give, and that home; null when none does. */
+  private bareHomes(own: readonly Building[]): [number, Building] | null {
+    const U = this.world.units, v = this.village, homes = own.filter((b) => U.capOf(b) > 0);
+    const near = (a: Building, b: Building): boolean => d2(this.bPos(a), this.bPos(b)) < r2(BUILD.homeReachCm);
+    /** One that enough others like it stand round, with none of `type` being built there. */
+    const group = (type: number, few: Building[], least: number): Building | undefined =>
+      few.find((b) => few.filter((o) => near(o, b)).length >= least && !own.some((s) => s.type === type && s.progress < PROGRESS_FULL && near(s, b)));
+    const dark = group(CAMPFIRE, homes.filter((b) => !U.homeFire(b, v)), 1);
+    if (dark) return [CAMPFIRE, dark];
+    if (!U.food.on || U.population[v] < U.selfFed() - FOOD.soonPeople) return null;
+    const far = group(STOREHOUSE, homes.filter((b) => !U.homeStoreNear(b, v)), STORE_HOMES);
+    return far ? [STOREHOUSE, far] : null;
   }
 
   /** Step 145: a plot for a Storehouse near a grove: the nearest with no trees to fell, else the one with the fewest. */

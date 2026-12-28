@@ -53,7 +53,7 @@ export function foodText(f: HudFood): string {
 }
 /** Step 145: what food does, how things stand, and what to do about it. */
 export function foodTip(f: HudFood): string {
-  const how = f.fed === FED_HUNGRY ? `Your tribe is hungry: births ${100 - FOOD.birthPct[0]}% slower, mana ${100 - FOOD.manaPct[0]}% lower, until there is food again.`
+  const how = f.fed === FED_HUNGRY ? `Your tribe is hungry: homes raise children slowly and stop growing, mana ${100 - FOOD.manaPct[0]}% lower, until there is food again.`
     : f.fed === FED_WELL ? `Well fed: births ${FOOD.birthPct[2] - 100}% faster, and everyone eats.`
     : f.mouths ? 'Content.' : `Content: your first ${f.free} people feed themselves.`;
   const eat = f.mouths ? ` ${f.mouths} eat ${Math.max(1, Math.round((f.mouths * 600) / FOOD.basketTicks))} baskets a minute${f.stored ? `; it lasts ${f.lasts || 'less than 1'} min` : ''}.` : '';

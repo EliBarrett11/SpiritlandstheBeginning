@@ -77,7 +77,7 @@ import { wearTribe } from './ui/banners';
 import { applyFit } from './ui/fit';
 import { foodLow } from './ui/hud';
 import { dayText, MapPanel } from './ui/mapPanel';
-import { homesState, personMark } from './ui/markInfo';
+import { homesInReach, homesState, personMark } from './ui/markInfo';
 import { StockSigns, WorldMarks, type MarkWant, type StockSign } from './ui/marks';
 import { loading } from './ui/loading';
 import { clockOf, MatchScreens } from './ui/matchScreens';
@@ -102,7 +102,7 @@ import { MAX_CLOSE, KIN_LOD_DIST } from './render/kin';
 import { MID_END } from './render/trees';
 import { DummyView } from './render/dummies';
 import { T_FALLEN, T_FULL } from './sim/wood';
-import { DOCK, BALLOON_HUT, DESTROYED, STOREHOUSE } from './sim/buildings';
+import { CAMPFIRE, CIRCLE, DOCK, BALLOON_HUT, DESTROYED, STOREHOUSE } from './sim/buildings';
 import { HUT, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setAshAt, setEmberAt, setStoneAt, setSaltAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
@@ -956,9 +956,16 @@ async function boot(): Promise<void> {
     for (const [id, h] of herdMemory.sights) sources.push({ id: `h${id}`, p: h.p, food: -1, herd: true, near: near(h.p) });
   };
   build.tipMore = () => {
-    if (!sources) return '';
+    // Step 197: the homes a fire or a Storehouse here would serve.
+    const t = build.placeType, g = ghost.last;
+    let homes = '';
+    if (build.placing && g && (t === STOREHOUSE || t === CAMPFIRE || t === CIRCLE)) {
+      const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, n = homesInReach(world, PLAYER_VILLAGE, [G.pos[k], G.pos[k + 1], G.pos[k + 2]]);
+      homes = ` · ${n || 'no'} ${n === 1 ? 'home' : 'homes'} in reach`;
+    }
+    if (!sources) return homes;
     const n = sources.filter((q) => q.near).length;
-    return ` · ${n ? `${n} food ${n === 1 ? 'source' : 'sources'} in reach` : 'no food in reach'}`;
+    return ` · ${n ? `${n} food ${n === 1 ? 'source' : 'sources'} in reach` : 'no food in reach'}${homes}`;
   };
   const secretCards = new SecretCards(world, TRIBE_MARK);
   if (viewMode || unitView) secretCards.el.style.display = 'none';
