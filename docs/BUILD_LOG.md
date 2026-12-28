@@ -4,6 +4,23 @@ Newest entry at the top.
 
 ---
 
+## Step 198: the sounds of what people do (2026-12-28)
+
+Elliott: "expand into Sound Effects for in game actions and events, anything else that needs sound." The rules did not change, so saves go on.
+
+- **What is heard** (`src/ui/effects.ts`: loudness, how far up it carries, how many at once): axes, hammers, the levelling jump, falling trees; feet and wading close by; blades, fists, shield blocks, blows on buildings, falls, splashes, fireballs; buildings finished, burning, fallen; her call before every spell and a sound for each of the 35 (28 as they land, 7 by what they bring); buttons, selecting, orders, plots; good news, notices, the horn when you are attacked, the omen of an enemy's big spell; victory and defeat.
+- **When** (`src/render/happenings.ts`): read from the rules' state tick by tick; nothing the player cannot see is heard (but the two spells that touch everyone). The axe keeps the rules' own count, so it is in time with the arm; hammers near the camera are in time with their clip (`kin.heard`), farther ones keep their own rhythm. After a jump of more than 40 ticks (a replay, a hidden page) it only takes note.
+- **Where**: left or right by the camera, softer farther off and higher up; at most 22 at once, a few of each kind.
+- **Settings:** a third slider, "Actions and events". It leads; the world and the music lie under it.
+- 90 sounds, 1.1 MB, calculated by `art/sound/make_sounds.py` like the rest, fetched a few at a time as a match begins.
+
+**Tests:** TESTS
+**Perf:** budget "Sound" 0.15 ms.
+
+**Time (minutes, about):** reading and planning 6, coding 8, the sounds 5, tests and checks TIME.
+
+---
+
 ## Step 197: the sound of the world, and music that never repeats (2026-12-28)
 
 Elliott on the ten tracks of step 192, after playing with them: not what was needed; something calm "that fits the vibe and atmosphere, but also doesn't take focus away from the player", the same for everyone, not repeating. On six lofi samples: "more like a tribal lounge than a natural ambience". On a demo of two quiet layers (https://claude.ai/artifact/QQCLYgZp4a2EQhnUWC5wpk): "I'm also really enjoying this background sound demo, this is way better than what we previously made, I love that." This step puts those two layers in the game in place of the ten tracks. The rules did not change, so saves go on.
@@ -13,7 +30,7 @@ Elliott on the ten tracks of step 192, after playing with them: not what was nee
 - **Two rounds with Elliott** on the listening page. First, long low tones with rests of up to 100 s: "I'm just not getting the music enough" (they lay under 300 Hz, where the wind is loudest). Then brought forward: "it sounds quite depressing, the music should be more uplifting and use more tribal instruments ... more constant with shorter breaks"; "some of the world sounds are highly repetitive"; "this constant crackling sound". The crackle was single leaves in the leaves bed (4 ticks a second, everywhere) and the campfire (peaks 65 times its average): both are gone, measured at 0. Birds: 18 songs in place of 9, lower and softer, half as often, and they fall silent for a while; waves 8, jungle birds 8; every bed starts at a random place and drifts in loudness; insects 6 dB softer.
 - **All of it is calculated** (`art/sound/make_sounds.py`): no recordings and no music generator. 95 small files, 3.6 MB (the ten tracks were 19.5 MB), fetched when first needed.
 - **Settings** (title and match): Sound on or off, "The world" and "Music", each 70% at first, which is the loudness of the demo.
-- **Room on the site:** 939 MB before joining step 195; the ten tracks took 16 MB more.
+- **Room on the site:** 938 MB with steps 195 and 198.
 
 **Tests:** 1,246 of 1,247 passed in the main run on Elliott's PC. The one that missed is a speed limit in `wood.test.ts` (7.0 ms a tick against 6), run while two browser checks were going. New: `test/sound197.test.ts` and `npm run check:sound`, which passed for the title, home by day and night, the shore, from high above and silence at 0, on the PC's weak graphics chip. On that chip the arena page also reported a lost graphics device while another Ultra match was open beside it; every page asked only for files the site has.
 **Perf:** the camera's place is looked at 3 times a second (budget "Sound", 0.05 ms). `npm run perf` was not run: nothing drawn has changed.

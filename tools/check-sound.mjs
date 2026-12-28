@@ -34,7 +34,7 @@ async function title() {
   await p.locator('[data-sound="musicLevel"]').waitFor();
   await p.waitForTimeout(3000);
   ok(p.sounds.includes('breeze.mp3'), `the title has the plains' sound (${p.sounds.join(', ')})`);
-  await p.screenshot({ path: process.env.SHOT ?? 'docs/shots/step-197/settings-title.png' });
+  await p.screenshot({ path: process.env.SHOT ?? 'docs/shots/step-198/settings-title.png' });
   await p.getByLabel('Sound', { exact: false }).first().uncheck();
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem('spiritlands.settings.v1')).sound === false), 'the switch is saved');
   await p.context().close();
@@ -50,11 +50,26 @@ async function match(name, url, looks) {
     if (!found) { ok(false, `${name}: no ${what} on this planet`); continue; }
     ok(await until(p, (b) => b.every((k) => (window.__game.sound().beds[k] ?? 0) > 0), beds, 25), `${name}: ${what}: ${beds.join(' and ')} (${JSON.stringify(await p.evaluate(() => window.__game.sound().beds))})`);
   }
+  if (name === 'day') {
+    // Step 198: work, feet, a selection and a spell are heard at home.
+    await p.evaluate(() => {
+      const g = window.__game, me = g.spells.callerInfo(0), l = Math.hypot(...me.p), d = me.p.map((x) => x / l);
+      g.setView({ dir: d, altitude: 22, heading: 0 });
+      g.spells.fill(0);
+      // (Mending Rain, then Spirit Bolt: her call before a bolt is two ticks long and a slow frame can miss it.)
+      setTimeout(() => g.spells.cast(17, [d[0] + 0.03, d[1] + 0.03, d[2]], 0), 1500);
+      setTimeout(() => g.spells.cast(6, [d[0] + 0.03, d[1] + 0.03, d[2]], 0), 7000);
+    });
+    const heard = (what) => until(p, (w) => window.__game.sound().log.some((x) => new RegExp(`^(${w})\\d+$`).test(x)), what, 30);
+    const got = await Promise.all(['call', 'bless', 'bolt', 'blast', 'step|wade|chop|hammer|dig'].map(async (w) => [w, await heard(w)]));
+    for (const [w, good] of got) ok(good, `${name}: heard: ${w}`);
+  }
   await p.waitForTimeout(4000);
   const s = await p.evaluate(() => window.__game.sound());
   ok(s.peak > 0.001 && s.peak < 0.9, `${name}: heard, and not too loud (peak ${s.peak.toFixed(3)})`);
   console.log(`     ${name} played: ${s.log.join(', ')}`);
   await p.evaluate(() => window.__game.village.settings(true));
+  await p.locator('.settings-menu [data-sound="effectLevel"]').fill('0');
   await p.locator('.settings-menu [data-sound="worldLevel"]').fill('0');
   await p.locator('.settings-menu [data-sound="musicLevel"]').fill('0');
   ok(await until(p, () => window.__game.sound().peak < 0.002, null, 8), `${name}: silent at 0`);
