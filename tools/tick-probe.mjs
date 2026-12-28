@@ -14,13 +14,13 @@ try {
   const p = pc.planetFor(tribes); pc.setPlanetSize(p.radiusM, p.grid);
   const { BUILD } = await server.ssrLoadModule('/src/sim/economy.ts');
   BUILD.popCap = Number(process.env.CAP || 200);
-  if (process.env.BIRTH) BUILD.birthTicks = process.env.BIRTH.split(',').map(Number);
+  if (process.env.BIRTH) BUILD.childTicks = process.env.BIRTH.split(',').map(Number);
   const RV = await server.ssrLoadModule('/src/ai/rival.ts');
   if (process.env.PEACE) for (const t of RV.RIVAL) { t.firstWave = 1e9; t.spells = []; }
   const { World } = await server.ssrLoadModule('/src/sim/world.ts');
   const w = new World(seed);
   const sides = [0, 1, 2, 3].slice(0, tribes);
-  for (const v of sides) { w.issue({ kind: 'setupVillage', village: v, huts: 3, kin: 12, wood: 5 }); w.issue({ kind: 'spawnCaller', village: v }); }
+  for (const v of sides) { w.issue({ kind: 'setupVillage', village: v, huts: 4, kin: 16, wood: 5 }); w.issue({ kind: 'spawnCaller', village: v }); }
   w.issue({ kind: 'startMatch', villages: sides, popCap: BUILD.popCap, night: Number(process.env.NIGHT ?? 1) });
   const rs = sides.map((v) => new RV.Rival(w, v, level, RV.nearestSide(w, v, sides)));
   let seg = [], ai = [];

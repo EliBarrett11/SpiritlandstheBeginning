@@ -9,7 +9,7 @@ import { CALLER, DEAD, isWarrior, ORDER_CHOP } from '../src/sim/units';
 import type { World } from '../src/sim/world';
 import { finishedLodge, matchWorld, mine } from './train10b.helpers';
 
-const none: ManaCounts = { caller: 0, working: 0, resting: 0, idle: 0, warMoving: 0, warIdle: 0 };
+const none: ManaCounts = { caller: 0, working: 0, resting: 0, idle: 0, homeless: 0, warMoving: 0, warIdle: 0 };
 const run = (w: World, n: number): void => {
   for (let k = 0; k < n; k++) w.step();
 };
@@ -34,14 +34,14 @@ describe('step 135: who makes mana', () => {
     expect(kin / war).toBeGreaterThan(3);
   });
 
-  it('counts each person once: working, resting within the Huts\' beds, idle; the Spiritcaller while she lives', () => {
+  it('counts each person once: working, resting at home, idle; the Spiritcaller while she lives', () => {
     const w = matchWorld(1, 14);
     w.issue({ kind: 'spawnCaller', village: 0 });
     run(w, 30);
     const c = w.units.manaCounts(0);
     expect(c.caller).toBe(1);
     expect(c.working + c.resting + c.idle).toBe(14);
-    expect(c.resting).toBeLessThanOrEqual(9); // three small Huts, 3 beds each
+    expect(c.resting).toBe(14); // (three small Huts: 15 places)
     // Sent to stand somewhere: idle. Sent to chop: working.
     const ids = mine(w).map((u) => u.id);
     w.issue({ kind: 'moveUnits', ids, target: w.units.villagePos(0) });

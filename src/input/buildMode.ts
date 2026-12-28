@@ -507,26 +507,21 @@ export class BuildInput {
   /** Step 130: your finished Hut right under a screen point (selected people right-click it to go inside), or null. */
   homeAt(x: number, y: number): Building | null {
     const b = this.buildingAt(x, y);
-    return b && this.world.units.villageOfSite(b) === PLAYER_VILLAGE && this.world.units.bedsOf(b) > 0 && b.fire === 0 && !this.world.units.siteOpen(b) ? b : null;
+    return b && this.world.units.villageOfSite(b) === PLAYER_VILLAGE && this.world.units.capOf(b) > 0 && b.fire === 0 && !this.world.units.siteOpen(b) ? b : null;
   }
 
-  /** Step 130: the selected Hut's buttons: grow it now, everyone sent inside comes out, the nearest idle Kin goes in. */
-  private hutOrder(what: 'grow' | 'out' | 'in'): void {
-    const U = this.world.units;
-    const b = this.hutId >= 0 ? U.building(this.hutId) : undefined;
-    if (!b || b.type !== HUT) return;
-    if (what === 'grow') this.world.issue({ kind: 'growHut', hut: b.id });
-    else if (what === 'out') this.world.issue({ kind: 'leaveHut', hut: b.id });
-    else {
-      const door = U.info(b).door, v = U.villageOfSite(b);
-      const d = (u: Unit): number => (u.p[0] - door[0]) ** 2 + (u.p[1] - door[1]) ** 2 + (u.p[2] - door[2]) ** 2;
-      const idle = U.list.filter((u) => u.village === v && u.type === KIN && u.role === 0 && u.state === ALIVE && !u.log && !u.vessel && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
-      // Someone who lives elsewhere first (those who live here help already).
-      idle.sort((a, z) => (a.homeId === b.id ? 1 : 0) - (z.homeId === b.id ? 1 : 0) || d(a) - d(z) || a.id - z.id);
-      if (idle.length) this.world.issue({ kind: 'enterHut', ids: [idle[0].id], hut: b.id });
-      else this.orders.say('No idle Kin to send inside');
-    }
+  /** The selected Hut's button: everyone sent inside comes out. */
+  private allOut(): void {
+    const b = this.hutId >= 0 ? this.world.units.building(this.hutId) : undefined;
+    if (b?.type === HUT) this.world.issue({ kind: 'leaveHut', hut: b.id });
   }
+
+  /** Step 196: a figure on a home pressed: to that person (chosen, when it is yours). */
+  private toPerson(id: number): void {
+    const u = this.world.units.byId(id);
+    if (u) this.flyToPerson(u);
+  }
+  flyToPerson: (u: Unit) => void = () => undefined;
 
   private cancel(): void {
     const b = this.hutId >= 0 ? this.world.units.building(this.hutId) : undefined;
@@ -683,7 +678,7 @@ export class BuildInput {
       else if (isYard(b.type) && b.progress >= PROGRESS_FULL) order = b.type === DOCK ? 'Make a canoe' : 'Make a balloon';
     }
     // Step 130: Kin and warriors go inside a finished Hut (while it has beds).
-    if (!order && b && mine && this.orders.own().length && this.homeAt(pointer.x, pointer.y) && U.staying(b.id) < U.bedsOf(b)) order = 'Go inside';
+    if (!order && b && mine && this.orders.own().length && this.homeAt(pointer.x, pointer.y) && U.staying(b.id) < U.capOf(b)) order = 'Go inside';
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.heapAt(pointer.x, pointer.y)) order = 'Fetch';
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.groveAt(pointer.x, pointer.y)) order = 'Gather food';
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.herdAt(pointer.x, pointer.y)) order = 'Hunt';
@@ -773,7 +768,8 @@ export class BuildInput {
   /** Step 194: one of the gold rings under a clicked building pressed (markInfo.ts names them). */
   act(id: string): void {
     if (id === 'cancel') this.cancel();
-    else if (id === 'in' || id === 'out' || id === 'grow') this.hutOrder(id);
+    else if (id === 'out') this.allOut();
+    else if (id.startsWith('person')) this.toPerson(Number(id.slice(6)));
     else if (id === 'train' || id === 'train5') this.train(id === 'train' ? 1 : 5);
     else if (id === 'repeat') this.repeat();
     else if (id === 'mana') this.lodgeMana();

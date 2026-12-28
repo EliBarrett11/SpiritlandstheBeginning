@@ -182,7 +182,7 @@ describe('Step 9b: placing Huts', () => {
 });
 
 describe('Step 9b: housing, births and growth', () => {
-  it('no Kin lives in two Huts and no Hut is over capacity; births stop below housing + 2 and at the cap', () => {
+  it('no Hut is over its places; children stop when every place is taken, and at the cap', () => {
     const w = matchWorld(1, 12, 0);
     for (let t = 0; t < 3000; t++) {
       w.step();
@@ -190,10 +190,10 @@ describe('Step 9b: housing, births and growth', () => {
       const count = new Map<number, number>();
       for (const u of mine(w)) if (u.homeId) count.set(u.homeId, (count.get(u.homeId) ?? 0) + 1);
       for (const b of huts(w)) expect(count.get(b.id) ?? 0).toBeLessThanOrEqual(w.units.capOf(b));
-      expect(mine(w).length).toBeLessThanOrEqual(w.units.housing[0] + BUILD.birthSlack);
+      expect(mine(w).length).toBeLessThanOrEqual(w.units.housing[0]);
     }
-    // 3 small Huts (12) and no wood to grow: 12 + 2 Kin, no more.
-    expect(mine(w).length).toBe(12 + BUILD.birthSlack);
+    // 3 small Huts (15 places) and no wood to grow.
+    expect(mine(w).length).toBe(15);
     // A big village at the cap: no births.
     const w2 = matchWorld(1, 100, 0, 30);
     expect(w2.units.list.length).toBe(100);
@@ -201,24 +201,22 @@ describe('Step 9b: housing, births and growth', () => {
     expect(mine(w2).length).toBe(BUILD.popCap);
   });
 
-  it('after the Huts grow (none full any more), births go on until housing + 2', () => {
-    // Every start Hut grows to medium: 21 places, 15 Kin spread over three Huts with room.
-    // Step 39: 20 minutes (births are slower).
+  it('as the Huts grow, children fill the new places', () => {
     const w = matchWorld(1, 12, 30);
     for (let t = 0; t < 12000; t++) w.step();
     expect(huts(w).every((b) => b.size >= SIZE_MEDIUM)).toBe(true);
-    expect(mine(w).length).toBe(w.units.housing[0] + BUILD.birthSlack);
+    expect(mine(w).length).toBe(24);
   });
 
-  it('a birth: the new Kin steps out of a full Hut\'s door, as fast as its size, its occupants and the tribe allow (step 130)', () => {
+  it('a birth: the new Kin steps out of its home\'s door, in the time its size takes', () => {
     const w = matchWorld(1, 12, 0);
-    // 12 Kin of 100: the 10-14 % band (40 %); 3 occupants: x2.
-    const due = (BUILD.birthTicks[0] * 0.4) / 2;
+    const due = BUILD.childTicks[0];
     for (let t = 0; t < due * 2 && !w.units.births.length; t++) w.step();
     expect(w.units.births.length).toBeGreaterThan(0);
     const birth = w.units.births[0];
     const u = w.units.byId(birth.id)!;
     expect(u.born).toBeGreaterThan(0);
+    expect(u.homeId).toBe(birth.hut);
     const b = w.buildings.byId(birth.hut)!;
     const door = w.units.info(b).door;
     expect(Math.hypot(u.p[0] - door[0], u.p[1] - door[1], u.p[2] - door[2])).toBeLessThan(1722 * 3);
@@ -227,16 +225,16 @@ describe('Step 9b: housing, births and growth', () => {
   });
 
   it('growth needs the full time and the wood: small to medium only with 4 logs on the woodpile', () => {
-    const w = matchWorld(1, 12, 0, 3);
-    for (let t = 0; t < 1500; t++) w.step();
-    // Full for over 60 s, but no wood: no growth.
+    const w = matchWorld(1, 15, 0, 3);
+    for (let t = 0; t < BUILD.growTicks[0] + 100; t++) w.step();
+    // Full and cared for long enough, but no wood: no growth.
     expect(huts(w).every((b) => b.size === 0 && b.fromSize < 0)).toBe(true);
     const pile = w.units.piles[0]!;
     w.woods.addStart(pile.id, 0, 4);
     for (let t = 0; t < 20; t++) w.step();
     const growing = huts(w).filter((b) => b.fromSize >= 0);
     expect(growing.length).toBe(1);
-    // Its residents build it (they fetch the wood); it ends medium, with 7 places.
+    // Its residents build it (they fetch the wood); it ends medium, with 8 places.
     const g = growing[0];
     expect(w.units.list.some((u) => u.order === ORDER_BUILD && u.site === g.id && u.homeId === g.id)).toBe(true);
     for (let t = 0; t < 3000 && g.fromSize >= 0; t++) w.step();

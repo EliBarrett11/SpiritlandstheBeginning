@@ -77,7 +77,7 @@ import { wearTribe } from './ui/banners';
 import { applyFit } from './ui/fit';
 import { foodLow } from './ui/hud';
 import { dayText, MapPanel } from './ui/mapPanel';
-import { fillHuts, homesState, personMark } from './ui/markInfo';
+import { homesState, personMark } from './ui/markInfo';
 import { StockSigns, WorldMarks, type MarkWant, type StockSign } from './ui/marks';
 import { loading } from './ui/loading';
 import { clockOf, MatchScreens } from './ui/matchScreens';
@@ -913,6 +913,12 @@ async function boot(): Promise<void> {
   scene.add(towerRings.mesh);
   const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, hoverRing, renderer.domElement, settingsMenu);
   build.reach = towerRings;
+  // Step 196: a figure on a home: the camera goes to that person, chosen when it is yours.
+  build.flyToPerson = (u) => {
+    kin.selected.clear();
+    kin.selected.add(u.id);
+    cam.rig.flyTo(new THREE.Vector3(u.p[0], u.p[1], u.p[2]).normalize());
+  };
   // Step 133: other tribes' buildings once found; what the mouse says over the Sky Stone; the card of what was clicked.
   build.known = (b) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, world.units.graph.idOf[b.face][pointIndex(b.i, b.j)]);
   build.siteNote = (x, y) => {
@@ -991,7 +997,7 @@ async function boot(): Promise<void> {
     towerAt: (x: number, y: number) => build.towerAt(x, y),
     homeAt: (x: number, y: number) => {
       const b = build.homeAt(x, y);
-      return b && { id: b.id, beds: world.units.bedsOf(b) };
+      return b && { id: b.id, beds: world.units.capOf(b) };
     },
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
     circleAt: (x: number, y: number) => build.circleAt(x, y),
@@ -1495,10 +1501,6 @@ async function boot(): Promise<void> {
   // Step 194: what hangs under the map: the tribe, the time and weather where the camera looks (step 19), the homes.
   let homesAt = 0;
   const mapPanel = new MapPanel({
-    fill: () => {
-      for (const o of fillHuts(world, PLAYER_VILLAGE).orders) world.issue({ kind: 'enterHut', ids: o.ids, hut: o.hut });
-      homesAt = 0;
-    },
     settings: () => settingsMenu.show(!settingsMenu.open),
     pause: () => screens?.setPaused(!screens.paused),
   });
@@ -1508,12 +1510,11 @@ async function boot(): Promise<void> {
   const updateMapPanel = (t: number): void => {
     if (t - homesAt < 0.5) return;
     homesAt = t;
-    const U = world.units, v = PLAYER_VILLAGE, beds = fillHuts(world, v);
+    const U = world.units, v = PLAYER_VILLAGE;
     const food = { stored: U.foodOf(v), stores: U.storehouses(v), fed: U.food.fed[v], mouths: U.mouths(v), free: U.selfFed(), lasts: Math.trunc(U.foodLasts(v) / 600) };
     const hungry = U.food.on && food.fed === FED_HUNGRY;
     mapPanel.update({
-      tribe: v % 4, people: U.population[v] ?? 0, most: U.popCap, kin: U.kinPop[v] ?? 0, homes: U.housing[v] ?? 0, state: homesState(world, v),
-      empty: beds.empty, fillers: beds.orders.reduce((n, o) => n + o.ids.length, 0),
+      tribe: v % 4, people: U.population[v] ?? 0, most: U.popCap, homes: U.housing[v] ?? 0, state: homesState(world, v),
       food: hungry ? 'Hungry: fewer births, less mana' : U.food.on && foodLow(food) ? (food.stored ? `Food for ${food.lasts || 'less than a'} more ${food.lasts > 1 ? 'minutes' : 'minute'}` : 'No food left') : '', hungry,
     });
   };

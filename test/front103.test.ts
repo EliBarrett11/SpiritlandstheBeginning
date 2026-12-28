@@ -40,7 +40,7 @@ describe('step 103: the title before the game', () => {
   it('keeps every choice in the address', () => {
     const base = 'https://x.test/game/?perf=1&title=1';
     const plain = readSetup(new URLSearchParams(''));
-    expect(plain).toMatchObject({ seed: 1, level: 1, rival: -1, tribe: 0, ais: 1, pop: 100, wild: 2, weather: 1, fog: true, start: 0, speed: 1 });
+    expect(plain).toMatchObject({ seed: 1, level: 1, rival: -1, tribe: 0, ais: 1, pop: 150, wild: 2, weather: 1, fog: true, start: 0, speed: 1 });
     const all: MatchSetup[] = [
       { ...plain, rival: 2 },
       { ...plain, seed: 77, level: 0, tribe: 3, rival: 0, pop: 50, wild: 0, weather: 0, fog: false, start: 1, speed: 4, planet: PLANET_PRESETS[PLANET_PRESETS.length - 1].settings },

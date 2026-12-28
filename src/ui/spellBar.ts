@@ -41,7 +41,8 @@ function manaTip(T: TribeMagic): string {
   };
   part(f.caller, MANA.callerMilli, 'your Spiritcaller');
   part(f.working, MANA.busyMilli, `${f.working} Kin working`);
-  part(f.resting, MANA.busyMilli, `${f.resting} resting in Huts`);
+  part(f.resting, MANA.busyMilli, `${f.resting} resting at home`);
+  part(f.homeless, MANA.busyMilli / 2, `${f.homeless} homeless Kin working`);
   part(f.idle, MANA.idleMilli, `${f.idle} idle Kin`);
   part(f.warMoving, MANA.warMoveMilli, `${f.warMoving} warriors moving`);
   part(f.warIdle, MANA.idleMilli, `${f.warIdle} warriors standing`);
