@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 201: food and spirit for homes (2026-12-28, on a branch: not live yet)
+## Step 201: food and spirit for homes (2026-12-28)
 
 Part 2 of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4stAfoFX6aSXJ972u). Elliott: "I love your idea for Mana and especially as a purpose for building campfires"; food should matter more.
 
@@ -20,7 +20,7 @@ Part 2 of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4
 
 **Ends older saved matches.**
 
-**Tests:** 1,230 of 1,235 passed in the main run (16 skipped). The other 5 were changed for the new rules and pass: `spells12a` and `spellbook6` (the light's twentieth of the mana), `food144` (food moves on to the homes), `wild80` (another map). Also changed: `food145`, `homes196`, `raids148`. The three worst-tick tests miss on the cloud machine, as at every step. The build passes. New: `test/homes201.test.ts`.
+**Tests:** joined with steps 197 to 200: 1,240 of 1,242 passed in the main run, 16 skipped. The two that missed are speed limits (`wood`, `vision14c`) and pass alone (the machine was busy). The three worst-tick tests miss on the cloud machine, as at every step. The build passes. Changed for the new rules: `spells12a`, `spellbook6`, `food144`, `food145`, `homes196`, `raids148`, `wild80`. New: `test/homes201.test.ts`.
 
 **Looked at:** the home signs by themselves, not the running game.
 
