@@ -790,7 +790,7 @@ export class CallerView implements Fighters {
   }
   private fighting(c: Caller, dt: number): void {
     const f = c.fight, up = c.ust === ALIVE && !c.fall;
-    stepClocks(f, dt, up);
+    stepClocks(f, dt, up || (c.ust === ALIVE && !!c.fall && c.fall.riseT > 0));
     if (!up) { f.stepIn = f.room = f.stepTo = 0; return; }
     const o = this.foe(f.foe), bone = strikeBone(f);
     const at = o && o.pose !== 'gone' && o.pose !== 'lying' ? this.v.copy(o.feet).sub(c.feet).dot(c.head) : 0;
@@ -816,7 +816,10 @@ export class CallerView implements Fighters {
       });
       c.cutT = 0;
     }
-    if (c.fall && !stepFall(c.fall, dt, c.ust, c.stateT / 10, c.speed, c.feet, SPIRIT_SCALE, ground, true)) {
+    // (Up, and swinging already: straight into the blow.)
+    const swings = c.ust === ALIVE && c.fight.as !== null && c.fight.t > 0.05;
+    if (c.fall && (!stepFall(c.fall, dt, c.ust, c.stateT / 10, c.speed, c.feet, SPIRIT_SCALE, ground, true) || swings)) {
+      c.cutS = swings ? 0.18 : CUT_S;
       c.fall = null;
       c.prev = null;
       c.cutT = 0;
