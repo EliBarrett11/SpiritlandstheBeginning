@@ -22,15 +22,15 @@ export interface Fighters {
   boneOf(id: number, bone: string, out: THREE.Vector3): boolean;
 }
 
-/** How far in front of her feet the staff strikes as it lands (m), the bone it goes for, the body's surface in front of that. */
+/** How far in front of her feet the staff (or her foot) strikes as it lands (cm in her own measure, times her scale), the bone it goes for, the body's surface in front of that. */
 const REACH: Readonly<Partial<Record<PeopleClip, { reach: number; at: string; skin: number }>>> = {
-  'spirit-smash-low': { reach: 1.85, at: 'head', skin: 0 }, 'spirit-sweep-low': { reach: 1.85, at: 'head', skin: 0.08 }, 'spirit-thrust-low': { reach: 2.0, at: 'head', skin: 0.12 },
-  'spirit-smash': { reach: 1.85, at: 'head', skin: 0 }, 'spirit-sweep': { reach: 1.85, at: 'spine_04', skin: 0.1 },
-  'spirit-thrust': { reach: 2.1, at: 'spine_04', skin: 0.14 }, 'spirit-fell': { reach: 1.95, at: 'spine_04', skin: 0 },
+  'spirit-smash-low': { reach: 118, at: 'head', skin: 0 }, 'spirit-sweep-low': { reach: 116, at: 'head', skin: 0.08 }, 'spirit-thrust-low': { reach: 138, at: 'head', skin: 0.12 },
+  'spirit-smash': { reach: 118, at: 'head', skin: 0 }, 'spirit-sweep': { reach: 116, at: 'spine_04', skin: 0.1 }, 'spirit-kick': { reach: 98, at: 'spine_04', skin: 0.12 },
+  'spirit-thrust': { reach: 140, at: 'spine_04', skin: 0.14 }, 'spirit-fell': { reach: 116, at: 'spine_04', skin: 0 },
 };
-const BLOWS: readonly PeopleClip[] = ['spirit-smash', 'spirit-sweep', 'spirit-thrust'];
-/** How far apart she keeps their feet and hers between blows (m); how long she stays on guard after a fight (s). */
-const APART = 2.15, GUARD_S = 1.5;
+const BLOWS: readonly PeopleClip[] = ['spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-kick'];
+/** How far apart she keeps their feet and hers between blows (cm in her measure); how long she stays on guard after a fight (s). */
+const APART = 140, MEASURE = 0.00955, GUARD_S = 1.5;
 export const LAND_S = COMBAT.meleeLand * 0.1;
 const ease = (a: number, b: number, x: number): number => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -50,7 +50,7 @@ export function swingStaff(f: CallerFight, id: number, swing: number, ago: numbe
   if (foe?.pose === 'lying') as = 'spirit-fell';
   else if (shove) as = 'spirit-thrust';
   else {
-    const set = BLOWS.filter((b) => b !== f.last && !(foe?.pose === 'rising' && b === 'spirit-thrust'));
+    const set = BLOWS.filter((b) => b !== f.last && !(foe?.pose === 'rising' && b === 'spirit-thrust') && !((foe?.low || foe?.pose === 'rising') && b === 'spirit-kick'));
     const h = Math.imul((id + 1) ^ Math.imul(swing + 7, 0x85ebca6b), 0xc2b2ae35);
     as = set[((h ^ (h >>> 15)) >>> 0) % set.length];
   }
@@ -73,7 +73,7 @@ export function struckStaff(f: CallerFight, blow: string): boolean {
 export function stepClocks(f: CallerFight, dt: number, up: boolean): void {
   if (!up) { f.as = f.hurt = null; return; }
   if (f.as && (f.t += dt) >= BLOW_S) f.as = null;
-  if (f.hurt && (f.hurtT += dt) >= 0.8) f.hurt = null;
+  if (f.hurt && (f.hurtT += dt) >= 0.85) f.hurt = null;
   f.guard = f.foe ? GUARD_S : Math.max(0, f.guard - dt);
 }
 export function fightClip(f: CallerFight, speed: number, foeM: number): PeopleClip | null {
@@ -84,16 +84,16 @@ export function fightClip(f: CallerFight, speed: number, foeM: number): PeopleCl
 }
 
 /** How far along her own facing she is drawn from where the rules have her (m): room between blows, a step into each. */
-export function stepRoom(f: CallerFight, dt: number, foeAt: number, strikeAt: number | null): number {
+export function stepRoom(f: CallerFight, dt: number, foeAt: number, strikeAt: number | null, scale: number): number {
   const S = f.as ? REACH[f.as] : undefined;
   let k = 0;
   if (S) {
-    if (f.t <= LAND_S && strikeAt !== null) f.stepTo = Math.max(-1.2, Math.min(0.7, strikeAt - S.skin - S.reach));
+    if (f.t <= LAND_S && strikeAt !== null) f.stepTo = Math.max(-1.2, Math.min(0.7, strikeAt - S.skin - S.reach * MEASURE * scale));
     k = ease(0.06, LAND_S - 0.02, f.t) * (1 - ease(LAND_S + 0.25, 1.1, f.t));
   }
   const most = 3.5 * dt, go = (S ? f.stepTo * k : 0) - f.stepIn;
   f.stepIn += Math.max(-most, Math.min(most, go));
-  const want = foeAt > 0 && foeAt < 4 ? Math.max(0, Math.min(1, APART - foeAt)) : 0;
+  const want = foeAt > 0 && foeAt < 4 ? Math.max(0, Math.min(1, APART * MEASURE * scale - foeAt)) : 0;
   f.room += (want - f.room) * (1 - Math.exp(-dt * 5));
   return f.stepIn - f.room * (1 - k);
 }

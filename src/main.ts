@@ -1289,6 +1289,7 @@ async function boot(): Promise<void> {
         setView: (dir, toward, altitude) => cam.setView({ dir, toward, altitude }),
         blow: (id) => kin.blowDrawn(id) || callers.blowDrawn(id),
         strike: (a, b) => kin.strikeInfo(a, b),
+        hold: (h) => { callers.held = h as typeof callers.held; },
       }, PLANET_RADIUS, renderer.domElement, params.get('duel') ?? '')
     : null;
   const arena = arenaOn && spellTest && !duel

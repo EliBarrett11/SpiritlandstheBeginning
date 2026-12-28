@@ -388,6 +388,8 @@ export interface CallerStats { callers: number; drawn: number; far: number; pose
 export class CallerView implements Fighters {
   /** Step 198: everyone she may fight (kin.ts), as last drawn. */
   foes: Fighters | null = null;
+  /** Tools (Fight Viewer): one of her clips held at a time (s). */
+  held: { id: number; clip: PeopleClip; t: number } | null = null;
   readonly group = new THREE.Group();
   /** Step 22: the Spiritcaller under the cursor (her id; -1 none), outlined. */
   hoverId = -1;
@@ -531,6 +533,8 @@ export class CallerView implements Fighters {
       let clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : mountainCast(c) ? 'cast-mountain' : quakeCast(c) ? 'cast-quake' : levelCast(c) ? 'cast-level' : riseCast(c) ? 'cast-rise' : feverCast(c) ? 'cast-fever' : hungerCast(c) ? 'cast-hunger' : swarmCast(c) ? 'cast-swarm' : veilCast(c) ? 'cast-veil' : tranceCast(c) ? 'cast-trance' : drakeCast(c) ? 'cast-drake' : warCast(c) ? 'cast-war' : hostCast(c) ? 'cast-host' : stepCast(c) ? 'cast-step' : gatherCast(c) ? 'cast-gather' : c.act?.name ?? null }, tribe);
       const o = c.fight.foe ? this.foe(c.fight.foe) : null, F2 = st === 'alive' && !c.act && !c.fall && !c.wading ? fightClip(c.fight, c.speed, o ? o.feet.distanceTo(c.feet) : 99) : null;
       if (F2) clip = F2;
+      const hold = this.held?.id === c.id ? this.held : null;
+      if (hold) clip = hold.clip;
       const again = F2 !== null && clip === c.pc && (clip === c.fight.hurt ? c.fight.hurtT : clip === c.fight.as ? c.fight.t : 1) < c.ph - 0.2;
       if (again) { c.cutT = 0; c.cutS = 0.12; c.staffWas = c.staffAt?.clone() ?? null; }
       if (clip !== c.pc) {
@@ -562,6 +566,7 @@ export class CallerView implements Fighters {
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
       if (GAITS.has(clip)) c.ph %= clipSeconds(C);
+      if (hold) { c.ph = hold.t; c.pHold = true; }
       c.prevW = Math.max(0, c.prevW - dt / c.fadeS);
       if (c.prevW <= 0) c.prev = null;
       const A = c.prev ?? { clip, t: c.ph, hold: c.pHold };
@@ -795,7 +800,7 @@ export class CallerView implements Fighters {
     const o = this.foe(f.foe), bone = strikeBone(f);
     const at = o && o.pose !== 'gone' && o.pose !== 'lying' ? this.v.copy(o.feet).sub(c.feet).dot(c.head) : 0;
     const hit = o && bone && (this.foes?.boneOf(o.id, bone, this.v) || this.boneOf(o.id, bone, this.v)) ? this.v.sub(c.feet).dot(c.head) : null;
-    const by = stepRoom(f, dt, at, hit);
+    const by = stepRoom(f, dt, at, hit, SPIRIT_SCALE);
     if (Math.abs(by) < 1e-3 || this.perched.has(c.id)) return;
     c.feet.addScaledVector(c.head, by);
     const l = 1 / c.feet.length();

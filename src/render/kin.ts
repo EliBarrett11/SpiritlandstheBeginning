@@ -28,7 +28,7 @@ import { FireFx } from './fire';
 import { SPHERE_UNITS } from '../sim/cube';
 import { COMBAT, ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
-import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Posed, type Sex } from './people';
+import { NEAR_M, NEAR_MAX, FADE_M, SPIRIT_SCALE, type PeopleView, type Posed, type Sex } from './people';
 import type { Fighter, Fighters } from './callerFight';
 import { BLOW_S, CAST_S, FIGHT_STAND, SHIELD_FRONT, STRIKES, blowOf, fightGait, hurtBy, lowBlow } from './brawl';
 import { nudgeTumble } from './tumble';
@@ -636,7 +636,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 /** Step 198: who steps into their blows, keeps a distance on guard and shows each hit. */
 /** Step 198: how long a guard is kept once nobody is fought (s). */
 /** Step 198: how far in front of a Shaman's hips her clothes are (m). */
-const SHAMAN_SKIN = 0.24;
+const SHAMAN_SKIN = 0.15 * SPIRIT_SCALE;
 const FOUGHT_S = 1.2;
 /** Step 198: under a chant: how long the knees take to give, and how long before it wins them they start to rise (s). */
 const HEED_SINK = 1.5, HEED_UP = 1.5, HEED_UP_WARRIOR = 1.15;

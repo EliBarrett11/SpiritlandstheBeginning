@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import type { Unit } from '../sim/units';
-import { ALIVE, CALLER, DEAD, DOWN, FLYING, ORDER_ATTACK, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../sim/units';
+import { ALIVE, CALLER, DEAD, DOWN, DROWNED, FLYING, ORDER_ATTACK, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../sim/units';
 import { COMBAT } from '../sim/economy';
 import { SPHERE_UNITS } from '../sim/cube';
 import { findArenaSpot, type Spot } from './arena';
@@ -22,6 +22,8 @@ export interface DuelHooks {
   blow(id: number): string;
   /** Tools: how a blow meets the other. */
   strike(id: number, foe: number): unknown;
+  /** Tools: a Shaman held in one of her clips (null: let go). */
+  hold(h: { id: number; clip: string; t: number } | null): void;
 }
 
 /** Not a role in the rules: each tribe's own Spiritcaller, brought here. */
@@ -35,6 +37,8 @@ const ROLES: Record<string, { role: number; name: string; gap: number }> = {
   shaman: { role: SHAMAN, name: 'Shaman', gap: 5 },
 };
 const TRIBE = ['Bison', 'Lion'] as const;
+/** ?duel=battle: two whole armies, each with its Shaman: role, how many, how far behind the front (m). */
+const ARMY = [[ROLE_SHIELD, 6, 0], [ROLE_KIN, 9, 2.5], [ROLE_SHADE, 3, 4], [ROLE_SINGER, 2, 6], [ROLE_EMBER, 4, 8]] as const, FRONT = 10;
 const VIEWS = [['Side', 90, 8, 3.6], ['Behind Bison', 20, 14, 3.4], ['Behind Lion', 200, 14, 3.4], ['Low', 65, 1, 2.4], ['Above', 90, 55, 6], ['Wide', 90, 22, 11]] as const;
 const CSS = `body.duel > *:not(#app):not(canvas):not(.duel-ui):not(.loading):not(script) { display: none !important; }
 .duel-ui { position: fixed; z-index: 40; color: #f3e4c4; font: 15px/1.35 'Palatino Linotype', Georgia, serif; text-shadow: 0 1px 2px #000; }
@@ -70,6 +74,9 @@ export class Duel {
   /** Every blow, hit, fall and death of this fight (read by tools too). */
   readonly events: { s: number; side: number; what: string; hp: number }[] = [];
   over = false;
+  /** Two armies, not two people: everyone of each. */
+  private readonly battle: boolean;
+  private armies: number[][] = [[], []];
   private free = true;
   private gameAlt = 10;
   yaw = 90;
@@ -84,7 +91,8 @@ export class Duel {
 
   constructor(private readonly h: DuelHooks, planetRadiusM: number, canvas: HTMLElement, pair: string) {
     this.rM = planetRadiusM;
-    const [a, b] = pair.split(',');
+    this.battle = pair === 'battle';
+    const [a, b] = this.battle ? ['shaman', 'shaman'] : pair.split(',');
     this.roles = [ROLES[a] ? a : 'kin', ROLES[b] ? b : 'kin'];
     document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
     document.body.classList.add('duel');
@@ -167,7 +175,11 @@ export class Duel {
     this.spot ??= this.clear(findArenaSpot('flat', this.h.stand, this.h.villageDirs(), (d) => this.h.ground(d), this.rM));
     if (!this.spot) return;
     W.issue({ kind: 'combatRules', on: false });
-    const gap = Math.max(...this.roles.map((r) => ROLES[r].gap));
+    const gap = this.battle ? FRONT + 11 : Math.max(...this.roles.map((r) => ROLES[r].gap));
+    const gone = this.armies.flat();
+    if (gone.length) W.issue({ kind: 'despawn', ids: W.units.list.filter((u) => gone.includes(u.id) && u.type !== CALLER).map((u) => u.id) });
+    this.armies = [[], []];
+    if (this.battle) for (const v of [0, 1]) for (const [role, count, back] of ARMY) W.issue({ kind: 'spawnArmy', village: v, role, count, at: this.at((v ? 1 : -1) * (FRONT + back)) });
     this.roles.forEach((r, v) => ROLES[r].role === SHAMAN ? this.bring(v, false) : W.issue({ kind: 'spawnArmy', village: v, role: ROLES[r].role, count: 1, at: this.at(v ? gap : -gap) }));
     this.maxId = W.units.list.reduce((m, u) => Math.max(m, u.id), 0);
     this.ids = [0, 0];
@@ -187,7 +199,7 @@ export class Duel {
     const W = this.h.world, all = W.units.list.filter((u) => u.type === CALLER && u.village === v), her = all.find((u) => u.state === ALIVE);
     if (!came && all.length > (her ? 1 : 0)) W.issue({ kind: 'despawn', ids: all.filter((u) => u !== her).map((u) => u.id) });
     if (!her) { if (!came) W.issue({ kind: 'spawnCaller', village: v }); return undefined; }
-    const gap = Math.max(...this.roles.map((r) => ROLES[r].gap));
+    const gap = this.battle ? FRONT + 11 : Math.max(...this.roles.map((r) => ROLES[r].gap));
     W.issue({ kind: 'stop', ids: [her.id] });
     W.issue({ kind: 'warp', ids: [her.id], target: this.at(v ? gap : -gap) });
     W.issue({ kind: 'heal', ids: [her.id] });
@@ -224,6 +236,7 @@ export class Duel {
     if (W.tick === this.lastTick) return;
     this.lastTick = W.tick;
     const dt = W.tick - this.t0;
+    if (this.battle) { this.war(dt); return; }
     if (!this.ids[0]) {
       if (dt < 2) return;
       const fresh = W.units.list.filter((u) => u.id > this.maxId && u.type !== CALLER);
@@ -258,6 +271,40 @@ export class Duel {
     this.bars(f);
   }
 
+  /** The two armies: sent at each other, and whoever stands idle at the nearest enemy, until one side is gone. */
+  private war(dt: number): void {
+    const W = this.h.world;
+    if (!this.armies[0].length) {
+      if (dt < 2) return;
+      const hers = [0, 1].map((v) => this.bring(v, true));
+      if (!hers[0] || !hers[1]) return;
+      this.ids = [hers[0].id, hers[1].id];
+      for (const v of [0, 1]) {
+        this.armies[v] = W.units.list.filter((u) => u.id > this.maxId && u.type !== CALLER && u.village === v).map((u) => u.id);
+        W.issue({ kind: 'attackMove', ids: this.armies[v], target: this.at((v ? -1 : 1) * (FRONT + 8)) });
+        this.armies[v].push(this.ids[v]);
+      }
+      return;
+    }
+    const all = this.everyone(), up = (v: number): Unit[] => all.filter((u) => u.tribe === v && u.state !== DEAD && u.state !== DROWNED);
+    if (!this.over && dt > 20 && dt % 8 === 0) for (const u of all) {
+      if (u.state !== ALIVE || u.order === ORDER_ATTACK || u.listen || u.chant || (u.walking && u.role !== ROLE_KIN && u.type !== CALLER)) continue;
+      let best: Unit | null = null, near = Infinity;
+      for (const o of up(1 - u.tribe)) {
+        const d = Math.hypot(o.p[0] - u.p[0], o.p[1] - u.p[1], o.p[2] - u.p[2]);
+        if (d < near) { near = d; best = o; }
+      }
+      if (best) W.issue({ kind: 'attack', ids: [u.id], unit: best.id, building: 0 });
+    }
+    const n = [up(0).length, up(1).length];
+    if (!this.over && (!n[0] || !n[1])) { this.over = true; this.note(n[0] ? 0 : 1, 'side wins', Math.max(...n)); }
+    this.top.replaceChildren(...[0, 1].map((v) => { const d = el('div', '', `${TRIBE[v]}: ${n[v]} of ${this.armies[v].length}`); d.style.color = v ? '#a9ccff' : '#ffb3a2'; return d; }));
+  }
+  private everyone(): Unit[] {
+    const ids = new Set(this.armies.flat());
+    return this.h.world.units.list.filter((u) => ids.has(u.id));
+  }
+
   private note(side: number, what: string, hp: number): void {
     const s = Math.max(0, this.h.world.tick - this.t0) / 10;
     this.events.push({ s, side, what, hp });
@@ -282,15 +329,16 @@ export class Duel {
   /** After the game camera: the close camera, round the middle of the two. */
   pose(c: THREE.PerspectiveCamera, rawS: number): void {
     if (!this.free || !this.spot) return;
-    const f = this.fighters().filter((u, v): u is Unit => !!u && (this.only < 0 || this.only === v));
+    // (A battle: the middle of the fighting.)
+    const f = this.battle ? this.everyone().filter((u) => u.state === ALIVE && u.order === ORDER_ATTACK) : this.fighters().filter((u, v): u is Unit => !!u && (this.only < 0 || this.only === v));
     const to = new THREE.Vector3();
     if (f.length) for (const u of f) to.add(new THREE.Vector3(...(u.p as unknown as V3)).normalize());
     else to.copy(this.midSet ? this.mid : this.spot.c);
     to.normalize();
-    const apart = this.only < 0 && f.length === 2 ? Math.min(20, new THREE.Vector3(...(f[0].p as unknown as V3)).normalize().distanceTo(new THREE.Vector3(...(f[1].p as unknown as V3)).normalize()) * this.rM) : 0;
+    const apart = !this.battle && this.only < 0 && f.length === 2 ? Math.min(20, new THREE.Vector3(...(f[0].p as unknown as V3)).normalize().distanceTo(new THREE.Vector3(...(f[1].p as unknown as V3)).normalize()) * this.rM) : 0;
     const want = Math.max(this.dist, Math.min(16, apart + 2.6));
     this.back = this.midSet ? this.back + (want - this.back) * (1 - Math.exp(-rawS * 2.2)) : want;
-    if (!this.midSet) { this.mid.copy(to); this.midSet = f.length > 0; } else this.mid.lerp(to, 1 - Math.exp(-rawS * 4 * Math.max(0.3, this.rate))).normalize();
+    if (!this.midSet) { this.mid.copy(to); this.midSet = f.length > 0; } else this.mid.lerp(to, 1 - Math.exp(-rawS * (this.battle ? 0.8 : 4) * Math.max(0.3, this.rate))).normalize();
     const up = this.mid, ax = this.spot.axis.clone().addScaledVector(up, -this.spot.axis.dot(up)).normalize(), side = new THREE.Vector3().crossVectors(up, ax);
     const y = (this.yaw * Math.PI) / 180, p = (this.pitch * Math.PI) / 180;
     const aim = up.clone().multiplyScalar(this.rM + this.h.ground(up.toArray() as V3) + (this.roles.includes('shaman') ? 1.5 : this.back < 8 ? 1 : 0.8));

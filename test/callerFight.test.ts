@@ -20,7 +20,7 @@ describe('Step 198: the Shaman fights with her staff', () => {
       expect(STRIKES[f.as!]).toBeDefined();
       seen.add(last = f.as!);
     }
-    expect(seen.size).toBe(3);
+    expect(seen.size).toBe(4);
     swingStaff(f, 7, 999, 0, false, foe('lying'));
     expect(f.as).toBe('spirit-fell');
     for (const role of [ROLE_KIN, ROLE_SHIELD, ROLE_SHADE, ROLE_EMBER, ROLE_SINGER]) for (const b of seen) expect(hurtBy(b, role)).toMatch(/-hurt-/);
@@ -44,9 +44,9 @@ describe('Step 198: the Shaman fights with her staff', () => {
   it('keeps off between blows and returns to her place when it is over', () => {
     const f = newCallerFight();
     let by = 0;
-    for (let i = 0; i < 90; i++) by = stepRoom(f, 1 / 30, 1.4, null);
+    for (let i = 0; i < 90; i++) by = stepRoom(f, 1 / 30, 1.0, null, 1.35);
     expect(by).toBeLessThan(-0.6);
-    for (let i = 0; i < 90; i++) by = stepRoom(f, 1 / 30, 0, null);
+    for (let i = 0; i < 90; i++) by = stepRoom(f, 1 / 30, 0, null, 1.35);
     expect(Math.abs(by)).toBeLessThan(0.01);
   });
 });
@@ -59,7 +59,7 @@ it('comes down to a crouching Shade', () => {
 });
 describe.skipIf(!F?.clips['spirit-smash'])('Step 198: her clips', () => {
   it('land with the damage and are over before her next swing', () => {
-    for (const c of ['spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-fell', 'spirit-smash-low', 'spirit-sweep-low', 'spirit-thrust-low'] as const) {
+    for (const c of ['spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-kick', 'spirit-fell', 'spirit-smash-low', 'spirit-sweep-low', 'spirit-thrust-low'] as const) {
       expect(WOMAN_ONLY_CLIPS.has(c)).toBe(true);
       expect(F!.clips[c].prop!.hit! / F!.clips[c].fps).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);
       expect(clipSeconds(F!.clips[c])).toBeLessThan(COMBAT.callerTicks * 0.1);

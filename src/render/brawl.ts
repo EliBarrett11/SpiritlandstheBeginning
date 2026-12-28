@@ -55,7 +55,7 @@ export const STRIKES: Readonly<Partial<Record<PeopleClip, { reach: number; at: '
 };
 /** The Shaman's (she steps by her own rule, callerFight.ts): only what they go for. */
 Object.assign(STRIKES, { 'spirit-smash': { reach: 1.85, at: 'head', skin: 0 }, 'spirit-sweep': { reach: 1.85, at: 'spine_04', skin: 0.1 },
-  'spirit-thrust': { reach: 2.1, at: 'spine_04', skin: 0.14 }, 'spirit-fell': { reach: 1.95, at: 'spine_04', skin: 0, ground: true } });
+  'spirit-thrust': { reach: 2.1, at: 'spine_04', skin: 0.14 }, 'spirit-kick': { reach: 1.24, at: 'spine_04', skin: 0.12 }, 'spirit-fell': { reach: 1.95, at: 'spine_04', skin: 0, ground: true } });
 /** Step 198: blows at a Shade, which fights so crouched that they would pass over it. */
 const LOWER: ReadonlySet<PeopleClip> = new Set<PeopleClip>(['kin-hook', 'kin-combo', 'kin-upper', 'shield-sweep', 'shield-stab', 'shield-bash', 'shade-slash', 'shade-gut', 'truth-rap', 'truth-drum', 'ember-slap', 'ember-palm', 'ember-scoop']);
 export const lowBlow = (blow: PeopleClip, foe: number | undefined): PeopleClip =>
@@ -72,7 +72,7 @@ export const hurtBy = (blow: string, role = ROLE_KIN): PeopleClip =>
   role === ROLE_SINGER ? (/kick|stab|sweep|gut|drum|slash|palm|thrust/.test(blow) ? 'truth-hurt-low' : /smash|leap|shield-cut|truth-over/.test(blow) ? 'truth-hurt-down' : 'truth-hurt-high') :
   role === ROLE_SHADE ? (/kick|stab|sweep|gut|drum|palm|thrust/.test(blow) ? 'shade-hurt-low' : /smash|leap|shield-cut|truth-over/.test(blow) ? 'shade-hurt-down' : 'shade-hurt-high') :
   role === ROLE_SHIELD ? (/kick|stab|gut|drum|palm|thrust/.test(blow) ? 'shield-hurt-low' : /smash|leap|shield-cut|truth-over/.test(blow) ? 'shield-hurt-down' : /sweep|slash/.test(blow) ? 'shield-hurt-side' : 'shield-hurt-high') :
-  blow === 'spirit-smash' || blow === 'spirit-fell' ? 'kin-hurt-down' : blow === 'spirit-sweep' ? 'kin-hurt-sweep' : blow === 'spirit-thrust' ? 'kin-hurt-gut' :
+  blow === 'spirit-smash' || blow === 'spirit-fell' ? 'kin-hurt-down' : blow === 'spirit-sweep' ? 'kin-hurt-sweep' : blow === 'spirit-thrust' || blow === 'spirit-kick' ? 'kin-hurt-gut' :
   blow === 'shade-gut' ? 'kin-hurt-lift' : blow === 'shade-leap' ? 'kin-hurt-down' : blow === 'shield-cut' || blow === 'shade-slash' ? 'kin-hurt-cut' : blow === 'shield-sweep' ? 'kin-hurt-sweep' : blow === 'shield-stab' ? 'kin-hurt-stab' :
   blow === 'kin-combo' || blow === 'kin-upper' || blow === 'ember-scoop' ? 'kin-hurt-face' : blow === 'kin-smash' || blow === 'truth-over' ? 'kin-hurt-down' : blow === 'kin-kick' || blow === 'truth-drum' || blow === 'ember-palm' ? 'kin-hurt-gut' : 'kin-hurt-side';
 /** The stance between blows. */
