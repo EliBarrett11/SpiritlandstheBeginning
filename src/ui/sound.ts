@@ -28,10 +28,12 @@ class Sound {
   private readonly buffers = new Map<string, AudioBuffer | 'coming'>();
   private readonly failed = new Map<string, { at: number; times: number }>();
   private readonly voices = new Map<Bed, BedVoice>();
-  private readonly lastCall = new Map<Call, number>();
+  private readonly lastCall = new Map<Call, number[]>();
   private place: Place = TITLE;
   private timer = 0;
   private nextWave = 0;
+  /** How lively each kind is just now (0 .. 1): birds sing a while, then leave it for a while. Changes on its own. */
+  private readonly moods = new Map<Call | Bed, { until: number; level: number }>();
   private rise: Float32Array | null = null;
   private fallCurve: Float32Array | null = null;
   /** The music: what is still to be set of this passage, when it began, when the next one begins (the engine's clock). */
@@ -187,11 +189,17 @@ class Sound {
     this.stepMusic(now);
   }
 
+  private mood(k: Call | Bed, now: number, low: number, quiet: number): number {
+    let m = this.moods.get(k);
+    if (!m || now > m.until) this.moods.set(k, (m = { until: now + 12 + Math.random() * 30, level: Math.random() < quiet ? 0 : low + (1 - low) * Math.random() }));
+    return m.level;
+  }
+
   private stepBeds(now: number): void {
     const c = this.ctx!, want = beds(this.place);
     for (const k of BEDS) {
       let v = this.voices.get(k);
-      const level = want[k] < 0.01 ? 0 : want[k] * BED_GAIN[k];
+      const level = want[k] < 0.01 ? 0 : want[k] * BED_GAIN[k] * this.mood(k, now, 0.55, 0);
       if (!v) {
         if (!level || !this.get(k)) continue;
         const out = c.createGain(), side = c.createStereoPanner();
@@ -220,8 +228,8 @@ class Sound {
   /** The next run of a bed for one ear, faded over the end of the last. The two ears hear different parts of it: wide. */
   private run(v: BedVoice, b: AudioBuffer, ear: 0 | 1, now: number): void {
     if (v.next[ear] > now + AHEAD_S) return;
-    const c = this.ctx!, first = !v.playing.size || v.next[ear] <= now;
-    const when = Math.max(now + 0.02, v.next[ear]), from = first && ear ? b.duration * 0.45 : 0, long = b.duration - from;
+    const c = this.ctx!;
+    const when = Math.max(now + 0.02, v.next[ear]), from = Math.random() * b.duration * 0.45, long = b.duration - from;
     const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner();
     s.buffer = b;
     p.pan.value = ear ? 0.75 : -0.75;
@@ -242,21 +250,21 @@ class Sound {
         // (Waves roll in one after another, never two at once from nowhere.)
         if (now < this.nextWave) continue;
         if (this.call(k, 0, rate[k])) this.nextWave = now + CALLS.wave.everyS * (0.8 + Math.random() * 0.5);
-      } else if (Math.random() < (dt * rate[k]) / CALLS[k].everyS) this.call(k, 0, 1);
+      } else if (Math.random() < (dt * rate[k] * this.mood(k, now, 0.4, 0.35) * 1.5) / CALLS[k].everyS) this.call(k, 0, 1);
     }
   }
 
   /** One of a kind's sounds, never the same twice running, near or far off. */
   private call(k: Call, inS: number, size: number): boolean {
-    const c = this.ctx!, { files, gain } = CALLS[k], was = this.lastCall.get(k) ?? 0;
-    let n = 1 + Math.floor(Math.random() * files);
-    if (n === was) n = 1 + (n % files);
+    const c = this.ctx!, { files, gain } = CALLS[k], was = this.lastCall.get(k) ?? [];
+    // (None of the last few again: with many files, a long while passes before one comes back.)
+    const fresh = Array.from({ length: files }, (_, i) => i + 1).filter((i) => !was.includes(i)), n = fresh[Math.floor(Math.random() * fresh.length)];
     const b = this.get(`${k}${n}`);
     if (!b) return false;
-    this.lastCall.set(k, n);
+    this.lastCall.set(k, [...was, n].slice(-Math.floor(files * 0.6)));
     const far = k === 'wave' ? 0.6 + 0.4 * Math.random() : k === 'thunder' ? 0.5 + 0.5 * Math.random() : (0.2 + 0.8 * Math.random()) ** 1.5;
     const pan = k === 'wave' || k === 'gull' ? this.place.sea.pan * 0.6 + (Math.random() - 0.5) * 0.7 : (Math.random() - 0.5) * 1.8;
-    this.play(b, this.world, c.currentTime + 0.05 + inS, gain * far * size, pan, 0.94 + Math.random() * 0.12);
+    this.play(b, this.world, c.currentTime + 0.05 + inS, gain * far * size, pan, 0.88 + Math.random() * 0.22);
     this.note(`${k}${n}`);
     return true;
   }
@@ -266,11 +274,13 @@ class Sound {
       const p = passage(Math.random, this.heard);
       // (Everything it needs is here before it begins.)
       this.todo = p.notes;
-      this.began = now + 3;
+      this.began = now + (this.nextPassage > 2 ? 0.5 : 2.5);
       this.nextPassage = this.began + p.lengthS + p.restS;
       this.note(`passage of ${p.notes.length}, then ${Math.round(p.restS)} s of quiet`);
     }
-    for (const n of this.todo.slice(0, 6)) this.get(n.file);
+    // (The first piece waits for its instruments, 10 s at most.)
+    for (const n of new Set(this.todo.map((x) => x.file))) this.get(n);
+    if (this.todo.length && now < 14 && this.began > now && this.todo.some((n) => !(this.buffers.get(n.file) instanceof AudioBuffer))) { this.began += 0.25; this.nextPassage += 0.25; return; }
     while (this.todo.length && this.began + this.todo[0].at < now + AHEAD_S) {
       const n = this.todo.shift()!, b = this.get(n.file);
       // (A sound that is still on its way is left out: the music has gaps anyway.)
@@ -312,7 +322,7 @@ export function soundRows(parent: HTMLElement): void {
   };
   const doings = slider('effectLevel', 'Actions and events', 'Work, fights, spells, news and buttons.');
   const world = slider('worldLevel', 'The world', 'Wind, water, animals, rain and fire, by where you look.');
-  const music = slider('musicLevel', 'Music', 'Slow tones and a flute that come and go.');
+  const music = slider('musicLevel', 'Music', 'Thumb piano, hand drums, voices and flute.');
   tick.addEventListener('change', () => {
     settings.sound = tick.checked;
     saveSettings();

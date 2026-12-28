@@ -4,16 +4,16 @@ import { describe, expect, it } from 'vitest';
 import { nearest } from '../src/render/hearing';
 import { PLANET_RADIUS_M as R } from '../src/sim/planetConstants';
 import { EFFECT_NAMES, EFFECTS } from '../src/ui/effects';
-import { BEDS, beds, CALL_KINDS, CALLS, calls, DRUMS, FLUTES, hear, passage, type Place, sliderGain, TITLE, TONES, toneFor } from '../src/ui/soundscape';
+import { BEDS, beds, CALL_KINDS, CALLS, calls, FLUTES, hear, HITS, NOTES, passage, type Place, sliderGain, TITLE, toneFor, type Voice } from '../src/ui/soundscape';
 
 const at = (p: Partial<Place> = {}): Place => ({ ...TITLE, ...p });
 const HERE = { near: 1, pan: 0 };
-const seeded = (n: number) => () => { n = (n * 1103515245 + 12345) % 2147483648; return n / 2147483648; };
+const seeded = (n: number) => () => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 describe('step 197: the world', () => {
   it('has a file for every sound, and all of them are small', () => {
-    const want = [...BEDS, ...CALL_KINDS.flatMap((k) => Array.from({ length: CALLS[k].files }, (_, i) => `${k}${i + 1}`)), ...TONES.map((t) => `tone${t}`),
-      ...Array.from({ length: FLUTES }, (_, i) => `flute${i + 1}`), ...Array.from({ length: DRUMS }, (_, i) => `drum${i + 1}`), ...EFFECT_NAMES.flatMap((k) => Array.from({ length: EFFECTS[k].files }, (_, i) => `${k}${i + 1}`))].map((n) => `${n}.mp3`);
+    const want = [...BEDS, ...CALL_KINDS.flatMap((k) => Array.from({ length: CALLS[k].files }, (_, i) => `${k}${i + 1}`)), ...(Object.keys(NOTES) as Voice[]).flatMap((v) => NOTES[v].map((m) => `${v}${m}`)), ...Object.entries(HITS).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => `${k}${i + 1}`)),
+      ...Array.from({ length: FLUTES }, (_, i) => `flute${i + 1}`), ...EFFECT_NAMES.flatMap((k) => Array.from({ length: EFFECTS[k].files }, (_, i) => `${k}${i + 1}`))].map((n) => `${n}.mp3`);
     for (const f of want) expect(existsSync(`public/sound/${f}`), f).toBe(true);
     expect(readdirSync('public/sound').sort()).toEqual(want.sort());
     expect(want.reduce((n, f) => n + statSync(`public/sound/${f}`).size, 0)).toBeLessThan(7_000_000);
@@ -78,8 +78,8 @@ describe('step 197: the world', () => {
 });
 
 describe('step 197: the music', () => {
-  it('comes and goes, and never the same way twice in two hours', () => {
-    const rand = seeded(7), heard: number[] = [], seen = new Set<string>();
+  it('plays nearly all the time, and never the same way twice in two hours', () => {
+    const rand = seeded(7), heard: number[] = [], seen = new Set<string>(), players = new Set<string>();
     let t = 0, quiet = 0, n = 0;
     while (t < 7200) {
       const p = passage(rand, heard);
@@ -87,34 +87,39 @@ describe('step 197: the music', () => {
       n++;
       quiet += p.restS;
       t += p.lengthS + p.restS;
-      expect(p.restS).toBeGreaterThanOrEqual(10);
-      expect(p.restS).toBeLessThanOrEqual(25);
-      expect(p.notes.some((n) => n.file === 'tone60' || n.file === 'tone67')).toBe(true); // (heard over the wind)
-      expect(p.lengthS).toBeGreaterThan(60);
+      expect(p.restS).toBeLessThanOrEqual(6);
+      expect(p.lengthS).toBeGreaterThan(35);
+      let at = 0;
       for (const x of p.notes) {
+        players.add(x.file.replace(/\d+$/, ''));
         expect(existsSync(`public/sound/${x.file}.mp3`), x.file).toBe(true);
         expect(Math.abs(x.pan)).toBeLessThanOrEqual(1);
-        expect(x.at).toBeLessThan(p.lengthS);
+        expect(x.at - at).toBeLessThan(4); // (no hole in the middle of a piece)
+        at = x.at;
       }
+      expect(p.lengthS - at).toBeLessThan(8);
     }
     expect(seen.size).toBe(n);
-    expect(quiet / t).toBeGreaterThan(0.1);
-    expect(quiet / t).toBeLessThan(0.6);
+    expect(quiet / t).toBeLessThan(0.12);
+    expect([...players].sort()).toEqual(['balafon', 'doum', 'flute', 'hum', 'kalimba', 'shaker', 'tap', 'tone']);
   });
 
-  it('does not play a flute phrase again soon', () => {
-    const rand = seeded(3), heard: number[] = [], order: string[] = [];
-    for (let i = 0; i < 60; i++) order.push(...passage(rand, heard).notes.filter((x) => x.file.startsWith('flute')).sort((a, b) => a.at - b.at).map((x) => x.file));
-    expect(order.length).toBeGreaterThan(60);
-    for (let i = 1; i < order.length; i++) expect(order.slice(Math.max(0, i - 4), i)).not.toContain(order[i]);
+  it('is bright: tune, chords and flute keep to a major scale (no minor third or seventh over the home note)', () => {
+    const rand = seeded(3);
+    for (let k = 0; k < 40; k++) {
+      const p = passage(rand), pitch = (x: { file: string; rate: number }): number => Math.round(Number(/\d+$/.exec(x.file)![0]) + 12 * Math.log2(x.rate));
+      // (Every piece ends on its home note, on the pad and the thumb piano.)
+      const home = pitch(p.notes.filter((x) => x.file.startsWith('tone')).slice(-2).sort((a, b) => pitch(a) - pitch(b))[0]);
+      const used = new Set(p.notes.filter((x) => /^(kalimba|balafon|hum|tone)/.test(x.file)).map((x) => (((pitch(x) - home) % 12) + 12) % 12));
+      expect([...used].filter((d) => ![0, 2, 4, 5, 7, 9, 11].includes(d)), [...used].join()).toEqual([]);
+    }
   });
 
-  it('tunes every tone it needs from the ones there are', () => {
-    for (let n = 36; n <= 69; n++) {
-      const { file, rate } = toneFor(n);
-      expect(TONES.map((x) => `tone${x}`)).toContain(file);
-      expect(rate).toBeGreaterThan(0.84);
-      expect(rate).toBeLessThan(1.27);
+  it('never plays a sample far from its own pitch', () => {
+    for (const [v, lo, hi] of [['kalimba', 59, 83], ['balafon', 40, 71], ['hum', 59, 75], ['tone', 47, 66]] as const) for (let n = lo; n <= hi; n++) {
+      const { rate } = toneFor(v, n);
+      expect(rate, `${v} ${n}`).toBeGreaterThan(0.74);
+      expect(rate, `${v} ${n}`).toBeLessThan(1.6);
     }
   });
 
