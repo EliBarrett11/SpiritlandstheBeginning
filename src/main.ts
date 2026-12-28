@@ -154,7 +154,7 @@ import { BuildingView, SHADOW_LAYER, CANOE_T, BALLOON_T, type HutTarget } from '
 import { VesselView } from './render/vesselView';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
-import { BUILD, FOOD } from './sim/economy';
+import { BUILD, EASE, FOOD } from './sim/economy';
 import { FED_HUNGRY } from './sim/food';
 import { SecretCards } from './ui/secrets';
 import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, onSphere, type Unit } from './sim/units';
@@ -1469,6 +1469,26 @@ async function boot(): Promise<void> {
   scene.add(blessView.group);
   // Batch 6: the great spells' banner (Last Gathering, Swallowed Sun).
   const greatBanner = new GreatBanner(world);
+  // Step 204: at the start of a match the rules ease the slopes round the food and take loose boulders away there.
+  let easedShown = false;
+  const showEasedGround = (): void => {
+    if (easedShown || !world.units.easedSpots.length) return;
+    easedShown = true;
+    const r = EASE.outerCm / 100 + 6;
+    const spots = world.units.easedSpots.map((p) => {
+      const l = Math.hypot(p[0], p[1], p[2]), h = R + heightField.groundDir(p[0] / l, p[1] / l, p[2] / l);
+      return { x: (p[0] / l) * h, y: (p[1] / l) * h, z: (p[2] / l) * h, r };
+    });
+    terrain.refresh(world.buildings.plotPoints, trails.withSites(hutSites(world)), spots);
+    for (const s of spots) {
+      trees.reground(s.x, s.y, s.z, s.r);
+      rocks.reground(s.x, s.y, s.z, s.r, (a, b, c) => heightField.groundDir(a, b, c));
+      ground.invalidate(s.x, s.y, s.z, s.r);
+      rocks.invalidate(s.x, s.y, s.z, s.r);
+    }
+    rocks.hide(world.units.clearedStones);
+    minimap?.invalidate();
+  };
   document.body.appendChild(greatBanner.el);
   const spellView = new SpellView({
     world,
@@ -3835,6 +3855,7 @@ async function boot(): Promise<void> {
         spellShop?.update();
         arena?.update();
         spellInput.update(now);
+        showEasedGround();
         spellView.fxRate = simSpeed * matchRate();
         spellView.update(now, dts, world.tick, fireSrc, Math.min(1, accumulator / TICK_MS));
         tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));

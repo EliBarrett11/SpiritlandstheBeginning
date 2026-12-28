@@ -393,6 +393,12 @@ export class RockView {
     return n;
   }
 
+  /** Step 204: boulders the rules took away (beside food) are not drawn. */
+  hide(list: readonly number[]): void {
+    for (const k of list) this.all[k * STRIDE + 4] = 0;
+    if (list.length) this.lastEye.set(1e9, 0, 0);
+  }
+
   /** Base direction of boulder k (tools aim the camera with it). */
   boulderDir(k: number): number[] {
     const o = k * STRIDE;

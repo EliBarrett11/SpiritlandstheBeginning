@@ -52,17 +52,18 @@ import { STONE_RULES, stonePoints } from './highlands';
 import { SHORE_RULES, shorePoints } from './shore';
 import { ASH_RULES, ventPoints } from './ash';
 import { markLeviathan } from './shoreMarks';
-import { KIND_NEEDLE, type BoulderList } from './boulders';
+import { landmarkSpots } from './ease';
+import { KIND_FOREST, KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
-import { BUILD, COMBAT, COMBAT2, ECONOMY, FOOD, FORMATION, HERD, PATHING, WAR } from './economy';
+import { BUILD, COMBAT, COMBAT2, EASE, ECONOMY, FOOD, FORMATION, HERD, PATHING, WAR } from './economy';
 import { CARRY_FOOD, CARRY_WOOD, FED_WELL, Food, GATHER_ENOUGH, GATHER_NONE, GATHER_PLENTY, HEAP_ID, HERD_ID, ROUTE_ID, STOCK_BOTH, type Grove, type GroveGround, type Heap, type Route } from './food';
 import { HERD_GRAZE, Herds, type Herd } from './herds';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells, type ManaCounts, type ManaTaker } from './spells';
+import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, smooth1000, Spells, type ManaCounts, type ManaTaker } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT, STOREHOUSE } from './buildings';
 import { ERRAND_FIRE, ERRAND_MARK, ERRAND_STEAL, SCOUT, secretOf, type Mark, type Secret } from './scouting';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
@@ -657,6 +658,8 @@ export interface Unit {
   pathI: number;
   /** Step 17a: the path and path index last straightened from (a cache: straightening runs once per point passed). */
   losPath?: number[] | null;
+  /** Step 204: the path point it was walking to before the last straightening. */
+  losFrom?: number;
   losAt?: number;
   /** Step 17a: the search being waited for when the way ahead was last checked, and whether it was open. */
   pendFor?: Search | null;
@@ -1294,7 +1297,7 @@ export class Units {
   constructor(
     private readonly terrain: Terrain,
     trees: TreeList,
-    boulders: BoulderList,
+    private readonly boulders: BoulderList,
     private readonly buildings: Buildings,
     seed: number,
     private readonly clock: DayClock = new DayClock(),
@@ -1390,7 +1393,7 @@ export class Units {
     this.spells = new Spells({
       graph: this.graph,
       heightAt: (pt) => this.heightAt(pt),
-      setHeight: (pt, h) => this.terrain.setHeight({ face: this.graph.face[pt], i: this.graph.idx[pt] % (N + 1), j: Math.trunc(this.graph.idx[pt] / (N + 1)) }, h),
+      setHeight: (pt, h) => this.putHeight(pt, h),
       groundChanged: (pts, final, before, ride) => this.groundChanged(pts, final, before, ride),
       lavaReached: (pt, v) => this.lavaReached(pt, v),
       lavaCooled: (pts) => { for (const pt of pts) this.paths.setHot(pt, false); },
@@ -6507,9 +6510,176 @@ export class Units {
     return true;
   }
 
+  /**
+   * Step 204: how open the land is, by grid point: the per cent of the Hut plots within EASE.roomCells cells each way that
+   * could be built on (trees would be felled), now or, counted for less, once its slopes were eased and its loose boulders
+   * cleared (easeGround, clearStones). Every second cell is looked at; land past a face's edge counts as none.
+   */
+  private buildingRoom(fixed: Uint8Array): Uint8Array {
+    const out = new Uint8Array(this.graph.count), n = (N >> 1) + 1, r = (EASE.roomCells + 1) >> 1, w = n + 1;
+    const all = (2 * r + 1) * (2 * r + 1);
+    for (let f = 0; f < 6; f++) {
+      const ids = this.graph.idOf[f], hs = this.terrain.heights[f];
+      // How many fit in the rectangle from the corner to each cell: now, and with the slopes eased.
+      const now = new Int32Array(w * w), then = new Int32Array(w * w);
+      // The lowest and highest ground within reach of each cell, along the rows, then down the columns.
+      const lo = new Int32Array(n * n), hi = new Int32Array(n * n);
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const got = i * 2 < N && j * 2 < N ? this.buildings.check(f, i * 2, j * 2, 0, true).result : 'edge';
+          const ok = got === 'ok' ? 1 : 0;
+          const could = ok || ((got === 'steep' || got === 'level' || got === 'boulder') && fixed[ids[j * 2 * (N + 1) + i * 2]] > 1) ? 1 : 0;
+          const k = (j + 1) * w + i + 1;
+          now[k] = ok + now[k - 1] + now[k - w] - now[k - w - 1];
+          then[k] = could + then[k - 1] + then[k - w] - then[k - w - 1];
+          let a = Infinity, b = -Infinity;
+          for (let x = Math.max(0, i - r); x <= Math.min(n - 1, i + r); x++) {
+            const h = hs[j * 2 * (N + 1) + x * 2];
+            a = Math.min(a, h);
+            b = Math.max(b, h);
+          }
+          lo[j * n + i] = a;
+          hi[j * n + i] = b;
+        }
+      const share = new Uint8Array(n * n);
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const a = Math.max(0, i - r), b = Math.min(n, i + r + 1), c = Math.max(0, j - r), d = Math.min(n, j + r + 1);
+          const within = (s: Int32Array): number => Math.trunc((100 * (s[d * w + b] - s[c * w + b] - s[d * w + a] + s[c * w + a])) / all);
+          let low = Infinity, high = -Infinity;
+          for (let y = c; y < d; y++) {
+            low = Math.min(low, lo[y * n + i]);
+            high = Math.max(high, hi[y * n + i]);
+          }
+          const drop = high - Math.max(low, 0);
+          const eased = drop > EASE.reliefCm[1] ? 0 : Math.trunc((within(then) * (drop > EASE.reliefCm[0] ? EASE.countPct >> 1 : EASE.countPct)) / 100);
+          share[j * n + i] = Math.max(within(now), eased);
+        }
+      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) out[ids[j * (N + 1) + i]] = share[(j >> 1) * n + (i >> 1)];
+    }
+    return out;
+  }
+
+  /**
+   * Step 204: by grid point, how many steps (up to EASE.keepSteps) it lies from ground that keeps its shape when slopes are
+   * eased: water and its banks, cliffs, landmarks (standing rocks too), homes and the old stones.
+   */
+  private fixedGround(keep: readonly V[]): Uint8Array {
+    const g = this.graph, out = new Uint8Array(g.count).fill(EASE.keepSteps), q: number[] = [];
+    const things = [...keep, ...this.heads.list.map((h) => h.p), ...(this.hall ? [this.hall.p] : []), ...(this.sky ? [this.sky.p] : [])];
+    const far = unitsFromCm(EASE.thingCm) ** 2, home = unitsFromCm(EASE.homeCm) ** 2;
+    const homes = this.terrain.villages.map((_, v) => this.villagePos(v));
+    const B = this.boulders, rock = new Uint8Array(g.count);
+    for (const s of landmarkSpots(this.terrain)) {
+      const id = g.idOf[s.face][pointIndex(s.i, s.j)];
+      for (const [p] of Spells.disc(g, id, [g.pos[id * 3], g.pos[id * 3 + 1], g.pos[id * 3 + 2]], (s.r + EASE.markCells) * this.cell)) rock[p] = 1;
+    }
+    for (let k = 0; k < B.count; k++) if (!this.looseStone(k)) rock[g.idOf[B.face[k]][pointIndex(B.i[k], B.j[k])]] = 1;
+    for (let p = 0; p < g.count; p++) {
+      const h = this.heightAt(p), pos = [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]];
+      let keep = h < FOOD.minHeightCm || this.wetAt(p) !== h || this.mark[p] !== 0 || rock[p] === 1;
+      for (let k = g.nStart[p]; !keep && k < g.nStart[p + 1]; k++) keep = Math.abs(this.heightAt(g.nList[k]) - h) > EASE.cliffCm;
+      if (keep || things.some((c) => dist2(c, pos) < far) || homes.some((c) => dist2(c, pos) < home)) {
+        out[p] = 0;
+        q.push(p);
+      }
+    }
+    for (let n = 0; n < q.length; n++) {
+      const d = out[q[n]] + 1;
+      for (let k = g.nStart[q[n]]; k < g.nStart[q[n] + 1]; k++) {
+        const b = g.nList[k];
+        if (d < out[b]) {
+          out[b] = d;
+          q.push(b);
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Step 204: eases the slopes round a food source, so that homes find room beside it: the lumps are smoothed and the hill
+   * lowered towards its middle height, less and less towards EASE.outerCm. What was there before goes into `was`.
+   */
+  private easeGround(at: readonly number[], fixed: Uint8Array, was: Map<number, number>): void {
+    const g = this.graph, inner = unitsFromCm(EASE.innerCm), outer = unitsFromCm(EASE.outerCm);
+    const pts: number[] = [], weight: number[] = [], h = new Map<number, number>();
+    let sum = 0, n = 0, lo = Infinity, hi = -Infinity;
+    for (const [p, d] of Spells.disc(g, g.nearest(at, g.locate(at)), at, outer)) {
+      const y = this.heightAt(p);
+      h.set(p, y);
+      if (!fixed[p]) continue;
+      const near = d <= inner ? 1000 : Math.trunc(((outer - d) * 1000) / (outer - inner));
+      pts.push(p);
+      weight.push(Math.min(smooth1000(near), Math.trunc((fixed[p] * 1000) / EASE.keepSteps)));
+      if (d > inner) continue;
+      sum += y;
+      n++;
+      lo = Math.min(lo, y);
+      hi = Math.max(hi, y);
+    }
+    if (!n) return;
+    const mid = Math.trunc(sum / n), keep = Math.min(1000, Math.max(EASE.leastKeep, Math.trunc((EASE.toCm * 1000) / Math.max(1, hi - lo))));
+    let from = h;
+    for (let k = 0; k < EASE.smooth; k++) {
+      const next = new Map(from);
+      for (const p of pts) {
+        let s = 0, c = 0;
+        for (let e = g.nStart[p]; e < g.nStart[p + 1]; e++) {
+          const y = from.get(g.nList[e]);
+          if (y === undefined) continue;
+          s += y;
+          c++;
+        }
+        if (c) next.set(p, (from.get(p)! + Math.trunc(s / c)) >> 1);
+      }
+      from = next;
+    }
+    const moved: number[] = [];
+    pts.forEach((p, k) => {
+      const y = h.get(p)!, to = mid + Math.trunc(((from.get(p)! - mid) * keep) / 1000);
+      const z = Math.max(FOOD.minHeightCm, y + Math.trunc(((to - y) * weight[k]) / 1000));
+      if (z === y) return;
+      if (!was.has(p)) was.set(p, y);
+      this.putHeight(p, z);
+      moved.push(p);
+    });
+    this.paths.refreshPoints(moved);
+  }
+
+  /** Step 204: the loose boulders taken away beside food (numbers in the boulder list; the renderer hides them). */
+  readonly clearedStones: number[] = [];
+
+  /** Where slopes were eased (EASE.outerCm round each): the renderer draws the ground there again. */
+  readonly easedSpots: V[] = [];
+
+  /** A single boulder lying in a meadow, on high ground, at a cliff or in a forest: no landmark, nothing resting on it. */
+  private looseStone(k: number): boolean {
+    return this.boulders.kind[k] <= KIND_FOREST && this.boulders.liftCm[k] === 0;
+  }
+
+  /** Step 204: takes the loose boulders round a food source away (one in EASE.stoneKept stays, so it looks natural). */
+  private clearStones(at: readonly number[]): void {
+    const B = this.boulders, r = unitsFromCm(EASE.stoneCm);
+    for (let k = 0; k < B.count; k++) {
+      if (k % EASE.stoneKept === 0 || !this.looseStone(k) || dist2([B.pos[k * 3], B.pos[k * 3 + 1], B.pos[k * 3 + 2]], at) > r * r) continue;
+      // (Its circle in the obstacle map comes after the trees'.)
+      const F = this.fixed, o = this.woods.trees.count + k;
+      if (!F.r[o]) continue;
+      F.r[o] = F.x[o] = F.y[o] = F.z[o] = 0;
+      this.buildings.clearStone(B.face[k], B.i[k], B.j[k]);
+      this.clearedStones.push(k);
+    }
+  }
+
+  private putHeight(p: number, h: number): void {
+    const k = this.graph.idx[p];
+    this.terrain.setHeight({ face: this.graph.face[p], i: k % (N + 1), j: Math.trunc(k / (N + 1)) }, h);
+  }
+
   // ---------------------------------------------------------------- step 144: gathering food
-  /** Puts the groves down (World, at the start of a match with food). */
-  placeGroves(sides: readonly number[]): void {
+  /** Puts the groves down (World, at the start of a match with food). `keep`: what else stands on the ground as it is. */
+  placeGroves(sides: readonly number[], keep: readonly V[] = []): void {
     // Step 203: idle Kin keep both stores full unless their village's plan says otherwise.
     for (const v of sides) this.woodPct[v] = STOCK_BOTH;
     this.refreshHuts();
@@ -6536,9 +6706,23 @@ export class Units {
         }
         return false;
       }),
+      roomAt: (p) => room[p],
+      ease: (c, stays) => {
+        const was = new Map<number, number>();
+        this.easeGround(c, fixed, was);
+        if (stays()) {
+          for (const p of was.keys()) eased.add(p);
+          this.easedSpots.push([c[0], c[1], c[2]]);
+          return true;
+        }
+        for (const [p, h] of was) this.putHeight(p, h);
+        this.paths.refreshPoints([...was.keys()]);
+        return false;
+      },
       terrainAt: (p) => this.terrain.terrainAt(this.graph.face[p], this.graph.idx[p]),
       heightAt: (p) => this.heightAt(p),
     };
+    const fixed = this.fixedGround(keep), room = this.buildingRoom(fixed), eased = new Set<number>();
     this.food.place(sides, ground);
     this.food.herds.place(sides, {
       ...ground,
@@ -6552,14 +6736,22 @@ export class Units {
       heightAt: (p) => this.wetAt(p),
       dry: (c, p) => !this.below(c, p, HERD.wadeCm),
     }, this.food.groves);
+    for (const o of this.food.groves) this.clearStones(o.p);
+    for (const h of this.food.herds.list) this.clearStones([this.graph.pos[h.places[0] * 3], this.graph.pos[h.places[0] * 3 + 1], this.graph.pos[h.places[0] * 3 + 2]]);
+    // (The trees stay where they stand, and no building is near.)
+    this.rebuildAreas(eased);
     const g = this.graph, N1 = N + 1, pts: number[] = [];
+    const around = (pt: number): void => {
+      pts.push(pt);
+      for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) pts.push(g.nList[k]);
+    };
+    for (const k of this.clearedStones) around(g.idOf[this.boulders.face[k]][pointIndex(this.boulders.i[k], this.boulders.j[k])]);
     for (const o of this.food.groves) {
       this.buildings.blockStone(g.face[o.point], g.idx[o.point] % N1, Math.trunc(g.idx[o.point] / N1), FOOD.blockCells);
       for (const q of o.plants) {
         const pt = this.pointOf(q.p);
         this.fixed.add(q.p, unitsFromCm(FOOD.plantCm), pt);
-        pts.push(pt);
-        for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) pts.push(g.nList[k]);
+        around(pt);
       }
     }
     this.paths.refreshPoints(pts);
@@ -9567,10 +9759,12 @@ export class Units {
       const look = Math.min(PATHING.lookAhead, path.length - 1 - u.pathI);
       // Step 168: a straight line never crosses slower ground, or ground nearer deep water, than the path does.
       const cost = this.paths.costPct;
+      u.losFrom = undefined;
       const most: number[] = [Math.max(cost[u.point], cost[path[u.pathI]])];
       for (let k = 1; k <= look; k++) most.push(Math.max(most[k - 1], cost[path[u.pathI + k]]));
       for (let k = look; k >= 1; k--)
         if (this.paths.clearLine(u.point, path[u.pathI + k], 2 * k + 3, false, most[k])) {
+          u.losFrom = u.pathI;
           u.pathI += k;
           u.best = 1 << 30;
           u.stuck = 0;
@@ -9705,6 +9899,13 @@ export class Units {
           u.best = d;
           u.stuck = 0;
         } else u.stuck++;
+        // Step 204: held up on a straightened stretch (a wall's corner or a trunk beside the line): point by point there.
+        if (u.stuck > RU.stuckTicks && u.losFrom !== undefined && u.losFrom < u.pathI && u.losPath === u.path) {
+          u.pathI = u.losAt = u.losFrom;
+          u.losFrom = undefined;
+          u.best = 1 << 30;
+          u.stuck = 0;
+        }
         // A path point it cannot get to (a crowd, a trunk): skip it.
         if (u.stuck > RU.stuckTicks * 3) {
           u.pathI++;

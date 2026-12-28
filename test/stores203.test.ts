@@ -64,8 +64,11 @@ describe('step 203: Kin at the Storehouses', () => {
       for (const b of stores(w)) { U.food.stock.set(b.id, FOOD.storeMax); w.woods.pile.set(b.id, 60); }
       run(w, 500);
     }
-    for (const b of stores(w)) U.food.stock.set(b.id, FOOD.storeMax);
-    run(w, 200);
+    // (Kept full: what the homes eat would send someone out again.)
+    for (let k = 0; k < 20; k++) {
+      for (const b of stores(w)) U.food.stock.set(b.id, FOOD.storeMax);
+      run(w, 10);
+    }
     expect(doing(w)).toEqual({ food: 0, wood: 0 });
   }, 60000);
 

@@ -201,6 +201,35 @@ export const BUILD = {
   haulReachCm: 1500,
 } as const;
 
+/** Step 204: the slopes round food are gently eased at the start of a match, where the land is too rough for homes. */
+export const EASE = {
+  /** The Hut plots this many grid cells each way count as the room beside a place. */
+  roomCells: 13,
+  /** Plots that would fit once the slopes are eased count this much (per cent): in full with up to the first height
+   *  difference round them, half up to the second, not at all above it (hills and mountains stay). */
+  countPct: 85,
+  reliefCm: [2200, 3000] as readonly [number, number],
+  /** Eased in full this far from the middle, less and less out to the second. */
+  innerCm: 3000,
+  outerCm: 5000,
+  /** What is left of the height difference: about this much, but at least leastKeep thousandths of it. */
+  toCm: 450,
+  leastKeep: 220,
+  /** Times the lumps are smoothed. */
+  smooth: 4,
+  /** Ground that keeps its shape: cliffs (a step this high between grid points), landmarks (markCells beyond their edge), old
+   *  stones, bones and blowholes (thingCm round them), homes
+   *  (homeCm round a village); the ground beside it is eased less, over keepSteps points. */
+  cliffCm: 1400,
+  markCells: 2,
+  thingCm: 1400,
+  homeCm: 4500,
+  keepSteps: 4,
+  /** Loose boulders this near are taken away, but for one in stoneKept. */
+  stoneCm: 3200,
+  stoneKept: 6,
+} as const;
+
 /**
  * Step 144 (Elliott): food. The plan: https://claude.ai/artifact/Lf4XbFoSCQB42iUPUNAi52. Integers only; times in 10 Hz
  * ticks, lengths in cm.
@@ -234,6 +263,11 @@ export const FOOD = {
   apartCm: 3000,
   buildingCm: 2000,
   minHeightCm: 60,
+  /** Step 204 (Elliott: natural open ground near food, for outposts): food lies where at least this share of the Hut plots
+   *  round it can be built on (per cent; EASE); the first that finds a place counts. */
+  roomPct: [50, 44, 39, 34, 30, 26, 23, 20, 17, 14, 12, 10, 8, 6, 4, 2, 0] as readonly number[],
+  /** But never further from equal for the sides than this (as spreadPct), unless there is no other place at all. */
+  fairPct: 20,
   /** A Storehouse must have room to stand this near a grove (step 146: or a herd's first place), nearest to furthest. */
   siteCm: [1700, 1950, 2200, 2450, 2700] as readonly number[],
   /** Its plants: rings round the middle (cm), a try every ringStep sixtieths of a turn, plants apartPlantCm apart with

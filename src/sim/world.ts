@@ -219,7 +219,10 @@ export class World {
         if (cmd.popCap !== undefined) this.units.popCap = Math.max(1, cmd.popCap | 0);
         this.night.on = !!cmd.night;
         this.units.seenBy = cmd.night ? (tribe, point) => this.vision.sees(tribe, point) : null;
-        if (cmd.food) this.units.placeGroves(cmd.villages);
+        if (cmd.food) {
+          const at = (l: { count: number; pos: Int32Array }): [number, number, number][] => Array.from({ length: l.count }, (_, k): [number, number, number] => [l.pos[k * 3], l.pos[k * 3 + 1], l.pos[k * 3 + 2]]);
+          this.units.placeGroves(cmd.villages, [...at(this.bones), ...at(this.blowholes)]);
+        }
         if (cmd.wild) this.wild.start(cmd.wild, this.units, this.match, this.buildings);
         if (cmd.weather) this.weather.start(cmd.weather, cmd.villages.map((v) => ({ village: v, site: this.terrain.villages[v] })), this.tick);
       }

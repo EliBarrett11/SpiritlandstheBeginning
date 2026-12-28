@@ -100,10 +100,19 @@ describe('step 144: the Storehouse', () => {
     const w = match(1);
     const g = own(w);
     const U = w.units;
+    // Not one more place for a Hut round it than before.
+    const G = U.graph, N1 = Math.round(Math.sqrt(w.terrain.heights[0].length));
+    const plots = (): string[] => {
+      const out: string[] = [];
+      for (let p = 0; p < G.count; p++) if (dist([G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]], g.p) < unitsFromCm(3600)) out.push(U.canPlaceHut(0, G.face[p], G.idx[p] % N1, Math.trunc(G.idx[p] / N1), 0));
+      return out;
+    };
+    const before = plots();
     const b = storeBy(w, g);
     run(w, 30);
-    const s = spotBy(w, g, 0, 1300);
-    expect(U.canPlaceHut(0, s.face, s.i, s.j, 0)).toBe('area');
+    const after = plots();
+    expect(after).toContain('area');
+    after.forEach((r, k) => { if (r === 'ok') expect(before[k]).toBe('ok'); });
     const c = w.terrain.villages[1];
     let refused = 0;
     for (let d = 5; d < 12; d++) if (U.canPlaceHut(0, c.face, c.i + d, c.j, 0, STOREHOUSE) === 'area') refused++;
@@ -155,7 +164,9 @@ describe('step 144: the Storehouse', () => {
     expect(b.state).toBe(DESTROYED);
     expect(W.pile.has(b.id)).toBe(false);
     expect(W.wood[0]).toBe(all - n);
-    expect(W.ground.length - ground).toBe(Math.trunc(n / 2));
+    // (And maybe the log of one who was just bringing it there.)
+    expect(W.ground.length - ground).toBeGreaterThanOrEqual(Math.trunc(n / 2));
+    expect(W.ground.length - ground).toBeLessThanOrEqual(Math.trunc(n / 2) + 2);
     expect(W.lostWood).toBe(n - Math.trunc(n / 2));
     expect(U.foodOf(0)).toBe(0);
   }, 120000);

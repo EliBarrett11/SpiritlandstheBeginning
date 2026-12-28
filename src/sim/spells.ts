@@ -405,7 +405,7 @@ void UPM;
 /** Integer smoothstep on 0..1000. */
 /** Step 32: 16 compass directions (x 1000), for integer walks. */
 const DIR16: readonly (readonly [number, number])[] = [[1000, 0], [924, 383], [707, 707], [383, 924], [0, 1000], [-383, 924], [-707, 707], [-924, 383], [-1000, 0], [-924, -383], [-707, -707], [-383, -924], [0, -1000], [383, -924], [707, -707], [924, -383]];
-const smooth1000 = (s: number): number => Math.trunc((s * s * (3000 - 2 * s)) / 1_000_000);
+export const smooth1000 = (s: number): number => Math.trunc((s * s * (3000 - 2 * s)) / 1_000_000);
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 
 /** Per tribe: each spell's stored mana, charges and switch, and the income last worked out. */
