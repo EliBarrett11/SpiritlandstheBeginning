@@ -55,7 +55,7 @@ export function stepLean(l: Lean, dt: number, speed: number, accel: number, turn
 /** The steepest ground the feet follow (rise over run). */
 export const SLOPE_MAX = 0.7;
 /** Clips with the feet on the ground under a standing or moving body (not kneeling, falling, lying or jumping). */
-export const onFeet = (clip: string): boolean => !/^(kneel|rise|pray|knocked|die|drown|jump|spirit)/.test(clip);
+export const onFeet = (clip: string): boolean => !/^(kneel|rise|pray|knocked|die|drown|jump|spirit(?!-strut|-boss))/.test(clip);
 /**
  * How far the hips come down on a slope (m, <= 0): to where the lower foot still reaches the ground. a, b: each foot's
  * place (x left, z ahead, m, person's frame); sx, sz: the ground's rise per metre to the left and ahead.
