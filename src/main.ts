@@ -3457,6 +3457,7 @@ async function boot(): Promise<void> {
         }
         tribeRings.end();
       });
+      combatFx.body = kin.fireBody;
       combatFx.update(world.units.balls, world.units.impacts, world.tick, alpha, cam.camera, unitDt);
       budget.report('Fight fire', combatFx.ms);
       dizzyFx.update(world.units.list, (u) => world.units.hpMax(u), (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out), cam.camera, now / 1000);

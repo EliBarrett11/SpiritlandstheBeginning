@@ -87,7 +87,7 @@ describe.skipIf(!files[0]?.clips['kin-combo'] || !files[1]?.clips['kin-combo'])(
   it('new blows land with the damage; every reaction is quick and ends back on guard', () => {
     for (const F of files) {
       for (const c of ['ember-slap', 'ember-palm', 'ember-scoop', 'ember-slap-low', 'ember-palm-low', 'ember-scoop-low', 'truth-over', 'truth-rap-low', 'truth-drum-low', 'kin-combo', 'kin-upper', 'kin-hook-low', 'kin-combo-low', 'kin-upper-low', 'shield-sweep-low', 'shield-stab-low', 'shield-bash-low', 'shade-slash-low', 'shade-gut-low', 'kin-stomp', 'kin-pound', 'shield-chop', 'shield-spike', 'shade-pin', 'shade-rake']) expect(F!.clips[c].prop!.hit! / F!.clips[c].fps, c).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);
-      for (const c of ['ember-hurt-high', 'ember-hurt-low', 'ember-hurt-down', 'truth-hurt-high', 'truth-hurt-low', 'truth-hurt-down', 'kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab', 'kin-hurt-lift', 'shade-hurt-high', 'shade-hurt-low', 'shade-hurt-down', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down']) {
+      for (const c of ['shield-fire', 'ember-hurt-high', 'ember-hurt-low', 'ember-hurt-down', 'truth-hurt-high', 'truth-hurt-low', 'truth-hurt-down', 'kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab', 'kin-hurt-lift', 'shade-hurt-high', 'shade-hurt-low', 'shade-hurt-down', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down']) {
         const G = F!.clips[`${c.split('-')[0]}-guard`], C = F!.clips[c], last = C.frames - 1;
         expect(clipSeconds(C), c).toBeLessThan(1);
         for (const b of ['spine_03', 'thigh_l', 'upperarm_r']) {

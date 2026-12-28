@@ -241,8 +241,8 @@ export class FireFx {
     for (let i = 0; i < n; i++) this.flame(this.t.copy(at).add(this.rnd(spread * 2)), this.rnd(0.3), size * (0.6 + Math.random() * 0.6), 0.4 + Math.random() * 0.4, 1.8);
   }
 
-  /** A burst where a fireball lands. */
-  burst(at: THREE.Vector3): void {
+  /** A burst where a fireball lands (ground: and a short fire there). */
+  burst(at: THREE.Vector3, ground = true): void {
     const up = at.clone().normalize();
     for (let i = 0; i < 46; i++) {
       const v = this.rnd(7).clone().addScaledVector(up, 2 + Math.random() * 3);
@@ -254,7 +254,7 @@ export class FireFx {
     }
     for (let i = 0; i < 9; i++) this.smokePuff(at.clone().add(this.rnd(1.3)).addScaledVector(up, 0.3 + Math.random() * 0.5), 0.3 + Math.random() * 0.25, 1.6 + Math.random() * 1.4);
     // A short fire where it landed.
-    this.blaze(at, 2.5, 0.6);
+    if (ground) this.blaze(at, 2.5, 0.6);
   }
 
   update(dt: number, camera: THREE.Camera): void {

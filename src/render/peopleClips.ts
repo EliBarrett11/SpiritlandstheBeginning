@@ -53,7 +53,7 @@ export const PEOPLE_CLIPS = [
   // Step 198 (tools/brawl.mjs): the Kin's left and right, uppercut and blows at one on the ground; and what each blow does to them.
   'kin-combo', 'kin-upper', 'kin-stomp', 'kin-pound', 'kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut',
   // And the Shieldbearer against them: its blows at one on the ground, what its blade does to a Kin, what a Kin's blows do to it.
-  'shield-chop', 'shield-spike', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down', 'shade-pin', 'shade-rake', 'shade-hurt-high', 'shade-hurt-low', 'shade-hurt-down', 'kin-hurt-lift', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab',
+  'shield-fire', 'shield-chop', 'shield-spike', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down', 'shade-pin', 'shade-rake', 'shade-hurt-high', 'shade-hurt-low', 'shade-hurt-down', 'kin-hurt-lift', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab',
   // Blows brought down to a crouching Shade.
   'kin-hook-low', 'kin-combo-low', 'kin-upper-low', 'shield-sweep-low', 'shield-stab-low', 'shield-bash-low', 'shade-slash-low', 'shade-gut-low',
   // Under a Truthsinger's chant: knees giving, swaying to the drum, rising changed.

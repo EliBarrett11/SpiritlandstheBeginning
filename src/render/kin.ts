@@ -634,6 +634,8 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 /** Step 198: under a chant: how long the knees take to give, and how long before it wins them they start to rise (s). */
 const HEED_SINK = 1.5, HEED_UP = 1.5, HEED_UP_WARRIOR = 1.15;
 const heldBy = (role: number): string => (role === ROLE_SHIELD ? '-shield' : role === ROLE_SHADE ? '-shade' : '');
+/** Step 198: how long after a fireball met their shield they are back where the rules have them (s). */
+const BRACE_END = 1.7;
 const MELEE = (role: number): boolean => role === ROLE_KIN || role === ROLE_SHIELD || role === ROLE_SHADE || role === ROLE_SINGER || role === ROLE_EMBER;
 /** A clip played once over the rest. `back` (step 198): a blow interrupted by a hit, taken up again in time to land. */
 interface Ov { name: string; t: number; next?: string; as?: string; dur?: number; rate?: number; amp?: number; fight?: boolean; hurt?: boolean; back?: Ov }
@@ -741,6 +743,9 @@ interface Person {
   /** Step 25b: the last blow that reached it (rules tick), and the jolt it gave (1 at the blow, easing to 0) away from the striker. */
   hitTick: number;
   jolt: number;
+  /** Step 198: standing against a fireball: seconds since (9: not), and where they stood. */
+  braceT: number;
+  braceAt: THREE.Vector3;
   joltDir: THREE.Vector3;
   /** A clip played once over the rest (gestures, swings, pick-up...), then the next one if any. */
   /** Step 11a: as: the new people's clip to play for it (a fight's sword, fireball push or shove); dur: its length. */
@@ -1317,7 +1322,20 @@ export class KinView {
       } else p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
       this.chopStance(p, pdt);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
-      this.animate(p, pdt);
+      // Step 198: stopped by a fireball, then making up the ground they lost.
+      if (p.braceT < BRACE_END) {
+        p.braceT += pdt;
+        const lag = (1 - smooth(0.62, BRACE_END, p.braceT)) * smooth(0, 0.12, p.braceT), was = p.speed;
+        if (p.ust !== ALIVE || p.braceAt.distanceTo(p.dir) * R > 4) p.braceT = 9;
+        else {
+          p.feet.lerp(this.stepV.copy(p.braceAt).multiplyScalar(R + p.groundM), lag);
+          const d = this.stepV.copy(p.feet).normalize();
+          p.feet.copy(d).multiplyScalar(R + this.ground(d.x, d.y, d.z));
+          if (p.braceT > 0.62) p.speed = was * 1.45;
+        }
+        this.animate(p, pdt);
+        p.speed = was;
+      } else this.animate(p, pdt);
       // Step 7c: thrown (no ragdoll) lifts on its arc; drowning sinks.
       if (p.lift || p.sink) p.feet.addScaledVector(p.dir, p.lift - p.sink);
       this.stepInto(p, pdt, cam);
@@ -1565,7 +1583,7 @@ export class KinView {
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, hungry: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
-      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, heed: -1, blade: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
+      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, braceT: 9, braceAt: d.clone(), joltDir: new THREE.Vector3(), inFight: false, heed: -1, blade: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
       wading: false, sick: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
@@ -2512,13 +2530,48 @@ export class KinView {
     if (F[hurt]) p.ov = { name: 'flinch-front', t: 0, as: hurt, dur: clipSeconds(F[hurt]), hurt: true, fight: left > 0, back: left > 0 ? own : undefined };
   }
 
+  /** Step 198: fireballs and the people they strike (combatFx.ts). */
+  readonly fireBody = {
+    at: (z: THREE.Vector3, from: THREE.Vector3, tribe: number, out: THREE.Vector3): { id: number; sure: number } => {
+      let best = 2.4, id = 0;
+      for (const p of this.people.values()) {
+        if (p.id <= 0 || p.tribe === tribe || p.ust !== ALIVE || p.inside || p.lift) continue;
+        const d = p.feet.distanceTo(z) - 0.9;
+        if (d >= best || p.feet.distanceToSquared(z) > 9) continue;
+        best = d;
+        id = p.id;
+        const to = this.stepV.copy(from).sub(p.feet);
+        to.addScaledVector(p.dir, -to.dot(p.dir)).normalize();
+        const shield = p.drawRole === ROLE_SHIELD && to.dot(p.head) > 0;
+        out.copy(p.feet).addScaledVector(p.dir, shield ? 1.12 : 1.15).addScaledVector(to, shield ? 0.55 : 0.22);
+      }
+      return { id, sure: 1 - smooth(1.5, 2.4, best) };
+    },
+    coming: (id: number, from: THREE.Vector3): void => {
+      const p = this.people.get(id), F = p && this.isNew(p) ? this.newView!.a.sexes[p.look.man ? 'man' : 'woman'].file.clips['shield-fire'] : null;
+      if (!p || !F || p.drawRole !== ROLE_SHIELD || p.ust !== ALIVE || p.tumble || (p.braceT > 0.1 && p.braceT < 0.5) || this.stepV.copy(from).sub(p.feet).dot(p.head) <= 0) return;
+      if (p.ov?.fight && !p.ov.hurt) return; // (Its own blow goes on.)
+      p.braceT = 0;
+      p.braceAt.copy(p.feet).normalize();
+      p.ov = { name: 'flinch-front', t: 0, as: 'shield-fire', dur: clipSeconds(F), hurt: true };
+    },
+    hit: (id: number, from: THREE.Vector3): void => {
+      const p = this.people.get(id);
+      if (!p) return;
+      const away = p.feet.clone().sub(from);
+      away.addScaledVector(p.dir, -away.dot(p.dir)).normalize();
+      p.joltDir.copy(away);
+      p.jolt = 1.3;
+    },
+  };
+
   private overlay(p: Person, dt: number): void {
     const o = p.ov;
     if (!o) return;
     // Step 25c: a fight's swing carries on through a small step (it is cut only by a real walk or run).
     const fightSwing = p.inFight && (!!o.as || o.name.startsWith('club'));
     // Step 198: nor by the last of the run-in, or before it has landed: every blow that does damage is seen.
-    const held = !!o.fight && (p.planted || o.t < this.landS(p) + 0.12);
+    const held = o.as === 'shield-fire' || !!o.fight && (p.planted || o.t < this.landS(p) + 0.12);
     if ((p.mode === 'move' || p.mode === 'start') && !(fightSwing && p.speed < 1.0) && !held) {
       p.ov = null;
       return;
