@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 199: less work per frame in big battles (2026-12-28)
+
+Elliott: "Yes please go ahead", to making big battles faster as a job of its own. Nothing looks or plays differently, and the rules did not change, so saves go on.
+
+First looked for something that had slowed the game since step 184: nothing had. Steps 184, 194 and 195 gave the same range of speeds in the same battle, over ten runs. Then counted what one frame of a 200 v 200 battle sends and draws. Over half of the 1,300 pieces of data sent to the graphics card repeated what it already had.
+
+- **Clocks** (`seaTime`, the people's `flameT`): sent once a pass, no longer for each object that reads them.
+- **Fixed tables** (dyes, outfits, tile sizes, picture bounds): `fixedArray` in `sharedUniforms.ts` sends a table when its buffer is made and not again. `keepTables` sends it again if the buffer is made anew during a match. Only for tables that never change: one that does would stay as it was.
+- **Sky Stone:** its 26 rocks are one mesh, no longer 26 draws in every pass. Their heights are rewritten only when the ground under them changes.
+- **Out of view:** huts, spirit staffs and deer are left out of any view, or shadow pass, that none of them stands in. Before, they were drawn from the far side of the planet too. Their bounds are kept generous, so nothing goes missing at an edge.
+
+**Speed** (Elliott's PC, RTX 4070 Ti Super, 2560 x 1440, Ultra; 200 v 200, camera 40 m up, a new browser each time, the two versions in turn, four runs each):
+
+| | Step 195 | This step |
+|---|---|---|
+| Frames a second | 45.0, 44.1, 44.9, 45.0 | 57.9, 51.4, 59.1, 59.6 |
+| Processor ms (middle frame) | 20.2 to 20.7 | 14.8 to 17.5 |
+| Shadow draws | 929 | 795 |
+| Draws in the view | 330 | 287 |
+| Pieces of data sent a frame | 1,257 | 651 |
+
+The first pair overlapped another program's check on the same card. The one slower run after (51.4) has no known cause; the same version has always varied from run to run on this PC. Measured on step 195 before joining step 196, which did not touch the drawing.
+
+**Looked at** side by side with step 195: the battle, a village at sunset and at night, and the Sky Stone by day and at sunset. No difference seen.
+
+**Tests:** 1,241 of 1,245 passed in the full run, made at low priority while another program filmed on the same PC. Three of the misses were time limits, and pass at normal priority. The fourth, `wood`'s cost per tick, passed when run alone. The three strict checks of the slowest rules step (4 ms) miss on this PC, at 4 to 6 ms with the film running; no rules file differs from main. `check:shaders`: all accepted, 16 textures at most.
+
+---
 ## Step 196: homes for everyone, and faster growth (2026-12-28)
 
 Part 1 of five of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4stAfoFX6aSXJ972u). Elliott: homes should belong to the population and show who lives there; and "the population growth feels too slow, it takes too much time to get available Kin to work or train, and building armies of a decent size is really difficult."
