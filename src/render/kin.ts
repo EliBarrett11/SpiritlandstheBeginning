@@ -634,7 +634,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 /** Step 198: under a chant: how long the knees take to give, and how long before it wins them they start to rise (s). */
 const HEED_SINK = 1.5, HEED_UP = 1.5, HEED_UP_WARRIOR = 1.15;
 const heldBy = (role: number): string => (role === ROLE_SHIELD ? '-shield' : role === ROLE_SHADE ? '-shade' : '');
-const MELEE = (role: number): boolean => role === ROLE_KIN || role === ROLE_SHIELD || role === ROLE_SHADE || role === ROLE_SINGER;
+const MELEE = (role: number): boolean => role === ROLE_KIN || role === ROLE_SHIELD || role === ROLE_SHADE || role === ROLE_SINGER || role === ROLE_EMBER;
 /** A clip played once over the rest. `back` (step 198): a blow interrupted by a hit, taken up again in time to land. */
 interface Ov { name: string; t: number; next?: string; as?: string; dur?: number; rate?: number; amp?: number; fight?: boolean; hurt?: boolean; back?: Ov }
 interface Person {
@@ -1900,11 +1900,12 @@ export class KinView {
           // in step.
           const rate = 0.88 + 0.24 * seedU((u.swing * 7919 + p.id * 104729) >>> 0, 41);
           const amp = 0.92 + 0.08 * seedU((u.swing * 7919 + p.id * 104729) >>> 0, 42);
-          if (u.role === ROLE_EMBER) {
+          // (Step 198: its weak swipe at one beside it is a blow with a burning hand, not a throw.)
+          if (u.role === ROLE_EMBER && u.swingKind === 1) {
             p.ov = { name: 'club-swing-b', t: t0, as: this.blow(p, u.swing, false), dur: CAST_S };
             p.fireWant = 1;
           } else // (Step 198: on the clock people are drawn by, a tick behind the rules: it lands as its hurt shows, not 0.1 s before.)
-          p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: Math.max(0, t0 - 0.1), as: this.blow(p, u.swing, u.swingKind === 2, u.foeU), dur: BLOW_S, rate, amp: MELEE(p.drawRole) ? 1 : amp, fight: true };
+          p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: Math.max(0, t0 - 0.1), as: this.blow(p, u.swing, u.swingKind === 2, u.foeU, u.role === ROLE_EMBER), dur: BLOW_S, rate, amp: MELEE(p.drawRole) ? 1 : amp, fight: true };
         } else if (u.role === ROLE_EMBER && isWarrior(u)) this.emberSwing(p, u);
         else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0, as: this.blow(p, u.swing, false), dur: BLOW_S };
       }
@@ -2121,12 +2122,12 @@ export class KinView {
   }
 
   /** Step 119: the blow drawn for a swing (as the player sees them: a disguised Shade fights like a Kin). */
-  private blow(p: Person, swing: number, shove: boolean, foe = 0): string | undefined {
+  private blow(p: Person, swing: number, shove: boolean, foe = 0, close = false): string | undefined {
     // Step 198: still on the ground as it lands (not already getting up).
     const o = foe ? this.people.get(foe) : undefined;
     const down = o?.ust === DOWN ? (o.secLeft > COMBAT.meleeLand * 0.1 + 0.6 ? 'lying' : 'rising') : '';
     if (!this.isNew(p)) return shove ? 'push' : undefined;
-    return (p.blow = lowBlow(blowOf(p.drawRole, p.id, swing, shove, p.blow, down), o?.drawRole));
+    return (p.blow = lowBlow(blowOf(p.drawRole, p.id, swing, shove, p.blow, down, close), o?.drawRole));
   }
 
   /** An Emberthrower's strike: a fireball at the dummy it attacks; in practice, a swipe of flame. */
@@ -2187,7 +2188,11 @@ export class KinView {
   private roleFx(p: Person, dt: number, cam: THREE.Vector3): void {
     // Step 119: off duty the flames burn low.
     const low = this.isNew(p) && p.ust === ALIVE && !p.ov && !p.inFight && p.guardTo <= this.lookClock && p.speed < 0.3 ? 0.6 : 1;
-    p.fire += (p.fireWant * low - p.fire) * Math.min(1, dt * 1.4);
+    // Step 198: knocked down, the fire goes out; back on their feet in a fight it is lit again, and quickly.
+    if (p.drawRole === ROLE_EMBER && p.inFight && p.ust === ALIVE && !p.tumble) p.fireWant = 1;
+    p.fire += (p.fireWant * low - p.fire) * Math.min(1, dt * (p.inFight ? 3 : 1.4));
+    // Step 198: the fire leaves the hands with the throw (0.5 s in), and grows back in them.
+    if (p.ov?.fight === undefined && p.ov && p.ov.t > 0.5 && p.ov.t < 0.72 && p.foeId && /^ember-(hurl|over|sweep)$/.test(p.ov.as ?? '')) p.fire = 0;
     const near = p.feet.distanceTo(cam) < 90 && p.ust === ALIVE;
     const ev = p.roleEv;
     if (ev) ev.t += dt;
@@ -2211,6 +2216,13 @@ export class KinView {
         this.roleAct(p.id, 'reignite');
       }
       if (ev && ev.name === 'swipe' && ev.t > 0.25 && ev.t < 0.7) this.fire.trail(this.palms(p)[0], dt);
+      // Step 198: a close blow drags its fire after it (the left hand's in the scoop, both in the push).
+      const cb = p.ov?.t !== undefined && p.ov.t > 0.24 && p.ov.t < 0.62 ? /^ember-(slap|palm|scoop)/.exec(p.ov.as ?? '')?.[1] : undefined;
+      if (cb) {
+        const [r, l] = this.palms(p);
+        if (cb !== 'scoop') this.fire.trail(r, dt);
+        if (cb !== 'slap') this.fire.trail(l, dt);
+      }
       if (ev && ev.name === 'reignite' && ev.t > 0.6) {
         p.fireWant = 1;
         p.roleEv = null;
@@ -2478,6 +2490,7 @@ export class KinView {
     const S = STRIKES[by.blow as keyof typeof STRIKES], at = this.boneAt(p, S?.at ?? 'head', new THREE.Vector3());
     if (S?.at === 'head' && !S.ground) at.addScaledVector(p.dir, 0.06);
     this.fx.burst('grit', at.addScaledVector(away, -0.12), 14, away.clone().negate(), 1.5);
+    if (/^ember-(slap|palm|scoop)/.test(by.blow)) this.fx.burst('cinder', at, 22, away, 1.6);
     if (p.ust === DOWN && p.tumble && p.tumble.riseT <= 0) {
       const f = p.tumble, v = away.clone().multiplyScalar(0.7).addScaledVector(p.dir, 0.9).applyQuaternion(this.stepQ.copy(f.q).invert());
       nudgeTumble(f.t, [v.x, v.y, v.z]);

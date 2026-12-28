@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { R } from './terrainMath';
 
-export type FxKind = 'chip' | 'dust' | 'dirt' | 'drop' | 'bubble' | 'puff' | 'needle' | 'leaf' | 'blood' | 'spark' | 'spirit' | 'grit';
+export type FxKind = 'chip' | 'dust' | 'dirt' | 'drop' | 'bubble' | 'puff' | 'needle' | 'leaf' | 'blood' | 'spark' | 'spirit' | 'grit' | 'cinder';
 
 interface Bit {
   p: THREE.Vector3;
@@ -58,6 +58,8 @@ const COLS: Record<FxKind, number> = {
   spirit: 0xff9e1c,
   // Step 198: dust beaten out of hide and hair by a blow: a quick spray of specks that falls, no floating lumps.
   grit: 0xb09c82,
+  // Step 198: glowing cinders off an Emberthrower's burning hand as it lands.
+  cinder: 0xff6a12,
 };
 
 export class KinFx {
@@ -155,6 +157,14 @@ export class KinFx {
           b.size = 0.006 + Math.random() * 0.008;
           b.life = 0.45 + Math.random() * 0.25;
           b.drag = 0.8;
+          break;
+        case 'cinder':
+          b.v.addScaledVector(up, 0.8 + Math.random() * 1.2);
+          b.size = 0.004 + Math.random() * 0.007;
+          b.life = 0.4 + Math.random() * 0.6;
+          b.g = 1.2;
+          b.drag = 2.2;
+          b.col.multiplyScalar(2.6);
           break;
         case 'grit':
           b.v.addScaledVector(up, 0.3 + Math.random() * 0.7);

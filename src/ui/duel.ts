@@ -62,6 +62,8 @@ export class Duel {
   private was: { swing: number; hp: number; state: number; listen: number }[] = [];
   /** The camera on one of the two alone (0, 1), or on both (-1). */
   private only = -1;
+  /** Drawn back as the two are further apart, so that both stay in the picture (m). */
+  private back = 0;
   /** Every blow, hit, fall and death of this fight (read by tools too). */
   readonly events: { s: number; side: number; what: string; hp: number }[] = [];
   over = false;
@@ -268,13 +270,16 @@ export class Duel {
     if (f.length) for (const u of f) to.add(new THREE.Vector3(...(u.p as unknown as V3)).normalize());
     else to.copy(this.midSet ? this.mid : this.spot.c);
     to.normalize();
+    const apart = this.only < 0 && f.length === 2 ? Math.min(20, new THREE.Vector3(...(f[0].p as unknown as V3)).normalize().distanceTo(new THREE.Vector3(...(f[1].p as unknown as V3)).normalize()) * this.rM) : 0;
+    const want = Math.max(this.dist, apart * 0.92 + 2);
+    this.back = this.midSet ? this.back + (want - this.back) * (1 - Math.exp(-rawS * 2.2)) : want;
     if (!this.midSet) { this.mid.copy(to); this.midSet = f.length > 0; } else this.mid.lerp(to, 1 - Math.exp(-rawS * 4 * Math.max(0.3, this.rate))).normalize();
     const up = this.mid, ax = this.spot.axis.clone().addScaledVector(up, -this.spot.axis.dot(up)).normalize(), side = new THREE.Vector3().crossVectors(up, ax);
     const y = (this.yaw * Math.PI) / 180, p = (this.pitch * Math.PI) / 180;
-    const aim = up.clone().multiplyScalar(this.rM + this.h.ground(up.toArray() as V3) + (this.dist < 8 ? 1 : 0.6));
+    const aim = up.clone().multiplyScalar(this.rM + this.h.ground(up.toArray() as V3) + (this.back < 8 ? 1 : 0.8));
     // Yaw 0 looks from behind the Bison side along the line.
     const dir = ax.multiplyScalar(-Math.cos(y)).addScaledVector(side, Math.sin(y)).multiplyScalar(Math.cos(p)).addScaledVector(up, Math.sin(p));
-    c.position.copy(aim).addScaledVector(dir, this.dist);
+    c.position.copy(aim).addScaledVector(dir, this.back);
     const n = c.position.clone().normalize(), min = this.rM + this.h.ground(n.toArray() as V3) + 0.25;
     if (c.position.length() < min) c.position.copy(n.multiplyScalar(min));
     c.up.copy(up);

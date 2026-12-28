@@ -49,7 +49,7 @@ export const PEOPLE_CLIPS = [
   // Step 119 (tools/brawl.mjs): each fighter's stance, attacks and steps on guard (see brawl.ts).
   'kin-guard', 'kin-hook', 'kin-smash', 'kin-kick', 'kin-step', 'shield-guard', 'shield-cut', 'shield-sweep', 'shield-stab', 'shield-bash', 'shield-step',
   'shade-guard', 'shade-leap', 'shade-slash', 'shade-gut', 'shade-step', 'ember-guard', 'ember-hurl', 'ember-over', 'ember-sweep', 'ember-step',
-  'truth-guard', 'truth-rap', 'truth-drum', 'truth-call', 'truth-step', 'truth-over', 'truth-rap-low', 'truth-drum-low', 'truth-hurt-high', 'truth-hurt-low', 'truth-hurt-down',
+  'truth-guard', 'truth-rap', 'truth-drum', 'truth-call', 'truth-step', 'truth-over', 'truth-rap-low', 'truth-drum-low', 'truth-hurt-high', 'truth-hurt-low', 'truth-hurt-down', 'ember-slap', 'ember-palm', 'ember-scoop', 'ember-slap-low', 'ember-palm-low', 'ember-scoop-low', 'ember-hurt-high', 'ember-hurt-low', 'ember-hurt-down',
   // Step 198 (tools/brawl.mjs): the Kin's left and right, uppercut and blows at one on the ground; and what each blow does to them.
   'kin-combo', 'kin-upper', 'kin-stomp', 'kin-pound', 'kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut',
   // And the Shieldbearer against them: its blows at one on the ground, what its blade does to a Kin, what a Kin's blows do to it.

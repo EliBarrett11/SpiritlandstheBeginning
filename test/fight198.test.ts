@@ -1,11 +1,11 @@
 // Step 198: Kin against Kin: every blow meets the body and is answered; what is drawn of it changes no rule.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BLOWS, GROUND_BLOWS, STRIKES, blowOf, hurtBy, lowBlow } from '../src/render/brawl';
+import { BLOWS, CLOSE_BLOWS, GROUND_BLOWS, STRIKES, blowOf, hurtBy, lowBlow } from '../src/render/brawl';
 import { PEOPLE_CLIPS, clipSeconds, type ClipsFile } from '../src/render/peopleClips';
 import { COMBAT } from '../src/sim/economy';
 import { World } from '../src/sim/world';
-import { FLYING, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../src/sim/units';
+import { FLYING, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../src/sim/units';
 
 describe('Step 198: the blows of the Kin', () => {
   it('each one knows where it meets the other, and what it does to them', () => {
@@ -27,6 +27,18 @@ describe('Step 198: the blows of the Kin', () => {
       expect(STRIKES[blowOf(ROLE_SHADE, 5, t, false, '', 'lying')]?.ground).toBe(true);
       expect(blowOf(ROLE_SINGER, 5, t, false, '', 'lying')).toBe(blowOf(ROLE_SINGER, 5, t, false));
     }
+  });
+  it('an Emberthrower with an enemy beside it strikes with burning hands, and throws at any other', () => {
+    const near = CLOSE_BLOWS[ROLE_EMBER].map(([c]) => c), far = BLOWS[ROLE_EMBER].map(([c]) => c);
+    for (let t = 0; t < 400; t += 13) {
+      expect(near).toContain(blowOf(ROLE_EMBER, 5, t, false, '', 'lying', true));
+      expect(far).toContain(blowOf(ROLE_EMBER, 5, t, false));
+    }
+    for (const c of near) for (const r of [ROLE_KIN, ROLE_SHIELD, ROLE_SHADE, ROLE_SINGER, ROLE_EMBER]) {
+      expect(STRIKES[lowBlow(c, r)], c).toBeDefined();
+      expect(PEOPLE_CLIPS).toContain(hurtBy(lowBlow(c, r), r));
+    }
+    for (const r of [ROLE_KIN, ROLE_SHIELD, ROLE_SHADE, ROLE_SINGER]) expect(new Set(BLOWS[r].map(([c]) => hurtBy(c, ROLE_EMBER))).size, String(r)).toBeGreaterThan(1);
   });
   it('blows go lower at a crouching Shade, to the same effect, and not the same way twice running', () => {
     for (const [role, c] of [ROLE_KIN, ROLE_SHIELD, ROLE_SHADE, ROLE_SINGER].flatMap((r) => [...BLOWS[r].map(([b]) => [r, b] as const), [r, blowOf(r, 5, 1, true)] as const])) {
@@ -74,8 +86,8 @@ const files = [load('man'), load('woman')];
 describe.skipIf(!files[0]?.clips['kin-combo'] || !files[1]?.clips['kin-combo'])('Step 198: the clips', () => {
   it('new blows land with the damage; every reaction is quick and ends back on guard', () => {
     for (const F of files) {
-      for (const c of ['truth-over', 'truth-rap-low', 'truth-drum-low', 'kin-combo', 'kin-upper', 'kin-hook-low', 'kin-combo-low', 'kin-upper-low', 'shield-sweep-low', 'shield-stab-low', 'shield-bash-low', 'shade-slash-low', 'shade-gut-low', 'kin-stomp', 'kin-pound', 'shield-chop', 'shield-spike', 'shade-pin', 'shade-rake']) expect(F!.clips[c].prop!.hit! / F!.clips[c].fps, c).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);
-      for (const c of ['truth-hurt-high', 'truth-hurt-low', 'truth-hurt-down', 'kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab', 'kin-hurt-lift', 'shade-hurt-high', 'shade-hurt-low', 'shade-hurt-down', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down']) {
+      for (const c of ['ember-slap', 'ember-palm', 'ember-scoop', 'ember-slap-low', 'ember-palm-low', 'ember-scoop-low', 'truth-over', 'truth-rap-low', 'truth-drum-low', 'kin-combo', 'kin-upper', 'kin-hook-low', 'kin-combo-low', 'kin-upper-low', 'shield-sweep-low', 'shield-stab-low', 'shield-bash-low', 'shade-slash-low', 'shade-gut-low', 'kin-stomp', 'kin-pound', 'shield-chop', 'shield-spike', 'shade-pin', 'shade-rake']) expect(F!.clips[c].prop!.hit! / F!.clips[c].fps, c).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);
+      for (const c of ['ember-hurt-high', 'ember-hurt-low', 'ember-hurt-down', 'truth-hurt-high', 'truth-hurt-low', 'truth-hurt-down', 'kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab', 'kin-hurt-lift', 'shade-hurt-high', 'shade-hurt-low', 'shade-hurt-down', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down']) {
         const G = F!.clips[`${c.split('-')[0]}-guard`], C = F!.clips[c], last = C.frames - 1;
         expect(clipSeconds(C), c).toBeLessThan(1);
         for (const b of ['spine_03', 'thigh_l', 'upperarm_r']) {
