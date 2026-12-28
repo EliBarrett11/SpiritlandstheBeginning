@@ -632,7 +632,8 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 
 /** Step 198: who steps into their blows, keeps a distance on guard and shows each hit. */
 /** Step 198: under a chant: how long the knees take to give, and how long before it wins them they start to rise (s). */
-const HEED_SINK = 1.5, HEED_UP = 1.5;
+const HEED_SINK = 1.5, HEED_UP = 1.5, HEED_UP_WARRIOR = 1.15;
+const heldBy = (role: number): string => (role === ROLE_SHIELD ? '-shield' : '');
 const MELEE = (role: number): boolean => role === ROLE_KIN || role === ROLE_SHIELD || role === ROLE_SHADE;
 /** A clip played once over the rest. `back` (step 198): a blow interrupted by a hit, taken up again in time to land. */
 interface Ov { name: string; t: number; next?: string; as?: string; dur?: number; rate?: number; amp?: number; fight?: boolean; hurt?: boolean; back?: Ov }
@@ -1833,12 +1834,14 @@ export class KinView {
     // Step 53 (Elliott): an Emberthrower fighting from a vessel stands in it, faces its target and throws.
     const vFight = p.ust === ALIVE && !!u.vessel && u.role === ROLE_EMBER && !!(u.foeU || u.foeB) && u.acting && (u.face[0] !== 0 || u.face[1] !== 0 || u.face[2] !== 0);
     const eveSt = p.ust !== ALIVE ? null : u.vessel ? (vFight ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : u.wildSit ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
-    // Step 198: under a chant (not with a shield and sword, or a drum, in hand): the knees give, they sway, and rise as it wins them.
-    p.heed = u.listen && !u.vessel && p.ust === ALIVE && u.role !== ROLE_SHIELD && this.isNew(p) ? u.listenT / 10 : -1;
+    // Step 198: under a chant: the knees give, they sway, and rise as it wins them.
+    p.heed = u.listen && !u.vessel && p.ust === ALIVE && this.isNew(p) ? u.listenT / 10 : -1;
     if (p.heed >= 0) {
       const left = (isWarrior(u) ? COMBAT.convertWarrior : COMBAT.convertKin) / 10 - p.heed;
-      if (p.heed < HEED_SINK) p.ov = p.ov?.as === 'heed-sink' ? p.ov : { name: 'kneel', t: p.heed, as: 'heed-sink', dur: HEED_SINK };
-      else if (left <= HEED_UP && p.ov?.as !== 'heed-rise') p.ov = { name: 'rise', t: HEED_UP - left, as: 'heed-rise', dur: 1.9 };
+      // (A warrior stays where it is: its kneel must have faded away before the rise ends.)
+      const up = isWarrior(u) ? HEED_UP_WARRIOR : HEED_UP;
+      if (p.heed < HEED_SINK) p.ov = p.ov?.as?.startsWith('heed-sink') ? p.ov : { name: 'kneel', t: p.heed, as: `heed-sink${heldBy(u.role)}`, dur: HEED_SINK };
+      else if (left <= up && !p.ov?.as?.startsWith('heed-rise')) p.ov = { name: 'rise', t: up - left, as: `heed-rise${heldBy(u.role)}`, dur: 1.9 };
     }
     if (u.converted !== p.converted) {
       if (p.converted !== -2 && u.converted >= 0 && p.ust === ALIVE) for (const h of [0.15, 0.6, 1.05, 1.5]) this.fx.burst('spirit', p.feet.clone().addScaledVector(p.dir, h), 14, null, 0.5);
@@ -1846,7 +1849,7 @@ export class KinView {
     }
     if (eveSt !== p.eveStance) {
       // Step 28: one called by Call of Kin rises from its kneel as it joins (then walks to her side).
-      if (p.eveStance === 'kneel' && !eveSt && p.ust === ALIVE && u.converted >= 0 && tick - u.converted < 5 && p.ov?.as !== 'heed-rise') p.ov = { name: 'rise', t: 0 };
+      if (p.eveStance === 'kneel' && !eveSt && p.ust === ALIVE && u.converted >= 0 && tick - u.converted < 5 && !p.ov?.as?.startsWith('heed-rise')) p.ov = { name: 'rise', t: 0 };
       if (p.eveStance && p.stance === p.eveStance) {
         p.stance = null;
         p.faceTo = null;
@@ -3021,7 +3024,7 @@ export class KinView {
     }
     // Step 198: the chant in full: drum up and struck, the whole body in the beat.
     if (clip === 'truth-chant' && file.clips['truth-call']) return { clip: 'truth-call', t: p.idleT * p.rate + p.loopOff, hold: false };
-    if (p.heed >= 0 && clip === 'kneel' && file.clips['heed-sway']) return { clip: 'heed-sway', t: Math.max(0, p.heed + this.alpha / 10 - HEED_SINK), hold: false };
+    if (p.heed >= 0 && clip === 'kneel' && file.clips['heed-sway']) return { clip: `heed-sway${heldBy(p.drawRole)}`, t: Math.max(0, p.heed + this.alpha / 10 - HEED_SINK), hold: false };
     const C = file.clips[clip];
     const loopT = p.idleT * p.rate + p.loopOff;
     let t = o.t, hold = !o.loop;
