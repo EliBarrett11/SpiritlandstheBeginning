@@ -4,6 +4,25 @@ Newest entry at the top.
 
 ---
 
+## Step 196: the sound of the world, and music that never repeats (2026-12-28)
+
+Elliott on the ten tracks of step 192, after playing with them: not what was needed; something calm "that fits the vibe and atmosphere, but also doesn't take focus away from the player", the same for everyone, not repeating. On six lofi samples: "more like a tribal lounge than a natural ambience". On a demo of two quiet layers (https://claude.ai/artifact/QQCLYgZp4a2EQhnUWC5wpk): "I'm also really enjoying this background sound demo, this is way better than what we previously made, I love that." This step puts those two layers in the game in place of the ten tracks. The rules did not change, so saves go on.
+
+- **The world** (`src/ui/soundscape.ts`, `src/render/hearing.ts`): what is heard is what is where the camera looks. Wind everywhere, stronger over savanna and rock, in storms and from high up; leaves; birds by day, crickets and owls by night; jungle birds, cicadas and frogs in their lands; surf, waves and gulls at the shore; rivers, waterfalls and campfires on the side they are on; rain; thunder after each flash. Animals fall silent in rain. Above about 260 m only the wind is left. Fires hidden by the fog are not heard.
+- **The music**: long low tones, now and then a few notes of flute or a far drum, then 40 to 100 s of nothing. It is put together as it plays from 16 sounds, so no two passages are alike however long the match. No beat; it does not follow the game or the tribe.
+- **All of it is calculated** (`art/sound/make_sounds.py`): no recordings and no music generator. 58 small files, 3.5 MB (the ten tracks were 19.5 MB), fetched when first needed.
+- **Settings** (title and match): Sound on or off, "The world" and "Music", each 70% at first, which is the loudness of the demo.
+- **Room on the site:** 939 MB before joining step 195; the ten tracks took 16 MB more.
+
+**Tests:** 1,246 of 1,247 passed in the main run on Elliott's PC. The one that missed is a speed limit in `wood.test.ts` (7.0 ms a tick against 6), run while two browser checks were going. New: `test/sound196.test.ts` and `npm run check:sound`, which passed for the title, home by day and night, the shore, from high above and silence at 0, on the PC's weak graphics chip. On that chip the arena page also reported a lost graphics device while another Ultra match was open beside it; every page asked only for files the site has.
+**Perf:** the camera's place is looked at 3 times a second (budget "Sound", 0.05 ms). `npm run perf` was not run: nothing drawn has changed.
+
+**Not done:** the sounds of actions and events (chopping, spells, fights): the next step. How it sounds was checked by measurement only.
+
+**Time (minutes, about):** reading and planning 8, making the sounds 6, coding 10, tests and checks 12, waiting for the PC to be free 15.
+
+---
+
 ## Step 194: the new match interface (2026-12-27)
 
 Elliott on the mockup (https://claude.ai/artifact/3gtXCMxEd4cCCQfjJEZZpJ): "Absolutely perfect, need to get this live for sure!" Then: a livelier, raised territory border, clearer Food sources while placing a Storehouse, and a Spiritcaller banner in place of the live portrait.

@@ -50,8 +50,8 @@ import { MapMarkers, MARK_FOOD, MARK_GOODS, MARK_HERD, MARK_SKY, TRIBE_MARK } fr
 import { HerdMemory } from './ui/herdMemory';
 import { HoverShape, logsTarget, treeTarget, type HoverTarget } from './render/hoverShape';
 import { AlertFeed } from './ui/alerts';
-import { music } from './ui/music';
-import { fightSize, within } from './ui/musicMatch';
+import { sound } from './ui/sound';
+import { Hearing } from './render/hearing';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
@@ -1407,6 +1407,7 @@ async function boot(): Promise<void> {
     leafView?.update(upV, alt, about.leaves, uWind.value, sunUp, dt);
     peakView?.update(upV, alt, about.cap, uWind.value, sunUp, dt);
     mireRain = falls * here.mire;
+    airNow = { here, sunUp, rain, drift: Math.min(1, snow + sand + ash), storm: thunder };
     stormView.update(frontsNow, upV, cam.camera.position, sunV, sunUp, settings.lightning && !gfx.simple, dt);
     // Steam rises off the jungle once its rain has passed; dust devils spin over clear, warm desert.
     const steam = here.jungle * Math.max(0, (frontsNow.length ? wetAt(frontsNow, focus) : 0) - rain);
@@ -1420,6 +1421,9 @@ async function boot(): Promise<void> {
     skyHere = thunder > 0.4 ? 'storm' : falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
   };
   const focusAt = [0, 0, 0];
+  /** Step 196: the land and the air where the camera looks, and the fires burning, for the sound. */
+  let airNow = { here: weatherShare([0, 1, 0]), sunUp: 1, rain: 0, drift: 0, storm: 0 };
+  let firesNow: readonly { x: number; y: number; z: number }[] = [];
   /** Step 109: what falls where the camera looks, in a word for the badge (null: nothing). */
   let skyHere: SkyState | null = null;
   /** Step 110: how much of a Mirefen front is over the spot looked at (its low fog thickens, 0..1). */
@@ -1532,25 +1536,23 @@ async function boot(): Promise<void> {
       combatUi.ping(d.multiplyScalar(R + heightField.groundDir(d.x, d.y, d.z)), performance.now() / 1000);
     },
   );
-  // Step 192: the music follows the match: the time of day where the camera looks, fights, your Spirit Circle, the end.
-  budget.register('Music', 0.05);
-  let musicAt = -1e9;
-  const tellMusic = (now: number): void => {
-    if (now - musicAt < 500 || loading.shown || net?.replaying) return;
-    musicAt = now;
-    const F = cam.rig.focus.toArray([] as number[]), circle = world.units.circleCentreOf(PLAYER_VILLAGE), M = world.match;
-    const mine = M.sides.indexOf(PLAYER_VILLAGE), out = mine >= 0 && M.outAt[mine] >= 0;
-    music.set({
-      tribe: PLAYER_VILLAGE % 4,
-      match: true,
-      part: skyRun.frame ? dayPart(frameSun(skyRun.frame, day.hour), F, localHour(skyRun.frame, frameSun(skyRun.frame, day.hour), F)) : 'day',
-      fight: fightSize(world, PLAYER_VILLAGE, F, R, (u) => !fogMap || (world.vision.sees(PLAYER_VILLAGE % 4, u.point) && !world.units.hiddenFrom(u, PLAYER_VILLAGE % 4))),
-      circle: !!circle && cam.rig.altitude < 60 && within(circle, F, 18, R),
-      seconds: world.tick / 10,
-      end: M.winner === PLAYER_VILLAGE ? 'win' : M.endedAt >= 0 || out ? 'lose' : null,
+  // Step 196: the world's sounds follow the camera: its height, the land, water, weather, light and fires there.
+  budget.register('Sound', 0.05);
+  const hearing = new Hearing(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z)), rightV = new THREE.Vector3();
+  let soundAt = -1e9;
+  const tellSound = (now: number): void => {
+    if (now - soundAt < 300 || loading.shown || net?.replaying) return;
+    soundAt = now;
+    const w = airNow.here, others = w.sand + w.jungle + w.savanna + w.ash + w.mire * w.land + w.ember + w.stone, cold = Math.max(0, Math.min(w.snow, w.land - others));
+    sound.set({
+      altitude: cam.rig.altitude, day: Math.min(1, airNow.sunUp * 2.5), rain: airNow.rain, drift: airNow.drift, storm: airNow.storm, flashes: settings.lightning && !gfx.simple,
+      jungle: w.jungle, savanna: w.savanna, desert: w.sand, tundra: cold, mire: w.mire * w.land, ember: w.ember, stone: w.stone, ash: w.ash, plain: Math.max(0, w.land - others - cold),
+      // (A fire the player cannot see is not heard: the sound gives nothing away.)
+      ...hearing.at(cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0), firesNow.filter((f) => !fogMap || fogMap.at(f.x, f.y, f.z) > 0.9)),
     });
   };
-  if (matchMode && !viewMode && !unitView) music.start(PLAYER_VILLAGE % 4);
+  stormView.struck = () => sound.flash();
+  if (matchMode && !viewMode && !unitView) sound.start();
   // Step 133: a spell shakes the screen only where the player can see it happen.
   shakeGate.felt = (at) => (onScreen(at, cam.camera) && (!fogMap || fogMap.at(at.x, at.y, at.z) > 0.9) ? 1 : 0);
   if (viewMode || unitView) alerts.el.style.display = 'none';
@@ -2107,8 +2109,8 @@ async function boot(): Promise<void> {
     /** Step 160, tools: the online match (its Lockstep, the game it feeds), or null. */
     online: net && { net, game: () => netGame, screens: () => screens, match: netMatch },
     /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
-    /** Step 192, tools: what music plays, and why. */
-    music: () => music.info,
+    /** Step 196, tools: what is heard. */
+    sound: () => sound.info,
     /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
     match: {
       info: () => ({ sides: [...world.match.sides], outAt: [...world.match.outAt], winner: world.match.winner, endedAt: world.match.endedAt, tally: world.match.tally.map((t) => ({ ...t })), paused: screens?.paused ?? false, speed: screens?.speedX ?? 1 }),
@@ -3811,6 +3813,7 @@ async function boot(): Promise<void> {
     budget.measure('Effects', () => {
       const night = Math.min(1, Math.max(0, (0.1 - sunV.dot(upV.copy(cam.camera.position).normalize())) / 0.22));
       const spots = huts.siteSpots(fuelOf);
+      firesNow = spots.fires;
       campFx.update(cam.camera, spots.fires, spots.totems, night, fireSrc);
       // Heat shimmer over the campfire with the shadowed light, only close (fades out from 12 to 30 m away).
       const hs = fireShadow.index >= 0 ? fireSrc[fireShadow.index] : null;
@@ -3922,7 +3925,7 @@ async function boot(): Promise<void> {
       budget.report('Fog', performance.now() - t0);
     }
     if (!viewMode && !unitView) alerts.update(now / 1000);
-    if (matchMode && !viewMode && !unitView) budget.measure('Music', () => tellMusic(now));
+    if (matchMode && !viewMode && !unitView) budget.measure('Sound', () => tellSound(now));
     updateInspect();
     if (minimap.el.isConnected) {
       minimap.update(cam.rig.up.toArray(), cam.rig.forward.toArray(), footprint, mapDots, now);

@@ -1,0 +1,100 @@
+// npm run check:sound (ONLY=sound or ONLY=files for half of it): the sound in the built game, in the real Chrome (muted, its window off the desktop):
+// the title, the settings, home by day and by night, the shore, high above, silence at 0; and that no page asks for
+// a file that the site does not have (tools/leftOut.mjs).
+import { existsSync } from 'node:fs';
+import { chromium } from '@playwright/test';
+import { BASE_URL, startPreview } from './launch.mjs';
+
+const root = new URL(BASE_URL).pathname;
+const preview = await startPreview();
+const problems = [];
+const ok = (good, what) => { console.log(`${good ? 'ok  ' : 'FAIL'} ${what}`); if (!good) problems.push(what); };
+let browser;
+async function page(name, url, size = { width: 960, height: 540 }) {
+  const p = await (await browser.newContext({ viewport: size })).newPage();
+  p.sounds = [];
+  p.on('request', (r) => {
+    const f = decodeURI(new URL(r.url()).pathname);
+    if (!f.startsWith(root) || f === root) return;
+    const file = f.slice(root.length);
+    if (file.startsWith('sound/')) p.sounds.push(file.slice(6));
+    // (assets/ui/stone.jpg: the spell bar's stone, asked for at the wrong address since before the sound.)
+    if (file !== 'assets/ui/stone.jpg' && !existsSync(`dist/${file}`)) problems.push(`${name} asks for ${file}`);
+  });
+  p.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));
+  await p.goto(BASE_URL + url);
+  return p;
+}
+const loaded = (p) => p.waitForFunction(() => window.__game && !document.querySelector('.loading:not(.loading-out)'), null, { timeout: 120000 });
+const until = (p, fn, arg, s = 40) => p.waitForFunction(fn, arg, { timeout: s * 1000, polling: 250 }).then(() => true, () => false);
+
+async function title() {
+  const p = await page('title', '?sound=1');
+  await p.getByRole('button', { name: 'Settings', exact: true }).click();
+  await p.locator('[data-sound="musicLevel"]').waitFor();
+  await p.waitForTimeout(3000);
+  ok(p.sounds.includes('breeze.mp3'), `the title has the plains' sound (${p.sounds.join(', ')})`);
+  await p.screenshot({ path: process.env.SHOT ?? 'docs/shots/step-196/settings-title.png' });
+  await p.getByLabel('Sound', { exact: false }).first().uncheck();
+  ok(await p.evaluate(() => JSON.parse(localStorage.getItem('spiritlands.settings.v1')).sound === false), 'the switch is saved');
+  await p.context().close();
+}
+/** The beds playing, from a view of this kind of place (the game's own ground says where one is). */
+async function match(name, url, looks) {
+  const p = await page(name, `?sound=1&start=match&gfx=low&edge=0&fog=0&${url}`);
+  await loaded(p);
+  await p.mouse.click(480, 200);
+  ok(await until(p, () => window.__game.sound().state === 'running'), `${name}: the sound runs after a click`);
+  for (const [what, beds, find] of looks) {
+    const found = await p.evaluate(find);
+    if (!found) { ok(false, `${name}: no ${what} on this planet`); continue; }
+    ok(await until(p, (b) => b.every((k) => (window.__game.sound().beds[k] ?? 0) > 0), beds, 25), `${name}: ${what}: ${beds.join(' and ')} (${JSON.stringify(await p.evaluate(() => window.__game.sound().beds))})`);
+  }
+  await p.waitForTimeout(4000);
+  const s = await p.evaluate(() => window.__game.sound());
+  ok(s.peak > 0.001 && s.peak < 0.9, `${name}: heard, and not too loud (peak ${s.peak.toFixed(3)})`);
+  console.log(`     ${name} played: ${s.log.join(', ')}`);
+  await p.evaluate(() => window.__game.village.settings(true));
+  await p.locator('.settings-menu [data-sound="worldLevel"]').fill('0');
+  await p.locator('.settings-menu [data-sound="musicLevel"]').fill('0');
+  ok(await until(p, () => window.__game.sound().peak < 0.002, null, 8), `${name}: silent at 0`);
+  await p.context().close();
+}
+async function files(name, url) {
+  const p = await page(name, url, { width: 320, height: 180 });
+  await loaded(p);
+  await p.waitForTimeout(1500);
+  console.log(`     ${name} loaded`);
+  await p.context().close();
+}
+try {
+  browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--mute-audio', '--window-position=-2700,40', '--window-size=1000,640',
+    '--disable-features=CalculateNativeWinOcclusion', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding', process.env.IGPU ? '--force_low_power_gpu' : '--force_high_performance_gpu'] });
+  const only = process.env.ONLY;
+  const shore = () => {
+    const g = window.__game, U = Math.PI * 2;
+    for (let i = 0; i < 4000; i++) {
+      const y = 1 - (2 * (i + 0.5)) / 4000, r = Math.sqrt(1 - y * y), a = i * 2.39996, d = [Math.cos(a) * r, y, Math.sin(a) * r];
+      const h = g.wildlife.groundAt(d);
+      if (h > 0.2 && h < 0.8 && [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => { const v = [d[0] + Math.cos((k / 8) * U) * 0.08, d[1], d[2] + Math.sin((k / 8) * U) * 0.08], l = Math.hypot(...v); return g.wildlife.groundAt(v.map((x) => x / l)) < -0.5; }).length >= 3) { g.setView({ dir: d, altitude: 20, heading: 0 }); return true; }
+    }
+    return false;
+  };
+  const high = () => { window.__game.setView({ altitude: 450 }); return true; };
+  const home = () => true;
+  if (only !== 'files') await Promise.all([title(),
+    match('day', 'seed=1&tribe=0&rival=1&weather=0', [['home', ['breeze', 'leaves', 'fire'], home], ['the shore', ['sea'], shore], ['from high above', ['gust'], high]]),
+    match('night', 'seed=1&tribe=0&rival=1&weather=0&time=0', [['home by night', ['breeze', 'crickets'], home]])]);
+  const q = 'start=match&gfx=ultra&sound=0&seed=1&';
+  if (only !== 'sound') {
+    await Promise.all([files('Bison and Lion', `?${q}tribe=0&rival=1`), files('Serpent and Owl', `?${q}tribe=2&rival=3`)]);
+    await Promise.all([files('all four', `?${q}ais=3`), files('the arena', '?arena=1&sound=0')]);
+    await files('the unit viewer', '?view=unit&sound=0');
+  }
+} finally {
+  await browser?.close();
+  preview.kill();
+}
+console.log(problems.length ? `\n${problems.length} problems:\n${[...new Set(problems)].join('\n')}` : '\nall good');
+process.exitCode = problems.length ? 1 : 0;

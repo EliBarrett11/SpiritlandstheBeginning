@@ -118,6 +118,9 @@ export class StormView {
     for (const o of [this.bolt, this.bow]) { o.frustumCulled = false; o.visible = false; this.group.add(o); }
   }
 
+  /** Step 196: called at each flash (its thunder). */
+  struck: (() => void) | null = null;
+
   /**
    * Per frame. `light`: 0 at the darkest night .. 1 by full day where the camera looks. `flashes`: the player's setting.
    */
@@ -164,6 +167,7 @@ export class StormView {
       break;
     }
     this.t = 0;
+    this.struck?.();
   }
 
   /** A place under a storm (unit), within three quarters of its radius. */
