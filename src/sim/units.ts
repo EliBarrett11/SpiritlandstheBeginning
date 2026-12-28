@@ -4647,7 +4647,8 @@ export class Units {
   /** To the nearest store with a log (step 144: the woodpile or a Storehouse); `st`: to that one. */
   private pileTrip(u: Unit, st?: Store): void {
     const v = u.village % Math.max(1, this.piles.length);
-    const pile = st ?? this.nearStore(v, u.p);
+    // (Step 203: one that chops for a store brings the log there.)
+    const pile = st ?? this.storeById.get(this.posts.get(u.id)?.store ?? 0) ?? this.nearStore(v, u.p);
     u.job = JOB_PILE;
     u.act = DO_NONE;
     u.acting = false;
@@ -6436,17 +6437,20 @@ export class Units {
     return false;
   }
 
-  /** Step 203: with nothing else to do, a Kin fills the lower of the nearest store's two stocks, until both are full. */
+  /**
+   * Step 203: with nothing else to do, a Kin fills whatever its village's stores are shortest of, food or wood, until all
+   * are full: the emptiest first (by quarters), of those the nearest, of its two stocks the food.
+   */
   private fillStores(u: Unit, v: number): boolean {
     if (u.log || this.eveWant(u) !== 0) return false;
-    for (const st of this.storesFrom(u, v)) {
-      const food = st.food && this.foodPlan[v] ? this.food.stored(st.id) + this.handsAt(st, CARRY_FOOD) : FOOD.storeMax;
-      const wood = (this.woods.pile.get(st.id) ?? 0) + this.handsAt(st, CARRY_WOOD);
-      const first = food * FOOD.woodFull <= wood * FOOD.storeMax ? CARRY_FOOD : CARRY_WOOD;
-      for (const what of [first, CARRY_FOOD + CARRY_WOOD - first])
-        if ((what === CARRY_FOOD ? food < FOOD.storeMax : wood < FOOD.woodFull) && this.stockFor(u, v, st, what, true)) return true;
-    }
-    return false;
+    const jobs: { st: Store; what: number; quarter: number; far: number }[] = [];
+    this.storesFrom(u, v).forEach((st, far) => {
+      const food = this.food.stored(st.id) + this.handsAt(st, CARRY_FOOD), wood = (this.woods.pile.get(st.id) ?? 0) + this.handsAt(st, CARRY_WOOD);
+      if (st.food && this.foodPlan[v] && food < FOOD.storeMax) jobs.push({ st, what: CARRY_FOOD, quarter: Math.trunc((4 * food) / FOOD.storeMax), far });
+      if (wood < FOOD.woodFull) jobs.push({ st, what: CARRY_WOOD, quarter: Math.trunc((4 * wood) / FOOD.woodFull), far });
+    });
+    jobs.sort((a, b) => a.quarter - b.quarter || a.far - b.far || a.what - b.what);
+    return jobs.some((j) => this.stockFor(u, v, j.st, j.what, true));
   }
 
   /** Sends u to gather or chop for one store, if it has room and there is something near it. `spare`: without picking a grove bare. */
