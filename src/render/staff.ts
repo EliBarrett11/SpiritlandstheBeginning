@@ -290,7 +290,6 @@ export class SpiritStaffs {
         const im = new THREE.InstancedMesh(merged, mat, max);
         im.count = 0;
         im.visible = false;
-        im.frustumCulled = false;
         im.castShadow = mat === woodM; // the slim pole and tines; beads and feathers are too small for the sun's shadow
         im.receiveShadow = true;
         im.name = `spirit-staff-${t}-${k++}`;
@@ -332,7 +331,10 @@ export class SpiritStaffs {
     for (const T of this.tribes) for (const im of T.meshes) {
       im.count = T.n;
       im.visible = T.n > 0;
-      if (T.n) im.instanceMatrix.needsUpdate = true;
+      if (!T.n) continue;
+      im.instanceMatrix.needsUpdate = true;
+      // (Left out of a view that none of them stands in: they were drawn from the far side of the planet too.)
+      im.computeBoundingSphere();
     }
     for (let i = this.g; i < this.max; i++) this.glows[i].visible = false;
   }

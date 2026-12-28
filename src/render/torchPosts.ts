@@ -5,6 +5,7 @@
  * nearest 32 of every fire, src/render/fireLight.ts) do not reach. Four instanced draws in all.
  * Step 108: each has a wrap in its tribe's dye, and its light is tinted with the tribe's colour (a flame's heart stays fire).
  */
+import * as shared from './sharedUniforms';
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -15,7 +16,8 @@ import { cubeToDir } from './terrainMath';
 import { PATH_BRAZIER, type TorchPost } from '../sim/torches';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { attribute, float, vec3, mix, smoothstep, abs, sin, pow, uv, uniform, varying, instanceIndex, uniformArray, int } = tsl as any;
+const { attribute, float, vec3, mix, smoothstep, abs, sin, pow, uv, uniform, varying, instanceIndex, int } = tsl as any;
+const { fixedArray } = shared as any;
 
 const CAP = 1024;
 
@@ -101,8 +103,8 @@ export class TorchPostView {
     this.group.name = 'torch-posts';
     const lit = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
     const tribe = int(varying(attribute('iTribe', 'float'), 'vTorchTribe').add(0.5));
-    const dye = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color').element(tribe);
-    const light = uniformArray(TRIBE_LIGHT.map((c) => new THREE.Color(...c)), 'color').element(tribe);
+    const dye = fixedArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color').element(tribe);
+    const light = fixedArray(TRIBE_LIGHT.map((c) => new THREE.Color(...c)), 'color').element(tribe);
     lit.colorNode = mix(attribute('color', 'vec3'), dye, attribute('dye', 'float'));
     lit.userData.nightRim = 1;
     this.posts = this.mesh(postGeometry(), lit, true);
