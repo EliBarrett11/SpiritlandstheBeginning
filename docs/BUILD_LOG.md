@@ -25,7 +25,9 @@ First looked for something that had slowed the game since step 184: nothing had.
 | Draws in the view | 330 | 287 |
 | Pieces of data sent a frame | 1,257 | 651 |
 
-The first pair overlapped another program's check on the same card. The one slower run after (51.4) has no known cause; the same version has always varied from run to run on this PC. Measured on step 195 before joining step 196, which did not touch the drawing.
+The first pair overlapped another program's check on the same card. The one slower run after (51.4) has no known cause; the same version has always varied from run to run on this PC. These were measured before joining steps 196 to 198.
+
+Joined with steps 196 to 198, the same test picks another battle spot, with more huts and people in it. There, two runs each in turn: step 198 at 40.5 and 40.2 fps, this step at 46.2 and 45.6 (processor 22.7 -> 19.5 ms). Two earlier runs of this step there gave 35.6 and 39.2, the first with other programs busy. So big battles are faster than they were, but do not hold 60 fps everywhere.
 
 **Looked at** side by side with step 195: the battle, a village at sunset and at night, and the Sky Stone by day and at sunset. No difference seen.
 
