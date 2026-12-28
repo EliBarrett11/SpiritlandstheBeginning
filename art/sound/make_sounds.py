@@ -254,14 +254,14 @@ def hz(note_):
 def tone(r, note_):
     d = 30.0
     t = secs(d)
-    env = np.minimum(1, t / 9) ** 1.5 * np.minimum(1, (d - t) / 11) ** 1.5
+    env = np.minimum(1, t / 6) ** 1.5 * np.minimum(1, (d - t) / 11) ** 1.5
     x = np.zeros(len(t))
     for _ in range(3):
         at = np.arange(0, d + 3, 2.5)
         ph = 2 * np.pi * np.cumsum(hz(note_) * (1 + r.normal(0, 0.0014) + np.interp(t, at, r.normal(0, 0.0016, len(at))))) / SR + r.uniform(0, 6.28)
         swell = 0.75 + 0.25 * np.sin(2 * np.pi * t / r.uniform(7, 13) + r.uniform(0, 6.28))
         for k in range(1, 9):
-            x += np.sin(k * ph) * swell * np.exp(-(k - 1) / (1.15 * (0.6 + 0.4 * np.sin(2 * np.pi * t / 17)))) / k ** 0.6
+            x += np.sin(k * ph) * swell * np.exp(-(k - 1) / (2.6 * (0.7 + 0.3 * np.sin(2 * np.pi * t / 17)))) / k ** 0.35
     return far(band(x * env, 45, 2600, 1), r, 3, 2200, 0.5, 1.5)
 
 
@@ -673,7 +673,7 @@ def level(x, struck=False):
 JOBS = {n: (f, 100 + i, ()) for i, (n, f) in enumerate((("breeze", breeze), ("gust", gust), ("leaves", leaves), ("sea", sea), ("river", river), ("fall", fall), ("rain", rain), ("fire", fire), ("crickets", crickets), ("cicadas", cicadas)))}
 for name, f, count in (("wave", wave, 5), ("songbird", songbird, 9), ("junglebird", junglebird, 5), ("gull", gull, 3), ("hawk", hawk, 2), ("owl", owl, 2), ("frog", frog, 3), ("thunder", thunder, 3), ("drum", drum, 2)):
     JOBS.update({f"{name}{i + 1}": (f, 1000 + 37 * i + len(name), ()) for i in range(count)})
-JOBS.update({f"tone{m}": (tone, 2000 + m, (m,)) for m in (38, 43, 48, 53)})
+JOBS.update({f"tone{m}": (tone, 2000 + m, (m,)) for m in (38, 43, 48, 53, 60, 67)})
 JOBS.update({f"flute{i + 1}": (flute, 3000 + i, (n,)) for i, n in enumerate(FLUTES)})
 
 DOINGS = {f"{name}{i + 1}" for name, _, count in EFFECTS for i in range(count)}

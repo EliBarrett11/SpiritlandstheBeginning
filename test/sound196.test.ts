@@ -87,7 +87,9 @@ describe('step 196: the music', () => {
       n++;
       quiet += p.restS;
       t += p.lengthS + p.restS;
-      expect(p.restS).toBeGreaterThanOrEqual(40);
+      expect(p.restS).toBeGreaterThanOrEqual(10);
+      expect(p.restS).toBeLessThanOrEqual(25);
+      expect(p.notes.some((n) => n.file === 'tone60' || n.file === 'tone67')).toBe(true); // (heard over the wind)
       expect(p.lengthS).toBeGreaterThan(60);
       for (const x of p.notes) {
         expect(existsSync(`public/sound/${x.file}.mp3`), x.file).toBe(true);
@@ -96,7 +98,7 @@ describe('step 196: the music', () => {
       }
     }
     expect(seen.size).toBe(n);
-    expect(quiet / t).toBeGreaterThan(0.3);
+    expect(quiet / t).toBeGreaterThan(0.1);
     expect(quiet / t).toBeLessThan(0.6);
   });
 
@@ -107,11 +109,11 @@ describe('step 196: the music', () => {
     for (let i = 1; i < order.length; i++) expect(order.slice(Math.max(0, i - 4), i)).not.toContain(order[i]);
   });
 
-  it('tunes every tone it needs from the four there are', () => {
-    for (let n = 36; n <= 57; n++) {
+  it('tunes every tone it needs from the ones there are', () => {
+    for (let n = 36; n <= 69; n++) {
       const { file, rate } = toneFor(n);
       expect(TONES.map((x) => `tone${x}`)).toContain(file);
-      expect(rate).toBeGreaterThan(0.85);
+      expect(rate).toBeGreaterThan(0.84);
       expect(rate).toBeLessThan(1.27);
     }
   });

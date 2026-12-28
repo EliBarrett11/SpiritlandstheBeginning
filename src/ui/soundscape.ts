@@ -3,7 +3,7 @@
  *
  * Two quiet layers under the game's own sounds. The WORLD: beds that go on (wind, water, rain, fire, insects) and calls
  * now and then (birds, frogs, waves, thunder), by what is where the camera looks. The MUSIC: long low tones, a few notes
- * of flute, a far drum, then nothing for a while; no beat, no tune, and no two passages alike. It is the same for
+ * of flute, a far drum, then a short rest; no beat, no tune, and no two passages alike. It is the same for
  * everyone and does not follow the game.
  *
  * Nothing here may import anything that derives from the planet's size (the title loads it; test/front103.test.ts).
@@ -107,13 +107,13 @@ export interface Note { at: number; file: string; rate: number; gain: number; pa
 export interface Passage { notes: Note[]; lengthS: number; restS: number }
 
 /** The long tones there are (note numbers); others are one of these played a little faster or slower. */
-export const TONES = [38, 43, 48, 53] as const;
+export const TONES = [38, 43, 48, 53, 60, 67] as const;
 export const FLUTES = 10, DRUMS = 2;
 /** The low pairs a passage moves between, and the notes that colour each: all from one scale, so the flute fits over any. */
 const GROUNDS = [
-  { low: [38, 45], colour: [50, 53, 48, 57] },
-  { low: [36, 43], colour: [48, 52, 55] },
-  { low: [41, 48], colour: [50, 53, 57] },
+  { low: [38, 45], colour: [62, 65, 60, 69] },
+  { low: [36, 43], colour: [60, 64, 67] },
+  { low: [41, 48], colour: [62, 65, 69] },
 ] as const;
 /** The tones a ground lasts before the next comes in under it, s. */
 const STEP_S = 22;
@@ -126,7 +126,7 @@ export function toneFor(note: number): { file: string; rate: number } {
 /** The next stretch of music and the quiet after it. `rand`: 0 .. 1; `heard`: the flute phrases played last (kept up to date here). */
 export function passage(rand: () => number, heard: number[] = []): Passage {
   const pick = <T>(a: readonly T[]): T => a[Math.min(a.length - 1, Math.floor(rand() * a.length))];
-  const notes: Note[] = [], steps = 2 + Math.floor(rand() * 3);
+  const notes: Note[] = [], steps = 3 + Math.floor(rand() * 3);
   const long = (note: number, at: number, gain: number, pan: number): void => { notes.push({ ...toneFor(note), at, gain, pan }); };
   let ground: (typeof GROUNDS)[number] = GROUNDS[0]; // (home first, home last)
   for (let k = 0; k < steps; k++) {
@@ -134,13 +134,15 @@ export function passage(rand: () => number, heard: number[] = []): Passage {
     if (k) ground = k === steps - 1 ? GROUNDS[0] : pick(GROUNDS);
     long(ground.low[0], at, 1, 0);
     long(ground.low[1], at + 2 + rand() * 6, 0.6, -0.2 + rand() * 0.4);
-    long(pick(ground.colour), at + 7 + rand() * 8, 0.32, -0.5 + rand());
-    if (rand() < 0.62) {
+    // (These two carry it: the wind and the sea hide the low tones.)
+    long(pick(ground.colour), at + 4 + rand() * 4, 0.6, -0.5 + rand() * 0.4);
+    long(pick(ground.colour), at + 13 + rand() * 5, 0.45, 0.1 + rand() * 0.4);
+    if (rand() < 0.9) {
       const fresh = Array.from({ length: FLUTES }, (_, i) => i + 1).filter((i) => !heard.includes(i));
       const f = pick(fresh);
       heard.push(f);
       if (heard.length > 5) heard.shift();
-      notes.push({ file: `flute${f}`, at: at + 8 + rand() * 7, rate: 1, gain: 0.5 + rand() * 0.25, pan: -0.45 + rand() * 0.9 });
+      notes.push({ file: `flute${f}`, at: at + 8 + rand() * 7, rate: 1, gain: 0.7 + rand() * 0.25, pan: -0.45 + rand() * 0.9 });
     }
     if (rand() < 0.35) {
       const d = at + 4 + rand() * 12, file = `drum${1 + Math.floor(rand() * DRUMS)}`;
@@ -149,10 +151,10 @@ export function passage(rand: () => number, heard: number[] = []): Passage {
     }
   }
   notes.sort((a, b) => a.at - b.at);
-  return { notes, lengthS: (steps - 1) * STEP_S + 48, restS: 40 + rand() * 60 };
+  return { notes, lengthS: (steps - 1) * STEP_S + 48, restS: 10 + rand() * 15 };
 }
 
 /** The gain for a slider (0 .. 100): quieter steps low down, as ears expect. 70 is as in the demo Elliott chose. */
 export const sliderGain = (v: number): number => (Math.max(0, Math.min(100, v)) / 70) ** 2;
 /** The music under the world at the same slider setting. */
-export const MUSIC_GAIN = db(-13);
+export const MUSIC_GAIN = db(-7);
