@@ -630,6 +630,8 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 
 // ---------------------------------------------------------------- per-person animation state
 
+/** A clip played once over the rest. `back` (step 198): a blow interrupted by a hit, taken up again in time to land. */
+interface Ov { name: string; t: number; next?: string; as?: string; dur?: number; rate?: number; amp?: number; fight?: boolean; hurt?: boolean; back?: Ov }
 interface Person {
   id: number;
   /** Step 77 (Lowest preset): drawn as a far figure last frame, and the time saved up while its animation waits. */
@@ -738,12 +740,15 @@ interface Person {
   /** A clip played once over the rest (gestures, swings, pick-up...), then the next one if any. */
   /** Step 11a: as: the new people's clip to play for it (a fight's sword, fireball push or shove); dur: its length. */
   /** Step 25c: rate (the swing's own speed round its contact, 0.88-1.12) and amp (how full the swing is, 0.82-1). */
-  ov: { name: string; t: number; next?: string; as?: string; dur?: number; rate?: number; amp?: number; fight?: boolean; hurt?: boolean } | null;
-  /** Step 197: the enemy it fights (id, 0 none), its feet held by the rules, and how far it is drawn stepping into its blow (m): where to, and now. */
+  ov: Ov | null;
+  /** Step 198: the enemy it fights (id, 0 none), its feet held by the rules, and how far it is drawn stepping into its blow (m): where to, and now. */
   foeId: number;
   planted: boolean;
   stepTo: number;
   stepIn: number;
+  /** Step 198: how far it stands back from its enemy: on guard, at arm's length; and at once, when their heads would go through each other (m). */
+  room: number;
+  clear: number;
   /** Step 25c: fighting (an attack order with an enemy): steps start and stop sooner (no sliding feet), turns show sooner. */
   inFight: boolean;
   /** Step 119: the last blow struck (never the same twice running). */
@@ -881,6 +886,13 @@ export class KinView {
   /** Fight Viewer: the blow drawn for someone now. */
   blowDrawn(id: number): string {
     return this.people.get(id)?.ov?.as ?? '';
+  }
+  /** Tools (Fight Viewer): how a fighter's blow meets the other, as last drawn (m, the striker's own frame: left, up, forward from fist or foot to the bone it goes for). */
+  strikeInfo(id: number, foe: number): { clip: string; t: number; land: number; stepTo: number; stepIn: number; room: number; off: number[] } | null {
+    const p = this.people.get(id), o = this.people.get(foe), S = STRIKES[(p?.ov?.as ?? '') as keyof typeof STRIKES];
+    if (!p?.ov || !o || !S) return null;
+    const v = this.boneAt(o, S.at, new THREE.Vector3()).sub(this.boneAt(p, /kick|stomp/.test(p.ov.as as string) ? 'ball_r' : 'middle_01_r', new THREE.Vector3())).applyQuaternion(this.frameQuat(p, new THREE.Quaternion()).invert());
+    return { clip: p.ov.as as string, t: p.ov.t, land: this.landS(p), stepTo: p.stepTo, stepIn: p.stepIn, room: p.room, off: v.toArray() };
   }
   private readonly animF: Float32Array;
   /** The baked animation for the CPU poses (kinPose.ts). */
@@ -1254,12 +1266,15 @@ export class KinView {
 
     // Animation state and detail level per person.
     const cam = camera.position;
+    if (this.struckSeen > tick) this.struckSeen = -1; // (another match)
+    let seen = this.struckSeen;
     for (const h of this.struck) {
       if (h.at <= this.struckSeen || tick - h.at > 4) continue;
+      seen = Math.max(seen, h.at);
       const to = this.people.get(h.to), from = this.people.get(h.from);
       if (to && from) this.hit(to, from, h.shove, cam);
     }
-    this.struckSeen = tick;
+    this.struckSeen = seen;
     let list = [...this.people.values()];
     let tRag = 0;
     let tFire = 0;
@@ -1541,7 +1556,7 @@ export class KinView {
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, hungry: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
-      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, blow: '', ov: null,
+      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
       wading: false, sick: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
@@ -1870,7 +1885,8 @@ export class KinView {
           if (u.role === ROLE_EMBER) {
             p.ov = { name: 'club-swing-b', t: t0, as: this.blow(p, u.swing, false), dur: CAST_S };
             p.fireWant = 1;
-          } else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0, as: this.blow(p, u.swing, u.swingKind === 2, u.foeU), dur: BLOW_S, rate, amp: p.drawRole === ROLE_KIN ? 1 : amp, fight: true };
+          } else // (Step 198: on the clock people are drawn by, a tick behind the rules: it lands as its hurt shows, not 0.1 s before.)
+          p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: Math.max(0, t0 - 0.1), as: this.blow(p, u.swing, u.swingKind === 2, u.foeU), dur: BLOW_S, rate, amp: p.drawRole === ROLE_KIN ? 1 : amp, fight: true };
         } else if (u.role === ROLE_EMBER && isWarrior(u)) this.emberSwing(p, u);
         else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0, as: this.blow(p, u.swing, false), dur: BLOW_S };
       }
@@ -2087,9 +2103,9 @@ export class KinView {
 
   /** Step 119: the blow drawn for a swing (as the player sees them: a disguised Shade fights like a Kin). */
   private blow(p: Person, swing: number, shove: boolean, foe = 0): string | undefined {
-    // Step 197: still on the ground as it lands (not already getting up).
+    // Step 198: still on the ground as it lands (not already getting up).
     const o = foe ? this.people.get(foe) : undefined;
-    const down = !!o && o.ust === DOWN && o.secLeft > COMBAT.meleeLand * 0.1 + 0.6;
+    const down = o?.ust === DOWN ? (o.secLeft > COMBAT.meleeLand * 0.1 + 0.6 ? 'lying' : 'rising') : '';
     if (!this.isNew(p)) return shove ? 'push' : undefined;
     return (p.blow = blowOf(p.drawRole, p.id, swing, shove, p.blow, down));
   }
@@ -2362,26 +2378,41 @@ export class KinView {
   }
 
   /**
-   * Step 197: a Kin steps into (or half a step back from) its blow, so that fist or foot meets the other's body as it is
+   * Step 198: a Kin steps into (or half a step back from) its blow, so that fist or foot meets the other's body as it is
    * drawn just then, whatever the rules' distance between them; and back again after. Drawing only.
    */
   private stepInto(p: Person, dt: number, cam: THREE.Vector3): void {
-    const o = p.ov, S = o?.fight && o.as ? STRIKES[o.as as keyof typeof STRIKES] : undefined;
-    let want = 0;
+    const o = p.ov?.back ?? p.ov, S = o?.fight && o.as ? STRIKES[o.as as keyof typeof STRIKES] : undefined;
+    let want = 0, k = 0;
     if (S && o && p.ust === ALIVE && this.isNew(p)) {
       const land = this.landS(p), foe = p.foeId ? this.people.get(p.foeId) : undefined;
       if (o.t <= land && foe && !foe.inside && p.feet.distanceToSquared(cam) < 45 * 45) {
         const s = this.scaleOf(p), at = this.boneAt(foe, S.at, this.stepV).sub(p.feet).dot(p.head);
         const d = at - (S.ground ? 0 : S.skin * this.scaleOf(foe)) - S.reach * s * (p.look.man ? 1 : 0.955);
-        p.stepTo = Math.max(-0.35, Math.min(S.ground ? 0.7 : 0.5, d));
+        p.stepTo = Math.max(-0.5, Math.min(0.75, d));
       } else if (!foe) p.stepTo = 0;
-      want = p.stepTo * smooth(0.08, land - 0.02, o.t) * (1 - smooth(land + 0.2, 1.1, o.t));
+      k = smooth(0.08, land - 0.02, o.t) * (1 - smooth(land + 0.2, 1.1, o.t));
+      want = p.stepTo * k;
     } else p.stepTo = 0;
     const most = 3.5 * dt;
     p.stepIn += Math.max(-most, Math.min(most, want - p.stepIn));
-    if (p.ust !== ALIVE) p.stepIn = 0;
-    if (Math.abs(p.stepIn) < 1e-3) return;
-    p.feet.addScaledVector(p.head, p.stepIn);
+    if (p.ust !== ALIVE) p.stepIn = p.room = p.clear = 0;
+    const near = p.foeId && p.ust === ALIVE && p.drawRole === ROLE_KIN && this.isNew(p) ? this.people.get(p.foeId) : undefined;
+    let by = p.stepIn - p.room * (1 - k) - p.clear;
+    // (Not from one lying down; from one getting up, yes.)
+    if (near && (near.tumble ? near.tumble.riseT > 0.2 : near.ust === ALIVE) && near.feet.distanceToSquared(p.feet) < 6 && p.feet.distanceToSquared(cam) < 45 * 45) {
+      const mine = this.boneAt(p, 'head', this.stepV).dot(p.head) + by;
+      const gap = Math.min(this.boneAt(near, 'head', this.stepV).dot(p.head), this.boneAt(near, 'spine_04', this.stepV).dot(p.head)) - mine;
+      p.clear = Math.max(0, Math.min(0.4, p.clear + (0.3 - gap) * Math.min(1, dt * 9)));
+      // On guard between blows, both of them: back out to arm's length, as the rules let them stand nose to nose.
+      if (k < 0.5 && (gap < 0.68 || (k === 0 && !near.ov?.fight && !near.ov?.hurt))) p.room = Math.max(0, Math.min(0.45, p.room + (0.68 - gap) * Math.min(1, dt * 3.5)));
+    } else {
+      p.clear = Math.max(0, p.clear - dt);
+      p.room = Math.max(0, p.room - dt);
+    }
+    by = p.stepIn - p.room * (1 - k) - p.clear;
+    if (Math.abs(by) < 1e-3) return;
+    p.feet.addScaledVector(p.head, by);
     const l = 1 / p.feet.length();
     if (!this.perched.has(p.id)) p.feet.multiplyScalar(l * (R + this.ground(p.feet.x * l, p.feet.y * l, p.feet.z * l)));
   }
@@ -2408,11 +2439,11 @@ export class KinView {
     return out.multiplyScalar(sc).applyQuaternion(this.frameQuat(p, this.stepQ)).add(p.feet);
   }
 
-  /** Step 197: the blows the rules landed lately (main hands them over), and the last tick seen. */
+  /** Step 198: the blows the rules landed lately (main hands them over), and the last tick seen. */
   struck: readonly { at: number; from: number; to: number; shove: boolean }[] = [];
   private struckSeen = -1;
 
-  /** Step 197: a blow has landed on a Kin: dust and a few flecks where it struck, and the body gives to it. */
+  /** Step 198: a blow has landed on a Kin: dust where it struck, and the body gives to it. */
   private hit(p: Person, by: Person, shove: boolean, cam: THREE.Vector3): void {
     if (!this.isNew(p) || p.drawRole !== ROLE_KIN || p.inside || p.feet.distanceToSquared(cam) > 45 * 45) return;
     const away = p.dir.clone().sub(by.dir);
@@ -2421,9 +2452,7 @@ export class KinView {
     away.normalize();
     const S = STRIKES[by.blow as keyof typeof STRIKES], at = this.boneAt(p, S?.at ?? 'head', new THREE.Vector3());
     if (S?.at === 'head' && !S.ground) at.addScaledVector(p.dir, 0.06);
-    const low = S?.at === 'pelvis' || shove;
-    if (!low && p.ust !== FLYING) this.fx.burst('blood', at.clone().addScaledVector(away, 0.1), 4, away, 1.4);
-    this.fx.burst('dust', at.addScaledVector(away, -0.12), 3, away.clone().negate(), 0.5);
+    this.fx.burst('dust', at.addScaledVector(away, -0.12), 5, away.clone().negate(), 0.5);
     if (p.ust === DOWN && p.tumble && p.tumble.riseT <= 0) {
       const f = p.tumble, v = away.clone().multiplyScalar(0.7).addScaledVector(p.dir, 0.9).applyQuaternion(this.stepQ.copy(f.q).invert());
       nudgeTumble(f.t, [v.x, v.y, v.z]);
@@ -2434,14 +2463,15 @@ export class KinView {
     p.joltDir.copy(away);
     const hurt = hurtBy(by.blow), F = this.newView!.a.sexes[p.look.man ? 'man' : 'woman'].file.clips;
     // Half-way through its own blow it carries on, and only the head and the body show it.
-    if (p.ov?.fight && p.ov.t < this.landS(p) + 0.05) {
-      p.jolt = 1;
+    const own = p.ov?.back ?? (p.ov?.fight && !p.ov.hurt ? p.ov : undefined), left = own ? this.landS(p) - own.t : -1;
+    if (own && left > -0.05 && left < 0.24) {
+      p.jolt = 1.3;
       p.look3.x += hurt === 'kin-hurt-side' ? -0.7 : 0;
       p.look3.y += hurt === 'kin-hurt-face' ? -0.5 : hurt === 'kin-hurt-down' ? 0.5 : 0.15;
       return;
     }
     p.jolt = 0.6;
-    if (F[hurt]) p.ov = { name: 'flinch-front', t: 0, as: hurt, dur: clipSeconds(F[hurt]), hurt: true };
+    if (F[hurt]) p.ov = { name: 'flinch-front', t: 0, as: hurt, dur: clipSeconds(F[hurt]), hurt: true, fight: left > 0, back: left > 0 ? own : undefined };
   }
 
   private overlay(p: Person, dt: number): void {
@@ -2449,13 +2479,21 @@ export class KinView {
     if (!o) return;
     // Step 25c: a fight's swing carries on through a small step (it is cut only by a real walk or run).
     const fightSwing = p.inFight && (!!o.as || o.name.startsWith('club'));
-    // Step 197: nor by the last of the run-in, or before it has landed: every blow that does damage is seen.
+    // Step 198: nor by the last of the run-in, or before it has landed: every blow that does damage is seen.
     const held = !!o.fight && (p.planted || o.t < this.landS(p) + 0.12);
     if ((p.mode === 'move' || p.mode === 'start') && !(fightSwing && p.speed < 1.0) && !held) {
       p.ov = null;
       return;
     }
     o.t += dt;
+    if (o.back) {
+      o.back.t += dt;
+      if (o.back.t >= this.landS(p) - 0.17) {
+        p.ov = o.back;
+        this.overlay(p, 0);
+        return;
+      }
+    }
     // A faster or slower swing ends sooner or later after its contact.
     const land = this.landS(p);
     const d0 = o.dur ?? this.dur(o.name);
@@ -2481,7 +2519,7 @@ export class KinView {
     p.lift = 0;
     p.sink = 0;
     p.fadeMul = 1;
-    // Step 197: up and already striking: the blow, not the rest of the getting up.
+    // Step 198: up and already striking: the blow, not the rest of the getting up.
     if (p.ust === ALIVE && p.ov?.fight && p.gu && this.isNew(p)) {
       p.gu = null;
       p.rag = null;
@@ -2623,8 +2661,8 @@ export class KinView {
       const why = p.wantTumble, L = p.lastPose, high = why === 'thrown' && L ? p.drawnM - p.groundM : 0;
       p.wantTumble = null;
       // Knocked off a tower or out of a balloon: from up there.
-      const feet = this.fallV.copy(p.dir).multiplyScalar(R + p.groundM + (high > 1 ? high : 0)).addScaledVector(p.head, p.stepIn);
-      p.stepIn = 0;
+      const feet = this.fallV.copy(p.dir).multiplyScalar(R + p.groundM + (high > 1 ? high : 0)).addScaledVector(p.head, p.stepIn - p.room - p.clear);
+      p.stepIn = p.room = p.clear = 0;
       p.tumble = startFall(a, sex, {
         why, pose: p.tumble?.pose ?? poseOf(a, sex, L), q: this.frameQuat(p), feet, scale: sc, land: p.land, flyS: p.flyS, wind: p.windFly > 0,
         front: p.knockFront, speed: p.speed, high: high > 1 ? high : 0, rnd: (k) => seedU((p.id * 2654435761 + this.frameNo * 40503) >>> 0, k) * 2 - 1,
@@ -3363,6 +3401,8 @@ export class KinView {
   headOf(id: number, out: THREE.Vector3): THREE.Vector3 | null {
     const p = this.people.get(id);
     if (!p || p.id < 0) return null;
+    // Step 198: over the head as it is drawn, bent, knocked back or on the ground.
+    if (this.isNew(p) && (p.inFight || p.tumble) && p.lastPose) return this.boneAt(p, 'head', out).addScaledVector(p.dir, 0.42);
     return out.copy(p.dir).multiplyScalar(R + p.groundM + 2.05);
   }
 

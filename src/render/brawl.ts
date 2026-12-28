@@ -15,21 +15,23 @@ export const BLOWS: Readonly<Record<number, readonly (readonly [PeopleClip, numb
   [ROLE_EMBER]: [['ember-hurl', 3], ['ember-over', 2], ['ember-sweep', 2]],
   [ROLE_SINGER]: [['truth-rap', 3], ['truth-drum', 2]],
 };
-/** Step 197: at an enemy lying on the ground (who else has none strikes as ever). */
+/** Step 198: at an enemy lying on the ground (who else has none strikes as ever). */
 export const GROUND_BLOWS: Readonly<Record<number, readonly (readonly [PeopleClip, number])[]>> = {
   [ROLE_KIN]: [['kin-stomp', 3], ['kin-pound', 2]],
 };
+/** Step 198: at one just getting up: low, or down on them. */
+const RISING_BLOWS: Readonly<Record<number, readonly (readonly [PeopleClip, number])[]>> = { [ROLE_KIN]: [['kin-kick', 3], ['kin-smash', 2]] };
 /**
- * Step 197: where each of the Kin's blows meets the other's body, so that it touches and does not fall short: how far in
+ * Step 198: where each of the Kin's blows meets the other's body, so that it touches and does not fall short: how far in
  * front of the striker's feet the fist or foot is as it lands (m, the man's size), the bone it goes for, and how far in
  * front of that bone the body's surface is (m). `ground`: one on the ground.
  */
 export const STRIKES: Readonly<Partial<Record<PeopleClip, { reach: number; at: 'head' | 'spine_04' | 'pelvis'; skin: number; ground?: boolean }>>> = {
   'kin-hook': { reach: 0.89, at: 'head', skin: 0.07 }, 'kin-combo': { reach: 0.94, at: 'head', skin: 0.11 }, 'kin-upper': { reach: 0.62, at: 'head', skin: 0.09 },
   'kin-smash': { reach: 1.0, at: 'head', skin: 0.02 }, 'kin-kick': { reach: 0.94, at: 'pelvis', skin: 0.13 }, push: { reach: 0.89, at: 'spine_04', skin: 0.13 },
-  'kin-stomp': { reach: 0.9, at: 'spine_04', skin: 0, ground: true }, 'kin-pound': { reach: 0.88, at: 'spine_04', skin: 0, ground: true },
+  'kin-stomp': { reach: 0.9, at: 'pelvis', skin: 0, ground: true }, 'kin-pound': { reach: 0.88, at: 'spine_04', skin: 0, ground: true },
 };
-/** Step 197: what a blow does to the Kin it lands on (any other blow: from the side). */
+/** Step 198: what a blow does to the Kin it lands on (any other blow: from the side). */
 export const hurtBy = (blow: string): PeopleClip =>
   blow === 'kin-combo' || blow === 'kin-upper' ? 'kin-hurt-face' : blow === 'kin-smash' ? 'kin-hurt-down' : blow === 'kin-kick' ? 'kin-hurt-gut' : 'kin-hurt-side';
 /** The stance between blows. */
@@ -53,11 +55,11 @@ function roll(id: number, swing: number): number {
 /**
  * The blow this fighter strikes with the swing that began at tick `swing`: a free choice, but not the same one twice
  * running (`last`). `shove`: the rules' shove (a Shieldbearer drives the shield; anyone else pushes with both hands).
- * `down`: the enemy lies on the ground.
+ * `down`: the enemy lies on the ground, or is getting up from it.
  */
-export function blowOf(role: number, id: number, swing: number, shove: boolean, last = '', down = false): PeopleClip {
+export function blowOf(role: number, id: number, swing: number, shove: boolean, last = '', down: '' | 'lying' | 'rising' = ''): PeopleClip {
   if (shove) return role === ROLE_SHIELD ? 'shield-bash' : 'push';
-  const set = (down && GROUND_BLOWS[role]) || (BLOWS[role] ?? BLOWS[ROLE_KIN]);
+  const set = (down === 'lying' && GROUND_BLOWS[role]) || (down === 'rising' && RISING_BLOWS[role]) || (BLOWS[role] ?? BLOWS[ROLE_KIN]);
   const w = set.map(([c, n]) => (c === last ? 0 : n));
   let x = roll(id, swing) * w.reduce((a, b) => a + b, 0);
   for (let k = 0; k < set.length; k++) if ((x -= w[k]) < 0) return set[k][0];

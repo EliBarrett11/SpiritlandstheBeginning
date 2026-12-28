@@ -1,7 +1,7 @@
 /**
  * The Fight Viewer (?arena=1&duel=kin,kin): one fighter against one, by the real game's rules (COMBAT, never COMBAT2),
- * with a camera that goes all the way in, true slow motion (people and rules slow down together), pause and
- * frame by frame, each side's health and a list of every blow. For looking only: it changes no rule and no look.
+ * with a camera that goes all the way in, at full speed, with pause and frame by
+ * frame, each side's health and a list of every blow. For looking only: it changes no rule and no look.
  */
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
@@ -20,6 +20,8 @@ export interface DuelHooks {
   setView(dir: V3, toward: V3, altitude: number): void;
   /** The blow drawn for a fighter now (the clip's name). */
   blow(id: number): string;
+  /** Tools: how a blow meets the other. */
+  strike(id: number, foe: number): unknown;
 }
 
 const ROLES: Record<string, { role: number; name: string; gap: number }> = {
@@ -30,7 +32,6 @@ const ROLES: Record<string, { role: number; name: string; gap: number }> = {
   shade: { role: ROLE_SHADE, name: 'Shade', gap: 4 },
 };
 const TRIBE = ['Bison', 'Lion'] as const;
-const RATES = [[1, 'Full speed'], [0.5, 'Half'], [0.25, 'Quarter'], [0.1, 'Tenth']] as const;
 const VIEWS = [['Side', 90, 8, 3.6], ['Behind Bison', 20, 14, 3.4], ['Behind Lion', 200, 14, 3.4], ['Low', 65, 1, 2.4], ['Above', 90, 55, 6], ['Wide', 90, 22, 11]] as const;
 const CSS = `body.duel > *:not(#app):not(canvas):not(.duel-ui):not(.loading):not(script) { display: none !important; }
 .duel-ui { position: fixed; z-index: 40; color: #f3e4c4; font: 15px/1.35 'Palatino Linotype', Georgia, serif; text-shadow: 0 1px 2px #000; }
@@ -105,7 +106,6 @@ export class Duel {
       else if (k === 'Period') { this.paused = true; this.stepMs += 1000 / 30; }
       else if (k === 'Enter') this.replay();
       else if (k === 'KeyH') for (const x of [this.panel, this.top, this.log]) x.style.display = x.style.display ? '' : 'none';
-      else if (/^Digit[1-4]$/.test(k)) { this.rate = RATES[Number(k[5]) - 1][0]; this.paused = false; }
       else return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -125,6 +125,7 @@ export class Duel {
   /** Tools: moves everything on by ms and stops there. */
   step(ms: number): void { this.paused = true; this.stepMs += ms; }
 
+  /** Tools: people and rules slowed down together. */
   setRate(n: number): void { this.rate = n; this.paused = false; this.draw(); }
 
   private at(s: number): V3 {
@@ -275,7 +276,6 @@ export class Duel {
       el('h1', '', 'Fight Viewer'), el('small', '', "Bison (red) v Lion (blue), by the real game's rules."),
       el('h2', '', 'Who fights'), vs, el('h2', '', 'Fight'), btn('Fight again (Enter)', () => this.replay()),
       btn(this.paused ? 'Go on (Space)' : 'Pause (Space)', () => { this.paused = !this.paused; this.draw(); }, this.paused), btn('One step (.)', () => { this.paused = true; this.stepMs += 1000 / 30; this.draw(); }),
-      el('h2', '', 'Speed (1 to 4)'), ...RATES.map(([n, t]) => btn(t, () => this.setRate(n), !this.paused && this.rate === n)),
       el('h2', '', 'Camera'), ...VIEWS.map(([t, y, p, d]) => btn(t, () => this.view(y, p, d))),
       btn('Closest in a match', () => this.gameView(10), !this.free && this.gameAlt === 10), btn('Usual height in a match', () => this.gameView(30), !this.free && this.gameAlt === 30),
       el('small', '', 'Drag to go round them, wheel to go in and out. H hides these boxes.'),

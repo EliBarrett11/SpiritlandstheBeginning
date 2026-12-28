@@ -11335,7 +11335,7 @@ export class Units {
     }
   }
 
-  /** Step 197: the hand-to-hand blows that landed in the last second (tick, striker, struck, a shove), for drawing only: no rule reads it. */
+  /** Step 198: the hand-to-hand blows that landed in the last second (tick, striker, struck, a shove), for drawing only: no rule reads it. */
   readonly struck: { at: number; from: number; to: number; shove: boolean }[] = [];
 
   /** Blows that land this tick (if the target is still in reach). */

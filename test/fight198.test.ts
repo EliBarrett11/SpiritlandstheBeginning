@@ -1,0 +1,73 @@
+// Step 198: Kin against Kin: every blow meets the body and is answered; what is drawn of it changes no rule.
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { BLOWS, GROUND_BLOWS, STRIKES, blowOf, hurtBy } from '../src/render/brawl';
+import { PEOPLE_CLIPS, clipSeconds, type ClipsFile } from '../src/render/peopleClips';
+import { COMBAT } from '../src/sim/economy';
+import { World } from '../src/sim/world';
+import { FLYING, ROLE_KIN, ROLE_SHIELD } from '../src/sim/units';
+
+describe('Step 198: the blows of the Kin', () => {
+  it('each one knows where it meets the other, and what it does to them', () => {
+    for (const [c] of [...BLOWS[ROLE_KIN], ...GROUND_BLOWS[ROLE_KIN]]) {
+      expect(STRIKES[c], c).toBeDefined();
+      expect(PEOPLE_CLIPS).toContain(hurtBy(c));
+    }
+    expect(new Set(BLOWS[ROLE_KIN].map(([c]) => hurtBy(c))).size).toBe(4);
+  });
+  it('strikes down at one on the ground, and only then; the others as ever', () => {
+    for (let t = 0; t < 400; t += 13) {
+      expect(STRIKES[blowOf(ROLE_KIN, 5, t, false, '', 'lying')]?.ground).toBe(true);
+      expect(STRIKES[blowOf(ROLE_KIN, 5, t, false)]?.ground).toBeUndefined();
+      expect(blowOf(ROLE_SHIELD, 5, t, false, '', 'lying')).toBe(blowOf(ROLE_SHIELD, 5, t, false));
+    }
+  });
+  it('the rules say which blows landed: each one costs health or comes with a shove', () => {
+    const w = new World(3);
+    const c = w.units.villagePos(0);
+    w.issue({ kind: 'spawnArmy', village: 0, role: 0, count: 1, at: c });
+    w.issue({ kind: 'spawnArmy', village: 1, role: 0, count: 1, at: c });
+    w.step();
+    const [a, b] = w.units.list.slice(-2);
+    w.issue({ kind: 'attack', ids: [a.id], unit: b.id, building: 0 });
+    w.issue({ kind: 'attack', ids: [b.id], unit: a.id, building: 0 });
+    let blows = 0, lost = 0;
+    const hp = [a.hp, b.hp];
+    for (let t = 0; t < 200; t++) {
+      w.step();
+      const now = w.units.struck.filter((h) => h.at === w.units.struck.at(-1)?.at && h.at >= w.tick - 1);
+      for (const [k, u] of [a, b].entries()) {
+        if (u.hp < hp[k] && u.state !== FLYING) {
+          lost++;
+          expect(now.some((h) => h.to === u.id)).toBe(true);
+        }
+        hp[k] = u.hp;
+      }
+      blows += now.length;
+      expect(w.units.struck.length).toBeLessThan(60);
+    }
+    expect(lost).toBeGreaterThan(3);
+    expect(blows).toBeGreaterThanOrEqual(lost);
+  }, 60000);
+});
+
+const load = (who: string): ClipsFile | null => (existsSync(`public/people/${who}_clips.json`) ? JSON.parse(readFileSync(`public/people/${who}_clips.json`, 'utf8')) : null);
+const files = [load('man'), load('woman')];
+describe.skipIf(!files[0]?.clips['kin-combo'] || !files[1]?.clips['kin-combo'])('Step 198: the clips', () => {
+  it('new blows land with the damage; every reaction is quick and ends back on guard', () => {
+    for (const F of files) {
+      for (const c of ['kin-combo', 'kin-upper', 'kin-stomp', 'kin-pound']) expect(F!.clips[c].prop!.hit! / F!.clips[c].fps, c).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);
+      const G = F!.clips['kin-guard'];
+      for (const c of ['kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut']) {
+        const C = F!.clips[c], last = C.frames - 1;
+        expect(clipSeconds(C), c).toBeLessThan(0.9);
+        for (const b of ['spine_03', 'thigh_l', 'upperarm_r']) {
+          const k = F!.bones.indexOf(b);
+          let d = 0;
+          for (let x = 0; x < 4; x++) d += C.q[k][4 * last + x] * G.q[k][x];
+          expect(2 * Math.acos(Math.min(1, Math.abs(d))), `${c} ${b}`).toBeLessThan(0.12);
+        }
+      }
+    }
+  });
+});
