@@ -633,7 +633,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 /** Step 198: who steps into their blows, keeps a distance on guard and shows each hit. */
 /** Step 198: under a chant: how long the knees take to give, and how long before it wins them they start to rise (s). */
 const HEED_SINK = 1.5, HEED_UP = 1.5, HEED_UP_WARRIOR = 1.15;
-const heldBy = (role: number): string => (role === ROLE_SHIELD ? '-shield' : role === ROLE_SHADE ? '-shade' : '');
+const heldBy = (role: number): string => (role === ROLE_SHIELD ? '-shield' : role === ROLE_SHADE ? '-shade' : role === ROLE_EMBER ? '-ember' : '');
 /** Step 198: how long after a fireball met their shield they are back where the rules have them (s). */
 const BRACE_END = 1.7;
 const MELEE = (role: number): boolean => role === ROLE_KIN || role === ROLE_SHIELD || role === ROLE_SHADE || role === ROLE_SINGER || role === ROLE_EMBER;
@@ -2209,7 +2209,13 @@ export class KinView {
     const low = this.isNew(p) && p.ust === ALIVE && !p.ov && !p.inFight && p.guardTo <= this.lookClock && p.speed < 0.3 ? 0.6 : 1;
     // Step 198: knocked down, the fire goes out; back on their feet in a fight it is lit again, and quickly.
     if (p.drawRole === ROLE_EMBER && p.inFight && p.ust === ALIVE && !p.tumble) p.fireWant = 1;
-    p.fire += (p.fireWant * low - p.fire) * Math.min(1, dt * (p.inFight ? 3 : 1.4));
+    // Step 198: under a chant it burns down to embers in their hands; they blow it up again once, and as it wins them it flares.
+    let want = p.fireWant * low;
+    if (p.drawRole === ROLE_EMBER && p.heed >= 0 && this.isNew(p)) {
+      const k = (p.heed - HEED_SINK) % 6.4;
+      want = p.ov?.as?.startsWith('heed-rise') ? 1.15 : k > 3.5 && k < 4.4 ? 0.95 : Math.max(0.3, 0.8 - p.heed * 0.1);
+    }
+    p.fire += (want - p.fire) * Math.min(1, dt * (p.inFight || p.heed >= 0 ? 3 : 1.4));
     // Step 198: the fire leaves the hands with the throw (0.5 s in), and grows back in them.
     if (p.ov?.fight === undefined && p.ov && p.ov.t > 0.5 && p.ov.t < 0.72 && p.foeId && /^ember-(hurl|over|sweep)$/.test(p.ov.as ?? '')) p.fire = 0;
     const near = p.feet.distanceTo(cam) < 90 && p.ust === ALIVE;
