@@ -1421,7 +1421,7 @@ async function boot(): Promise<void> {
     skyHere = thunder > 0.4 ? 'storm' : falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
   };
   const focusAt = [0, 0, 0];
-  /** Step 196: the land and the air where the camera looks, and the fires burning, for the sound. */
+  /** Step 197: the land and the air where the camera looks, and the fires burning, for the sound. */
   let airNow = { here: weatherShare([0, 1, 0]), sunUp: 1, rain: 0, drift: 0, storm: 0 };
   let firesNow: readonly { x: number; y: number; z: number }[] = [];
   /** Step 109: what falls where the camera looks, in a word for the badge (null: nothing). */
@@ -1536,7 +1536,7 @@ async function boot(): Promise<void> {
       combatUi.ping(d.multiplyScalar(R + heightField.groundDir(d.x, d.y, d.z)), performance.now() / 1000);
     },
   );
-  // Step 196: the world's sounds follow the camera: its height, the land, water, weather, light and fires there.
+  // Step 197: the world's sounds follow the camera: its height, the land, water, weather, light and fires there.
   budget.register('Sound', 0.05);
   const hearing = new Hearing(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z)), rightV = new THREE.Vector3();
   let soundAt = -1e9;
@@ -2109,7 +2109,7 @@ async function boot(): Promise<void> {
     /** Step 160, tools: the online match (its Lockstep, the game it feeds), or null. */
     online: net && { net, game: () => netGame, screens: () => screens, match: netMatch },
     /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
-    /** Step 196, tools: what is heard. */
+    /** Step 197, tools: what is heard. */
     sound: () => sound.info,
     /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
     match: {

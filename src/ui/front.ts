@@ -65,7 +65,7 @@ export function runFront(): Promise<void> {
     root.append(menu);
     document.body.append(root);
     showVersion();
-    // Step 196: sound from the title on.
+    // Step 197: sound from the title on.
     sound.start();
 
     /** On to the game, with this address. */

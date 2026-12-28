@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 196: the sound of the world, and music that never repeats (2026-12-28)
+## Step 197: the sound of the world, and music that never repeats (2026-12-28)
 
 Elliott on the ten tracks of step 192, after playing with them: not what was needed; something calm "that fits the vibe and atmosphere, but also doesn't take focus away from the player", the same for everyone, not repeating. On six lofi samples: "more like a tribal lounge than a natural ambience". On a demo of two quiet layers (https://claude.ai/artifact/QQCLYgZp4a2EQhnUWC5wpk): "I'm also really enjoying this background sound demo, this is way better than what we previously made, I love that." This step puts those two layers in the game in place of the ten tracks. The rules did not change, so saves go on.
 
@@ -15,7 +15,7 @@ Elliott on the ten tracks of step 192, after playing with them: not what was nee
 - **Settings** (title and match): Sound on or off, "The world" and "Music", each 70% at first, which is the loudness of the demo.
 - **Room on the site:** 939 MB before joining step 195; the ten tracks took 16 MB more.
 
-**Tests:** 1,246 of 1,247 passed in the main run on Elliott's PC. The one that missed is a speed limit in `wood.test.ts` (7.0 ms a tick against 6), run while two browser checks were going. New: `test/sound196.test.ts` and `npm run check:sound`, which passed for the title, home by day and night, the shore, from high above and silence at 0, on the PC's weak graphics chip. On that chip the arena page also reported a lost graphics device while another Ultra match was open beside it; every page asked only for files the site has.
+**Tests:** 1,246 of 1,247 passed in the main run on Elliott's PC. The one that missed is a speed limit in `wood.test.ts` (7.0 ms a tick against 6), run while two browser checks were going. New: `test/sound197.test.ts` and `npm run check:sound`, which passed for the title, home by day and night, the shore, from high above and silence at 0, on the PC's weak graphics chip. On that chip the arena page also reported a lost graphics device while another Ultra match was open beside it; every page asked only for files the site has.
 **Perf:** the camera's place is looked at 3 times a second (budget "Sound", 0.05 ms). `npm run perf` was not run: nothing drawn has changed.
 
 **Not done:** the sounds of actions and events (chopping, spells, fights): the next step. How it sounds was checked by measurement only.

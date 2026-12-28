@@ -1,4 +1,4 @@
-/** step 196: what is heard where the camera looks, the music that never repeats, and that every sound is there. */
+/** step 197: what is heard where the camera looks, the music that never repeats, and that every sound is there. */
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { nearest } from '../src/render/hearing';
@@ -9,7 +9,7 @@ const at = (p: Partial<Place> = {}): Place => ({ ...TITLE, ...p });
 const HERE = { near: 1, pan: 0 };
 const seeded = (n: number) => () => { n = (n * 1103515245 + 12345) % 2147483648; return n / 2147483648; };
 
-describe('step 196: the world', () => {
+describe('step 197: the world', () => {
   it('has a file for every sound, and all of them are small', () => {
     const want = [...BEDS, ...CALL_KINDS.flatMap((k) => Array.from({ length: CALLS[k].files }, (_, i) => `${k}${i + 1}`)), ...TONES.map((t) => `tone${t}`),
       ...Array.from({ length: FLUTES }, (_, i) => `flute${i + 1}`), ...Array.from({ length: DRUMS }, (_, i) => `drum${i + 1}`)].map((n) => `${n}.mp3`);
@@ -76,7 +76,7 @@ describe('step 196: the world', () => {
   });
 });
 
-describe('step 196: the music', () => {
+describe('step 197: the music', () => {
   it('comes and goes, and never the same way twice in two hours', () => {
     const rand = seeded(7), heard: number[] = [], seen = new Set<string>();
     let t = 0, quiet = 0, n = 0;

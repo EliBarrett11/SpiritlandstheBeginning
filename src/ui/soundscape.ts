@@ -1,5 +1,5 @@
 /**
- * Step 196: what the player hears of the world and of the music, as plain numbers (pure, tested; sound.ts plays it).
+ * Step 197: what the player hears of the world and of the music, as plain numbers (pure, tested; sound.ts plays it).
  *
  * Two quiet layers under the game's own sounds. The WORLD: beds that go on (wind, water, rain, fire, insects) and calls
  * now and then (birds, frogs, waves, thunder), by what is where the camera looks. The MUSIC: long low tones, a few notes

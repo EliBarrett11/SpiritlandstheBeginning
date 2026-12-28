@@ -34,7 +34,7 @@ async function title() {
   await p.locator('[data-sound="musicLevel"]').waitFor();
   await p.waitForTimeout(3000);
   ok(p.sounds.includes('breeze.mp3'), `the title has the plains' sound (${p.sounds.join(', ')})`);
-  await p.screenshot({ path: process.env.SHOT ?? 'docs/shots/step-196/settings-title.png' });
+  await p.screenshot({ path: process.env.SHOT ?? 'docs/shots/step-197/settings-title.png' });
   await p.getByLabel('Sound', { exact: false }).first().uncheck();
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem('spiritlands.settings.v1')).sound === false), 'the switch is saved');
   await p.context().close();
