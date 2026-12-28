@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
 
-export const PORT = 4173;
+export const PORT = Number(process.env.PORT ?? 4173);
 export const BASE_URL = `http://localhost:${PORT}/SpiritlandstheBeginning/`;
 export const VIEWPORT = { width: 2560, height: 1440 };
 
