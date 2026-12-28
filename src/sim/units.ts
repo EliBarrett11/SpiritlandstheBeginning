@@ -6453,13 +6453,22 @@ export class Units {
     return jobs.some((j) => this.stockFor(u, v, j.st, j.what, true));
   }
 
+  /** The tree to chop for a store, looked up again after treeEvery ticks or when it has no room left (as siteTree). */
+  private storeTree(st: Store): number {
+    const k = this.treeCache.get(-st.id);
+    if (k && this.tickNo - k[0] < BUILD.treeEvery && (k[1] < 0 || (this.woods.hasWork(k[1]) && this.woods.room(k[1]) && !this.badTree(k[1])))) return k[1];
+    const t = this.treeFor(st.drop, unitsFromCm(BUILD.chopForSiteCm));
+    this.treeCache.set(-st.id, [this.tickNo, t]);
+    return t;
+  }
+
   /** Sends u to gather or chop for one store, if it has room and there is something near it. `spare`: without picking a grove bare. */
   private stockFor(u: Unit, v: number, st: Store, what: number, spare: boolean): boolean {
     if (what === CARRY_FOOD) {
       if (!this.foodSpace(st) || !this.goFood(u, this.nearFood(u, v, st, spare))) return false;
     } else {
       if ((this.woods.pile.get(st.id) ?? 0) >= FOOD.woodFull) return false;
-      const t = this.treeFor(st.drop, unitsFromCm(BUILD.chopForSiteCm));
+      const t = this.storeTree(st);
       if (t < 0) return false;
       this.clearWork(u, false);
       this.stopAct(u);

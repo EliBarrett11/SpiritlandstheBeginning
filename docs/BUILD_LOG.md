@@ -4,6 +4,31 @@ Newest entry at the top.
 
 ---
 
+## Step 203: the Storehouses' work, wood trade and dirt trails (2026-12-28)
+
+Part 3 of the homes, food and outposts design. Elliott: at least one Kin on food before wood by itself, idle Kin stock both, and a dirt trail where trade runs between Storehouses.
+
+- **Kin at a Storehouse:** at each one the first free Kin gathers food, the second chops wood. The others do the village's building first, then fill whatever its stores are shortest of, until both are full (100 baskets, 50 logs). They never pick a grove so bare that it grows back slowly. A log goes to the store it was cut for.
+- **Settings, "Kin work":** a new first step, "both stores kept full", which every match starts with. The other steps are as before.
+- **Trade carries wood too:** to where homes stand and building goes on, until that store is full. One route can take both. Pairs of Storehouses with no way between them on foot are left alone. A route the player sets up stays the player's.
+- **Trails** (`src/render/trails.ts`; the rules keep them in `Food.trails`): the first carrier's way becomes a footpath in the ground, through the same mask as the earth round the buildings, so grass and plants follow it. Each load wears it deeper; unused, it fades in at most 10 minutes. The ground is only redone when one of four depths is passed. Another tribe's trail is drawn as last seen, so an enemy's can be followed.
+
+**The pace** (scripted player, limit 150, 40% warriors, seeds 1 to 3): 84 to 90 people at minute 15 and 109 to 117 at 20 (step 201: 72 to 78 and 96 to 103). **Rivals:** Hard ahead of Easy on 6 of 6 maps in 25 minutes.
+
+- **The Hut's tooltip** still gave the old sizes; it now says 5, 8 and 12, for everyone.
+
+**Ends older saved matches.**
+
+**Tests:** 1,264 of 1,265 passed in the main run. The miss, `spiritcallerU10` (her strut's speed), fails the same on v201: it only runs where the private people files are, and the clip there is faster than the test allows. After that run finding trees was made cheaper and the Hut's tooltip corrected; the tests of those parts passed again. The three worst-tick tests miss on the cloud machine, as at every step, by as much as v201. The build passes. Changed for the new rules: `food144`. New: `test/stores203.test.ts`, `test/trails203.test.ts`.
+
+**Cost:** two villages of 110 Kin each: the mean rules step is 2.8 ms on the cloud machine, against 2.3 in step 201, as more people are at work and on the move.
+
+**Looked at:** the trail's ground mask drawn from above between two real Storehouses (`docs/shots/step-203/trail-mask.png`, fresh above, well worn below). Not in the running game: it did not finish loading in the cloud machine's browser in three tries.
+
+**Time (minutes, about):** reading and design 6, coding 8, pace and rivals 12, trying to load the game 20 (wasted), tests 20.
+
+---
+
 ## Step 201: food and spirit for homes (2026-12-28)
 
 Part 2 of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4stAfoFX6aSXJ972u). Elliott: "I love your idea for Mana and especially as a purpose for building campfires"; food should matter more.
