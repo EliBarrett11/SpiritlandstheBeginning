@@ -262,7 +262,7 @@ describe('Step 152: the Spiritcaller', () => {
 });
 
 describe('Step 152: Huts', () => {
-  it('Kin sent inside come out when a raider comes, fight, and go back in', () => {
+  it('Kin sent inside stay in shelter when a raider comes near (step 205: they came out to fight)', () => {
     const w = matchWorld(1, 6, 0);
     const hut = w.buildings.list.find((b) => b.type === HUT)!;
     const door = w.units.info(hut).door;
@@ -272,13 +272,10 @@ describe('Step 152: Huts', () => {
     expect(kin.every((u) => u.inside)).toBe(true);
     const foe = army(w, 1, ROLE_SHADE, 1, from(door, 4, 0))[0];
     let out = 0;
-    run(w, 100, () => (out = Math.max(out, kin.filter((u) => !u.inside && u.foeU === foe.id).length)));
-    expect(out).toBe(3);
-    run(w, 700);
-    expect(foe.hp).toBeLessThanOrEqual(0);
-    const alive = kin.filter((u) => u.state === ALIVE);
-    expect(alive.length).toBeGreaterThan(0);
-    expect(alive.every((u) => u.order === ORDER_STAY)).toBe(true);
+    run(w, 100, () => (out += kin.filter((u) => !u.inside).length));
+    expect(out).toBe(0);
+    expect(foe.village).toBe(1);
+    expect(kin.every((u) => u.state === ALIVE && u.order === ORDER_STAY)).toBe(true);
   });
 
   it('idle Kin put out a burning Hut unasked, after it has taken some damage', () => {

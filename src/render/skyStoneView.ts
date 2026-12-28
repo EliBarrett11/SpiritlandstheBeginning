@@ -198,7 +198,9 @@ export class SkyStoneView {
   private readonly scaleMat: THREE.MeshStandardNodeMaterial;
   private readonly wingMat: THREE.MeshStandardNodeMaterial;
   private readonly world = new THREE.Group();
-  private readonly rocks: THREE.Mesh[] = [];
+  /** The rocks as one mesh (each was a draw in every pass: 78 a frame for their shadows alone): where each stands, and its corners. */
+  private readonly rocks: { x: number; y: number; z: number; from: number; to: number }[] = [];
+  private readonly rockMesh: THREE.Mesh;
   private readonly scorch: THREE.Mesh;
 
   constructor(
@@ -244,13 +246,14 @@ export class SkyStoneView {
     this.glow.scale.set(6, 6, 1);
     this.glow.position.y = 1.6;
     const rockMat = stoneMaterial(tex, uniform(0));
-    for (const e of ejecta(sky ? sky.point % 97 : 0)) {
-      const m = new THREE.Mesh(e.geo, rockMat);
-      m.position.set(e.x, 0, e.z);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      this.rocks.push(m);
+    const rocks = ejecta(sky ? sky.point % 97 : 0);
+    for (const e of rocks) {
+      e.geo.translate(e.x, 0, e.z);
+      const from = this.rocks.at(-1)?.to ?? 0;
+      this.rocks.push({ x: e.x, y: 0, z: e.z, from, to: from + e.geo.attributes.position.count });
     }
+    this.rockMesh = new THREE.Mesh(mergeGeometries(rocks.map((e) => e.geo))!, rockMat);
+    this.rockMesh.castShadow = this.rockMesh.receiveShadow = true;
     // Scorched, ashy ground in and round the crater, rays of it thrown outward, fading ragged into the grass.
     const scm = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     scm.polygonOffset = true;
@@ -267,7 +270,7 @@ export class SkyStoneView {
     const pg = new THREE.CylinderGeometry(2.4, 2.4, 5, 12);
     pg.translate(0, 1.6, 0);
     this.pick = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ visible: false }));
-    this.group.add(this.scorch, this.egg, ...this.shells, this.glow, ...this.rocks, this.pick);
+    this.group.add(this.scorch, this.egg, ...this.shells, this.glow, this.rockMesh, this.pick);
     // The Starwyrm: dark scales, veins of star-fire, a faint glow from within.
     this.scaleMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, metalness: 0 });
     const sp: N = positionLocal;
@@ -305,7 +308,19 @@ export class SkyStoneView {
     sp.needsUpdate = true;
     this.scorch.geometry.computeVertexNormals();
     this.scorch.geometry.computeBoundingSphere();
-    for (const m of this.rocks) m.position.y = toGround(m.position.x, m.position.z, 0.05);
+    const rp = this.rockMesh.geometry.attributes.position as THREE.BufferAttribute;
+    let moved = false;
+    for (const r of this.rocks) {
+      const y = toGround(r.x, r.z, 0.05);
+      if (y === r.y) continue;
+      for (let k = r.from; k < r.to; k++) rp.setY(k, rp.getY(k) + y - r.y);
+      r.y = y;
+      moved = true;
+    }
+    if (moved) {
+      rp.needsUpdate = true;
+      this.rockMesh.geometry.computeBoundingSphere();
+    }
   }
 
   /** Whether a screen point is on the Sky Stone (while it can still be cracked). */

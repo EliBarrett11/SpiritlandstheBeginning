@@ -16,6 +16,7 @@ import { Vision, VISION, type Eye, type Glow } from './vision';
 import { Night, NIGHT, nightSight } from './night';
 import { CAMPFIRE, CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
 import { ALIVE, CALLER, ROLE_KIN, ROLE_SHADE, ROLE_WANDERER, type Unit } from './units';
+import { HOME_WAR } from './economy';
 import { SCOUT } from './scouting';
 import { DESERT_RULES, SINGING_DUNE } from './desert';
 import { MIRE_RULES } from './mire';
@@ -219,7 +220,10 @@ export class World {
         if (cmd.popCap !== undefined) this.units.popCap = Math.max(1, cmd.popCap | 0);
         this.night.on = !!cmd.night;
         this.units.seenBy = cmd.night ? (tribe, point) => this.vision.sees(tribe, point) : null;
-        if (cmd.food) this.units.placeGroves(cmd.villages);
+        if (cmd.food) {
+          const at = (l: { count: number; pos: Int32Array }): [number, number, number][] => Array.from({ length: l.count }, (_, k): [number, number, number] => [l.pos[k * 3], l.pos[k * 3 + 1], l.pos[k * 3 + 2]]);
+          this.units.placeGroves(cmd.villages, [...at(this.bones), ...at(this.blowholes)]);
+        }
         if (cmd.wild) this.wild.start(cmd.wild, this.units, this.match, this.buildings);
         if (cmd.weather) this.weather.start(cmd.weather, cmd.villages.map((v) => ({ village: v, site: this.terrain.villages[v] })), this.tick);
       }
@@ -263,7 +267,8 @@ export class World {
           continue;
         }
       }
-      let sight: number = this.baseSightM(u);
+      // Step 205: a Shade guarding a home sees from it as from a tower.
+      let sight: number = u.role === ROLE_SHADE && this.units.guardsHome(u) ? HOME_WAR.sightM : this.baseSightM(u);
       // Step 81: open desert: people standing on it see further.
       // (Step 87: much further from the Singing Dune's crest.)
       if (this.units.dry[u.point] === 3) sight = Math.trunc((sight * SINGING_DUNE.sightPct) / 100);

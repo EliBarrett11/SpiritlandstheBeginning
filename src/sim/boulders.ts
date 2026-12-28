@@ -73,6 +73,7 @@ export interface BoulderList {
 }
 
 export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig', 'termite tower', 'ice', 'ice spike', 'bog oak', 'obsidian spire', 'lava tube', 'rock stack', 'wind-carved boulder', 'perch fang', 'leviathan rib', 'leviathan skull', 'great shell', 'tide pool'] as const;
+export const KIND_FOREST = 4;
 export const KIND_TOR = 5;
 export const KIND_ERRATIC = 6;
 export const KIND_HOODOO = 7;

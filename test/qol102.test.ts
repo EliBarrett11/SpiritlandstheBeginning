@@ -225,9 +225,11 @@ describe('step 102: lodges and village work', () => {
 
       if (woodPct) {
         expect(w.units.logsCut[0]).toBeGreaterThan(8);
-        expect(most).toBe(5);
-        // The rest are free for other work (step 130: here some build a Hut that grows) or at home.
-        expect(w.units.list.filter((u) => u.order === ORDER_CHOP).length).toBeLessThanOrEqual(5);
+        // Half of them, and half of those born meanwhile (step 196); the rest are free for other work or at home.
+        const half = Math.ceil(w.units.kinPop[0] / 2);
+        expect(most).toBeGreaterThanOrEqual(5);
+        expect(most).toBeLessThanOrEqual(half);
+        expect(w.units.list.filter((u) => u.order === ORDER_CHOP).length).toBeLessThanOrEqual(half);
       } else expect(most).toBe(0);
     }
   });

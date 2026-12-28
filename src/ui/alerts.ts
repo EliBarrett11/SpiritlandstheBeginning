@@ -28,7 +28,7 @@ type V3 = [number, number, number];
 
 /** Step 194: the sign beside a note, by what it speaks of. */
 const SIGNS: readonly [RegExp, string][] = [
-  [/homes|births/i, ICON_HUT], [/food|hungry/i, ICON_FOOD], [/canoe/i, ICON_CANOE], [/balloon/i, ICON_BALLOON], [/under attack|has fallen/i, ICON_ATTACK],
+  [/homes?\b|births/i, ICON_HUT], [/food|hungry/i, ICON_FOOD], [/canoe/i, ICON_CANOE], [/balloon/i, ICON_BALLOON], [/under attack|has fallen/i, ICON_ATTACK],
   [/shieldbearer/i, ICON_SHIELD], [/emberthrower/i, ICON_EMBER], [/truthsinger/i, ICON_SINGER], [/shade|stolen/i, ICON_SHADE], [/night/i, ICON_TIME],
   [/spiritcaller|mana|sky stone|starwyrm/i, ICON_MANA],
 ];
@@ -45,6 +45,8 @@ const KIND_NAME = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade'
 export class AlertFeed {
   readonly el = document.createElement('div');
   private readonly notes: Note[] = [];
+  /** Step 198: told of each note as it comes up (its sound). */
+  heard: ((kind: 'attack' | 'good' | 'caller' | 'spell') => void) | null = null;
   private last: Note | null = null;
   private lastCheck = 0;
   private readonly attackAt: { at: V3; t: number }[] = [];
@@ -116,6 +118,7 @@ export class AlertFeed {
   }
 
   private add(text: string, at: readonly number[], kind: 'attack' | 'good' | 'caller' | 'spell', now: number): void {
+    this.heard?.(kind);
     const el = document.createElement('button');
     el.className = `strap alert-note alert-${kind}`;
     // Step 194: the news in large letters, what follows a colon under it, and a sign of what it is about.
@@ -198,7 +201,7 @@ export class AlertFeed {
       this.foodSoon = true;
       if (!foodInReach(this.world, me)) this.add('Your tribe will soon need food: build a Storehouse by fruit', at, 'caller', now);
     }
-    if (hungry && !this.wasHungry) this.add(`Your tribe is hungry: fewer births and less mana`, at, 'attack', now);
+    if (hungry && !this.wasHungry) this.add(`Your tribe is hungry: fewer children and less mana`, at, 'attack', now);
     else if (!hungry && this.wasHungry) this.add('Your tribe has food again', at, 'good', now);
     else if (!hungry && U.mouths(me) > 0 && foodInReach(this.world, me) && U.foodLasts(me) < 1200 && T - this.foodLowAt > 3000) {
       this.foodLowAt = T;
@@ -228,8 +231,8 @@ export class AlertFeed {
     this.homesTold = s;
     this.homesAt = T;
     const at = this.world.units.villagePos(me);
-    if (s === 'nearly') this.add('Homes nearly full: build a Hut, or births will stop', at, 'caller', now);
-    else this.add('Every home is taken, births have stopped: build a Hut', at, 'attack', now);
+    if (s === 'nearly') this.add('Homes nearly full: build a Hut, or no more children will come', at, 'caller', now);
+    else this.add('Every home is full, so no children come: build a Hut', at, 'attack', now);
   }
 
   /** Step 157: night falls on your village: everyone sees less far. */

@@ -99,8 +99,9 @@ describe('step 146: herds', () => {
     expect(Herds.meat(h)).toBe(HERD.baskets);
     expect(h.at).not.toBe(at);
     let most = 0;
-    run(w, 750, () => { most = Math.max(most, w.units.foodOf(0)); expect(h.hunters.length).toBeLessThanOrEqual(HERD.hunters); });
+    for (let k = 0; k < 750 && F.picked[0] < HERD.baskets; k++) w.step();
     expect(F.picked[0]).toBe(HERD.baskets);
+    run(w, 200, () => { most = Math.max(most, w.units.foodOf(0)); expect(h.hunters.length).toBeLessThanOrEqual(HERD.hunters); });
     expect(most).toBeGreaterThanOrEqual(HERD.baskets - 2);
   });
 

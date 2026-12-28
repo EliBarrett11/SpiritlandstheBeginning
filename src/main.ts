@@ -51,8 +51,10 @@ import { MapMarkers, MARK_FOOD, MARK_GOODS, MARK_HERD, MARK_SKY, TRIBE_MARK } fr
 import { HerdMemory } from './ui/herdMemory';
 import { HoverShape, logsTarget, treeTarget, type HoverTarget } from './render/hoverShape';
 import { AlertFeed } from './ui/alerts';
-import { music } from './ui/music';
-import { fightSize, within } from './ui/musicMatch';
+import { sound } from './ui/sound';
+import { Happenings } from './render/happenings';
+import { Hearing } from './render/hearing';
+import { type EffectName, reach } from './ui/effects';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
@@ -78,7 +80,7 @@ import { wearTribe } from './ui/banners';
 import { applyFit } from './ui/fit';
 import { foodLow } from './ui/hud';
 import { dayText, MapPanel } from './ui/mapPanel';
-import { fillHuts, homesState, personMark } from './ui/markInfo';
+import { homesInReach, homesState, personMark } from './ui/markInfo';
 import { StockSigns, WorldMarks, type MarkWant, type StockSign } from './ui/marks';
 import { loading } from './ui/loading';
 import { clockOf, MatchScreens } from './ui/matchScreens';
@@ -103,7 +105,7 @@ import { MAX_CLOSE, KIN_LOD_DIST } from './render/kin';
 import { MID_END } from './render/trees';
 import { DummyView } from './render/dummies';
 import { T_FALLEN, T_FULL } from './sim/wood';
-import { DOCK, BALLOON_HUT, DESTROYED, STOREHOUSE } from './sim/buildings';
+import { CAMPFIRE, CIRCLE, DOCK, BALLOON_HUT, DESTROYED, STOREHOUSE } from './sim/buildings';
 import { HUT, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setAshAt, setEmberAt, setStoneAt, setSaltAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
@@ -153,10 +155,11 @@ import { BuildingView, SHADOW_LAYER, CANOE_T, BALLOON_T, type HutTarget } from '
 import { VesselView } from './render/vesselView';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
-import { BUILD, FOOD } from './sim/economy';
+import { BUILD, EASE, FOOD } from './sim/economy';
 import { FED_HUNGRY } from './sim/food';
 import { SecretCards } from './ui/secrets';
-import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, type Unit } from './sim/units';
+import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, onSphere, type Unit } from './sim/units';
+import { TrailGround } from './render/trails';
 import { WILD_NORMAL } from './sim/wild';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, setHutClock, spawnHuts, toNextStage } from './render/hutGame';
@@ -515,6 +518,9 @@ async function boot(): Promise<void> {
   let layoutSeen = 0;
   // Step 9b: plots levelled step by step by their builders: the ground is redone at most every 1.5 s, round those plots.
   let editsSeen = 0, groundAt = 0, birthSeen = 0, groundBooted = false;
+  /** Step 203: trade trails worn into the ground: when last looked at, and whether they have to be drawn anew. */
+  const trails = new TrailGround();
+  let trailsAt = 0, trailsNew = false;
   const birthAt = new THREE.Vector3();
   const spotById = new Map<number, { x: number; y: number; z: number; r: number }>();
   const groundRedoLog: { ms: number; region: boolean; layout: boolean; spots?: number; t: number }[] = [];
@@ -914,6 +920,12 @@ async function boot(): Promise<void> {
   scene.add(towerRings.mesh);
   const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, hoverRing, renderer.domElement, settingsMenu);
   build.reach = towerRings;
+  // Step 196: a figure on a home: the camera goes to that person, chosen when it is yours.
+  build.flyToPerson = (u) => {
+    kin.selected.clear();
+    kin.selected.add(u.id);
+    cam.rig.flyTo(new THREE.Vector3(u.p[0], u.p[1], u.p[2]).normalize());
+  };
   // Step 133: other tribes' buildings once found; what the mouse says over the Sky Stone; the card of what was clicked.
   build.known = (b) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, world.units.graph.idOf[b.face][pointIndex(b.i, b.j)]);
   build.siteNote = (x, y) => {
@@ -951,9 +963,16 @@ async function boot(): Promise<void> {
     for (const [id, h] of herdMemory.sights) sources.push({ id: `h${id}`, p: h.p, food: -1, herd: true, near: near(h.p) });
   };
   build.tipMore = () => {
-    if (!sources) return '';
+    // Step 201: the homes a fire or a Storehouse here would serve.
+    const t = build.placeType, g = ghost.last;
+    let homes = '';
+    if (build.placing && g && (t === STOREHOUSE || t === CAMPFIRE || t === CIRCLE)) {
+      const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, n = homesInReach(world, PLAYER_VILLAGE, [G.pos[k], G.pos[k + 1], G.pos[k + 2]]);
+      homes = ` · ${n || 'no'} ${n === 1 ? 'home' : 'homes'} in reach`;
+    }
+    if (!sources) return homes;
     const n = sources.filter((q) => q.near).length;
-    return ` · ${n ? `${n} food ${n === 1 ? 'source' : 'sources'} in reach` : 'no food in reach'}`;
+    return ` · ${n ? `${n} food ${n === 1 ? 'source' : 'sources'} in reach` : 'no food in reach'}${homes}`;
   };
   const secretCards = new SecretCards(world, TRIBE_MARK);
   if (viewMode || unitView) secretCards.el.style.display = 'none';
@@ -992,7 +1011,7 @@ async function boot(): Promise<void> {
     towerAt: (x: number, y: number) => build.towerAt(x, y),
     homeAt: (x: number, y: number) => {
       const b = build.homeAt(x, y);
-      return b && { id: b.id, beds: world.units.bedsOf(b) };
+      return b && { id: b.id, beds: world.units.capOf(b) };
     },
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
     circleAt: (x: number, y: number) => build.circleAt(x, y),
@@ -1135,11 +1154,22 @@ async function boot(): Promise<void> {
     return S && S.hatchedAt < 0 && (!fogMap || world.vision.knows(playerTribe, S.point)) ? S.p : null;
   };
   const markedIds = (): Set<number> => new Set(world.units.marks.flatMap((m) => (m.tribe === PLAYER_VILLAGE % 4 ? m.ids : [])));
+  // (Everyone by id, made once a tick: the markers ask for each person every frame, and byId walks the whole list.)
+  const unitOf = new Map<number, (typeof world.units.list)[number]>();
+  let unitOfTick = -1;
+  const quickUnit = (id: number): (typeof world.units.list)[number] | undefined => {
+    if (unitOfTick !== world.tick || unitOf.size !== world.units.list.length) {
+      unitOfTick = world.tick;
+      unitOf.clear();
+      for (const u of world.units.list) unitOf.set(u.id, u);
+    }
+    return unitOf.get(id);
+  };
   const mapMarkers = new MapMarkers({
     people: () => kin.screenPositions(cam.camera, innerWidth, innerHeight),
     callers: () => callers.screenPositions(cam.camera, innerWidth, innerHeight),
     look: (id) => {
-      const u = world.units.byId(id);
+      const u = quickUnit(id);
       if (!u) return null;
       const mine = u.village === PLAYER_VILLAGE;
       if (u.role === ROLE_WANDERER) return { tribe: -1, role: 0, mine: false, caller: false };
@@ -1419,6 +1449,7 @@ async function boot(): Promise<void> {
     leafView?.update(upV, alt, about.leaves, uWind.value, sunUp, dt);
     peakView?.update(upV, alt, about.cap, uWind.value, sunUp, dt);
     mireRain = falls * here.mire;
+    airNow = { here, sunUp, rain, drift: Math.min(1, snow + sand + ash), storm: thunder };
     stormView.update(frontsNow, upV, cam.camera.position, sunV, sunUp, settings.lightning && !gfx.simple, dt);
     // Steam rises off the jungle once its rain has passed; dust devils spin over clear, warm desert.
     const steam = here.jungle * Math.max(0, (frontsNow.length ? wetAt(frontsNow, focus) : 0) - rain);
@@ -1432,6 +1463,9 @@ async function boot(): Promise<void> {
     skyHere = thunder > 0.4 ? 'storm' : falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
   };
   const focusAt = [0, 0, 0];
+  /** Step 197: the land and the air where the camera looks, and the fires burning, for the sound. */
+  let airNow = { here: weatherShare([0, 1, 0]), sunUp: 1, rain: 0, drift: 0, storm: 0 };
+  let firesNow: readonly { x: number; y: number; z: number }[] = [];
   /** Step 109: what falls where the camera looks, in a word for the badge (null: nothing). */
   let skyHere: SkyState | null = null;
   /** Step 110: how much of a Mirefen front is over the spot looked at (its low fog thickens, 0..1). */
@@ -1447,6 +1481,26 @@ async function boot(): Promise<void> {
   scene.add(blessView.group);
   // Batch 6: the great spells' banner (Last Gathering, Swallowed Sun).
   const greatBanner = new GreatBanner(world);
+  // Step 204: at the start of a match the rules ease the slopes round the food and take loose boulders away there.
+  let easedShown = false;
+  const showEasedGround = (): void => {
+    if (easedShown || !world.units.easedSpots.length) return;
+    easedShown = true;
+    const r = EASE.outerCm / 100 + 6;
+    const spots = world.units.easedSpots.map((p) => {
+      const l = Math.hypot(p[0], p[1], p[2]), h = R + heightField.groundDir(p[0] / l, p[1] / l, p[2] / l);
+      return { x: (p[0] / l) * h, y: (p[1] / l) * h, z: (p[2] / l) * h, r };
+    });
+    terrain.refresh(world.buildings.plotPoints, trails.withSites(hutSites(world)), spots);
+    for (const s of spots) {
+      trees.reground(s.x, s.y, s.z, s.r);
+      rocks.reground(s.x, s.y, s.z, s.r, (a, b, c) => heightField.groundDir(a, b, c));
+      ground.invalidate(s.x, s.y, s.z, s.r);
+      rocks.invalidate(s.x, s.y, s.z, s.r);
+    }
+    rocks.hide(world.units.clearedStones);
+    minimap?.invalidate();
+  };
   document.body.appendChild(greatBanner.el);
   const spellView = new SpellView({
     world,
@@ -1459,7 +1513,7 @@ async function boot(): Promise<void> {
       const r = Math.hypot(i1 - i0, j1 - j0) * 0.5 * ((Math.PI / 2) * R / GRID_N) + 16;
       const h = R + heightField.groundDir(d[0], d[1], d[2]);
       const spot = { x: d[0] * h, y: d[1] * h, z: d[2] * h, r };
-      terrain.refreshRegion(world.buildings.plotPoints, hutSites(world), [spot], face, i0, j0, i1, j1);
+      terrain.refreshRegion(world.buildings.plotPoints, trails.withSites(hutSites(world)), [spot], face, i0, j0, i1, j1);
       return spot;
     },
     reground: (x, y, z, r) => {
@@ -1507,10 +1561,6 @@ async function boot(): Promise<void> {
   // Step 194: what hangs under the map: the tribe, the time and weather where the camera looks (step 19), the homes.
   let homesAt = 0;
   const mapPanel = new MapPanel({
-    fill: () => {
-      for (const o of fillHuts(world, PLAYER_VILLAGE).orders) world.issue({ kind: 'enterHut', ids: o.ids, hut: o.hut });
-      homesAt = 0;
-    },
     settings: () => settingsMenu.show(!settingsMenu.open),
     pause: () => screens?.setPaused(!screens.paused),
   });
@@ -1520,12 +1570,11 @@ async function boot(): Promise<void> {
   const updateMapPanel = (t: number): void => {
     if (t - homesAt < 0.5) return;
     homesAt = t;
-    const U = world.units, v = PLAYER_VILLAGE, beds = fillHuts(world, v);
+    const U = world.units, v = PLAYER_VILLAGE;
     const food = { stored: U.foodOf(v), stores: U.storehouses(v), fed: U.food.fed[v], mouths: U.mouths(v), free: U.selfFed(), lasts: Math.trunc(U.foodLasts(v) / 600) };
     const hungry = U.food.on && food.fed === FED_HUNGRY;
     mapPanel.update({
-      tribe: v % 4, people: U.population[v] ?? 0, most: U.popCap, kin: U.kinPop[v] ?? 0, homes: U.housing[v] ?? 0, state: homesState(world, v),
-      empty: beds.empty, fillers: beds.orders.reduce((n, o) => n + o.ids.length, 0),
+      tribe: v % 4, people: U.population[v] ?? 0, most: U.popCap, homes: U.housing[v] ?? 0, state: homesState(world, v),
       food: hungry ? 'Hungry: fewer births, less mana' : U.food.on && foodLow(food) ? (food.stored ? `Food for ${food.lasts || 'less than a'} more ${food.lasts > 1 ? 'minutes' : 'minute'}` : 'No food left') : '', hungry,
     });
   };
@@ -1544,25 +1593,51 @@ async function boot(): Promise<void> {
       combatUi.ping(d.multiplyScalar(R + heightField.groundDir(d.x, d.y, d.z)), performance.now() / 1000);
     },
   );
-  // Step 192: the music follows the match: the time of day where the camera looks, fights, your Spirit Circle, the end.
-  budget.register('Music', 0.05);
-  let musicAt = -1e9;
-  const tellMusic = (now: number): void => {
-    if (now - musicAt < 500 || loading.shown || net?.replaying) return;
-    musicAt = now;
-    const F = cam.rig.focus.toArray([] as number[]), circle = world.units.circleCentreOf(PLAYER_VILLAGE), M = world.match;
-    const mine = M.sides.indexOf(PLAYER_VILLAGE), out = mine >= 0 && M.outAt[mine] >= 0;
-    music.set({
-      tribe: PLAYER_VILLAGE % 4,
-      match: true,
-      part: skyRun.frame ? dayPart(frameSun(skyRun.frame, day.hour), F, localHour(skyRun.frame, frameSun(skyRun.frame, day.hour), F)) : 'day',
-      fight: fightSize(world, PLAYER_VILLAGE, F, R, (u) => !fogMap || (world.vision.sees(PLAYER_VILLAGE % 4, u.point) && !world.units.hiddenFrom(u, PLAYER_VILLAGE % 4))),
-      circle: !!circle && cam.rig.altitude < 60 && within(circle, F, 18, R),
-      seconds: world.tick / 10,
-      end: M.winner === PLAYER_VILLAGE ? 'win' : M.endedAt >= 0 || out ? 'lose' : null,
+  // Step 197: the world's sounds follow the camera: its height, the land, water, weather, light and fires there.
+  budget.register('Sound', 0.15);
+  const hearing = new Hearing(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z)), rightV = new THREE.Vector3();
+  let soundAt = -1e9;
+  const tellSound = (now: number): void => {
+    if (now - soundAt < 300 || loading.shown || net?.replaying) return;
+    soundAt = now;
+    const w = airNow.here, others = w.sand + w.jungle + w.savanna + w.ash + w.mire * w.land + w.ember + w.stone, cold = Math.max(0, Math.min(w.snow, w.land - others));
+    sound.set({
+      altitude: cam.rig.altitude, day: Math.min(1, airNow.sunUp * 2.5), rain: airNow.rain, drift: airNow.drift, storm: airNow.storm, flashes: settings.lightning && !gfx.simple,
+      jungle: w.jungle, savanna: w.savanna, desert: w.sand, tundra: cold, mire: w.mire * w.land, ember: w.ember, stone: w.stone, ash: w.ash, plain: Math.max(0, w.land - others - cold),
+      // (A fire the player cannot see is not heard: the sound gives nothing away.)
+      ...hearing.at(cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0), firesNow.filter((f) => !fogMap || fogMap.at(f.x, f.y, f.z) > 0.9)),
     });
   };
-  if (matchMode && !viewMode && !unitView) music.start(PLAYER_VILLAGE % 4);
+  stormView.struck = () => sound.flash();
+  // Step 198: what people do and what happens, heard where it is; orders, a selection and news by themselves.
+  const soundOf = (what: EffectName, p: { x: number; y: number; z: number }): void => {
+    sound.effect(what, reach(what, ...hearing.where(p, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude));
+  };
+  const seesPlace = (p: readonly number[]): boolean => !fogMap || fogMap.at(p[0], p[1], p[2]) > 0.9;
+  const happenings = new Happenings(world, (what, p) => soundOf(what, { x: p[0], y: p[1], z: p[2] }),
+    (u) => !kin.hidden.has(u.id) && !callers.hidden.has(u.id), seesPlace,
+    (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2);
+  const heardAt = new THREE.Vector3();
+  let pickedWas = '', placedWas = -1;
+  const tellEffects = (): void => {
+    if (loading.shown || net?.replaying) return;
+    happenings.update();
+    const first = kin.selected.values().next().value, picked = `${kin.selected.size}.${first ?? ''}`;
+    if (picked !== pickedWas && first !== undefined) sound.effect('pick');
+    pickedWas = picked;
+    // (A plot of yours put down.)
+    let plots = 0;
+    for (const b of world.buildings.list) if (b.village === PLAYER_VILLAGE) plots++;
+    if (placedWas >= 0 && plots > placedWas) sound.effect('place');
+    placedWas = plots;
+  };
+  if (matchMode && !viewMode && !unitView) {
+    sound.start();
+    sound.ready();
+    kin.ordered = () => sound.effect('order');
+    kin.heard = soundOf;
+    alerts.heard = (kind) => sound.effect(kind === 'attack' ? 'warn' : kind === 'spell' ? 'omen' : kind === 'good' ? 'good' : 'note');
+  }
   // Step 133: a spell shakes the screen only where the player can see it happen.
   shakeGate.felt = (at) => (onScreen(at, cam.camera) && (!fogMap || fogMap.at(at.x, at.y, at.z) > 0.9) ? 1 : 0);
   if (viewMode || unitView) alerts.el.style.display = 'none';
@@ -2120,8 +2195,8 @@ async function boot(): Promise<void> {
     /** Step 160, tools: the online match (its Lockstep, the game it feeds), or null. */
     online: net && { net, game: () => netGame, screens: () => screens, match: netMatch },
     /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
-    /** Step 192, tools: what music plays, and why. */
-    music: () => music.info,
+    /** Step 197, tools: what is heard. */
+    sound: () => sound.info,
     /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
     match: {
       info: () => ({ sides: [...world.match.sides], outAt: [...world.match.outAt], winner: world.match.winner, endedAt: world.match.endedAt, tally: world.match.tally.map((t) => ({ ...t })), paused: screens?.paused ?? false, speed: screens?.speedX ?? 1 }),
@@ -3602,9 +3677,19 @@ async function boot(): Promise<void> {
       const B = world.buildings;
       const layoutNew = B.layoutVersion !== layoutSeen;
       const groundNew = B.edits.length !== editsSeen;
-      if (layoutNew || (groundNew && now - groundAt > 1500)) {
+      // Step 203: trade trails worn deeper or fading, looked at every few seconds.
+      if (now - trailsAt > 4000 && groundBooted) {
+        trailsAt = now;
+        const G = world.units.graph;
+        const inSight = (d: readonly number[]): boolean => {
+          const p = onSphere(d.map((c) => Math.round(c * 1e6)));
+          return world.vision.sees(playerTribe, G.nearest(p, G.locate(p)));
+        };
+        trailsNew = trails.update(world.units.food.trails, (village, d) => !fogMap || village === PLAYER_VILLAGE || inSight(d)) || trailsNew;
+      }
+      if (layoutNew || trailsNew || (groundNew && now - groundAt > 1500)) {
         const all = hutSpots(world);
-        const sites = hutSites(world);
+        const sites = trails.withSites(hutSites(world));
         let spots: { x: number; y: number; z: number; r: number }[] = [];
         const tg = performance.now();
         // The first build (while loading, every plot at once) is not a frame cost: kept out of the budget.
@@ -3631,6 +3716,15 @@ async function boot(): Promise<void> {
               terrain.refreshRegion(B.plotPoints, sites, spot, face, i0, j0, i1, j1);
               spots.push(spot[0]);
             }
+          }
+          if (trailsNew) {
+            const worn = trails.spots.splice(0).map((s) => {
+              const k = 1 + heightField.groundDir(s.x / R, s.y / R, s.z / R) / R;
+              return { x: s.x * k, y: s.y * k, z: s.z * k, r: s.r };
+            });
+            spots.push(...worn);
+            if (!layoutNew) terrain.refreshSites(sites, worn);
+            trailsNew = false;
           }
           if (layoutNew) {
             // Plots placed or removed since: their trampled earth.
@@ -3779,6 +3873,7 @@ async function boot(): Promise<void> {
         arena?.update();
         duel?.update();
         spellInput.update(now);
+        showEasedGround();
         spellView.fxRate = simSpeed * matchRate();
         spellView.update(now, dts, world.tick, fireSrc, Math.min(1, accumulator / TICK_MS));
         tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));
@@ -3829,6 +3924,7 @@ async function boot(): Promise<void> {
     budget.measure('Effects', () => {
       const night = Math.min(1, Math.max(0, (0.1 - sunV.dot(upV.copy(cam.camera.position).normalize())) / 0.22));
       const spots = huts.siteSpots(fuelOf);
+      firesNow = spots.fires;
       campFx.update(cam.camera, spots.fires, spots.totems, night, fireSrc);
       // Heat shimmer over the campfire with the shadowed light, only close (fades out from 12 to 30 m away).
       const hs = fireShadow.index >= 0 ? fireSrc[fireShadow.index] : null;
@@ -3919,6 +4015,7 @@ async function boot(): Promise<void> {
         endShown = true;
         if (!net) dropMatch(); // step 102: nothing left to continue
         const order = [mine, ...M.sides.map((_, k) => k).filter((k) => k !== mine)];
+        sound.effect(M.winner === PLAYER_VILLAGE ? 'won' : 'lost');
         screens.showEnd({
           result: M.winner === PLAYER_VILLAGE ? 'win' : M.winner === -2 && outAt < 0 ? 'draw' : 'lose',
           ticks: outAt >= 0 && M.endedAt < 0 ? outAt : M.endedAt,
@@ -3940,7 +4037,7 @@ async function boot(): Promise<void> {
       budget.report('Fog', performance.now() - t0);
     }
     if (!viewMode && !unitView) alerts.update(now / 1000);
-    if (matchMode && !viewMode && !unitView) budget.measure('Music', () => tellMusic(now));
+    if (matchMode && !viewMode && !unitView) budget.measure('Sound', () => { tellSound(now); tellEffects(); });
     updateInspect();
     if (minimap.el.isConnected) {
       minimap.update(cam.rig.up.toArray(), cam.rig.forward.toArray(), footprint, mapDots, now);

@@ -10,7 +10,7 @@ import {
   WATER_LEVELS, type PlanetSettings,
 } from '../sim/planetSettings';
 import { landLine, PRESET_GROUPS, presetOf, randomPlanet, terrainLine } from './planetChoices';
-import { arcM, byDistanceFrom, newLuck, POP_LIMITS, rivalsOf, SPEEDS, START_SIZES, type MatchSetup } from './matchSetup';
+import { arcM, byDistanceFrom, defaultPop, newLuck, POP_LIMITS, rivalsOf, SPEEDS, START_SIZES, type MatchSetup } from './matchSetup';
 import { onDisc, PREVIEW_RES, previewFrame } from './setupPreview';
 import type { MapAsk, MapReply } from './setupWorker';
 
@@ -232,7 +232,10 @@ export class SetupScreen {
     };
     if (!this.online) {
       choice('Your tribe', TRIBE_NAMES, TRIBE_TIP, () => this.setup.tribe, (k) => (this.setup.tribe = k));
-      choice('Rivals', ['1', '2', '3'], ['One computer rival.', 'Two computer rivals: every tribe for itself.', 'Three computer rivals: all four tribes, every tribe for itself.'], () => this.setup.ais - 1, (k) => (this.setup.ais = k + 1));
+      choice('Rivals', ['1', '2', '3'], ['One computer rival.', 'Two computer rivals: every tribe for itself.', 'Three computer rivals: all four tribes, every tribe for itself.'], () => this.setup.ais - 1, (k) => {
+        if (this.setup.pop === defaultPop(this.setup.ais)) this.setup.pop = defaultPop(k + 1);
+        this.setup.ais = k + 1;
+      });
       choice('Rival strength', LEVELS, LEVEL_TIP, () => this.setup.level, (k) => (this.setup.level = k));
       const whereRow = choice('Rival village', ['Near', 'Middle', 'Far'], ['The closest of the other village sites: early fights.', 'The middle village site.', 'The farthest village site: more time to grow.'], () => this.rivalRank ?? -1, (k) => (this.rivalRank = k));
       const whereLabel = whereRow.previousElementSibling as HTMLElement;

@@ -1,3 +1,4 @@
+import * as shared from './sharedUniforms';
 import * as THREE from 'three/webgpu';
 import { getFile } from './getFile';
 import * as tsl from 'three/tsl';
@@ -42,6 +43,7 @@ const {
   cameraPosition, cos, length, max, min, mix, normalize, screenCoordinate, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform,
   uniformArray, varying, vec2, vec3, vec4, storage, instanceIndex, If,
 } = tsl as any;
+const { fixedArray } = shared as any;
 
 // ---------------------------------------------------------------- assets
 
@@ -382,7 +384,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const vRN = varying(nrm);
   // Face (step 7b2): front planar through this body's eye centres, like tools/faceTextures.mjs placed the photo.
   const F = a.faceManifest;
-  const eyesU = uniformArray(a.manifest.bodies.map((b) => new THREE.Vector3(b.eyes[0], b.eyes[1], b.eyes[2])), 'vec3');
+  const eyesU = fixedArray(a.manifest.bodies.map((b) => new THREE.Vector3(b.eyes[0], b.eyes[1], b.eyes[2])), 'vec3');
   const eyeB = eyesU.element(int(body));
   const fk = float(F.eyeHalf).div(eyeB.x);
   const vF = varying(vec4(pos.x.mul(fk).add(0.5), eyeB.y.sub(pos.y).mul(fk).add(F.eyeV), body, smoothstep(0.1, 0.45, nrm.z).mul(step(eyeB.y.sub(0.2), pos.y))));
@@ -437,7 +439,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const nt = texture(a.tiles.normal, uvT).depth(layer).xy.mul(2).sub(1);
   const lum = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
   // Skin: the tone, with the photo's grain as detail only.
-  const skinTones = uniformArray(SKIN_TONES.map((h) => new THREE.Color(h)), 'color');
+  const skinTones = fixedArray(SKIN_TONES.map((h) => new THREE.Color(h)), 'color');
   // (Step 7f: iL.x = skin tone + 8 if this person wears the ochre face paint.)
   const paintOn = step(7.5, vE.w);
   const st = vE.w.sub(paintOn.mul(8));
@@ -445,7 +447,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const skinCol = mix(skinTones.element(int(sti)), skinTones.element(int(sti.add(1))), st.sub(sti));
   const skinAvg = a.tiles.manifest.materials[0].avgLinear[1];
   let col: N = skinCol.mul(clamp(lum.div(skinAvg), 0.8, 1.2));
-  const hairTones = uniformArray(HAIR_TONES.map((h) => new THREE.Color(h)), 'color');
+  const hairTones = fixedArray(HAIR_TONES.map((h) => new THREE.Color(h)), 'color');
   const hti = min(floor(hairTone), float(2));
   const hairCol = mix(hairTones.element(int(hti)), hairTones.element(int(hti.add(1))), hairTone.sub(hti));
   // Face, where no photo reaches (the sides): brows in the hair colour, lips a little darker and warmer.
@@ -504,7 +506,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   col = mix(col, hideTex.mul(vec3(0.58, 0.44, 0.32)), isPouch);
   // Cord, the tribe's woven sash, bone, turquoise, the axe.
   col = mix(col, tex.rgb.mul(vec3(0.8, 0.7, 0.58)), isCord);
-  const dyes = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
+  const dyes = fixedArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
   // The sash: plant-dyed, worn cloth (step 7b2: the dye a third greyer and darker; it read as bright new fabric).
   const dye = dyes.element(int(tribe));
   // Step 7e: the Shade and the Wanderer wear nothing dyed (their sash is plain worn cloth).
@@ -547,7 +549,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   // Hair: the card's own light and dark, in this person's hair colour; caps are opaque.
   const card = texture(a.cards, uv).depth(int(ex.x.add(0.5)));
   const cardLum = dot(card.rgb, vec3(0.2126, 0.7152, 0.0722));
-  const cardAvg = uniformArray(a.cardManifest.cards.map((c) => 0.2126 * c.avgLinear[0] + 0.7152 * c.avgLinear[1] + 0.0722 * c.avgLinear[2]), 'float');
+  const cardAvg = fixedArray(a.cardManifest.cards.map((c) => 0.2126 * c.avgLinear[0] + 0.7152 * c.avgLinear[1] + 0.0722 * c.avgLinear[2]), 'float');
   col = mix(col, hairCol.mul(clamp(cardLum.div(cardAvg.element(int(ex.x.add(0.5)))), 0.3, 2.2)), isHair);
   // Beards: some skin shows through (a short beard is never a solid black patch).
   col = mix(col, mix(skinCol.mul(0.55), col, 0.7), isKind(kind, K.beard));
@@ -657,6 +659,8 @@ interface Person {
   dir: THREE.Vector3;
   head: THREE.Vector3;
   feet: THREE.Vector3;
+  /** How far the feet are from the camera this frame (m). */
+  camM: number;
   groundM: number;
   speed: number;
   turnRate: number;
@@ -1102,8 +1106,13 @@ export class KinView {
     this.group.add(this.fire.group);
   }
 
+  /** Step 198: told of an order shown on the ground, and of feet and tools as they strike near the camera (their sounds). */
+  ordered: (() => void) | null = null;
+  heard: ((what: 'step' | 'wade' | 'hammer' | 'dig', at: THREE.Vector3) => void) | null = null;
+
   /** Shows the move-target marker at a ground point (world). */
   markTarget(at: THREE.Vector3): void {
+    this.ordered?.();
     const up = at.clone().normalize();
     this.marker.position.copy(up).multiplyScalar(R + this.ground(up.x, up.y, up.z) + 0.04);
     this.marker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
@@ -1226,7 +1235,7 @@ export class KinView {
       const nh = this.v.copy(p.h0).lerp(p.h1, alpha);
       if (nh.lengthSq() < 1e-6) nh.copy(p.h1);
       nh.addScaledVector(p.dir, -nh.dot(p.dir)).normalize();
-      const prevHead = p.head.clone();
+      const prevHead = this.wasHead.copy(p.head);
       p.head.copy(nh);
       if (p.faceTo && (p.stance === 'kneel' || p.vesselFace)) {
         const f = p.faceTo.clone().sub(p.dir.clone().multiplyScalar(R));
@@ -1235,12 +1244,12 @@ export class KinView {
       }
       // Step 58: turns ease in and out (about 0.2 s), so someone the rules turn round in one tick never snaps.
       if (p.ust === ALIVE) {
-        const ph = prevHead.clone().addScaledVector(p.dir, -prevHead.dot(p.dir));
+        const ph = this.easedHead.copy(prevHead).addScaledVector(p.dir, -prevHead.dot(p.dir));
         if (ph.lengthSq() > 1e-8) {
           ph.normalize();
           const ang = Math.acos(Math.max(-1, Math.min(1, ph.dot(p.head))));
           if (ang > 1e-3) {
-            const sgn = ph.clone().cross(p.head).dot(p.dir) >= 0 ? 1 : -1;
+            const sgn = this.turnV.copy(ph).cross(p.head).dot(p.dir) >= 0 ? 1 : -1;
             ph.applyAxisAngle(p.dir, sgn * ang * (1 - Math.exp(-dt * TURN_EASE)));
             p.head.copy(ph);
           }
@@ -1250,7 +1259,7 @@ export class KinView {
       const sp = p.p1.distanceTo(p.p0) * R * 10;
       // Step 198: running in to a fight they stop dead: down into the guard, not left on one leg as the stride dies away.
       p.speed += (sp - p.speed) * Math.min(1, dt * (p.inFight && sp < 0.05 ? 26 : 8));
-      const turn = Math.atan2(prevHead.clone().cross(p.head).dot(p.dir), prevHead.dot(p.head)) / Math.max(1e-3, dt);
+      const turn = Math.atan2(this.turnV.copy(prevHead).cross(p.head).dot(p.dir), prevHead.dot(p.head)) / Math.max(1e-3, dt);
       p.turnRate += (turn - p.turnRate) * Math.min(1, dt * 6);
     }
     for (const [id, p] of this.people) {
@@ -1378,8 +1387,9 @@ export class KinView {
     // Nearest first: the closest MAX_POSED get the close treatment.
     const dist = this.distOf;
     dist.clear();
-    for (const p of list) dist.set(p, p.feet.distanceTo(cam));
-    list.sort((x, y) => (dist.get(x) as number) - (dist.get(y) as number));
+    for (const p of list) dist.set(p, (p.camM = p.feet.distanceTo(cam)));
+    // (The distance kept on the person: a sort asks for it thousands of times.)
+    list.sort((x, y) => x.camM - y.camM);
     for (const row of [...this.batches, ...this.gearBatches.flat()]) for (const b of row) b.n = 0;
     for (const b of [...this.shadowBatches, ...this.gearShadow.flat()]) b.n = 0;
     let posedN = 0;
@@ -1434,7 +1444,9 @@ export class KinView {
           nLv = 2;
         } else this.setLv(0, lod, 1, 0);
       }
-      const q = this.frameQuat(p, this.drawQ);
+      // (Their turn: only the old figures and the ring round someone chosen need it here.)
+      const q = this.drawQ, ringed = this.selected.has(p.id);
+      if (ringed) this.frameQuat(p, q);
       // Step 13a: Kin and the first three warriors are the new people (out to the stand-ins' distance).
       if (this.newView && forced < 0 && d < lodDist[2] && this.isNew(p)) {
         const nearW = newN < this.nearMax + 2 ? Math.max(0, Math.min(1, (this.nearEdge + FADE_M / 2 - d) / FADE_M)) : 0;
@@ -1444,6 +1456,7 @@ export class KinView {
           nLv = 0;
         }
       }
+      if (nLv && !ringed) this.frameQuat(p, q);
       for (let li = 0; li < nLv; li++) {
         const [l, fade, other] = levels[li];
         if (l === 3) {
@@ -1582,7 +1595,7 @@ export class KinView {
 
   private newPerson(id: number, look: KinLook, tribe: number, d: THREE.Vector3, h: THREE.Vector3): Person {
     return {
-      id, look, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(),
+      id, look, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(), camM: 0,
       groundM: 0, speed: 0, turnRate: 0, carrying: false, running: false, runW: 0, group: 0, speaking: false, listenTo: 0,
       standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, guardTo: 0, foughtTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, ranS: 0, slope: { x: 0, z: 0, drop: 0 },
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
@@ -1605,6 +1618,9 @@ export class KinView {
     return out.setFromRotationMatrix(m);
   }
   private readonly fqX = new THREE.Vector3();
+  private readonly wasHead = new THREE.Vector3();
+  private readonly easedHead = new THREE.Vector3();
+  private readonly turnV = new THREE.Vector3();
   private readonly fqM = new THREE.Matrix4();
   // Step 8 (fewer per-frame allocations, so fewer GC pauses): scratch for the draw loop.
   private readonly drawQ = new THREE.Quaternion();
@@ -2800,6 +2816,7 @@ export class KinView {
         if (crossed(x)) {
           const side = new THREE.Vector3().crossVectors(p.dir, p.head).multiplyScalar(x ? -0.11 : 0.11);
           const foot = p.feet.clone().add(side);
+          if (d < 30) this.heard?.(p.wading ? 'wade' : 'step', p.feet);
           if (p.wading) {
             this.fx.burst('drop', p.dir.clone().multiplyScalar(R).add(side), 4, p.head, 0.6);
             this.fx.ripple(foot, 0.1, 0.7, 1.1);
@@ -3073,6 +3090,8 @@ export class KinView {
   }
 
   /** Step 25c: a fight clip's contact time (s), per clip file. */
+  /** Step 198: nearer the camera than this the figures sound their own hammers; farther off happenings.ts does. */
+  static readonly HEARD_M = 45;
   private readonly contacts = new WeakMap<object, Map<string, number>>();
   private contactS(file: { clips: Record<string, any>; bones: string[] }, clip: string): number {
     let m = this.contacts.get(file);
@@ -3228,8 +3247,10 @@ export class KinView {
     const L = S.headLook, ra = (S.start[pose.a.clip] + a0) * 2, rb = (S.start[pose.b.clip] + b0) * 2;
     this.lookAbout(p, d, lead.clip, L[ra] + (L[rb] - L[ra]) * pose.w, L[ra + 1] + (L[rb + 1] - L[ra + 1]) * pose.w);
     const slot = V.slot(sex, S.start[pose.a.clip] + a0, S.start[pose.a.clip] + a1, fa, S.start[pose.b.clip] + b0, S.start[pose.b.clip] + b1, fb, pose.w, { id: p.id, since: p.deadT, dur: p.deadDur, switched }, body ? undefined : p.look3, body ? undefined : this.footing(p, d, lead.clip, S, pose, a0, b0), body);
+    let turned = !!body;
     // The dance travels forward (1.08 m/s): drawn, the dancers turn round the fire's centre at that speed.
     if (p.act === DO_DANCE && p.acting && p.ust === ALIVE && p.speed < 0.3 && (pose.a.clip === 'dance' || pose.b.clip === 'dance')) {
+      turned = true;
       const c = p.face;
       const r = Math.max(1, p.dir.angleTo(c) * R);
       p.danceA = (p.danceA + (this.lastDt * F.clips.dance.speed * this.scaleOf(p)) / r) % (Math.PI * 2);
@@ -3239,7 +3260,8 @@ export class KinView {
       p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
     } else p.danceA = 0;
-    q.copy(this.leaning(p, this.frameQuat(p, this.leadQ), false));
+    // (Only a dancer has moved on since the turn worked out above, and a fall may have used it.)
+    if (turned) q.copy(this.leaning(p, this.frameQuat(p, this.leadQ), false));
     const jaws = this.held.get(p.id);
     if (jaws) {
       p.feet.copy(jaws.p);
@@ -3256,6 +3278,11 @@ export class KinView {
     if (lead.clip.startsWith('chop') && d < 45 && p.evName === lead.clip && leadF < p.evF) {
       const pl = S.chop;
       this.fx.burst('chip', p.feet.clone().addScaledVector(p.head, Math.max(0.2, pl.dist - 0.17)).addScaledVector(p.dir, pl.height), 8, null, 1);
+    }
+    // Step 198: the hammer's blow and the levelling jump's landing are heard as they are seen.
+    if (this.heard && d < KinView.HEARD_M && p.evName === lead.clip && p.acting) {
+      const dig = C?.prop?.kind === 'dust', at = dig ? C.prop.land * C.frames : lead.clip.startsWith('hammer') ? this.contactS(F, lead.clip) * C.fps : -1;
+      if (at >= 0 && (leadF >= p.evF ? p.evF < at && leadF >= at : p.evF < at || leadF >= at)) this.heard(dig ? 'dig' : 'hammer', p.feet);
     }
     p.evName = lead.clip;
     p.evF = leadF;
@@ -3482,16 +3509,19 @@ export class KinView {
     }
   }
 
+  private readonly toScreen = new THREE.Matrix4();
   /** Screen positions of everyone (for box selection), and world feet. */
   screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[]; ph: number }[] {
     const out: { id: number; x: number; y: number; feet: number[]; ph: number }[] = [];
     const v = new THREE.Vector3(), t = new THREE.Vector3();
+    // (Vector3.project with its two matrices made one, once for everybody.)
+    const M = this.toScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     for (const p of this.people.values()) {
       if (p.id < 0 || this.hidden.has(p.id)) continue;
-      v.copy(p.dir).multiplyScalar(R + p.groundM + 0.9).project(camera);
+      v.copy(p.dir).multiplyScalar(R + p.groundM + 0.9).applyMatrix4(M);
       if (v.z > 1) continue;
       // 13a-fix: the person's height on screen (px), for a click that must be on the person itself.
-      t.copy(p.dir).multiplyScalar(R + p.groundM + 1.8).project(camera);
+      t.copy(p.dir).multiplyScalar(R + p.groundM + 1.8).applyMatrix4(M);
       const ph = 2 * Math.hypot(((t.x - v.x) / 2) * w, ((t.y - v.y) / 2) * h);
       out.push({ id: p.id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, feet: p.feet.toArray(), ph });
     }

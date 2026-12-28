@@ -7,7 +7,7 @@ import './style.css';
 import { probeChip } from '../render/gpuProbe';
 import { startPreset, PRESETS } from './graphics';
 import { GraphicsMenu } from './graphicsMenu';
-import { music, musicRows } from './music';
+import { sound, soundRows } from './sound';
 import { lastingRejoin } from '../net/session';
 import { openControls } from './controlsPage';
 import { LobbyScreen, onlineMatchUrl } from './lobby';
@@ -42,7 +42,7 @@ async function settingsBox(close: () => void): Promise<HTMLElement> {
   tick.checked = settings.edgeScroll;
   tick.addEventListener('change', () => { settings.edgeScroll = tick.checked; saveSettings(); });
   box.append(edge);
-  musicRows(box);
+  soundRows(box);
   // (A first visit has none saved: the match would start with the ones that suit the graphics chip.)
   const now = settings.graphics ? { ...PRESETS.ultra, ...settings.graphics } : { ...PRESETS[startPreset(await probeChip())] };
   new GraphicsMenu(box, now, {
@@ -65,13 +65,12 @@ export function runFront(): Promise<void> {
     root.append(menu);
     document.body.append(root);
     showVersion();
-    // Step 192: music from the title on: the theme of the tribe played last (or saved, or in the address).
-    music.start(savedInfo()?.tribe ?? readSetup(new URLSearchParams(location.search)).tribe);
+    // Step 197: sound from the title on.
+    sound.start();
 
     /** On to the game, with this address. */
     const go = (url: string): void => {
       history.replaceState(null, '', url);
-      music.set({ tribe: readSetup(new URLSearchParams(location.search)).tribe });
       window.removeEventListener('keydown', keys);
       setup.dispose();
       root.remove();

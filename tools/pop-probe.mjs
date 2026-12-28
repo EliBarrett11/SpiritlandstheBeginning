@@ -7,10 +7,10 @@ const server = await createServer({ server: { middlewareMode: true, hmr: false }
 try {
   const { runDuel } = await server.ssrLoadModule('/src/ai/duel.ts');
   const { BUILD } = await server.ssrLoadModule('/src/sim/economy.ts');
-  if (process.env.BIRTH) BUILD.birthTicks = process.env.BIRTH.split(',').map(Number);
+  if (process.env.BIRTH) BUILD.childTicks = process.env.BIRTH.split(',').map(Number);
   if (process.env.GROW) BUILD.growTicks = process.env.GROW.split(',').map(Number);
   if (process.env.PEACE) { const { RIVAL } = await server.ssrLoadModule('/src/ai/rival.ts'); for (const t of RIVAL) { t.firstWave = 1e9; t.spells = []; } }
-  console.log('birth', BUILD.birthTicks, 'grow', BUILD.growTicks);
+  console.log('birth', BUILD.childTicks, 'grow', BUILD.growTicks);
   for (let s = seeds[0]; s <= (seeds[1] ?? seeds[0]); s++) {
     const rows = [];
     const r = runDuel(s, minutes * 600, lv, [0, 1], (w) => {

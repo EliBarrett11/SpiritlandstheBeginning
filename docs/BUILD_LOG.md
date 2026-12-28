@@ -4,6 +4,249 @@ Newest entry at the top.
 
 ---
 
+## Step 205: guarding and storming homes (2026-12-28)
+
+Part 5, the last of the homes, food and outposts design. Elliott: combat units can be placed in homes, each using them in its own way, and opponents can go in to force them out. Numbers: `HOME_WAR` in `economy.ts`; rules: `Units` from `hutAlarm` to `driveOut`.
+
+- **Guarding:** right-click a home of yours with warriors selected ("Guard this home"). They live there from then on. When it is full, a Kin of it moves to the warrior's old home. Kin can still be sent inside, after the warriors. "All out" on the home calls everyone out.
+  - Shieldbearers charge out at attackers within 12 m of the door (20 m when the home is being hit), then go back in.
+  - Emberthrowers throw from inside and stay there.
+  - Truthsingers come out to win over attackers within 11 m, then go back in.
+  - With a Shade the home sees 45 m, as a Watch Tower does, and unmasks enemy Shades within 25 m.
+- **Kin shelter:** those without an order run home when attackers come within 12 m, if their own door is within 30 m and not behind the enemy. They come out 6 seconds after the last one has gone. With no home near they fight, as before. In a home they no longer come out by themselves to defend it (step 152).
+- **Storming:** attack an enemy home that has people in it, and the first attacker at the door goes in. Every 3 seconds one of its people is thrown out of the door, guards first, and fights in the open. The others wait round the door and turn on whoever comes out. Blows and fireballs do nothing to a home with people in it; spells and a fire set by a Shade still do, and a burning home empties at once. The empty home is then torn down or burned. Nobody goes back in for 20 seconds.
+- **Rivals:** Normal and Hard put guards in some homes (outposts first; one for every six warriors, from nine warriors on), an Emberthrower for choice. Their waves go for homes full of people as they do for lodges. Their Kin shelter as yours do.
+- **An older fault:** two fighters with a home or a rock straight between them could walk at each other for minutes. After 1.5 seconds without getting nearer they now go round it.
+- **Another:** a tribe whose last people were all knocked over at the same moment counted as beaten. They count as alive now.
+
+**Rivals:** Hard beat Easy outright on 5 of 6 maps within 30 minutes and led on the sixth. Few homes are stormed in those matches (none to two each), as most people are out by day. First attacks arrive about as often and as late as in step 204, though on other maps.
+
+**Ends older saved matches.**
+
+**Tests:** 1,282 of 1,282 passed in the main run; the three worst-tick tests are left out on the cloud machine, where they always miss. The build passes. New: `test/guard205.test.ts`. Changed: `units152` (Kin inside stay in shelter), `night157` (map 3 in place of map 2, where the two armies now meet on the way).
+
+**Looked at:** nothing in the running game, which does not load in the cloud machine's browser. Someone storming a home fades out at the door and back in, as people do who go home.
+
+**Time (minutes, about):** reading and design 8, coding 6, rival matches and why homes were not stormed 14, tests 40. The whole suite ran twice: the first run found the Last Gathering and knocked-over faults.
+
+---
+
+## Step 204: open ground near food (2026-12-28)
+
+Part 4 of the homes, food and outposts design. Elliott: bigger empty spaces near food, natural, not obviously forcing players.
+
+- **Where food lies:** groves and herds now go first where the land round them is open enough to build on, then by distance. A shared source is never less fair for it: its distances to the tribes stay within 20% of each other unless there is no other place.
+- **The ground beside it** (`EASE` in `economy.ts`, `Units.easeGround`): at the start of a match the slopes within 30 m are smoothed and lowered towards their middle height, fading out by 50 m. Loose boulders there are taken away, but for one in six. Water and its banks, every natural landmark (`src/sim/ease.ts`), the old stones, bones, blowholes and the home bases keep their shape. Trees stay.
+- **Drawing:** the ground, trees, rocks and plants there are redrawn once as the match begins (`showEasedGround` in `main.ts`).
+- **Walking, an older fault:** someone whose straightened way ran into a building's corner pressed against it until they gave up, and their tribe then left that grove alone for a minute. A Kin now goes back to the way point by point (`losFrom`). Armies walk as before: tried on them too, a crowd's own jostling held up the rivals' first attacks.
+
+**Homes that fit within 33 m of a food source** (12 maps, small Huts packed tight): beside each tribe's own grove 11 to 20, about 17 (step 203: about 8); beside shared groves 3 to 23, about 12, and herds 0 to 16, about 10 (step 203: mostly 1 to 5). A few shared sources on narrow or wet land still have room for only a few. Checked on every ready-made kind of planet too.
+
+**Rivals:** Hard ahead of Easy on 3 of 3 maps in 25 minutes, two won outright (and on 6 of 6 before the last change to walking). **Start of a match:** placing the food takes 0.3 to 0.6 s on the cloud machine (step 203: 0.1 to 0.55 s), once.
+
+**Ends older saved matches.**
+
+**Tests:** 1,272 of 1,272 passed in the main run; the three worst-tick tests are left out on the cloud machine, where they always miss. The build passes. New: `test/room204.test.ts`. Changed for the new places of food: `food144`, `herds146`, `stores203`.
+
+**Looked at:** the shape of the land round three shared groves, drawn from the rules' heights (`docs/shots/step-204/ground-before-after.png`, before above, after below). Not in the running game, which does not load in the cloud machine's browser.
+
+**Time (minutes, about):** reading and design 8, coding 10, measuring room on the maps 10, finding why Kin got stuck 12, tests and rivals 60, of which about 25 lost to a restart of the cloud machine and to that first version of the walking fix.
+
+---
+
+## Step 203: the Storehouses' work, wood trade and dirt trails (2026-12-28)
+
+Part 3 of the homes, food and outposts design. Elliott: at least one Kin on food before wood by itself, idle Kin stock both, and a dirt trail where trade runs between Storehouses.
+
+- **Kin at a Storehouse:** at each one the first free Kin gathers food, the second chops wood. The others do the village's building first, then fill whatever its stores are shortest of, until both are full (100 baskets, 50 logs). They never pick a grove so bare that it grows back slowly. A log goes to the store it was cut for.
+- **Settings, "Kin work":** a new first step, "both stores kept full", which every match starts with. The other steps are as before.
+- **Trade carries wood too:** to where homes stand and building goes on, until that store is full. One route can take both. Pairs of Storehouses with no way between them on foot are left alone. A route the player sets up stays the player's.
+- **Trails** (`src/render/trails.ts`; the rules keep them in `Food.trails`): the first carrier's way becomes a footpath in the ground, through the same mask as the earth round the buildings, so grass and plants follow it. Each load wears it deeper; unused, it fades in at most 10 minutes. The ground is only redone when one of four depths is passed. Another tribe's trail is drawn as last seen, so an enemy's can be followed.
+
+**The pace** (scripted player, limit 150, 40% warriors, seeds 1 to 3): 84 to 90 people at minute 15 and 109 to 117 at 20 (step 201: 72 to 78 and 96 to 103). **Rivals:** Hard ahead of Easy on 6 of 6 maps in 25 minutes.
+
+- **The Hut's tooltip** still gave the old sizes; it now says 5, 8 and 12, for everyone.
+
+**Ends older saved matches.**
+
+**Tests:** joined with step 202: 1,265 of 1,267 passed in the main run. The two misses are speed limits (`wood`, `vision14c`) and pass alone. The three worst-tick tests miss on the cloud machine, as at every step, by as much as v201. The build passes. Changed for the new rules: `food144`. New: `test/stores203.test.ts`, `test/trails203.test.ts`.
+
+**Cost:** two villages of 110 Kin each: the mean rules step is 2.8 ms on the cloud machine, against 2.3 in step 201, as more people are at work and on the move.
+
+**Looked at:** the trail's ground mask drawn from above between two real Storehouses (`docs/shots/step-203/trail-mask.png`, fresh above, well worn below). Not in the running game: it did not finish loading in the cloud machine's browser in three tries.
+
+**Time (minutes, about):** reading and design 6, coding 8, pace and rivals 12, trying to load the game 20 (wasted), tests 20.
+
+---
+
+## Step 202: less work per person per frame (2026-12-28)
+
+The next cost after step 199: moving and posing hundreds of people. Nothing looks or moves differently, and the rules did not change, so saves go on.
+
+A profile of the 200 v 200 battle showed no single large cost, so this is several small ones:
+
+- **Ground under the feet:** `HeightField.groundAt` works out three corners of the ground's mesh, each with several layers of noise, up to five times a person a frame. It now keeps the corners it worked out (65,536 of them) until the ground changes. The heights are the same to the last bit (`test/groundKept202.test.ts`, also across a plot being levelled).
+- **Map markers:** each marker looked its person up by walking the whole list. They now use a table made once a tick.
+- **Falling bodies:** `unit` and `slerpish` in `tumble.ts` are written out with no throwaway arrays. 60 random falls gave the same poses to the last bit as the old code.
+- **Drawing people:** each person's turn is worked out once, no longer up to three times; the nearest-first sort reads a stored distance; screen positions share one camera matrix; the turning maths reuses its vectors.
+- **Blowholes:** their spray is placed, sent and drawn only while some is in the air.
+
+**Speed** (Elliott's PC, RTX 4070 Ti Super, 2560 x 1440, Ultra; 200 v 200, camera 40 m up, a new browser each time, the two versions in turn, three runs each):
+
+| | Step 199 | This step |
+|---|---|---|
+| Frames a second (the screen stops at 60) | 45.8, 58.4, 56.1 | 59.6, 59.6, 59.1 |
+| Processor ms (middle frame) | 19.6, 15.2, 16.1 | 14.1, 14.3, 14.7 |
+| People, ms a frame | 7.3, 5.8, 5.9 | 5.1, 4.9, 5.2 |
+| Map markers, ms a frame | 1.03, 0.91, 0.97 | 0.24, 0.23, 0.30 |
+
+The first step 199 run was slow in everything, not only in what changed here, so take 56 to 58 as its usual speed. Don't compare them with step 199's own table: the measuring script has since stopped timing every drawn object, which cost both versions some time. This is one battle spot: heavier ones, and slower PCs, will still fall below 60.
+
+**Checks:** 1,252 of 1,253 tests passed in the main run; `wood` missed its time limit there and passed when run alone. `tick10a` and `tick12a` miss their 4 ms limit on this PC (4.9 to 5.0 ms, and 5.5 ms on the first try); no rules file differs from main. Played after joining step 200: a big battle close up, people chosen, Rising Path, Fire Mountain and Whirlwind, no errors. After joining step 201: 1,257 of 1,259 passed in the main run (`wood` and `vision14c` missed their time limits there and passed alone; `tick10a` and `tick12a` as before), and Fire Mountain and a 200 v 200 battle ran at 59 to 60 fps with no errors.
+
+---
+
+## Step 201: food and spirit for homes (2026-12-28)
+
+Part 2 of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4stAfoFX6aSXJ972u). Elliott: "I love your idea for Mana and especially as a purpose for building campfires"; food should matter more.
+
+- **Food:** once a tribe outgrows the people who feed themselves (30% of its limit), a home needs a Storehouse with food within 45 m. What its people eat comes from there.
+- **Spirit:** a home needs a Spirit Circle or a Campfire within 45 m, and the Spiritcaller alive. The fires take a twentieth of the tribe's mana.
+- **Thriving** with both: children at full speed, and a full home's care builds up. **Getting by** with one: half speed, care stands still. **Struggling** with neither: quarter speed, care slowly drains, dark windows. Homes never shrink and nobody starves.
+- **Rewards:** Kin who live in a medium home make 10% more mana, in a large one 25%. People now heal inside a home, twice as fast in a large one.
+- **Trade runs itself** (brought forward from part 3): idle Kin carry food from the Storehouse with most to spare to the one whose homes are shortest of it. Without this the starting base, whose own grove is 70 to 90 m off, was never fed. A route the player sets up stays the player's; Stop keeps the food where it is.
+- **On screen:** a home says how it does, with a food and a fire sign, lit or out, and what it needs. A Campfire says how many homes it lights. While placing a Campfire, Spirit Circle or Storehouse the tip counts the homes in reach.
+- **Rivals** build a Campfire by homes with no fire in reach, and a Storehouse by three or more homes with none.
+
+**The pace** (as in step 196): 85 people at minute 15, 118 at 20, 150 at 23.6, with 10 medium homes at minute 20. **Rivals:** Hard ahead in all 15 test matches against Easy and Normal.
+
+**Ends older saved matches.**
+
+**Tests:** joined with steps 197 to 200: 1,240 of 1,242 passed in the main run, 16 skipped. The two that missed are speed limits (`wood`, `vision14c`) and pass alone (the machine was busy). The three worst-tick tests miss on the cloud machine, as at every step. The build passes. Changed for the new rules: `spells12a`, `spellbook6`, `food144`, `food145`, `homes196`, `raids148`, `wild80`. New: `test/homes201.test.ts`.
+
+**Looked at:** the home signs by themselves, not the running game.
+
+**Time (minutes, about):** reading and design 10, coding 30, tests 30, pace and rivals 15, fixing 10. Wasted: nothing much.
+
+---
+
+## Step 200: the faces of who lives in a home (2026-12-28)
+
+Elliott: "Is it possible to use the unit banner images to show the units that live in the homes and would that be better do you think?" Then: "much better! Need to add this for sure!"
+
+- Each resident over a home is now the painted face from its unit's banner, in its tribe's dress: lit when inside, dim when out and about; a dashed ring is a free place. A click still goes to that person. Medium homes show two rows of four.
+- The pictures are the banners' own (`FACES` in `src/ui/marks.ts` says which part of each shows), so nothing new is downloaded.
+- Looks only: saved matches go on.
+
+**Tests:** 1,236 passed, 16 skipped, none failed in the main run. The three worst-tick tests (under 4 ms) miss on the cloud machine, as at every step. The build passes.
+
+**Looked at:** the signs drawn from a real village by themselves, `docs/shots/step-200/faces.png`; not in the running game.
+
+**Time (minutes, about):** reading 2, coding 8, looking at it 5, tests 15. Wasted: nothing.
+
+---
+
+## Step 199: less work per frame in big battles (2026-12-28)
+
+Elliott: "Yes please go ahead", to making big battles faster as a job of its own. Nothing looks or plays differently, and the rules did not change, so saves go on.
+
+First looked for something that had slowed the game since step 184: nothing had. Steps 184, 194 and 195 gave the same range of speeds in the same battle, over ten runs. Then counted what one frame of a 200 v 200 battle sends and draws. Over half of the 1,300 pieces of data sent to the graphics card repeated what it already had.
+
+- **Clocks** (`seaTime`, the people's `flameT`): sent once a pass, no longer for each object that reads them.
+- **Fixed tables** (dyes, outfits, tile sizes, picture bounds): `fixedArray` in `sharedUniforms.ts` sends a table when its buffer is made and not again. `keepTables` sends it again if the buffer is made anew during a match. Only for tables that never change: one that does would stay as it was.
+- **Sky Stone:** its 26 rocks are one mesh, no longer 26 draws in every pass. Their heights are rewritten only when the ground under them changes.
+- **Out of view:** huts, spirit staffs and deer are left out of any view, or shadow pass, that none of them stands in. Before, they were drawn from the far side of the planet too. Their bounds are kept generous, so nothing goes missing at an edge.
+
+**Speed** (Elliott's PC, RTX 4070 Ti Super, 2560 x 1440, Ultra; 200 v 200, camera 40 m up, a new browser each time, the two versions in turn, four runs each):
+
+| | Step 195 | This step |
+|---|---|---|
+| Frames a second | 45.0, 44.1, 44.9, 45.0 | 57.9, 51.4, 59.1, 59.6 |
+| Processor ms (middle frame) | 20.2 to 20.7 | 14.8 to 17.5 |
+| Shadow draws | 929 | 795 |
+| Draws in the view | 330 | 287 |
+| Pieces of data sent a frame | 1,257 | 651 |
+
+The first pair overlapped another program's check on the same card. The one slower run after (51.4) has no known cause; the same version has always varied from run to run on this PC. These were measured before joining steps 196 to 198.
+
+Joined with steps 196 to 198, the same test picks another battle spot, with more huts and people in it. There, two runs each in turn: step 198 at 40.5 and 40.2 fps, this step at 46.2 and 45.6 (processor 22.7 -> 19.5 ms). Two earlier runs of this step there gave 35.6 and 39.2, the first with other programs busy. So big battles are faster than they were, but do not hold 60 fps everywhere.
+
+**Looked at** side by side with step 195: the battle, a village at sunset and at night, and the Sky Stone by day and at sunset. No difference seen.
+
+**Tests:** 1,241 of 1,245 passed in the full run, made at low priority while another program filmed on the same PC. Three of the misses were time limits, and pass at normal priority. The fourth, `wood`'s cost per tick, passed when run alone. The three strict checks of the slowest rules step (4 ms) miss on this PC, at 4 to 6 ms with the film running; no rules file differs from main. `check:shaders`: all accepted, 16 textures at most.
+
+---
+
+## Step 198: the sounds of what people do (2026-12-28)
+
+Elliott: "expand into Sound Effects for in game actions and events, anything else that needs sound." The rules did not change, so saves go on.
+
+- **What is heard** (`src/ui/effects.ts`: loudness, how far up it carries, how many at once): axes, hammers, the levelling jump, falling trees; feet and wading close by; blades, fists, shield blocks, blows on buildings, falls, splashes, fireballs; buildings finished, burning, fallen; her call before every spell and a sound for each of the 35 (28 as they land, 7 by what they bring); buttons, selecting, orders, plots; good news, notices, the horn when you are attacked, the omen of an enemy's big spell; victory and defeat.
+- **When** (`src/render/happenings.ts`): read from the rules' state tick by tick; nothing the player cannot see is heard (but the two spells that touch everyone). The axe keeps the rules' own count, so it is in time with the arm; hammers near the camera are in time with their clip (`kin.heard`), farther ones keep their own rhythm. After a jump of more than 40 ticks (a replay, a hidden page) it only takes note.
+- **Where**: left or right by the camera, softer farther off and higher up; at most 22 at once, a few of each kind.
+- **Settings:** a third slider, "Actions and events". It leads; the world and the music lie under it.
+- 90 sounds, 1.1 MB, calculated by `art/sound/make_sounds.py` like the rest, fetched a few at a time as a match begins.
+
+**Tests:** joined with steps 195 and 196: 1,251 of 1,252 passed; the one that missed, a speed limit in `wood.test.ts`, passed when run alone (the PC was busy). The three worst-tick tests (10a, 10b, 12a) were left out: they miss on this PC, and the rules did not change. New: `test/effects198.test.ts`. `npm run check:sound` passed whole: title, home by day and night, the shore, high above, her call, a blessing, a bolt and its blast, feet and work, silence at 0, and no missing file on any page.
+**Perf:** budget "Sound" 0.15 ms.
+
+**Time (minutes, about):** reading and planning 6, coding 8, the sounds 5, tests and checks 15.
+
+---
+
+## Step 197: the sound of the world, and music that never repeats (2026-12-28)
+
+Elliott on the ten tracks of step 192, after playing with them: not what was needed; something calm "that fits the vibe and atmosphere, but also doesn't take focus away from the player", the same for everyone, not repeating. On six lofi samples: "more like a tribal lounge than a natural ambience". On a demo of two quiet layers (https://claude.ai/artifact/QQCLYgZp4a2EQhnUWC5wpk): "I'm also really enjoying this background sound demo, this is way better than what we previously made, I love that." This step puts those two layers in the game in place of the ten tracks. The rules did not change, so saves go on.
+
+- **The world** (`src/ui/soundscape.ts`, `src/render/hearing.ts`): what is heard is what is where the camera looks. Wind everywhere, stronger over savanna and rock, in storms and from high up; leaves; birds by day, crickets and owls by night; jungle birds, cicadas and frogs in their lands; surf, waves and gulls at the shore; rivers, waterfalls and campfires on the side they are on; rain; thunder after each flash. Animals fall silent in rain. Above about 260 m only the wind is left. Fires hidden by the fog are not heard.
+- **The music**: thumb piano, balafon, hand drums, a shaker, humming voices and a wooden flute in a bright major scale, easy and unhurried. Each piece is put together as it plays (40 to 90 s, then 2 to 6 s of breath): its key, pace, tune, chords and players are drawn anew, so no two are alike however long the match. It does not follow the game or the tribe.
+- **Two rounds with Elliott** on the listening page. First, long low tones with rests of up to 100 s: "I'm just not getting the music enough" (they lay under 300 Hz, where the wind is loudest). Then brought forward: "it sounds quite depressing, the music should be more uplifting and use more tribal instruments ... more constant with shorter breaks"; "some of the world sounds are highly repetitive"; "this constant crackling sound". The crackle was single leaves in the leaves bed (4 ticks a second, everywhere) and the campfire (peaks 65 times its average): both are gone, measured at 0. Birds: 18 songs in place of 9, lower and softer, half as often, and they fall silent for a while; waves 8, jungle birds 8; every bed starts at a random place and drifts in loudness; insects 6 dB softer.
+- **All of it is calculated** (`art/sound/make_sounds.py`): no recordings and no music generator. 95 small files, 3.6 MB (the ten tracks were 19.5 MB), fetched when first needed.
+- **Settings** (title and match): Sound on or off, "The world" and "Music", each 70% at first, which is the loudness of the demo.
+- **Room on the site:** 938 MB with steps 195 and 198.
+
+**Tests:** 1,246 of 1,247 passed in the main run on Elliott's PC. The one that missed is a speed limit in `wood.test.ts` (7.0 ms a tick against 6), run while two browser checks were going. New: `test/sound197.test.ts` and `npm run check:sound`, which passed for the title, home by day and night, the shore, from high above and silence at 0, on the PC's weak graphics chip. On that chip the arena page also reported a lost graphics device while another Ultra match was open beside it; every page asked only for files the site has.
+**Perf:** the camera's place is looked at 3 times a second (budget "Sound", 0.05 ms). `npm run perf` was not run: nothing drawn has changed.
+
+How it sounds was checked by measurement only.
+
+**Time (minutes, about):** reading and planning 8, making the sounds 6, coding 10, tests and checks 12, waiting for the PC to be free 15.
+
+---
+
+## Step 196: homes for everyone, and faster growth (2026-12-28)
+
+Part 1 of five of the homes, food and outposts design (https://claude.ai/artifact/Kz8MV4stAfoFX6aSXJ972u). Elliott: homes should belong to the population and show who lives there; and "the population growth feels too slow, it takes too much time to get available Kin to work or train, and building armies of a decent size is really difficult."
+
+**The rules now**
+- Everyone but the Spiritcaller lives in a home, warriors too. Homes hold **5, 8 or 12**. The homeless take free places first, by themselves; they spend the night at the fire and make half the mana.
+- A home with at least two people and a free place raises a child: every **60, 50 or 40 s** (small, medium, large), faster well fed, slower hungry. A new empty home gets two Kin from the fullest home. Beds, helpers in beds, Fill Huts and its order are gone.
+- Growing bigger: a **full** home, not burning, its tribe not hungry, becomes medium after 6 minutes and large after 20 more, for wood. Its care waits, never drains, in this part.
+- Homes away from the village work: the Kin who live there walk there, stroll, talk and sleep there, and go back there after work.
+- The start: Standard is now 16 Kin and 4 Huts, Large 24 and 6. The usual limit with one rival is **150** (100 with more); the setup still offers every limit.
+
+**In the game:** a home shows its residents, one sign each by type: bright inside, dim out and about, dashed for a free place. Click one to fly to that person. The map panel shows places taken and the homeless.
+
+**Computer rivals** keep a number of free places by difficulty instead of filling beds, and build homes to match.
+
+**The pace** (scripted player, 40% of the people trained as warriors, building homes steadily): 47 people at minute 10, 79 at 15, 100 at about 18. On step 194 the same army took about 54 minutes to reach 100 people. A player who builds one home at a time, late: about 80 at minute 25.
+
+**Rivals** (Hard against Easy, 9 maps, 30 minutes): Hard ahead on all 9, outright win on 6. Hard has about 39 people at minute 9 and 65 to 84 at minute 19, 26 to 39 of them warriors.
+
+**Ends older saved matches; online play needs both players on this version.**
+
+**Tests:** 1,229 passed, 16 skipped, none failed in the main run, joined with step 195. The three worst-tick tests (10a, 10b, 12a: under 4 ms) miss on the cloud machine, as at every step. The build passes.
+
+New: `test/homes196.test.ts` (in place of `population130`). Changed because the rules did: `front103` (limit 150), `huts9b`, `training10b` (warriors have homes; the cap test uses medium homes), `food145`, `look194`, `mana135`, `match10b`, `online160`, `qol102` (half of the people, who are now more), `raids148` (75 of 80 baskets counts as full: people eat while it fills), `night157` (another map and time).
+
+**Found by the tests:** a Kin given a far home while it stood talking never set off for it. It does now, when its talk or rest ends.
+
+**Looked at:** the home signs drawn from a real village by themselves, `docs/shots/step-196/homes.png`. Not looked at in the running game, and no graphics card here: Elliott checks F3. No new parts drawn each frame.
+
+**Time (minutes, about):** measuring and design 45, coding 60, tests 60, pace and rivals 25, fixing 25. Wasted: about 10 on an edit of the rivals' file that took out too much and had to be put back.
+
+---
+
 ## Step 195: the Spiritcaller made over (2026-12-28)
 
 Elliott: "Overhaul of the Shaman model design and animation ... her movements are clunky instead of smooth, and her clothes are not matching the quality of the new ones for the other units. We should also improve her in game presence, making her appear more magical, mystical and standing out from the rest, she should be larger to stand out, the top of her model reaching about twice the heigh of the Kin model." The rules did not change, so saves go on.

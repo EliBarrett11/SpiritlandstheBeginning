@@ -195,9 +195,9 @@ export class OrderInput {
     return her ? [her.id] : [];
   }
 
-  private isOwn(u: { village: number; type: number; state: number; inside?: boolean }): boolean {
-    // Step 10b: one training inside a lodge can't be picked.
-    return u.village === PLAYER_VILLAGE && u.type === KIN && u.state === ALIVE && !u.inside;
+  private isOwn(u: { village: number; type: number; state: number; inside?: boolean; storm?: number }): boolean {
+    // Step 10b: one training inside a lodge can't be picked. (Step 205: one storming an enemy home still takes orders.)
+    return u.village === PLAYER_VILLAGE && u.type === KIN && u.state === ALIVE && (!u.inside || !!u.storm);
   }
 
   /** Step 10b: the selected warriors of yours (ids). */
@@ -665,12 +665,11 @@ export class OrderInput {
         if (given(kinIds)) return true;
       }
     }
-    // Step 130: a finished Hut of yours: as many as it has beds for go inside (births and growth go faster); the rest
-    // walk up to it.
+    // Step 130: a finished Hut of yours: as many as it has beds for go inside; the rest walk up to it. Step 205: warriors
+    // guard it, and go before Kin.
     if (!want) {
       const hut = this.hooks.homeAt(x, y);
-      const room = hut ? hut.beds - this.world.units.staying(hut.id) : 0;
-      const at = room > 0 ? this.cam.screenToGround(x, y, this._g) : null;
+      const at = hut ? this.cam.screenToGround(x, y, this._g) : null;
       const goers = ids.filter((id) => this.world.units.byId(id)?.type === KIN && !aboard.includes(id));
       if (hut && at && goers.length) {
         const c = this.toSphere(at);
@@ -679,8 +678,11 @@ export class OrderInput {
           return (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2;
         };
         goers.sort((a, b) => far(a) - far(b) || a - b);
-        const go = goers.slice(0, room), others = ids.filter((id) => !go.includes(id) && !aboard.includes(id));
-        this.world.issue({ kind: 'enterHut', ids: go, hut: hut.id });
+        const U = this.world.units, fights = (id: number): boolean => isWarrior(U.byId(id)!);
+        const guards = goers.filter(fights).slice(0, Math.max(0, hut.beds - U.guards(hut.id)));
+        const go = [...guards, ...goers.filter((id) => !fights(id)).slice(0, Math.max(0, hut.beds - U.staying(hut.id) - guards.length))];
+        const others = ids.filter((id) => !go.includes(id) && !aboard.includes(id));
+        if (go.length) this.world.issue({ kind: 'enterHut', ids: go, hut: hut.id });
         if (others.length) this.world.issue({ kind: 'moveUnits', ids: others, target: c, queue });
         return true;
       }

@@ -7,7 +7,7 @@
  * The match is over when one side is left (it wins), or none (a draw), or when a Last Gathering is won (step 167).
  */
 import { DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, TOWER, type Buildings } from './buildings';
-import { ALIVE, DEAD, DROWNED, isWarrior, KIN, type Units } from './units';
+import { ALIVE, DEAD, DOWN, DROWNED, FLYING, isWarrior, KIN, type Units } from './units';
 
 /** How often the match is checked (ticks). */
 export const MATCH_EVERY = 10;
@@ -86,7 +86,8 @@ export class Match {
           this.seenWarrior.add(u.id);
           this.tally[k].trained++;
         }
-      } else if ((u.state === DEAD || u.state === DROWNED) && !this.seenDead.has(u.id)) {
+      } else if (u.state === DOWN || (u.state === FLYING && !u.killed)) people[k]++; // (Step 205: knocked over is not out.)
+      else if ((u.state === DEAD || u.state === DROWNED) && !this.seenDead.has(u.id)) {
         this.seenDead.add(u.id);
         this.tally[k].lost++;
       }

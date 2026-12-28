@@ -28,7 +28,7 @@ type TrayTab = 'spells' | 'build';
 
 /** What can be built: rules type, name, wood, what it is for, its icon. */
 const BUILDS: [number, string, number, string, string][] = [
-  [0, 'Hut', 5, 'Hut: homes for 4 Kin, and new Kin are born in it. It grows to 7 and then 10. Click a plot; R or the wheel turns it, Shift places more. 5 wood.', ICON_HUT],
+  [0, 'Hut', 5, 'Hut: a home for 5 people of any kind, and children are born in it. Full and well cared for, it grows by itself to hold 8 and then 12. Click a plot; R or the wheel turns it, Shift places more. 5 wood.', ICON_HUT],
   [11, 'Storehouse', 8, 'Storehouse: keeps wood and up to 100 baskets of food. Kin carry logs and food to the nearest one, builders fetch wood from it, and idle Kin gather food from fruit and herds within 40 m of it. Build it by a grove, by a herd or in an outpost: anywhere you have explored outside enemy land. With it selected, right-click another one and idle Kin carry goods there. Destroyed, half its goods lie on the ground for anyone. 8 wood, 3 x 3 plot.', ICON_STORE],
   [4, 'Shieldbearer', 8, 'Shieldbearer lodge: a tall gabled hall; trains Shieldbearers, the front line. 8 wood, 3 x 3 plot.', ICON_SHIELD],
   [5, 'Emberthrower', 10, 'Emberthrower lodge: a stone round house with a chimney; trains Emberthrowers, who hurl fire. 10 wood, 3 x 3 plot.', ICON_EMBER],
@@ -53,7 +53,7 @@ export function foodText(f: HudFood): string {
 }
 /** Step 145: what food does, how things stand, and what to do about it. */
 export function foodTip(f: HudFood): string {
-  const how = f.fed === FED_HUNGRY ? `Your tribe is hungry: births ${100 - FOOD.birthPct[0]}% slower, mana ${100 - FOOD.manaPct[0]}% lower, until there is food again.`
+  const how = f.fed === FED_HUNGRY ? `Your tribe is hungry: homes raise children slowly and stop growing, mana ${100 - FOOD.manaPct[0]}% lower, until there is food again.`
     : f.fed === FED_WELL ? `Well fed: births ${FOOD.birthPct[2] - 100}% faster, and everyone eats.`
     : f.mouths ? 'Content.' : `Content: your first ${f.free} people feed themselves.`;
   const eat = f.mouths ? ` ${f.mouths} eat ${Math.max(1, Math.round((f.mouths * 600) / FOOD.basketTicks))} baskets a minute${f.stored ? `; it lasts ${f.lasts || 'less than 1'} min` : ''}.` : '';

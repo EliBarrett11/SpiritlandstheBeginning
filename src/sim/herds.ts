@@ -7,7 +7,7 @@
  * one hunted out is followed by a new, smaller one after a while. Any tribe may hunt any herd.
  */
 import { isqrt, SPHERE_UNITS } from './cube';
-import { HERD } from './economy';
+import { FOOD, HERD } from './economy';
 import { woodUnits } from './wood';
 import { EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWOOD, STONECROWN, SUNSCAR } from './planetSettings';
 
@@ -75,6 +75,10 @@ export interface HerdGround {
   /** Whether one can step from a point to its neighbour. */
   step(a: number, b: number): boolean;
   around(c: readonly number[], rCm: number, a: number): V;
+  /** Step 204: how much of the land round a point can be built on (per cent of the Hut plots there). */
+  roomAt(point: number): number;
+  /** Step 204: eases the slopes round a point; put back as they were if `stays` says no. */
+  ease(c: readonly number[], stays: () => boolean): boolean;
   /** Whether a Storehouse could stand near by (FOOD.siteCm away). */
   storeSite(p: readonly number[]): boolean;
   terrainAt(point: number): number;
@@ -144,9 +148,11 @@ export class Herds {
       if (mn >= minD) uneven[p] = Math.trunc(((mx - mn) * 100) / mx) + (mx * 100 <= side * HERD.farPct ? 0 : 100);
     }
     const bad = new Uint8Array(g.count);
-    for (const pct of [...HERD.spreadPct, ...HERD.spreadPct.map((x) => x + 100)]) {
+    // (Step 204: first where there is room for an outpost.)
+    for (const [pct, room] of [0, 100].flatMap((f) => FOOD.roomPct.flatMap((r) => HERD.spreadPct.filter((x) => !r || x <= FOOD.fairPct).map((x) => [x + f, r])))) {
+      if (this.list.length >= want) break;
       const cand: number[] = [];
-      for (let p = 0; p < g.count; p++) if (uneven[p] <= pct && HERD_KINDS[w.terrainAt(p)]) cand.push(p);
+      for (let p = 0; p < g.count; p++) if (uneven[p] <= pct && w.roomAt(p) >= room && HERD_KINDS[w.terrainAt(p)]) cand.push(p);
       let tries = 0;
       while (this.list.length < want && tries++ < 80) {
         const taken = [...groves.map((o) => o.p), ...this.list.map((h) => this.pos(h.places[0]))];
@@ -159,7 +165,8 @@ export class Herds {
           if (d > bd) { bd = d; best = p; }
         }
         if (best < 0) break;
-        const places = w.open(best) && w.storeSite(this.pos(best)) ? this.places(best, pct, uneven, groves) : null;
+        let places: number[] | null = null;
+        w.ease(this.pos(best), () => (places = w.open(best) && w.storeSite(this.pos(best)) ? this.places(best, pct, uneven, groves) : null) !== null);
         if (!places) {
           // Not here, nor right beside it.
           const at = this.pos(best);

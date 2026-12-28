@@ -212,6 +212,9 @@ export function villageMask(dx: number, dy: number, dz: number, villages: ArrayL
 
 /** Floats per building site in setBuildingSites: centre dir (3), door direction (3), half width, half length, seed, strength. */
 export const SITE_STRIDE = 10;
+/** Step 203: in place of the half width: a piece of a trade trail, from the first direction to the second (then: its number
+ *  along the trail, the trail's seed, how deep it is worn). */
+export const TRAIL_MARK = -1;
 let sites: Float32Array = new Float32Array(0);
 
 /**
@@ -235,6 +238,10 @@ export function buildingMask(dx: number, dy: number, dz: number): number {
     const cx = sites[k], cy = sites[k + 1], cz = sites[k + 2];
     const dist = chord(dx, dy, dz, cx, cy, cz);
     if (dist > 20) continue;
+    if (sites[k + 6] === TRAIL_MARK) {
+      if (dist < 10) best = Math.max(best, trailMask(dx, dy, dz, k, dist));
+      continue;
+    }
     const fx = sites[k + 3], fy = sites[k + 4], fz = sites[k + 5];
     const hw = sites[k + 6], hl = sites[k + 7], seed = sites[k + 8], strength = sites[k + 9];
     // Side axis = forward x centre.
@@ -260,6 +267,26 @@ export function buildingMask(dx: number, dy: number, dz: number): number {
     best = Math.max(best, m * strength);
   }
   return best;
+}
+
+/**
+ * Step 203: one piece of a trade trail (0..1), record k of the sites: a footpath about 1 m wide when fresh and 1.7 m when
+ * well worn, with an uneven edge; grass still stands in patches on a fresh one.
+ */
+function trailMask(dx: number, dy: number, dz: number, k: number, dist: number): number {
+  const ax = sites[k], ay = sites[k + 1], az = sites[k + 2];
+  const ex = (sites[k + 3] - ax) * R, ey = (sites[k + 4] - ay) * R, ez = (sites[k + 5] - az) * R;
+  const px = (dx - ax) * R, py = (dy - ay) * R, pz = (dz - az) * R;
+  const len2 = ex * ex + ey * ey + ez * ez;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, (px * ex + py * ey + pz * ez) / len2)) : 0;
+  const off = len2 > 0 ? Math.hypot(px - ex * t, py - ey * t, pz - ez * t) : dist;
+  if (off > 3) return 0;
+  const seed = sites[k + 8], worn = sites[k + 9];
+  // (Noise by place, not by piece, so the pieces join without a seam.)
+  const x = dx * R, y = dy * R, z = dz * R;
+  const half = 0.5 + 0.35 * worn + 0.22 * valueNoise(x / 1.7 + seed, y / 1.7, z / 1.7);
+  const patch = smooth(-0.1 - worn, 0.35 - worn, valueNoise(x / 1.2, y / 1.2 + seed, z / 1.2));
+  return (1 - smooth(half * 0.45, half * 1.45, off)) * (0.35 + 0.6 * worn) * (0.4 + 0.6 * patch);
 }
 
 /** Village earth and building earth together (what the chunks' village channel and the ground cover use). */

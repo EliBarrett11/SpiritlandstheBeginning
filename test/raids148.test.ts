@@ -83,8 +83,8 @@ describe('step 148: goods on the ground', () => {
     run(w, 900, () => { for (const u of us) most = Math.max(most, u.load); });
     expect(most).toBe(FOOD.load);
     expect(F.heaps).toHaveLength(0);
-    // (They have eaten a basket or two since.)
-    expect(F.stored(b.id) + F.eaten[1]).toBeGreaterThanOrEqual(12);
+    // (They have eaten a basket or two since, and step 201: some went on to the homes that need it.)
+    expect(w.units.foodOf(1) + F.eaten[1]).toBeGreaterThanOrEqual(12);
   }, 60000);
 
   it('one killed or called away with baskets drops them; what nobody fetches is gone in the end', () => {
@@ -126,11 +126,12 @@ describe('step 148: carriers', () => {
     w.step();
     expect(F.routes.get(a.id)?.to).toBe(b.id);
     let most = 0;
-    for (let k = 0; k < 6000 && F.stored(b.id) < 80; k++) {
+    for (let k = 0; k < 6000 && F.stored(b.id) < 75; k++) {
       w.step();
       most = Math.max(most, w.units.carriersOn(F.routes.get(a.id)!));
     }
-    expect(F.stored(b.id)).toBeGreaterThanOrEqual(80);
+    // (They stop when the baskets on their way fill it; people eat meanwhile, so it is seldom brimful.)
+    expect(F.stored(b.id)).toBeGreaterThanOrEqual(75);
     expect(most).toBeGreaterThan(1);
     expect(most).toBeLessThanOrEqual(FOOD.carriers);
   }, 90000);

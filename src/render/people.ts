@@ -17,6 +17,7 @@
  * Geometry here is in "person space": Y up, metres, facing +Z, feet at the origin (the test page's holder frame).
  */
 import { sharedCorners } from './sharedCorners';
+import * as shared from './sharedUniforms';
 import { daggerOut } from './brawl';
 import { BoneFade, DEAD_DECAY, DEAD_MAX_TURN } from './deadBlend';
 import { getFile } from './getFile';
@@ -43,9 +44,10 @@ import { TRIBE_SIGNS } from './tribeSigns';
 type N = any;
 const {
   attribute, float, int, select, ivec2, vec2, vec3, vec4, Fn, If, mix, max, min, clamp, dot, step, smoothstep, fract, floor, texture, textureLoad,
-  storage, instanceIndex, uniform, uniformArray, uv, interleavedGradientNoise, screenCoordinate, normalLocal, positionGeometry, normalGeometry,
+  storage, instanceIndex, uniform, uv, interleavedGradientNoise, screenCoordinate, normalLocal, positionGeometry, normalGeometry,
   varying, dFdx, dFdy, cross, time, sin, pow, abs, normalize, cameraPosition, positionWorld,
 } = tsl as any;
+const { fixedArray, uniform: passUniform, uniformArray } = shared as any;
 
 export type Sex = 'man' | 'woman';
 export const SEXES: readonly Sex[] = ['man', 'woman'];
@@ -1444,8 +1446,8 @@ const LUM = vec3(0.2126, 0.7152, 0.0722);
 /** The madder red the clothes are painted in (the Bison's dye before step 108 made the dyes brighter). */
 const MADDER = new THREE.Color('#9e2f24');
 const MADDER_LUM = 0.2126 * MADDER.r + 0.7152 * MADDER.g + 0.0722 * MADDER.b;
-const tribeLights = uniformArray(TRIBE_LIGHT.map((c) => new THREE.Color(...c)), 'color');
-const dyes = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
+const tribeLights = fixedArray(TRIBE_LIGHT.map((c) => new THREE.Color(...c)), 'color');
+const dyes = fixedArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
 /**
  * Tribe colours: the clothes are painted in madder red. Only pixels in the red hue band (red the largest by far, green
  * close to blue) take the tribe's dye at the same brightness (step 108: the Bison's too, its dye is brighter than the
@@ -1685,7 +1687,7 @@ export class PeopleView {
   private readonly m4 = new THREE.Matrix4();
   private readonly m4b = new THREE.Matrix4();
   private readonly pm = new THREE.Matrix4();
-  private readonly flameT = uniform(0);
+  private readonly flameT = passUniform(0);
 
   /** Each tribe's clothes for each role. (A warrior of a tribe that does not play, which only the tools can make, wears a
    *  playing tribe's.) */
@@ -1787,7 +1789,7 @@ export class PeopleView {
     const cell = floor(pid.sub(4).max(0).add(0.5));
     if (!A.looks) return cell;
     const look = floor(tint.sub(0.92).div(0.14).mul(LOOKS)).clamp(0, LOOKS - 1);
-    return uniformArray(A.looks, 'float').element(int(cell.mul(LOOKS).add(look).add(0.5)));
+    return fixedArray(A.looks, 'float').element(int(cell.mul(LOOKS).add(look).add(0.5)));
   }
 
   /** The smouldering edges of burnt hide: only its bright orange glows, each person's breathing slowly in their own time. */
@@ -1813,7 +1815,7 @@ export class PeopleView {
     const cell = this.cellOf(A, pid, sk.tint);
     const g = A.grid;
     const at = vec2(cell.mod(g), floor(cell.div(g)));
-    const wrap = uniformArray(A.wrap.map((x) => x), 'float').element(int(cell));
+    const wrap = fixedArray(A.wrap.map((x) => x), 'float').element(int(cell));
     const wu = step(0.5, wrap.mod(2)), wv = step(1.5, wrap);
     const fu = vec2(mix(clamp(u.x, 0.001, 0.999), fract(u.x), wu), mix(clamp(u.y, 0.001, 0.999), fract(u.y), wv));
     const gar = texture(A.crowd, at.add(fu).div(g));
@@ -1822,10 +1824,10 @@ export class PeopleView {
     col = mix(col, paint(cBody).mul(skin), step(0.5, pid));
     col = mix(col, cEye, step(1.5, pid));
     col = mix(col, vec3(0.028, 0.018, 0.012).mul(sk.hair), step(2.5, pid));
-    const dyeOn = SWAYS.has(o) ? uniformArray(A.dye.map((x) => x), 'float').element(int(cell)) : float(1);
+    const dyeOn = SWAYS.has(o) ? fixedArray(A.dye.map((x) => x), 'float').element(int(cell)) : float(1);
     col = mix(col, recolour(gar.rgb, sk.tribe, dyeOn), step(3.5, pid));
     m.colorNode = wetColour(col, 0.22);
-    if (A.glow) m.emissiveNode = this.embers(gar.rgb, uniformArray(A.glow, 'float').element(int(cell)).mul(step(3.5, pid)), sk.tint);
+    if (A.glow) m.emissiveNode = this.embers(gar.rgb, fixedArray(A.glow, 'float').element(int(cell)).mul(step(3.5, pid)), sk.tint);
     m.roughnessNode = wetRough(mix(float(0.62), float(0.88), step(2.5, pid)), 0.42);
     m.maskNode = keep(sk.fade).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
     m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm);
@@ -1850,7 +1852,7 @@ export class PeopleView {
       const cell = this.cellOf(A, pid, sk.tint);
       const g = A.grid;
       const at = vec2(cell.mod(g), floor(cell.div(g)));
-      const wrap = uniformArray(A.wrap.map((x) => x), 'float').element(int(cell));
+      const wrap = fixedArray(A.wrap.map((x) => x), 'float').element(int(cell));
       const wu = step(0.5, wrap.mod(2)), wv = step(1.5, wrap);
       const fu = vec2(mix(clamp(u.x, 0.002, 0.998), fract(u.x), wu), mix(clamp(u.y, 0.002, 0.998), fract(u.y), wv));
       const auv = at.add(fu).div(g);
@@ -1858,13 +1860,13 @@ export class PeopleView {
       const c = texture(A.near, auv).grad(dx, dy);
       const nm = texture(A.nearN, auv).grad(dx, dy);
       // Masks and headdresses (dye 0) keep their colours: as the Bison's (tribe 0), which is the art's own.
-      const dyeOn = uniformArray(A.dye.map((x) => x), 'float').element(int(cell));
+      const dyeOn = fixedArray(A.dye.map((x) => x), 'float').element(int(cell));
       m.colorNode = wetColour(recolour(c.rgb, sk.tribe, dyeOn), 0.28);
       m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm);
-      if (A.glow) m.emissiveNode = this.embers(c.rgb, uniformArray(A.glow, 'float').element(int(cell)), sk.tint);
+      if (A.glow) m.emissiveNode = this.embers(c.rgb, fixedArray(A.glow, 'float').element(int(cell)), sk.tint);
       m.emissiveNode = A.glow ? (m.emissiveNode as N).add(fevered(sk.veil, sk.nrm)) : fevered(sk.veil, sk.nrm);
       m.normalNode = (tsl as any).normalMap(nm.rgb, vec2(0.8, 0.8));
-      m.roughnessNode = wetRough(uniformArray(A.rough, 'float').element(int(cell)), 0.45);
+      m.roughnessNode = wetRough(fixedArray(A.rough, 'float').element(int(cell)), 0.45);
       m.maskNode = keepF.and(c.a.greaterThan(0.45));
       m.alphaToCoverage = true;
     }

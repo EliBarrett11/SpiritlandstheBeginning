@@ -73,6 +73,10 @@ export interface GroveGround {
   clearOfBuildings(p: readonly number[], cm: number): boolean;
   /** The point r cm from c at angle a (in sixtieths of a turn). */
   around(c: readonly number[], rCm: number, a: number): V;
+  /** Step 204: how much of the land round a point can be built on (per cent of the Hut plots there). */
+  roomAt(point: number): number;
+  /** Step 204: eases the slopes round a point; put back as they were if `stays` says no. */
+  ease(c: readonly number[], stays: () => boolean): boolean;
   /** Whether a Storehouse could stand near by (FOOD.siteCm away). */
   storeSite(p: readonly number[]): boolean;
   terrainAt(point: number): number;
@@ -84,6 +88,9 @@ export const HERD_ID = 100;
 /** Step 148: and a heap's of goods on the ground, and a carriers' route's (by the building id it starts from). */
 export const HEAP_ID = 1000;
 export const ROUTE_ID = 1000000;
+
+/** Step 203: the work plan's share of wood that means: idle Kin fill whichever store is lower, food or wood, until both are full. */
+export const STOCK_BOTH = 101;
 
 /** What a route carries (bits). */
 export const CARRY_FOOD = 1;
@@ -106,9 +113,24 @@ export interface Route {
   readonly from: number;
   readonly to: number;
   readonly what: number;
+  /** Step 201: the tribe set it up by itself (trade()); it ends when the stores are even. */
+  readonly auto?: boolean;
+}
+
+/** Step 203: the way carriers walk between two stores (building ids, the lower first), worn into the ground by their loads. */
+export interface Trail {
+  readonly village: number;
+  readonly a: number;
+  readonly b: number;
+  /** Where the first carrier walked, from one store to the other (sphere positions). */
+  readonly pts: readonly V[];
+  /** How worn it is, 0 .. FOOD.trailMax. */
+  wear: number;
 }
 
 export class Food {
+  /** Step 203: trade trails. */
+  readonly trails: Trail[] = [];
   /** Step 146: the herds. */
   readonly herds = new Herds();
   readonly groves: Grove[] = [];
@@ -116,6 +138,8 @@ export class Food {
   private nextHeap = 1;
   /** Carriers' routes, by the store they start from. */
   readonly routes = new Map<number, Route>();
+  /** Step 201: Storehouses the player told to send nothing by themselves. */
+  readonly keeps = new Set<number>();
   /** Baskets by Storehouse (building id). */
   readonly stock = new Map<number, number>();
   /** Baskets ever picked, per village (the interface, the tools). */
@@ -154,13 +178,15 @@ export class Food {
     });
     const apart = (p: V, cm: number): boolean => this.groves.every((o) => d2(o.p, p) >= sq(cm));
     // 1. Every side's own.
+    const bare = new Set<number>(); // (Points tried in vain: no need to ease the ground there again.)
     const own = (v: number, k: number, rows: readonly (readonly [number, number, number])[]): void => {
-      for (const [lo, hi, ahead] of rows) {
+      // (Step 204: with room for an outpost beside it if there is such a place, before the next best distance.)
+      for (const [lo, hi, ahead, room] of rows.flatMap((r) => FOOD.roomPct.map((x) => [...r, x]))) {
         const l = woodUnits(lo), h = woodUnits(hi), mid = (l + h) >> 1, a = woodUnits(ahead);
         const cand: [number, number][] = [];
         for (let p = 0; p < g.count; p++) {
           const d = dist[k][p];
-          if (d < l || d > h || !reach[k][p]) continue;
+          if (d < l || d > h || !reach[k][p] || w.roomAt(p) < room) continue;
           let other = 1 << 30;
           for (let j = 0; j < sides.length; j++) if (j !== k) other = Math.min(other, dist[j][p]);
           if (other < d + a) continue;
@@ -168,7 +194,11 @@ export class Food {
           cand.push([p, Math.min(other, d * 3) - 3 * Math.abs(d - mid)]);
         }
         cand.sort((x, y) => y[1] - x[1] || x[0] - y[0]);
-        for (const [p] of cand) if (apart(at(p), FOOD.apartCm) && this.put(p, at(p), v, w)) return;
+        for (const [p] of cand) {
+          if (bare.has(p) || !apart(at(p), FOOD.apartCm)) continue;
+          if (this.easePut(p, at(p), v, w)) return;
+          bare.add(p);
+        }
       }
     };
     sides.forEach((v, k) => own(v, k, FOOD.ownCm));
@@ -177,7 +207,7 @@ export class Food {
     const minD = woodUnits(FOOD.sharedMinCm);
     let side = Infinity;
     centres.forEach((a, k) => { for (const b of centres.slice(0, k)) side = Math.min(side, isqrt(d2(a, b))); });
-    for (const [pct, far] of [FOOD.sharedFarPct, 1000].flatMap((f) => FOOD.spreadPct.map((x) => [x, f]))) {
+    for (const [pct, far, room] of [FOOD.sharedFarPct, 1000].flatMap((f) => FOOD.roomPct.flatMap((r) => FOOD.spreadPct.filter((x) => !r || x <= FOOD.fairPct).map((x) => [x, f, r])))) {
       if (this.groves.length >= total || sides.length < 2) break;
       const cand: number[] = [];
       for (let p = 0; p < g.count; p++) {
@@ -187,7 +217,7 @@ export class Food {
           mn = Math.min(mn, dist[k][p]);
           mx = Math.max(mx, dist[k][p]);
         }
-        if (!all || mn < minD || (mx - mn) * 100 > mx * pct || mx * 100 > side * far) continue;
+        if (!all || mn < minD || (mx - mn) * 100 > mx * pct || mx * 100 > side * far || w.roomAt(p) < room) continue;
         cand.push(p);
       }
       const near = new Float64Array(g.count).fill(Number.MAX_SAFE_INTEGER);
@@ -203,12 +233,18 @@ export class Food {
         for (const p of cand) if (!bad[p] && near[p] > bd) { best = p; bd = near[p]; }
         if (best < 0) break;
         bad[best] = 1;
-        this.put(best, at(best), -1, w);
+        this.easePut(best, at(best), -1, w);
       }
     }
     // 3. On islands of their own: more for each, where it can walk.
     if (sides.length > 1 && this.groves.every((g) => g.owner >= 0)) for (let n = 0; n < FOOD.alone; n++) sides.forEach((v, k) => own(v, k, FOOD.aloneCm));
     this.version++;
+  }
+
+  /** Step 204: eases the slopes round a point and puts a grove there; the ground stays as it was if there is no room. */
+  private easePut(point: number, c: V, owner: number, w: GroveGround): boolean {
+    if (w.heightAt(point) < FOOD.minHeightCm || !w.clearOfBuildings(c, FOOD.buildingCm)) return false;
+    return w.ease(c, () => this.put(point, c, owner, w));
   }
 
   /** A grove at grid point `point`, if enough of its plants find room round it. */
@@ -388,6 +424,8 @@ export class Food {
     for (const [k, n] of this.stock) { mix(k); mix(n); }
     for (const h of this.heaps) { mix(h.id); mix(h.point); mix(h.food); mix(h.until); mix(h.logs.length); }
     for (const r of this.routes.values()) { mix(r.from); mix(r.to); mix(r.what); }
+    for (const id of this.keeps) mix(id);
+    for (const t of this.trails) { mix(t.a); mix(t.b); mix(t.wear); mix(t.pts.length); }
     this.herds.checksum(mix);
   }
 }

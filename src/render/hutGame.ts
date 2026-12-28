@@ -8,6 +8,7 @@ import {
   CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, HEALTH_FULL, PROGRESS_FULL, SIZE_LARGE, STAGE_STARTS, type Building, type PlaceResult,
 } from '../sim/buildings';
 import { TICKS_PER_SECOND } from '../sim/world';
+import { HOME_STRUGGLING } from '../sim/units';
 import { hutLit } from '../sim/dayClock';
 import { GRID_N } from '../sim/planetConstants';
 import { hutFrame, hutScale, lodgeScale } from './hutFrame';
@@ -70,10 +71,11 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       size: b.size, fromSize: b.fromSize,
       progress: b.progress / PROGRESS_FULL, finished: b.progress >= PROGRESS_FULL,
       damage: Math.min(3, Math.floor((HEALTH_FULL - b.health) / 250)),
+      // (Step 201: the windows of a home with neither food nor spirit stay dark.)
       // Step 8: a Hut's fire burns while someone is home at night (the rules' clock); the Campfire and Circle are
       // round and not stretched to their plots.
       type: b.type,
-      fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: b.type === HUT ? (hutLit(b.id, hutClock ? Math.floor(hutClock(dir)) % 86400 : world.clock.s) ? 0.5 : 0) : 1,
+      fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: b.type === HUT ? (world.units.homeNow.get(b.id) !== HOME_STRUGGLING && hutLit(b.id, hutClock ? Math.floor(hutClock(dir)) % 86400 : world.clock.s) ? 0.5 : 0) : 1,
       scale, pulse: pulses?.get(b.id) ?? 0,
       ...override,
     });

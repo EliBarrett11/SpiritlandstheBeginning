@@ -83,9 +83,9 @@ export const CONTROLS: readonly Group[] = [
     ['Settings: Food', 'How much idle Kin gather on their own (within 40 m of a Storehouse)'],
   ]],
   ['Huts', [
-    ['Right-click a Hut', 'The selected Kin or warriors go inside: births and growth go faster'],
-    ['Click a Hut', 'Its births and growth; send one in, let them out, grow it now for wood'],
-    ['Fill Huts, under the map', 'Idle Kin go to every empty bed: births at full speed'],
+    ['Right-click a Hut', 'The selected warriors live there and guard it; Kin go inside and stay there'],
+    ['Right-click an enemy Hut', 'The selected warriors go in and drive its people out, then tear it down'],
+    ['Click a Hut', 'Who lives there, the next child and how it grows; click a figure to go to that person'],
   ]],
   ['Lodges', [
     ['T', 'Train one more'],

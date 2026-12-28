@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { FOOD } from '../src/sim/economy';
 import { DESTROYED, PROGRESS_FULL, STOREHOUSE, type Building } from '../src/sim/buildings';
-import { GATHER_NONE, GATHER_PLENTY, type Grove } from '../src/sim/food';
-import { ALIVE, KIN, ORDER_GATHER, ORDER_WANDER, unitsFromCm, type Unit } from '../src/sim/units';
+import { GATHER_ENOUGH, GATHER_NONE, HEAP_ID, GATHER_PLENTY, type Grove } from '../src/sim/food';
+import { ALIVE, KIN, ORDER_GATHER, unitsFromCm, type Unit } from '../src/sim/units';
 import { pointIndex } from '../src/sim/cube';
 
 /** Step 144: Storehouses, groves and gathering. */
@@ -100,10 +100,19 @@ describe('step 144: the Storehouse', () => {
     const w = match(1);
     const g = own(w);
     const U = w.units;
+    // Not one more place for a Hut round it than before.
+    const G = U.graph, N1 = Math.round(Math.sqrt(w.terrain.heights[0].length));
+    const plots = (): string[] => {
+      const out: string[] = [];
+      for (let p = 0; p < G.count; p++) if (dist([G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]], g.p) < unitsFromCm(3600)) out.push(U.canPlaceHut(0, G.face[p], G.idx[p] % N1, Math.trunc(G.idx[p] / N1), 0));
+      return out;
+    };
+    const before = plots();
     const b = storeBy(w, g);
     run(w, 30);
-    const s = spotBy(w, g, 0, 1300);
-    expect(U.canPlaceHut(0, s.face, s.i, s.j, 0)).toBe('area');
+    const after = plots();
+    expect(after).toContain('area');
+    after.forEach((r, k) => { if (r === 'ok') expect(before[k]).toBe('ok'); });
     const c = w.terrain.villages[1];
     let refused = 0;
     for (let d = 5; d < 12; d++) if (U.canPlaceHut(0, c.face, c.i + d, c.j, 0, STOREHOUSE) === 'area') refused++;
@@ -113,12 +122,14 @@ describe('step 144: the Storehouse', () => {
 
   it('takes wood at the nearest store, gives it to a site near it, and spills half of it when it is destroyed', () => {
     const w = match(1);
+    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_NONE });
     const U = w.units, W = U.woods, g = own(w);
     const b = storeBy(w, g);
+    // (Step 203: neither sends the other wood by itself here.)
+    for (const q of U.stores[0]) w.issue({ kind: 'link', village: 0, from: q.id, to: q.id, what: 0 });
     const pileId = U.piles[0]!.id;
     const before = W.pile.get(pileId)!;
     const us = kin(w).slice(0, 4);
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_NONE });
     let tree = -1, bd = Infinity;
     for (let t = 0; t < W.count; t++) {
       if (!W.room(t)) continue;
@@ -142,7 +153,8 @@ describe('step 144: the Storehouse', () => {
     run(w, 1500, () => { low = Math.min(low, W.pile.get(b.id)!); });
     const b2 = w.buildings.list.find((x) => x.type === STOREHOUSE && x !== b)!;
     expect(b2.progress).toBe(PROGRESS_FULL);
-    expect(W.pile.get(pileId)!).toBe(home);
+    // (Step 203: the new one may send it some.)
+    expect(W.pile.get(pileId)!).toBeGreaterThanOrEqual(home);
     expect(low).toBeLessThan(there);
     // Destroyed: gone from the tribe's count, part of it on the ground, every log accounted for.
     U.food.stock.set(b.id, 30);
@@ -152,7 +164,9 @@ describe('step 144: the Storehouse', () => {
     expect(b.state).toBe(DESTROYED);
     expect(W.pile.has(b.id)).toBe(false);
     expect(W.wood[0]).toBe(all - n);
-    expect(W.ground.length - ground).toBe(Math.trunc(n / 2));
+    // (And maybe the log of one who was just bringing it there.)
+    expect(W.ground.length - ground).toBeGreaterThanOrEqual(Math.trunc(n / 2));
+    expect(W.ground.length - ground).toBeLessThanOrEqual(Math.trunc(n / 2) + 2);
     expect(W.lostWood).toBe(n - Math.trunc(n / 2));
     expect(U.foodOf(0)).toBe(0);
   }, 120000);
@@ -175,7 +189,8 @@ describe('step 144: gathering', () => {
     expect(perMin).toBeGreaterThan(2);
     expect(perMin).toBeLessThan(6);
     expect(carried).toBeGreaterThan(0);
-    expect(U.food.stored(b.id)).toBeGreaterThan(20);
+    // (Step 201: some of it has gone on to the homes.)
+    expect(b.id && U.foodOf(0)).toBeGreaterThan(20);
     // Another order: out of the grove, the basket gone, its place free.
     w.issue({ kind: 'moveUnits', ids: us.map((u) => u.id), target: [...U.villagePos(0)] as [number, number, number] });
     run(w, 3);
@@ -198,17 +213,14 @@ describe('step 144: gathering', () => {
     const w = match(2);
     const U = w.units, g = own(w);
     storeBy(w, g);
-    // (Step 193: the store goes up and down as they eat from it, so not on one set tick: within 4500 ticks it is full
-    // and they have stopped, and it never holds more than a little over.)
+    // (Step 203: building first; one goes on at the Storehouse by the grove for as long as it has room.)
+    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_ENOUGH });
     let peak = 0, full = false;
     for (let k = 0; k < 4500 && !full; k++) {
       w.step();
-      peak = Math.max(peak, U.foodOf(0));
-      full = U.foodOf(0) >= FOOD.keepMin && kin(w).filter((u) => u.order === ORDER_GATHER).length <= 1;
+      full = U.foodOf(0) >= FOOD.keepMin && kin(w).filter((u) => u.order === ORDER_GATHER && u.grove < HEAP_ID).length <= 1;
     }
     expect(full).toBe(true);
-    expect(peak).toBeLessThan(FOOD.keepMin + 4);
-    for (const u of kin(w)) if (u.id % 2) expect([ORDER_WANDER, 0, 3, 4, 5, 6, 7]).toContain(u.order);
     U.population[0] = 0;
     w.issue({ kind: 'spawnKin', village: 0, count: 28, wander: true });
     w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_PLENTY });

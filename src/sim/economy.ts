@@ -142,34 +142,32 @@ export const BUILD = {
   /** Levelling work (builder-ticks): about 8 s each for three builders. The ground moves in levelSteps steps. */
   levelWork: 240,
   levelSteps: 4,
-  /** Room a Hut gives the tribe, by size: the people it is home to (they may be out working, fighting or in training). */
-  houses: [4, 7, 10] as const,
-  /**
-   * Step 130 (Elliott): every Hut brings new Kin on its own, and how fast depends on three things: its size, who is in
-   * it, and how big the tribe already is. The time for one Kin is birthTicks[size] x birthBands[tribe] / 100 / speed,
-   * where speed is x0.5 for an empty Hut and x0.5 more for each occupant (1: x1, 2: x1.5 ... 5: x3).
-   *
-   * beds: how many occupants count, by size. An occupant is anyone sent inside (enterHut: Kin or warriors), or a Kin
-   * who lives there and is at home (village life, not out working).
-   */
-  beds: [3, 4, 5] as const,
-  /** One occupant's time for a birth (ticks), by size, in a tribe at 40-44 % of its limit (birthBands 100). A large
-   *  Hut is twice as fast as a small one. Tuned for about 200 people in a 1v1 near minute 50 (tools/pop-probe.mjs). */
-  birthTicks: [5000, 3750, 2500] as readonly number[],
-  /** The tribe's size as a share of its limit (popCap), in steps of 5 %: births take this many per cent as long. */
-  birthBands: [30, 35, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 195, 200] as const,
-  /** A Hut's birth bar when full (Building.birthT). It stands still, and is kept, while the tribe has no room. */
+  /** Step 196 (Elliott): how many people live in a home, by size: everyone but the Spiritcaller needs a place, warriors too. */
+  houses: [5, 8, 12] as const,
+  /** A home raises a child while at least this many people live there (inside or out) and a place is free: this many ticks a child, by size. */
+  family: 2,
+  childTicks: [600, 500, 400] as readonly number[],
+  /** A Hut's birth bar when full (Building.birthT). It stands still, and is kept, while the home raises no child. */
   birthFull: 1000000,
-  /** Births go on while the tribe is below its housing total + this, and below popCap. */
-  birthSlack: 2,
   popCap: 100,
+  /** A home grows bigger after this many ticks of good care (small to medium, medium to large): full, whole and thriving
+   *  (below). Then it takes the wood, and its residents build it. */
+  growTicks: [3600, 12000] as readonly number[],
   /**
-   * Step 130: a Hut's growth bar runs beside its birth bar: this many ticks for one occupant (small to medium, medium
-   * to large), faster with more by the same speeds, still when nobody is in. Full, it grows when the woodpile has the wood.
+   * Step 201 (Elliott): what a home needs: food (a Storehouse of its tribe with food in it) and spirit (a Spirit Circle or
+   * a Campfire of its tribe, while the Spiritcaller lives), both within reachCm. With neither, one of them or both it is
+   * struggling, getting by or thriving (HOME_*): per cent of the speed its children come at, and care gained a tick
+   * (hundredths; only a full, whole home gains any). A home goes without food only this many ticks after its last.
    */
-  growTicks: [1800, 3400] as readonly number[],
-  /** Step 130: growing a Hut early (growHut): on top of its wood, this many logs for an empty growth bar, fewer the fuller it is. */
-  growEarlyWood: 4,
+  homeReachCm: 4500,
+  homePct: [25, 50, 100] as const,
+  homeCare: [-25, 0, 100] as const,
+  homeHungryTicks: 300,
+  /** Step 201: per cent more mana from people who live in a small, medium and large home; per cent of a tribe's mana its
+   *  fires take while they light a home; and how many times as fast people heal inside, by the home's size. */
+  homeManaPct: [0, 10, 25] as const,
+  lightPct: 5,
+  homeHeal: [1, 1, 2] as const,
   /** Residents who come out to build a growing Hut. */
   growBuilders: 3,
   /** Village area for placing (step 16b): this many grid steps (about 20 m) round its Spirit Circle and each of its
@@ -201,6 +199,35 @@ export const BUILD = {
   looseLogCm: 8000,
   /** Haulers (a cancelled site's wood back to the woodpile) pick up logs within this of the site (cm). */
   haulReachCm: 1500,
+} as const;
+
+/** Step 204: the slopes round food are gently eased at the start of a match, where the land is too rough for homes. */
+export const EASE = {
+  /** The Hut plots this many grid cells each way count as the room beside a place. */
+  roomCells: 13,
+  /** Plots that would fit once the slopes are eased count this much (per cent): in full with up to the first height
+   *  difference round them, half up to the second, not at all above it (hills and mountains stay). */
+  countPct: 85,
+  reliefCm: [2200, 3000] as readonly [number, number],
+  /** Eased in full this far from the middle, less and less out to the second. */
+  innerCm: 3000,
+  outerCm: 5000,
+  /** What is left of the height difference: about this much, but at least leastKeep thousandths of it. */
+  toCm: 450,
+  leastKeep: 220,
+  /** Times the lumps are smoothed. */
+  smooth: 4,
+  /** Ground that keeps its shape: cliffs (a step this high between grid points), landmarks (markCells beyond their edge), old
+   *  stones, bones and blowholes (thingCm round them), homes
+   *  (homeCm round a village); the ground beside it is eased less, over keepSteps points. */
+  cliffCm: 1400,
+  markCells: 2,
+  thingCm: 1400,
+  homeCm: 4500,
+  keepSteps: 4,
+  /** Loose boulders this near are taken away, but for one in stoneKept. */
+  stoneCm: 3200,
+  stoneKept: 6,
 } as const;
 
 /**
@@ -236,6 +263,11 @@ export const FOOD = {
   apartCm: 3000,
   buildingCm: 2000,
   minHeightCm: 60,
+  /** Step 204 (Elliott: natural open ground near food, for outposts): food lies where at least this share of the Hut plots
+   *  round it can be built on (per cent; EASE); the first that finds a place counts. */
+  roomPct: [50, 44, 39, 34, 30, 26, 23, 20, 17, 14, 12, 10, 8, 6, 4, 2, 0] as readonly number[],
+  /** But never further from equal for the sides than this (as spreadPct), unless there is no other place at all. */
+  fairPct: 20,
   /** A Storehouse must have room to stand this near a grove (step 146: or a herd's first place), nearest to furthest. */
   siteCm: [1700, 1950, 2200, 2450, 2700] as readonly number[],
   /** Its plants: rings round the middle (cm), a try every ringStep sixtieths of a turn, plants apartPlantCm apart with
@@ -275,8 +307,9 @@ export const FOOD = {
   /** Well fed from this many baskets per 100 people, until there are fewer than the second number. */
   wellPct: 50,
   wellEndPct: 25,
-  /** How fast children come (per cent), and the mana made, hungry, content and well fed. */
-  birthPct: [75, 100, 130] as const,
+  /** How fast children come (per cent), and the mana made, hungry, content and well fed. (Step 201: each home's own food
+   *  decides how much hunger slows its children: BUILD.homePct.) */
+  birthPct: [100, 100, 130] as const,
   manaPct: [90, 100, 100] as const,
   /** Before anyone eats: the interface tells a tribe this many short of its first mouth that it will need food. */
   soonPeople: 5,
@@ -293,6 +326,23 @@ export const FOOD = {
   load: 3,
   /** Step 148: carriers on a route at most. */
   carriers: 4,
+  /** Step 201: trade by itself: a Storehouse sends food to another whose homes are short of at least this many baskets of
+   *  their fair share, until fewer than the second number; looked at this often (ticks). */
+  tradeFrom: 5,
+  tradeUntil: 2,
+  tradeEvery: 50,
+  /** Step 203: the same for wood, in logs. A pair of Storehouses with no way between them is tried again after noWayTicks. */
+  woodFrom: 8,
+  woodUntil: 3,
+  noWayTicks: 1200,
+  /** Step 203: idle Kin fill a store up to this many logs (food: storeMax). */
+  woodFull: 50,
+  /** Step 203: the trail a trade route wears: what a load adds, the most, and what it loses a second. A point of it every
+   *  so many ticks of the carrier's walk; at most so many trails a tribe. */
+  trailLoad: 60,
+  trailMax: 600,
+  trailFade: 1,
+  trailStep: 15,
 } as const;
 
 /** Step 146: herds to hunt (src/sim/herds.ts). Lengths in cm, times in ticks. */
@@ -422,6 +472,35 @@ export const WAR = {
   charMax: 4,
   /** A seated Kin-dummy stays down this long after the chant stops (ticks). */
   sitTicks: 25,
+} as const;
+
+/** Step 205 (Elliott): warriors guard homes, Kin shelter in them, enemies storm them. Lengths in cm, times in ticks. */
+export const HOME_WAR = {
+  /** Kin at work or idle see attackers within fearCm and run home when its door is within shelterCm. */
+  fearCm: 1200,
+  shelterCm: 3000,
+  /** They come out once no enemy has been within calmCm of the door for calmTicks; guards go back in after guardCalm. */
+  calmCm: 2000,
+  calmTicks: 60,
+  guardCalm: 30,
+  /** Shieldbearers charge at attackers within chargeCm of the door (chargeHitCm when the home is being hit); Truthsingers
+   *  come out for those within singCm. */
+  chargeCm: 1200,
+  chargeHitCm: 2000,
+  singCm: 1100,
+  /** With a Shade on guard the home sees sightM metres and unmasks enemy Shades within spotCm. */
+  sightM: 45,
+  spotCm: 2500,
+  /** Storming: whoever comes within doorCm of the door goes in and drives one out every stormTicks, thrown throwCm; the
+   *  others wait within waitCm. Up to setOn of those within fightCm turn on whoever comes out. Nobody goes back in for
+   *  unsafeTicks. */
+  doorCm: 130,
+  waitCm: 450,
+  stormTicks: 30,
+  throwCm: 250,
+  fightCm: 900,
+  setOn: 2,
+  unsafeTicks: 200,
 } as const;
 
 /**

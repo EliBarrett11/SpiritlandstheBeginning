@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { PROGRESS_FULL, STOREHOUSE } from '../src/sim/buildings';
-import { ALIVE, CALLER } from '../src/sim/units';
 import { UI_SIZES, fitOf } from '../src/ui/fit';
-import { fillHuts, foodInReach, homesState } from '../src/ui/markInfo';
+import { foodInReach, homesState } from '../src/ui/markInfo';
 
 const start = (seed: number, huts = 3, kin = 12, wood = 7): World => {
   const w = new World(seed);
@@ -32,31 +31,13 @@ describe('step 194: the starting Storehouse', () => {
 });
 
 describe('step 194: homes', () => {
-  it('Fill Huts sends each idle Kin to one Hut with an empty bed, and no more than fit', () => {
-    const w = start(3, 3, 5);
-    for (let k = 0; k < 20; k++) w.step();
-    const { empty, orders } = fillHuts(w, 0);
-    const ids = orders.flatMap((o) => o.ids);
-    expect(empty).toBeGreaterThan(0);
-    expect(ids.length).toBeGreaterThan(0);
-    expect(ids.length).toBeLessThanOrEqual(empty);
-    expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ids) {
-      const u = w.units.byId(id)!;
-      expect([u.village, u.state, u.type === CALLER, u.role]).toEqual([0, ALIVE, false, 0]);
-    }
-    for (const o of orders) w.issue({ kind: 'enterHut', ids: o.ids, hut: o.hut });
-    for (let k = 0; k < 600; k++) w.step();
-    expect(fillHuts(w, 0).empty).toBeLessThan(empty);
-  });
-
   it('says when the homes are nearly full, and full', () => {
     const w = start(3);
     const U = w.units;
     for (let k = 0; k < 20; k++) w.step();
     U.housing[0] = 40;
     expect(homesState(w, 0)).toBe('room');
-    U.housing[0] = U.kinPop[0] + 1;
+    U.housing[0] = U.population[0] + 1;
     expect(homesState(w, 0)).toBe('nearly');
     U.housing[0] = 0;
     expect(homesState(w, 0)).toBe('full');

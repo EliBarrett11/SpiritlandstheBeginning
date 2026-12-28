@@ -344,6 +344,11 @@ export class Buildings {
       for (let ci = i - r; ci < i + r; ci++) if (ci >= 0 && cj >= 0 && ci < N && cj < N) this.blocked[face][cellKey(ci, cj)] = 2;
   }
 
+  /** Step 204: a boulder taken away: its cell no longer blocks building. */
+  clearStone(face: number, i: number, j: number): void {
+    if (this.blocked[face][cellKey(i, j)] === 2) this.blocked[face][cellKey(i, j)] = 0;
+  }
+
   constructor(private readonly terrain: Terrain, trees: TreeList, boulders: BoulderList) {
     this.occupied = Array.from({ length: 6 }, () => new Int32Array(N * N));
     this.blocked = Array.from({ length: 6 }, () => new Uint8Array(N * N));

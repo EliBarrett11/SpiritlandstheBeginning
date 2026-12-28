@@ -15,7 +15,7 @@ import { inlandWater } from './lakeGround';
 import { ASH_DUST, DUST, fallAt, grassWave, rainRings, roughSea, streams, trail, uGreySky, uMood } from './weather';
 import { shareNode } from './weatherKinds';
 import { fenMist, fenMistU, terrainKinds, washWet } from './terrainKinds';
-import { uniform, uniformArray } from './sharedUniforms';
+import { fixedArray, uniform } from './sharedUniforms';
 
 /** Step 12a: texture layers of the volcanic ground (after the boulder stone, layer 8). */
 export const LAYER_LAVA = 9;
@@ -193,7 +193,7 @@ function noise3(p: N): N {
  * compile. A uniform array compiled fast but cost several ms of CPU a frame, re-sent for every chunk and pass.)
  */
 function table(rows: number[][], name: string): (idx: N) => N {
-  const arr = uniformArray(rows.map((v) => new THREE.Vector4(v[0], v[1] ?? 0, v[2] ?? 0, v[3] ?? 0)), 'vec4');
+  const arr = fixedArray(rows.map((v) => new THREE.Vector4(v[0], v[1] ?? 0, v[2] ?? 0, v[3] ?? 0)), 'vec4');
   void name;
   return (idx: N): N => arr.element(idx);
 }
