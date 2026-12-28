@@ -11335,9 +11335,13 @@ export class Units {
     }
   }
 
+  /** Step 197: the hand-to-hand blows that landed in the last second (tick, striker, struck, a shove), for drawing only: no rule reads it. */
+  readonly struck: { at: number; from: number; to: number; shove: boolean }[] = [];
+
   /** Blows that land this tick (if the target is still in reach). */
   private landBlows(): void {
     const T = this.tickNo;
+    while (this.struck.length && this.struck[0].at < T - 10) this.struck.shift();
     let w = 0;
     for (const h of this.blows) {
       if (h.at > T) {
@@ -11351,6 +11355,7 @@ export class Units {
         if (!t || !this.fightable(t) || t.state === FLYING) continue;
         const r = this.meleeReach(a) + unitsFromCm(100);
         if (dist2(a.p, t.p) > r * r) continue;
+        this.struck.push({ at: T, from: a.id, to: t.id, shove: h.shove });
         this.hurtUnit(t, this.combat2 ? this.blowMods(a, t, h.shove, h.dmg) : h.dmg, a, a.p, true);
         if (h.shove && !a.phantomT && t.state === ALIVE && this.tickNo >= t.steadyT) { // (step 165: a shadow has no weight to shove with; step 176: nor anyone lying or just up)
           const lo = unitsFromCm(COMBAT.shoveCm[0]), hi = unitsFromCm(COMBAT.shoveCm[1]);

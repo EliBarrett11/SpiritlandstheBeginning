@@ -3426,6 +3426,7 @@ async function boot(): Promise<void> {
       kin.extraRings = callers.rings(kin.selected);
       kin.sunDir.copy(sunV);
       for (const v of world.units.food.eaters) kin.hungry[v] = world.units.food.fed[v] === FED_HUNGRY;
+      kin.struck = world.units.struck;
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       budget.measure('Units through cover', () => {
         seeThrough.begin(cam.camera.position);

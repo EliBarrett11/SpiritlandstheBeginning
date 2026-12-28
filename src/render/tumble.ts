@@ -383,3 +383,8 @@ export function tumbleYaw(r: Tumble): number {
 export const tumblePoints = (r: Tumble): A => r.x;
 /** The upward speed (m/s) that brings the hips (h m up) to the ground after t seconds. */
 export const upFor = (t: number, h = 0.85): number => (GRAVITY * t) / 2 - h / t;
+/** Step 197: struck where they lie: the trunk is knocked that way (m/s, the body's space), the limbs after it. */
+export function nudgeTumble(r: Tumble, v: readonly number[]): void {
+  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) r.px[i * 3 + k] -= v[k] * (LIGHT[i] < 0.7 ? 1 : 0.35) * TUMBLE_STEP;
+  r.still = 0;
+}
