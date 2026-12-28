@@ -38,7 +38,7 @@ export interface MatchSetup {
   /** Step 100: the weather: 0 Off, 1 Calm, 2 Wild. */
   weather: number;
   fog: boolean;
-  /** 0 Standard start (12 Kin, 3 Huts, 5 wood), 1 Large (20 Kin, 5 Huts, 20 wood). */
+  /** 0 Standard start, 1 Large (START_SIZES). */
   start: number;
   /** Game speed at the start (1, 2 or 4). */
   speed: number;
@@ -47,11 +47,13 @@ export interface MatchSetup {
 }
 
 export const START_SIZES = [
-  { name: 'Standard', kin: 12, huts: 3, wood: 5 },
-  { name: 'Large', kin: 20, huts: 5, wood: 20 },
+  { name: 'Standard', kin: 16, huts: 4, wood: 5 },
+  { name: 'Large', kin: 24, huts: 6, wood: 20 },
 ] as const;
 /** Step 43: the population limits on offer (people per tribe). */
 export const POP_LIMITS = [50, 100, 150, 200] as const;
+/** Step 196: the limit a new match starts from: larger tribes with one rival, 100 with more. */
+export const defaultPop = (ais: number): number => (ais > 1 ? BUILD.popCap : 150);
 /** Villages other than yours, nearest first. */
 export function byDistanceFrom(villages: readonly (readonly number[])[], tribe: number): number[] {
   return villages.map((_, k) => k).filter((k) => k !== tribe).sort((a, b) => arcM(villages[tribe], villages[a]) - arcM(villages[tribe], villages[b]));
@@ -82,7 +84,7 @@ export function readSetup(q: URLSearchParams): MatchSetup {
     rival: rival === tribe ? -1 : rival,
     tribe,
     ais: oneOf('ais', [2, 3], 1),
-    pop: oneOf('pop', POP_LIMITS, BUILD.popCap),
+    pop: oneOf('pop', POP_LIMITS, defaultPop(oneOf('ais', [2, 3], 1))),
     wild: oneOf('wild', [0, 1, 2, 3], WILD_NORMAL),
     weather: oneOf('weather', [0, 1, 2], WEATHER_CALM),
     fog: q.get('fog') !== '0',
@@ -110,7 +112,7 @@ export function setupUrl(href: string, c: MatchSetup, start: boolean): string {
     put('ais', c.ais, c.ais <= 1);
     put('rival', c.rival, c.ais > 1 || c.rival < 0);
   }
-  put('pop', c.pop, c.pop === BUILD.popCap);
+  put('pop', c.pop, false);
   put('wild', c.wild, c.wild === WILD_NORMAL);
   put('weather', c.weather, c.weather === WEATHER_CALM);
   put('fog', 0, c.fog);

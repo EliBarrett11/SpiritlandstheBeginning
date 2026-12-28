@@ -62,7 +62,7 @@ export interface DuelReport {
 export function runDuel(seed: number, ticks: number, levels: readonly number[] = [1, 1], villages: readonly number[] = [0, 1], every?: (w: World, rivals: readonly Rival[]) => void, wild = 0, food = 0, night = 0, weather = 0, characters: readonly (Character | null)[] = []): DuelReport {
   const w = new World(seed);
   for (const v of villages) {
-    w.issue({ kind: 'setupVillage', village: v, huts: 3, kin: 12, wood: 5 });
+    w.issue({ kind: 'setupVillage', village: v, huts: 4, kin: 16, wood: 5 });
     w.issue({ kind: 'spawnCaller', village: v });
   }
   // Step 80: wild men, step 145: food, only when asked for (0: none, as before). Step 157: night too.

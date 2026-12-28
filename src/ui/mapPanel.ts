@@ -1,12 +1,11 @@
 /**
  * Step 194: what hangs under the map at the top right: the tribe's mark and people, the time and weather where the
- * player looks, how full the homes are, and one button that sends idle Kin to every empty bed. Two stones on the map's
- * rim pause the match and open the settings.
+ * player looks, and how full the homes are. Two stones on the map's rim pause the match and open the settings.
  */
 import type { DayPart } from '../render/timeOfDay';
 import type { SkyState } from '../render/weatherLook';
 import { TRIBE_ART } from './banners';
-import { ic, ICON_HUT, ICON_LIFE, ICON_SETTINGS } from './icons';
+import { ic, ICON_HUT, ICON_SETTINGS } from './icons';
 
 const PART: Record<DayPart, string> = { day: 'Day', dusk: 'Dusk', night: 'Night', dawn: 'Dawn' };
 /** Step 100: the weather there. */
@@ -22,12 +21,8 @@ export interface MapPanelInfo {
   tribe: number;
   people: number;
   most: number;
-  kin: number;
   homes: number;
   state: 'room' | 'nearly' | 'full' | 'most';
-  empty: number;
-  /** How many idle Kin could fill them now. */
-  fillers: number;
   /** A word on food when it is short ('' none). */
   food: string;
   hungry: boolean;
@@ -42,14 +37,13 @@ export class MapPanel {
   private day = '';
   private note = '';
 
-  constructor(h: { fill(): void; settings(): void; pause(): void }) {
+  constructor(h: { settings(): void; pause(): void }) {
     this.el.className = 'lk map-panel';
     this.el.innerHTML = `<div class="map-ring pf carved"></div><div class="hide map-hang"><div class="belt"></div><div class="map-body">
       <div class="map-tribe"><img alt="" draggable="false"><div><span class="num map-n"></span> <span class="map-of"></span><br><span class="map-day"></span></div></div>
       <div class="map-note"></div><div class="map-food"></div>
-      <div class="map-homes" title="Homes: the Kin living in Huts, and the room for them. Warriors need no home. When every home is taken, births stop: build a Hut or let one grow.">
+      <div class="map-homes" title="Homes: your people, warriors too, and the places for them. Children come only to homes with a free place: build Huts and care for them so they grow.">
         <div class="map-row">${ic(ICON_HUT, 23)}<span class="num map-h"></span><span class="map-of map-hw"></span></div><div class="groove"><i></i></div></div>
-      <button class="stone fb map-fill" title="Sends idle Kin to every empty bed. The more beds are filled, the faster new Kin are born.">${ic(ICON_LIFE, 22)}<span></span></button><div class="map-full">Every bed is filled</div>
     </div></div>`;
     this.q = (c) => this.el.querySelector(c) as HTMLElement;
     this.mark = this.q('img') as HTMLImageElement;
@@ -67,7 +61,6 @@ export class MapPanel {
     });
     press(this.pauseBtn, h.pause);
     press(gear, h.settings);
-    press(this.q('.map-fill'), h.fill);
     for (const t of ['pointerdown', 'pointerup', 'contextmenu', 'wheel'] as const) this.el.addEventListener(t, (e) => e.stopPropagation());
     document.body.append(this.el);
   }
@@ -92,15 +85,10 @@ export class MapPanel {
     if (this.mark.getAttribute('src') !== src) this.mark.src = src;
     this.q('.map-n').textContent = String(i.people);
     this.q('.map-tribe .map-of').textContent = `of ${i.most} people`;
-    this.q('.map-h').textContent = `${i.kin} of ${i.homes}`;
-    this.q('.map-hw').textContent = i.state === 'full' ? 'homes, births stopped' : 'homes taken';
+    this.q('.map-h').textContent = `${i.people} of ${i.homes}`;
+    this.q('.map-hw').textContent = i.people > i.homes ? `places, ${i.people - i.homes} homeless` : i.state === 'full' ? 'places, no room to grow' : 'places in homes';
     this.q('.map-homes').dataset.state = i.state;
-    this.q('.groove i').style.width = `${Math.min(100, Math.round((i.kin * 100) / Math.max(1, i.homes)))}%`;
-    const fill = this.q('.map-fill') as HTMLButtonElement;
-    fill.style.display = i.empty ? '' : 'none';
-    fill.disabled = !i.fillers;
-    fill.querySelector('span')!.textContent = `Fill Huts: ${i.empty} empty ${i.empty === 1 ? 'bed' : 'beds'}`;
-    this.q('.map-full').style.display = i.homes && !i.empty ? '' : 'none';
+    this.q('.groove i').style.width = `${Math.min(100, Math.round((i.people * 100) / Math.max(1, i.homes)))}%`;
     const f = this.q('.map-food');
     f.textContent = i.food;
     f.classList.toggle('bad', i.hungry);

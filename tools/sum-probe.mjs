@@ -12,14 +12,14 @@ try {
   const pc = await server.ssrLoadModule('/src/sim/planetConstants.ts');
   const p = pc.planetFor(tribes); pc.setPlanetSize(p.radiusM, p.grid);
   const { BUILD } = await server.ssrLoadModule('/src/sim/economy.ts');
-  BUILD.birthTicks = [300, 250, 200];
+  BUILD.childTicks = [300, 250, 200];
   const RV = await server.ssrLoadModule('/src/ai/rival.ts');
   const { World } = await server.ssrLoadModule('/src/sim/world.ts');
   if (process.env.NOSKIP) (await server.ssrLoadModule('/src/sim/vision.ts')).Vision.skipCovered = false;
   const vhash = () => { let h = 2166136261; for (const a of [...w.vision.visible, ...w.vision.explored]) for (let i = 0; i < a.length; i++) h = Math.imul(h ^ a[i] ^ (i & 255), 16777619) >>> 0; return h; };
   const w = new World(seed);
   const sides = [0, 1, 2, 3].slice(0, tribes);
-  for (const v of sides) { w.issue({ kind: 'setupVillage', village: v, huts: 3, kin: 12, wood: 5 }); w.issue({ kind: 'spawnCaller', village: v }); }
+  for (const v of sides) { w.issue({ kind: 'setupVillage', village: v, huts: 4, kin: 16, wood: 5 }); w.issue({ kind: 'spawnCaller', village: v }); }
   w.issue({ kind: 'startMatch', villages: sides, popCap: 200 });
   const rs = sides.map((v) => new RV.Rival(w, v, 2, RV.nearestSide(w, v, sides)));
   let ms = 0; const out = [];
