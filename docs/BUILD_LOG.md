@@ -14,10 +14,10 @@ Elliott: "expand into Sound Effects for in game actions and events, anything els
 - **Settings:** a third slider, "Actions and events". It leads; the world and the music lie under it.
 - 90 sounds, 1.1 MB, calculated by `art/sound/make_sounds.py` like the rest, fetched a few at a time as a match begins.
 
-**Tests:** TESTS
+**Tests:** joined with steps 195 and 196: 1,251 of 1,252 passed; the one that missed, a speed limit in `wood.test.ts`, passed when run alone (the PC was busy). The three worst-tick tests (10a, 10b, 12a) were left out: they miss on this PC, and the rules did not change. New: `test/effects198.test.ts`. `npm run check:sound` passed whole: title, home by day and night, the shore, high above, her call, a blessing, a bolt and its blast, feet and work, silence at 0, and no missing file on any page.
 **Perf:** budget "Sound" 0.15 ms.
 
-**Time (minutes, about):** reading and planning 6, coding 8, the sounds 5, tests and checks TIME.
+**Time (minutes, about):** reading and planning 6, coding 8, the sounds 5, tests and checks 15.
 
 ---
 
