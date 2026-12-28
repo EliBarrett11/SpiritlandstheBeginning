@@ -6,13 +6,13 @@ import { GAITS, WOMAN_ONLY_CLIPS, spiritClip, spiritKeepsColour, spiritV2, type 
 
 const s = (o: Partial<SpiritState>): SpiritState => ({ state: 'alive', speed: 0, wading: false, act: null, ...o });
 /** people.ts SPIRIT_SCALE. */
-const SCALE = 1.6;
+const SCALE = 1.3;
 
 describe('U10 Spiritcaller', () => {
   it('every tribe wears the new look', () => {
     expect([0, 1, 2, 3].map(spiritV2)).toEqual([true, true, true, true]);
   });
-  it.skipIf(!existsSync('public/people/woman_spirit4.json'))('each tribe has its own outfit: about twice a Kin tall, its cloth marked to swing, every corner on the body', () => {
+  it.skipIf(!existsSync('public/people/woman_spirit4.json'))('each tribe has its own outfit: the headdress about one and a half Kin high, bare arms and legs, its cloth marked to swing, every corner on the body', () => {
     for (const [t, mask] of ['bison', 'lion', 'serpent', 'owl'].entries()) {
       const o = JSON.parse(readFileSync(`public/people/woman_spirit${4 + t}.json`, 'utf8')) as { sway?: boolean; joints: string[]; parts: { name: string; mat: string; pos: number[]; j: number[]; w: number[]; hem?: number[] }[] };
       let top = 0;
@@ -24,11 +24,13 @@ describe('U10 Spiritcaller', () => {
         if (p.hem) expect(p.hem.length, p.name).toBe(n);
       }
       // (The Kin stand about 1.7 to 1.8 m; the stance and the stride lower her a little.)
-      expect(top * SCALE / 100, mask).toBeGreaterThan(3.4);
-      expect(top * SCALE / 100, mask).toBeLessThan(3.8);
+      expect(top * SCALE / 100, mask).toBeGreaterThan(2.6);
+      expect(top * SCALE / 100, mask).toBeLessThan(2.95);
       expect(o.sway).toBe(true);
       expect(o.parts.some((p) => p.name === 'qMask_' + mask), mask).toBe(true);
-      expect(o.parts.filter((p) => p.name.startsWith('cloak')).every((p) => p.hem!.every((h) => h < 0)), mask).toBe(true); // hangs behind the legs
+      expect(o.parts.filter((p) => p.name === 'tailLocks').every((p) => p.hem!.every((h) => h < 0)), mask).toBe(true); // hangs behind her
+      // Few pieces (Elliott 2026-12-28): no cloak, shoulder cloth or locks at the knees and wrists.
+      expect(o.parts.filter((p) => /^(cloak|shoulderCloth|ruffLocks|sSkirt|sLegLocks|sArmLocks|sHipLocks)/.test(p.name)).map((p) => p.name), mask).toEqual([]);
     }
   });
   it('the U10 pieces keep their own painted colours (no tribe dye on top)', () => {

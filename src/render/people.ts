@@ -173,10 +173,10 @@ export type SkinKind = 'kin' | 'ember' | 'ember4' | 'ember5' | 'ember6' | 'ember
 const isEmber = (o: DrawOutfit | SkinKind): o is 'ember' | 'ember4' | 'ember5' | 'ember6' | 'ember7' => o === 'ember' || o === 'ember7' || o === 'ember4' || o === 'ember5' || o === 'ember6';
 export const skinOf = (o: DrawOutfit): SkinKind => (isEmber(o) ? o : o === 'shade' || o === 'shade4' || o === 'shade5' || o === 'shade6' || o === 'shade7' ? 'shade' : 'kin');
 const SKIN_KEY: Record<SkinKind, string> = { kin: '', ember: 'E', ember4: 'E4', ember5: 'E5', ember6: 'E6', ember7: 'E7', shade: 'Sh' };
-/** The Spiritcaller stands far over everyone (Elliott 2026-12-28): with her headdress about twice as tall as a Kin. */
-export const SPIRIT_SCALE = 1.6;
+/** The Spiritcaller stands over everyone: first with her headdress twice as tall as a Kin, then (Elliott 2026-12-28: "like a giant") about a quarter taller than a Kin, the headdress over that. */
+export const SPIRIT_SCALE = 1.3;
 /** The top of her headdress over the ground (m), for what floats above her. */
-export const SPIRIT_TOP = 3.55;
+export const SPIRIT_TOP = 2.8;
 /** The body shells of the warriors' outfits: painted into the small body texture for the crowd (Kin: already are). */
 const SHELL = /^(tunicTop|leggings|boot_[lr])$/;
 
