@@ -88,12 +88,10 @@ def gust(r):
 
 
 def leaves(r):
-    g = slow(r, BED_S, 4, 0.1, 1) ** 1.6
+    # (No single leaves: Elliott heard them as a constant crackle.)
+    g = slow(r, BED_S, 5, 0.15, 1) ** 1.4
     n = len(g)
-    x = band(white(r, n), 1700, 6000) * slow(r, BED_S, 0.5, 0.6, 1) * 0.6
-    flick = (r.random(n) < 90 / SR) * r.uniform(0.3, 1, n)  # single leaves
-    x += band(np.convolve(flick, np.exp(-np.arange(400) / 70) * white(r, 400), "same"), 1500, 7000) * 2.5
-    return x * g
+    return (band(pink(r, n), 700, 2600) + band(white(r, n), 1500, 3800) * 0.12) * g * slow(r, BED_S, 1.1, 0.75, 1)
 
 
 def sea(r):
@@ -131,14 +129,14 @@ def rain(r):
 
 
 def fire(r):
+    # A low, soft flutter, and now and then a small dull pop: no crackle.
     n = len(secs(BED_S))
-    x = band(pink(r, n), 40, 220) * slow(r, BED_S, 0.35, 0.5, 1) * 0.5 + band(pink(r, n), 400, 1600) * slow(r, BED_S, 0.2, 0.05, 0.3) * 0.25
-    t = 0.0
-    while t < BED_S - 0.2:
-        m = int(r.uniform(0.003, 0.03) * SR)
-        c = band(white(r, m + 600), r.uniform(700, 1500), r.uniform(3000, 7500))[:m] * np.exp(-5 * np.arange(m) / m)
-        put(x, c, t, r.uniform(0.5, 1) * (5 if r.random() < 0.06 else 1.6))
-        t += r.exponential(0.09) if r.random() < 0.7 else r.uniform(0.2, 0.7)
+    x = band(pink(r, n), 60, 300) * slow(r, BED_S, 0.3, 0.55, 1) + band(pink(r, n), 300, 900) * slow(r, BED_S, 0.22, 0.2, 0.6) * 0.35
+    t = 0.5
+    while t < BED_S - 0.3:
+        u = secs(0.09)
+        put(x, np.sin(2 * np.pi * r.uniform(260, 620) * u) * np.exp(-u / 0.018) * np.minimum(1, u / 0.003), t, r.uniform(0.1, 0.4))
+        t += r.uniform(0.7, 2.8)
     return x
 
 
@@ -146,7 +144,7 @@ def crickets(r):
     t = secs(BED_S)
     x = np.zeros(len(t))
     for _ in range(9):
-        f, rate, chirps, ph = r.uniform(3700, 4900), r.uniform(24, 34), r.uniform(1.1, 2.3), r.uniform(0, 1)
+        f, rate, chirps, ph = r.uniform(3000, 4100), r.uniform(20, 28), r.uniform(0.35, 1.1), r.uniform(0, 1)
         call = band((((t * chirps + ph + 0.02 * np.sin(t * 0.7 + ph * 9)) % 1) < r.uniform(0.25, 0.5)).astype(float), None, 40)
         x += np.sin(2 * np.pi * f * t) * np.maximum(0, np.sin(2 * np.pi * rate * t)) ** 1.5 * call * slow(r, BED_S, 9, 0.2, 1) * r.uniform(0.2, 1) ** 1.5
     return far(x, r, 0.9, 6000, 0.4, 0)
@@ -187,16 +185,26 @@ def song(parts, r, room=1.6, bright=4500, wet=0.5):
 
 
 def songbird(r):
-    kind = r.integers(4)
-    k = r.uniform(0.92, 1.1)
+    """Eight kinds of singer, low and soft enough to live with; each file is another bird with another song."""
+    kind = r.integers(8)
+    k = r.uniform(0.8, 1.05)
     if kind == 0:
-        return song([(note(3500 * k, r.uniform(2500, 2900) * k, 0.16), i * 0.27) for i in range(r.integers(2, 5))], r)
-    if kind == 1:
-        return song([(note(4300 * k, 4700 * k, 0.05, 250, 40), i * 0.085) for i in range(r.integers(6, 12))], r)
+        return song([(note(2700 * k, r.uniform(2000, 2300) * k, 0.22), i * r.uniform(0.34, 0.42)) for i in range(r.integers(2, 4))], r, 2)
+    if kind == 1:  # a soft trill
+        return song([(note(2900 * k, 3150 * k, 0.07, 120, 30), i * 0.12) for i in range(r.integers(4, 8))], r, 2)
     if kind == 2:
-        return song([(note(1900 * k, 2150 * k, 0.35, 40, 9), 0), (note(2150 * k, 1650 * k, 0.5, 40, 9), 0.42)], r)
-    steps = np.cumsum(r.uniform(0.11, 0.24, r.integers(4, 8)))
-    return song([(note(*(r.uniform(2300, 4200, 2) * k), r.uniform(0.06, 0.16), bend=r.uniform(-300, 500)), t) for t in steps], r)
+        return song([(note(1700 * k, 1950 * k, 0.4, 20, 7), 0), (note(1950 * k, 1500 * k, 0.6, 20, 7), 0.5)], r, 2.2)
+    if kind == 3:  # a dove
+        return song([(note(520 * k, 560 * k, d, 6, 9, 30, 0.2), at) for d, at in ((0.22, 0), (0.6, 0.34), (0.4, 1.2), (0.4, 1.8))], r, 2, 2500)
+    if kind == 4:  # two notes, up
+        return song([(note(1500 * k, 1520 * k, 0.3), 0), (note(2000 * k, 2020 * k, 0.5), 0.38)], r, 2.4)
+    if kind == 5:  # a thrush: a few clear notes, no two alike
+        at = np.cumsum(r.uniform(0.25, 0.5, 5))
+        return song([(note(*(r.uniform(1500, 2700, 2) * k), r.uniform(0.14, 0.32), bend=r.uniform(-150, 250)), t) for t in at], r, 2.6, 4000, 0.6)
+    if kind == 6:  # one long falling whistle
+        return song([(note(2400 * k, 1500 * k, 0.9, 12, 6), 0)], r, 2.6, 4000, 0.6)
+    at = np.cumsum(r.uniform(0.12, 0.3, r.integers(5, 9)))
+    return song([(note(*(r.uniform(1900, 3100, 2) * k), r.uniform(0.08, 0.18), bend=r.uniform(-200, 300)), t) for t in at], r, 2.2)
 
 
 def junglebird(r):
@@ -245,16 +253,16 @@ def thunder(r):
     return x * np.minimum(1, (d - t) / 2.5)
 
 
-# ---- the music: long tones, a breathy flute, a far drum. All in D without a leading note, so anything goes with anything
+# ---- the music: thumb piano, balafon, hand drums, a shaker, humming voices and a wooden flute, in a bright five-note scale
 
 def hz(note_):
     return 440 * 2 ** ((note_ - 69) / 12)
 
 
 def tone(r, note_):
-    d = 30.0
+    d = 8.0
     t = secs(d)
-    env = np.minimum(1, t / 6) ** 1.5 * np.minimum(1, (d - t) / 11) ** 1.5
+    env = np.minimum(1, t / 1.6) * np.minimum(1, (d - t) / 4.5) ** 1.3
     x = np.zeros(len(t))
     for _ in range(3):
         at = np.arange(0, d + 3, 2.5)
@@ -262,7 +270,7 @@ def tone(r, note_):
         swell = 0.75 + 0.25 * np.sin(2 * np.pi * t / r.uniform(7, 13) + r.uniform(0, 6.28))
         for k in range(1, 9):
             x += np.sin(k * ph) * swell * np.exp(-(k - 1) / (2.6 * (0.7 + 0.3 * np.sin(2 * np.pi * t / 17)))) / k ** 0.35
-    return far(band(x * env, 45, 2600, 1), r, 3, 2200, 0.5, 1.5)
+    return far(band(x * env, 45, 2600, 1), r, 2, 2400, 0.35, 1.2)
 
 
 def flute(r, notes):
@@ -284,47 +292,91 @@ def flute(r, notes):
     x = np.sin(ph) + 0.22 * np.sin(2 * ph) + 0.1 * np.sin(3 * ph) + 0.03 * np.sin(4 * ph)
     mid = float(np.median(f))
     breath = band(white(r, n), mid * 0.8, mid * 2.6) * 0.35 + band(white(r, n), 2000, 5000) * 0.05
-    return far((x * (1 + 0.12 * vib) + breath) * env, r, 5, 2600, 0.8, 3.5)
+    return far((x * (1 + 0.12 * vib) + breath) * env, r, 3, 3000, 0.5, 2)
 
 
 FLUTES = [
-    ((69, 1.9), (72, .5), (69, 3.2)), ((74, 1.4), (72, .7), (69, 1.1), (67, 3.4)), ((65, 1.2), (67, .6), (62, 3.6)),
-    ((62, 1.6), (65, .6), (64, 3.8)), ((69, 1.3), (67, .7), (62, 4.2)), ((67, 2.6), (69, 3.4)),
-    ((62, .8), (67, .8), (69, 3.8)), ((72, 1.7), (69, .6), (67, .6), (65, 3.4)), ((74, 4.4),), ((69, .9), (74, 1.5), (72, 3.6)),
+    ((69, .9), (71, .5), (74, 2.6)), ((66, .6), (69, .6), (71, .6), (69, 2.6)), ((74, 1.1), (71, .5), (69, .6), (71, 2.4)), ((62, .6), (66, .6), (69, 2.8)),
+    ((69, .5), (71, .5), (74, .9), (76, .5), (74, 2.4)), ((78, 1.2), (76, .5), (74, 2.6)), ((71, .6), (69, .6), (66, .7), (69, 2.6)), ((64, .6), (66, .6), (69, .6), (71, 2.5)),
+    ((74, .5), (76, .5), (78, 2.6)), ((69, 1.4), (74, 2.6)), ((66, .5), (64, .5), (62, .7), (66, 2.4)), ((71, .7), (74, .7), (76, .5), (74, 2.4)),
 ]
 
 
-def drum(r):
-    t = secs(2.6)
-    k = r.uniform(0.94, 1.06)
-    x = np.sin(2 * np.pi * (52 * k * t + 1.6 * (1 - np.exp(-t / 0.05)))) * np.exp(-t / 0.55) + 0.35 * np.sin(2 * np.pi * 88 * k * t) * np.exp(-t / 0.22)
-    return far(x + band(white(r, len(t)), 100, 700) * np.exp(-t / 0.03) * 0.3, r, 5, 2000, 0.75, 3)
+def struck(r, freqs, decays, vols, d):
+    t = secs(d)
+    return sum(v * np.sin(2 * np.pi * f * t + r.uniform(0, 0.6)) * np.exp(-t / k) for f, k, v in zip(freqs, decays, vols)) * np.minimum(1, t / 0.002)
 
 
-def level(x):
-    """The same loudness for every file (its louder quarter seconds), and no peak cut off hard."""
+def kalimba(r, m):
+    f = hz(m)
+    x = struck(r, [f, f * 1.003, f * 2, f * 5.4], [0.85, 0.7, 0.3, 0.05], [1, 0.4, 0.14, 0.1], 2.6)
+    return far(x + struck(r, [190], [0.03], [0.18], 2.6), r, 1.4, 3500, 0.32)
+
+
+def balafon(r, m):
+    f = hz(m)
+    x = struck(r, [f, f * 3.98, f * 9.2], [0.42, 0.09, 0.03], [1, 0.22, 0.07], 1.6)
+    return far(x + band(white(r, len(x)), 300, 1500) * np.exp(-secs(1.6) / 0.012) * 0.12, r, 1.2, 3000, 0.3)
+
+
+def handdrum(r, low):
+    t = secs(1.0)
+    k = r.uniform(0.97, 1.03)
+    if low:
+        x = np.sin(2 * np.pi * (84 * k * t + 0.9 * (1 - np.exp(-t / 0.03)))) * np.exp(-t / 0.2)
+        return far(x + band(white(r, len(t)), 150, 900) * np.exp(-t / 0.014) * 0.35, r, 1.3, 2200, 0.3)
+    x = struck(r, [205 * k, 318 * k, 455 * k], [0.09, 0.06, 0.04], [1, 0.6, 0.35], 1.0)
+    return far(x + band(white(r, len(t)), 500, 2600) * np.exp(-t / 0.012) * 0.35, r, 1.3, 2800, 0.3)
+
+
+def shaker(r):
+    t = secs(0.3)
+    return far(band(white(r, len(t)), 2200, 5200) * np.minimum(1, t / 0.03) * np.exp(-np.maximum(0, t - 0.03) / 0.035), r, 0.8, 4500, 0.25)
+
+
+def hum(r, m):
+    """A few people humming one warm note, mouths half open."""
+    d = 7.5
+    t = secs(d)
+    x = np.zeros(len(t))
+    for _ in range(5):
+        f = hz(m + r.normal(0, 0.06)) * (1 + 0.004 * np.sin(2 * np.pi * r.uniform(4.4, 5.4) * t + r.uniform(0, 6)))
+        ph = 2 * np.pi * np.cumsum(f) / SR + r.uniform(0, 6)
+        x += sum(np.sin(k * ph) / k ** 1.2 for k in range(1, 8))
+    x = band(x, 160, 700) + band(x, 700, 1300) * 0.35
+    return far(x * np.minimum(1, t / 1.6) * np.minimum(1, (d - t) / 2.6), r, 2.4, 2600, 0.4)
+
+
+def level(x, struck=False):
+    """The same loudness for every file (its louder quarter seconds; a struck note: its loudest), and no peak cut off hard."""
     n = SR // 4
     y = np.pad(x, (0, -len(x) % n)).reshape(-1, n)
-    ref = np.percentile(np.sqrt((y ** 2).mean(axis=1)), 85)
+    ref = np.percentile(np.sqrt((y ** 2).mean(axis=1)), 100 if struck else 85)
     x = x * 10 ** (REF_DB / 20) / ref
     over = np.abs(x) > 0.5
     x[over] = np.sign(x[over]) * (0.5 + 0.45 * np.tanh((np.abs(x[over]) - 0.5) / 0.45))
-    edge = int(0.01 * SR)
+    edge = int(0.002 * SR)
     x[:edge] *= np.linspace(0, 1, edge)
     x[-edge * 6:] *= np.linspace(1, 0, edge * 6)
     return x
 
 
 JOBS = {n: (f, 100 + i, ()) for i, (n, f) in enumerate((("breeze", breeze), ("gust", gust), ("leaves", leaves), ("sea", sea), ("river", river), ("fall", fall), ("rain", rain), ("fire", fire), ("crickets", crickets), ("cicadas", cicadas)))}
-for name, f, count in (("wave", wave, 5), ("songbird", songbird, 9), ("junglebird", junglebird, 5), ("gull", gull, 3), ("hawk", hawk, 2), ("owl", owl, 2), ("frog", frog, 3), ("thunder", thunder, 3), ("drum", drum, 2)):
+for name, f, count in (("wave", wave, 8), ("songbird", songbird, 18), ("junglebird", junglebird, 8), ("gull", gull, 3), ("hawk", hawk, 2), ("owl", owl, 2), ("frog", frog, 3), ("thunder", thunder, 3), ("shaker", shaker, 3)):
     JOBS.update({f"{name}{i + 1}": (f, 1000 + 37 * i + len(name), ()) for i in range(count)})
-JOBS.update({f"tone{m}": (tone, 2000 + m, (m,)) for m in (38, 43, 48, 53, 60, 67)})
+JOBS.update({f"tone{m}": (tone, 2000 + m, (m,)) for m in (50, 57, 62)})
+JOBS.update({f"kalimba{m}": (kalimba, 2100 + m, (m,)) for m in (62, 67, 72, 77, 82)})
+JOBS.update({f"balafon{m}": (balafon, 2200 + m, (m,)) for m in (43, 48, 53, 58, 63)})
+JOBS.update({f"hum{m}": (hum, 2300 + m, (m,)) for m in (52, 57, 62, 67)})
+JOBS.update({f"{n}{i + 1}": (handdrum, 2400 + 10 * low + i, (low,)) for n, low in (("doum", 1), ("tap", 0)) for i in range(3)})
 JOBS.update({f"flute{i + 1}": (flute, 3000 + i, (n,)) for i, n in enumerate(FLUTES)})
+
+STRUCK = ("kalimba", "balafon", "doum", "tap", "shaker")
 
 
 def make(name):
     f, seed, args = JOBS[name]
-    x = level(f(np.random.default_rng(seed), *args))
+    x = level(f(np.random.default_rng(seed), *args), name.startswith(STRUCK))
     file = OUT / f"{name}.mp3"
     sf.write(file, x.astype(np.float32), SR, format="MP3", bitrate_mode="VARIABLE", compression_level=0.55)
     return f"{name:12} {len(x) / SR:5.1f} s  peak {20 * np.log10(np.abs(x).max()):5.1f} dB  {file.stat().st_size // 1024} KB", file.stat().st_size

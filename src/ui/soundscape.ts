@@ -2,9 +2,9 @@
  * Step 197: what the player hears of the world and of the music, as plain numbers (pure, tested; sound.ts plays it).
  *
  * Two quiet layers under the game's own sounds. The WORLD: beds that go on (wind, water, rain, fire, insects) and calls
- * now and then (birds, frogs, waves, thunder), by what is where the camera looks. The MUSIC: long low tones, a few notes
- * of flute, a far drum, then a short rest; no beat, no tune, and no two passages alike. It is the same for
- * everyone and does not follow the game.
+ * now and then (birds, frogs, waves, thunder), by what is where the camera looks. The MUSIC: thumb piano, balafon, hand
+ * drums, a shaker, humming voices and a flute in a bright five-note scale, easy and unhurried, with a breath between two
+ * pieces; no two alike. It is the same for everyone and does not follow the game.
  *
  * Nothing here may import anything that derives from the planet's size (the title loads it; test/front103.test.ts).
  */
@@ -46,17 +46,17 @@ const clamp = (x: number): number => Math.min(1, Math.max(0, x));
 
 /** How loud each bed is at its fullest (every file is equally loud: art/sound/make_sounds.py). */
 export const BED_GAIN: Record<Bed, number> = {
-  breeze: db(-5), gust: db(-5), leaves: db(-14), sea: db(-7), river: db(-6), fall: db(-3), rain: db(-5), fire: db(-7), crickets: db(-14), cicadas: db(-19),
+  breeze: db(-5), gust: db(-5), leaves: db(-19), sea: db(-7), river: db(-6), fall: db(-3), rain: db(-5), fire: db(-14), crickets: db(-20), cicadas: db(-25),
 };
 /** The calls: how many files, seconds between two where they are at home, and how loud. */
 export const CALLS: Record<Call, { files: number; everyS: number; gain: number }> = {
-  wave: { files: 5, everyS: 5, gain: db(-2) },
-  songbird: { files: 9, everyS: 3.2, gain: db(-9) },
-  junglebird: { files: 5, everyS: 6, gain: db(-10) },
-  gull: { files: 3, everyS: 15, gain: db(-13) },
+  wave: { files: 8, everyS: 7, gain: db(-4) },
+  songbird: { files: 18, everyS: 7, gain: db(-12) },
+  junglebird: { files: 8, everyS: 10, gain: db(-13) },
+  gull: { files: 3, everyS: 22, gain: db(-15) },
   hawk: { files: 2, everyS: 45, gain: db(-12) },
   owl: { files: 2, everyS: 38, gain: db(-10) },
-  frog: { files: 3, everyS: 4.5, gain: db(-13) },
+  frog: { files: 3, everyS: 11, gain: db(-16) },
   thunder: { files: 3, everyS: 20, gain: db(1) },
 };
 export const BEDS = Object.keys(BED_GAIN) as Bed[];
@@ -106,55 +106,78 @@ export function calls(p: Place): Record<Call, number> {
 export interface Note { at: number; file: string; rate: number; gain: number; pan: number }
 export interface Passage { notes: Note[]; lengthS: number; restS: number }
 
-/** The long tones there are (note numbers); others are one of these played a little faster or slower. */
-export const TONES = [38, 43, 48, 53, 60, 67] as const;
-export const FLUTES = 10, DRUMS = 2;
-/** The low pairs a passage moves between, and the notes that colour each: all from one scale, so the flute fits over any. */
-const GROUNDS = [
-  { low: [38, 45], colour: [62, 65, 60, 69] },
-  { low: [36, 43], colour: [60, 64, 67] },
-  { low: [41, 48], colour: [62, 65, 69] },
-] as const;
-/** The tones a ground lasts before the next comes in under it, s. */
-const STEP_S = 22;
+/** The notes each instrument was made at; others are the nearest of these played a little faster or slower. */
+export const NOTES = { tone: [50, 57, 62], hum: [52, 57, 62, 67], balafon: [43, 48, 53, 58, 63], kalimba: [62, 67, 72, 77, 82] } as const;
+export type Voice = keyof typeof NOTES;
+export const FLUTES = 12, HITS = { doum: 3, tap: 3, shaker: 3 } as const;
+/** The chords, all of D's bright five-note scale: their root, and the notes of the pad and the voices over it. */
+const HOME = { root: 50, pad: [57, 62], sing: [62, 66, 69] }, UP = { root: 43, pad: [59, 62], sing: [62, 67, 71] };
+const OVER = { root: 45, pad: [57, 64], sing: [64, 69, 73] }, SOFT = { root: 47, pad: [59, 62], sing: [62, 66, 71] };
+const WAYS = [[HOME, UP, HOME, OVER], [HOME, SOFT, UP, OVER], [UP, HOME, UP, HOME], [HOME, OVER, UP, HOME]] as const;
+const SCALE = [62, 64, 66, 69, 71, 74, 76, 78, 81] as const;
 
-export function toneFor(note: number): { file: string; rate: number } {
-  const from = TONES.reduce((a, b) => (Math.abs(b - note) < Math.abs(a - note) ? b : a));
-  return { file: `tone${from}`, rate: 2 ** ((note - from) / 12) };
+export function toneFor(voice: Voice, note: number): { file: string; rate: number } {
+  const from = (NOTES[voice] as readonly number[]).reduce((a, b) => (Math.abs(b - note) < Math.abs(a - note) ? b : a));
+  return { file: `${voice}${from}`, rate: 2 ** ((note - from) / 12) };
 }
 
-/** The next stretch of music and the quiet after it. `rand`: 0 .. 1; `heard`: the flute phrases played last (kept up to date here). */
+/**
+ * The next piece of music and the short breath after it: a turn of four chords gone round three to five times, a small
+ * tune on the thumb piano that is varied as it comes back, and the others joining and leaving round by round. Its key,
+ * pace, tune and players are drawn anew each time. `rand`: 0 .. 1; `heard`: the flute phrases played last (kept here).
+ */
 export function passage(rand: () => number, heard: number[] = []): Passage {
   const pick = <T>(a: readonly T[]): T => a[Math.min(a.length - 1, Math.floor(rand() * a.length))];
-  const notes: Note[] = [], steps = 3 + Math.floor(rand() * 3);
-  const long = (note: number, at: number, gain: number, pan: number): void => { notes.push({ ...toneFor(note), at, gain, pan }); };
-  let ground: (typeof GROUNDS)[number] = GROUNDS[0]; // (home first, home last)
-  for (let k = 0; k < steps; k++) {
-    const at = k * STEP_S + rand() * 3;
-    if (k) ground = k === steps - 1 ? GROUNDS[0] : pick(GROUNDS);
-    long(ground.low[0], at, 1, 0);
-    long(ground.low[1], at + 2 + rand() * 6, 0.6, -0.2 + rand() * 0.4);
-    // (These two carry it: the wind and the sea hide the low tones.)
-    long(pick(ground.colour), at + 4 + rand() * 4, 0.6, -0.5 + rand() * 0.4);
-    long(pick(ground.colour), at + 13 + rand() * 5, 0.45, 0.1 + rand() * 0.4);
-    if (rand() < 0.9) {
-      const fresh = Array.from({ length: FLUTES }, (_, i) => i + 1).filter((i) => !heard.includes(i));
-      const f = pick(fresh);
-      heard.push(f);
-      if (heard.length > 5) heard.shift();
-      notes.push({ file: `flute${f}`, at: at + 8 + rand() * 7, rate: 1, gain: 0.7 + rand() * 0.25, pan: -0.45 + rand() * 0.9 });
+  const notes: Note[] = [], way = pick(WAYS), key = pick([-3, -2, 0, 0, 2]), beat = 60 / (66 + rand() * 14), bar = beat * 4, rounds = 3 + Math.floor(rand() * 3);
+  const add = (file: string, at: number, gain: number, pan: number, rate = 1): void => {
+    // (Hands are never quite together, nor two strokes alike.)
+    notes.push({ file, at: Math.max(0, at + (rand() - 0.5) * 0.035), rate, gain: gain * (0.8 + 0.4 * rand()), pan });
+  };
+  const play = (voice: Voice, note: number, at: number, gain: number, pan: number): void => { const t = toneFor(voice, note + key); add(t.file, at, gain, pan, t.rate); };
+  // The tune: which of a bar's eight places sound, and a walk up and down the scale over them.
+  const places = pick([[0, 2, 3, 5, 6], [0, 1, 3, 4, 6], [0, 3, 4, 6, 7], [0, 2, 4, 5], [0, 3, 6]]), other = pick([[0, 3, 5], [0, 2, 4, 7], [1, 3, 4, 6], [0, 4]]);
+  let step = 2 + Math.floor(rand() * 3);
+  const walk = (n: number): number[] => Array.from({ length: n }, () => { step = Math.max(0, Math.min(SCALE.length - 1, step + pick([-2, -1, 1, 1, 2]))); return step; });
+  const tune = [walk(places.length), walk(other.length)];
+  const lead = rand() < 0.75 ? 'kalimba' : 'balafon', drums = rand() < 0.8, shakes = rand() < 0.5, sings = rand() < 0.65;
+  for (let r = 0; r < rounds; r++) {
+    const last = r === rounds - 1, full = r > 0 && !last;
+    for (let b = 0; b < 4; b++) {
+      const at = (r * 4 + b) * bar, chord = way[b], odd = b % 2;
+      play('tone', chord.pad[0], at, 0.34, -0.3);
+      play('tone', chord.pad[1], at + beat * 0.5, 0.28, 0.3);
+      (odd ? other : places).forEach((p, i) => {
+        if (r && rand() < 0.18) return; // (a note left out, another moved: the tune comes back, never the same)
+        const k = tune[odd][i] + (rand() < 0.15 ? pick([-1, 1]) : 0), n = SCALE[Math.max(0, Math.min(SCALE.length - 1, k))];
+        play(lead, lead === 'balafon' ? n - 12 : n, at + (p * beat) / 2, p ? 0.6 : 0.75, -0.25 + rand() * 0.15);
+      });
+      if (r && !(last && b === 3)) { // the balafon under it
+        play('balafon', chord.root, at, 0.62, 0.3);
+        if (rand() < 0.75) play('balafon', chord.root + 7, at + beat * 1.5, 0.4, 0.34);
+        if (rand() < 0.5) play('balafon', chord.root + 12, at + beat * 3, 0.36, 0.3);
+      }
+      if (drums && full) {
+        add(`doum${1 + Math.floor(rand() * HITS.doum)}`, at, 0.62, 0.1);
+        if (rand() < 0.6) add(`doum${1 + Math.floor(rand() * HITS.doum)}`, at + beat * 2.5, 0.42, 0.1);
+        for (const p of pick([[1.5, 3], [1, 2, 3.5], [1.5, 3, 3.5]])) add(`tap${1 + Math.floor(rand() * HITS.tap)}`, at + beat * p, 0.26, 0.2);
+      }
+      if (shakes && full) for (let p = 0; p < 4; p++) add(`shaker${1 + Math.floor(rand() * HITS.shaker)}`, at + beat * (p + 0.5), 0.1 + 0.05 * (p % 2), -0.4);
+      if (sings && r && b % 2 === 0) { play('hum', chord.sing[0], at, 0.42, -0.15); play('hum', chord.sing[1], at + beat, 0.34, 0.2); }
     }
-    if (rand() < 0.35) {
-      const d = at + 4 + rand() * 12, file = `drum${1 + Math.floor(rand() * DRUMS)}`;
-      notes.push({ file, at: d, rate: 1, gain: 0.7, pan: 0.1 });
-      if (rand() < 0.4) notes.push({ file, at: d + 1.1 + rand() * 0.3, rate: 0.98, gain: 0.4, pan: 0.1 });
+    if (rand() < (r ? 0.85 : 0.4)) {
+      const fresh = Array.from({ length: FLUTES }, (_, i) => i + 1).filter((i) => !heard.includes(i)), f = pick(fresh);
+      heard.push(f);
+      if (heard.length > 6) heard.shift();
+      notes.push({ file: `flute${f}`, at: (r * 4 + pick([0, 1, 2])) * bar + beat, rate: 2 ** (key / 12), gain: 0.5 + rand() * 0.15, pan: 0.15 + rand() * 0.3 });
     }
   }
+  const end = rounds * 4 * bar; // (home again, and let it ring)
+  play('tone', 50, end, 0.34, -0.3); play('tone', 57, end + 0.1, 0.3, 0.3); play('kalimba', 62, end, 0.7, -0.2); play('kalimba', 69, end + beat / 2, 0.55, -0.15); play('kalimba', 74, end + beat, 0.5, -0.1);
   notes.sort((a, b) => a.at - b.at);
-  return { notes, lengthS: (steps - 1) * STEP_S + 48, restS: 10 + rand() * 15 };
+  return { notes, lengthS: end + 6, restS: 2 + rand() * 4 };
 }
 
 /** The gain for a slider (0 .. 100): quieter steps low down, as ears expect. 70 is as in the demo Elliott chose. */
 export const sliderGain = (v: number): number => (Math.max(0, Math.min(100, v)) / 70) ** 2;
 /** The music under the world at the same slider setting. */
-export const MUSIC_GAIN = db(-7);
+export const MUSIC_GAIN = db(-6);
