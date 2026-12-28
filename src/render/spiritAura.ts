@@ -12,7 +12,7 @@ export const AURA_LIGHT: readonly THREE.Color[] = [new THREE.Color(1, 0.3, 0.1),
 export const SHARDS = 7, WISPS = 3, TRAIL = 14;
 const MAX = 8, STEPS = 6, GLOWS = MAX * (2 + SHARDS + WISPS * TRAIL + 1), GROUND = MAX * (1 + STEPS);
 /** The eyes of each tribe's mask (m, from the head bone, in the person's frame at rest: out to a side, up, ahead). */
-export const EYES: readonly (readonly [number, number, number])[] = [[0.042, 0.068, 0.15], [0.034, 0.062, 0.155], [0.05, 0.09, 0.14], [0.036, 0.07, 0.15]];
+export const EYES: readonly (readonly [number, number, number])[] = [[0.055, 0.065, 0.108], [0.05, 0.065, 0.109], [0.055, 0.065, 0.108], [0.043, 0.065, 0.112]];
 
 export interface AuraFrame {
   id: number; feet: THREE.Vector3; q: THREE.Quaternion; scale: number; tribe: number; slope: { x: number; z: number };

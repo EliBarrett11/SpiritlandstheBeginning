@@ -1563,7 +1563,7 @@ export class CallerView {
   /** Step 14a: selection rings for the selected Spiritcallers (a little wider than a Kin's: she is taller). */
   rings(selected: ReadonlySet<number>): { feet: THREE.Vector3; dir: THREE.Vector3; tribe: number; scale: number }[] {
     const out: { feet: THREE.Vector3; dir: THREE.Vector3; tribe: number; scale: number }[] = [];
-    for (const c of this.callers.values()) if (selected.has(c.id)) out.push({ feet: c.feet, dir: c.dir, tribe: this.tribeOf.get(c.id) ?? c.tribe, scale: 1.85 });
+    for (const c of this.callers.values()) if (selected.has(c.id)) out.push({ feet: c.feet, dir: c.dir, tribe: this.tribeOf.get(c.id) ?? c.tribe, scale: 1.5 });
     return out;
   }
 

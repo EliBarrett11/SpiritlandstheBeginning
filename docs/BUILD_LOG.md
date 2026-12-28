@@ -4,6 +4,22 @@ Newest entry at the top.
 
 ---
 
+## Step 206: a smaller, lighter Spiritcaller (2026-12-28)
+
+Elliott, on seeing her fight: "a little bit too large now, she looks like a giant ... her outfit has lost its feminine look with too many items, the shamans should show a lot of skin ... stances, walk and other animations should be more feminine and powerful, strutting and striking", and "the head pieces and mask are most important". Worked from the look approved on 2026-12-16.
+
+- **Size:** `SPIRIT_SCALE` 1.3 (was 1.6): about a quarter taller than a Kin. The top of her headdress is at about 2.8 m (was 3.55 m).
+- **Outfit** (people repo, `garments.mjs UNIT=spirit4..7`): the cloak, shoulder cloth, wrap-round skirt, hip locks and the locks at her knees and wrists are gone. Left: the mask and headdress, a mane down her back, collar, wrapped top, braided belt, one slim panel before and behind, narrow strips at the hips, cuffs and anklets. Arms, shoulders, midriff and legs are bare and show the tribe's tattoos. Each outfit file is a little over half its old size.
+- **Mask and headdress:** the Bison horns lost a kink half way up. The crowns are still taller than the 2026-12-16 ones. No hair falls over the faces now. The eye lights sat too close together and in front of the mask; they are now in the carved eyes, from the outfit's own numbers.
+- **Walk** (`tools/u10/stride.mjs`): her feet fall nearly on one line, her hips swing further, her chest is up. A step cycle takes 0.71 s, at the same 3.3 m/s. **Stance:** more weight on one hip.
+- **Casts** (new `tools/u10/grace.mjs`, over the 18 spell clips): weight on one hip, shoulders against it, back long, chin up; the hips wind back and drive through as the spell leaves. Hands, staff and timing stay where they were, so the spells' effects still fit. Her free hand no longer flips over in one frame in Call of Kin and Mist Veil.
+
+**Tests:** the main run passed 1,281 of 1,282; the miss, `wood`'s cost per tick, passes when run alone. The three worst-tick tests (`tick10a`, `tick10b`, `tick12a`) miss their 4 ms on Elliott's PC (4.6 to 13 ms); nothing under `src/sim` changed in this step, so that is as it was in step 205. Changed: `test/spiritcallerU10.test.ts` (her height, and that the dropped pieces stay away).
+
+**Looked at** in the unit viewer (all four tribes, standing, walking, masks close up, beside a Kin and a Shieldbearer) and in the Spell Test Range (Earthshake, Spirit Ward, War Fever, Whirlwind). Speed was not measured; she has fewer triangles than before.
+
+---
+
 ## Step 205: guarding and storming homes (2026-12-28)
 
 Part 5, the last of the homes, food and outposts design. Elliott: combat units can be placed in homes, each using them in its own way, and opponents can go in to force them out. Numbers: `HOME_WAR` in `economy.ts`; rules: `Units` from `hutAlarm` to `driveOut`.

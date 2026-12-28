@@ -99,7 +99,7 @@ import { OrderInput, PLAYER_VILLAGE, onBody, setPlayerVillage, type OrderMode } 
 import { BuildInput, kinDoing, siteName } from './input/buildMode';
 import { SettingsMenu } from './ui/settingsMenu';
 import { GraphicsMenu, graphicsNote } from './ui/graphicsMenu';
-import { NEAR_MAX } from './render/people';
+import { NEAR_MAX, SPIRIT_SCALE } from './render/people';
 import { MAX_CLOSE, KIN_LOD_DIST } from './render/kin';
 import { MID_END } from './render/trees';
 import { DummyView } from './render/dummies';
@@ -3500,7 +3500,7 @@ async function boot(): Promise<void> {
           for (const u of callerUnits) {
             if (u.state !== ALIVE || callers.hidden.has(u.id)) continue;
             const f = callers.feetOf(u.id);
-            if (f) seeThrough.add(f, 1.9, u.tribe, 1);
+            if (f) seeThrough.add(f, 1.55, u.tribe, 1);
           }
         }
         seeThrough.end();
@@ -3561,8 +3561,8 @@ async function boot(): Promise<void> {
       const c = cam.camera;
       c.position.copy(feet).addScaledVector(up, v.height).addScaledVector(fwd, Math.cos(a) * v.dist).addScaledVector(right, Math.sin(a) * v.dist);
       c.up.copy(up);
-      // Close in, aim at eye height (face shots); further out, at the middle of the body.
-      const aim = THREE.MathUtils.lerp(Math.min(1.7, v.height), Math.min(0.95, v.height * 0.8), THREE.MathUtils.smoothstep(v.dist, 1.2, 3));
+      // Close in, aim at eye height (face shots; hers stand higher); further out, at the middle of the body.
+      const aim = THREE.MathUtils.lerp(Math.min(1.7, v.height), Math.min(0.95, v.height * 0.8), THREE.MathUtils.smoothstep(v.dist, 1.2, 3)) * (kin.viewer ? 1 : SPIRIT_SCALE);
       c.lookAt(feet.clone().addScaledVector(up, aim));
       c.near = 0.05;
       c.far = 2000;
