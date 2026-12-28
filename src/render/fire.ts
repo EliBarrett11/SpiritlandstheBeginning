@@ -11,7 +11,7 @@ import type { FireSource } from './fireLight';
 import { farBoost } from './farFx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { instanceColor, length, smoothstep, uv: uvNode, float } = tsl as any;
+const { instanceColor, length, smoothstep, uv: uvNode, float, attribute, mx_noise_float, vec3, mix } = tsl as any;
 
 interface Bit {
   x: THREE.Vector3;
@@ -25,6 +25,8 @@ interface Bit {
   c1: THREE.Color;
   up: number;
   drag: number;
+  /** Step 198: a fire's smoke: broken at the edges and thinning out as it rises (its own pattern, 0 to 1). Others: a soft disc. */
+  wisp?: number;
 }
 
 interface Ball {
@@ -54,14 +56,27 @@ class Particles {
   private readonly s = new THREE.Vector3();
   private readonly c = new THREE.Color();
   private readonly q = new THREE.Quaternion();
+  /** Smoke only: how thick each puff is now, and its pattern (0 for a plain disc). */
+  private readonly thin: THREE.InstancedBufferAttribute | null = null;
   constructor(readonly max: number, additive: boolean, name: string) {
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide });
     const d = length(uvNode().sub(0.5)).mul(2);
     mat.colorNode = instanceColor;
-    mat.opacityNode = additive ? smoothstep(1, 0.0, d).pow(1.8) : smoothstep(1, 0.2, d).mul(float(0.55));
+    const geo = new THREE.PlaneGeometry(1, 1);
+    if (additive) mat.opacityNode = smoothstep(1, 0.0, d).pow(1.8);
+    else {
+      this.thin = new THREE.InstancedBufferAttribute(new Float32Array(max * 2).fill(0), 2);
+      this.thin.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aThin', this.thin);
+      const thin = attribute('aThin', 'vec2');
+      const at = vec3(uvNode().mul(2.6), thin.y.mul(37));
+      const n = mx_noise_float(at).mul(0.65).add(mx_noise_float(at.mul(2.3)).mul(0.35));
+      const torn = smoothstep(0.0, 0.75, float(1.12).sub(d).add(n.mul(0.9))).mul(smoothstep(1, 0.7, d));
+      mat.opacityNode = mix(smoothstep(1, 0.2, d), torn, thin.y.greaterThan(0).select(float(1), float(0))).mul(thin.x);
+    }
     mat.name = name;
     mat.fog = true;
-    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, max);
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
     this.mesh.frustumCulled = false;
     // Never zero instances (the pipeline would build the first time one appears: a hitch).
     this.mesh.count = 1;
@@ -91,14 +106,16 @@ class Particles {
       const k = b.age / b.life;
       const env = smoke ? Math.min(1, k * 4) * (1 - k) : Math.min(1, k * 10) * (1 - k) ** 1.2;
       // Step 17e: bigger far away (farFx.ts), so fire and smoke read from the planet view.
-      const sz = (b.size + b.grow * b.age) * (smoke ? Math.min(1, (1 - k) * 3) : 1) * farBoost(camera.position, b.x);
+      const sz = (b.size + b.grow * b.age) * (smoke && !b.wisp ? Math.min(1, (1 - k) * 3) : 1) * farBoost(camera.position, b.x);
       this.m.compose(b.x, this.q, this.s.set(sz, sz, sz));
       this.mesh.setMatrixAt(n, this.m);
       this.c.copy(b.c0).lerp(b.c1, k).multiplyScalar(smoke ? 1 : env);
       this.mesh.setColorAt(n, this.c);
+      this.thin?.setXY(n, b.wisp ? 0.7 * Math.min(1, k * 7) * (1 - k) ** 1.2 : 0.55, b.wisp ?? 0);
       n++;
     }
     this.mesh.count = n;
+    if (this.thin) this.thin.needsUpdate = true;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
@@ -131,7 +148,7 @@ export class FireFx {
   }
 
   private smokePuff(x: THREE.Vector3, size: number, life: number): void {
-    this.smoke.add({ x: x.clone(), v: this.rnd(0.3).clone(), age: 0, life, size, grow: size * 1.4, c0: SMOKE0, c1: SMOKE1, up: 0.9, drag: 1.2 });
+    this.smoke.add({ x: x.clone(), v: this.rnd(0.3).clone(), age: 0, life, size, grow: size * 1.4, c0: SMOKE0, c1: SMOKE1, up: 0.9, drag: 1.2, wisp: 0.05 + 0.95 * Math.random() });
   }
 
   /** Step 8: palms burning since the last update (for the light list). */
@@ -235,7 +252,7 @@ export class FireFx {
       const v = this.rnd(9).clone().addScaledVector(up, 3 + Math.random() * 4);
       this.flames.add({ x: at.clone(), v, age: 0, life: 0.9 + Math.random() * 0.8, size: 0.025, grow: 0, c0: EMBER, c1: DEEP, up: -6, drag: 0.6 });
     }
-    for (let i = 0; i < 10; i++) this.smokePuff(at.clone().add(this.rnd(0.8)).addScaledVector(up, 0.4), 0.4, 2.5 + Math.random() * 1.5);
+    for (let i = 0; i < 9; i++) this.smokePuff(at.clone().add(this.rnd(1.3)).addScaledVector(up, 0.3 + Math.random() * 0.5), 0.3 + Math.random() * 0.25, 1.6 + Math.random() * 1.4);
     // A short fire where it landed.
     this.blaze(at, 2.5, 0.6);
   }

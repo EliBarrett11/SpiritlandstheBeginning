@@ -271,7 +271,7 @@ export class Duel {
     else to.copy(this.midSet ? this.mid : this.spot.c);
     to.normalize();
     const apart = this.only < 0 && f.length === 2 ? Math.min(20, new THREE.Vector3(...(f[0].p as unknown as V3)).normalize().distanceTo(new THREE.Vector3(...(f[1].p as unknown as V3)).normalize()) * this.rM) : 0;
-    const want = Math.max(this.dist, apart * 0.92 + 2);
+    const want = Math.max(this.dist, Math.min(16, apart + 2.6));
     this.back = this.midSet ? this.back + (want - this.back) * (1 - Math.exp(-rawS * 2.2)) : want;
     if (!this.midSet) { this.mid.copy(to); this.midSet = f.length > 0; } else this.mid.lerp(to, 1 - Math.exp(-rawS * 4 * Math.max(0.3, this.rate))).normalize();
     const up = this.mid, ax = this.spot.axis.clone().addScaledVector(up, -this.spot.axis.dot(up)).normalize(), side = new THREE.Vector3().crossVectors(up, ax);
