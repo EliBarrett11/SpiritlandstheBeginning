@@ -7,12 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { ROLE_KIN, ROLE_SHADE, ROLE_SHIELD } from '../src/sim/units';
 import {
   OLD_ACTIONS, OUTFITS, PEOPLE_CLIPS, PEOPLE_ROLES, SPIRIT_TRIBES, STAND_INS, mapClip, outfitOf, shadeLook, spiritClip, spiritGate,
-  spiritKeepsColour, type ClipsFile, type SpiritState,
+  type ClipsFile, type SpiritState,
 } from '../src/render/peopleClips';
 
 const load = <T>(f: string): T | null => (existsSync(`public/people/${f}`) ? (JSON.parse(readFileSync(`public/people/${f}`, 'utf8')) as T) : null);
 const clips = { man: load<ClipsFile>('man_clips.json'), woman: load<ClipsFile>('woman_clips.json') };
-const spirit = load<{ parts: { name: string; mat: string }[] }>('woman_spirit.json');
+const spirit = existsSync('public/people/woman_spirit4.json');
 if (!spirit) console.warn('public/people/ missing: run `npm run people` (the data checks are skipped)');
 
 describe('Step 13b: the Shade is one of the new people', () => {
@@ -80,22 +80,6 @@ describe('Step 13b: the Spiritcaller', () => {
     });
     for (const p of ['chorn_l', 'chorn_r', 'chornWrap_l', 'chornWrap_r', 'cbrowBand']) expect(spiritGate(p)).toBe(0);
     for (const p of ['tunicTop', 'cCloak', 'cShawl', 'ccap', 'cBraid0', 'cSash']) expect(spiritGate(p)).toBe(-1);
-  });
-
-  it.skipIf(!spirit)('in her outfit file: one mask per tribe, a headdress per tribe, nothing else gated', () => {
-    const parts = spirit!.parts;
-    for (let tribe = 0; tribe < 4; tribe++) {
-      const shown = parts.filter((p) => { const g = spiritGate(p.name); return g < 0 || g === tribe; });
-      const masks = shown.filter((p) => p.name.startsWith('cMask_')).map((p) => p.name);
-      expect(masks).toEqual([`cMask_${SPIRIT_TRIBES[tribe]}`]);
-      const hd = shown.filter((p) => p.name.startsWith('cHd_'));
-      expect(hd.length).toBeGreaterThan(5);
-      expect(hd.every((p) => p.name.startsWith(`cHd_${SPIRIT_TRIBES[tribe]}_`))).toBe(true);
-      expect(shown.some((p) => /^chorn/.test(p.name))).toBe(tribe === 0);
-      expect(shown.some((p) => p.name === 'cbrowBand')).toBe(tribe === 0);
-    }
-    // Masks and headdresses keep their colours; the shawl, sash and other cloth take the dye.
-    for (const p of parts) expect(spiritKeepsColour(p.mat), p.name).toBe(/^c(Mask|Hd)_/.test(p.name));
   });
 
   it('plays spirit-stand, the normal gaits and falls, pray, and points to cast', () => {

@@ -201,17 +201,6 @@ export const spiritKeepsColour = (mat: string): boolean =>
 /** U10 (Elliott 2026-12-16): the Bison and Lion Spiritcallers wear the new look (little dress, tribe tattoos, 3D mask and
  *  headdress, slim staff, boss stance, run-pace strut); step 41 adds the Serpent, step 42 the Owl: every tribe now. */
 export const spiritV2 = (tribe: number): boolean => tribe >= 0 && tribe <= 3;
-/** The v1 outfit's tribes as a bit mask (bit t: tribe t). */
-const V1_TRIBES = 0b0000;
-/**
- * Which tribes (bit t set: tribe t) show a Spiritcaller part. v1 parts (spiritGate's names) only for the tribes still in
- * v1; a U10 part (v2Tribe given) only for its own tribe.
- */
-export function spiritShowMask(part: string, v2Tribe?: number): number {
-  if (v2Tribe !== undefined) return 1 << v2Tribe;
-  const g = spiritGate(part);
-  return (g < 0 ? 0b1111 : 1 << g) & V1_TRIBES;
-}
 
 /** The Spiritcaller's state as caller.ts sees it, for her clip. */
 export interface SpiritState {

@@ -4,6 +4,24 @@ Newest entry at the top.
 
 ---
 
+## Step 195: the Spiritcaller made over (2026-12-28)
+
+Elliott: "Overhaul of the Shaman model design and animation ... her movements are clunky instead of smooth, and her clothes are not matching the quality of the new ones for the other units. We should also improve her in game presence, making her appear more magical, mystical and standing out from the rest, she should be larger to stand out, the top of her model reaching about twice the heigh of the Kin model." The rules did not change, so saves go on.
+
+- **Size:** `SPIRIT_SCALE` 1.6 (was 1.08) and taller headdresses: the top feather is 3.5 to 3.65 m over the ground, a Kin about 1.75 m. Health bar, selection ring, picking, the see-through outline, view culling and falls follow it.
+- **Clothes** (people repo, `garments.mjs UNIT=spirit4..7`, from the art already there): a long open cloak of the tribe's fur, mane, scales or feathers with rows of its great feathers, a mantle over a dyed shoulder cloth, locks from the headdress in place of the flat strips, a ragged skirt, curved woven panels, claws and beads, shaggy cuffs. Mask, tattoos, collar and band stay. All of it swings (`sway.ts`). Each tribe's outfit is its own draw (before: one draw held all four).
+- **Movement** (`tools/u10/stride.mjs`): `spirit-strut` is a long, unhurried stride at the same 3.3 m/s (a step cycle of 0.88 s, was 0.65 s); `spirit-boss` keeps her stance and breathes, shifts her weight, looks about and lifts her open hand. In `caller.ts`: eased changes between clips (0.16 to 0.6 s), a stride goes on under a change, a change cut short carries on from the pose she was in, lean, feet on slopes, head into a turn, and the staff follows her hand between frames and grips.
+- **Presence** (`spiritAura.ts`, three draws for every Spiritcaller together): lit eyes, circling shards, wisps with trails, a ring of signs under her, a glow at each footfall, in the tribe's light; her tattoos glow (their mask is worked out as the skins load, in the skin's alpha: no new texture in the shader). All of it grows while she casts.
+- The older outfits stay in the people repo but are no longer sent to the player.
+
+**Tests:** the full run passed 1,242 of 1,243; the one miss, `wood`'s cost per tick, passes when run alone, as on earlier steps. Changed: `test/spiritcallerU10.test.ts` (each tribe's outfit: height, swing marks, bones; her stride's speed) and `test/peopleClips13b.test.ts` (the check of the retired outfit is gone). `check:shaders` on Ultra: all accepted, 16 textures at most. `check:people`: clean.
+
+**Perf:** a 200 against 200 battle on Elliott's PC, Ultra, 2576 x 1317, camera 40 m up, three Shamans of one tribe there, 20 s a run: this step 40.2 and 41.1 fps (99th percentile 34 and 33 ms), the live step 194 39.9 fps (35 ms). A second run of 194 gave 36.4, but another test browser was open for part of it. So the new Shaman costs no speed that shows, and neither version holds 60 fps in this battle. Drawing her takes 0.1 ms of CPU.
+
+**Looked at** in the unit viewer (all four tribes, standing, walking from every side, casting) and in the Spell Test Range (Wall of Earth and Earthshake in a night battle).
+
+---
+
 ## Step 194: the new match interface (2026-12-27)
 
 Elliott on the mockup (https://claude.ai/artifact/3gtXCMxEd4cCCQfjJEZZpJ): "Absolutely perfect, need to get this live for sure!" Then: a livelier, raised territory border, clearer Food sources while placing a Storehouse, and a Spiritcaller banner in place of the live portrait.
