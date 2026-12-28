@@ -27,6 +27,8 @@ A profile of the 200 v 200 battle showed no single large cost, so this is severa
 
 The first step 199 run was slow in everything, not only in what changed here, so take 56 to 58 as its usual speed. Don't compare them with step 199's own table: the measuring script has since stopped timing every drawn object, which cost both versions some time. This is one battle spot: heavier ones, and slower PCs, will still fall below 60.
 
+**Checks:** 1,252 of 1,253 tests passed in the main run; `wood` missed its time limit there and passed when run alone. `tick10a` and `tick12a` miss their 4 ms limit on this PC (4.9 to 5.0 ms, and 5.5 ms on the first try); no rules file differs from main. Played after joining step 200: a big battle close up, people chosen, Rising Path, Fire Mountain and Whirlwind, no errors.
+
 ---
 
 ## Step 200: the faces of who lives in a home (2026-12-28)
