@@ -12,7 +12,8 @@ import {
 export interface Preset { name: string; tip: string; settings: PlanetSettings }
 
 /** What each terrain is, in a word (by terrain id). */
-const PLAIN = ['woods', 'desert', 'jungle', 'savanna', 'tundra', 'swamp', 'volcanic', 'autumn woods', 'highlands', 'beaches'];
+/** What each terrain is, in a plain word. */
+export const PLAIN = ['woods', 'desert', 'jungle', 'savanna', 'tundra', 'swamp', 'volcanic', 'autumn woods', 'highlands', 'beaches'];
 
 /** A mix from the shares of the terrains named. */
 const mixOf = (shares: readonly (readonly [terrain: number, share: number])[]): number[] => {
@@ -24,7 +25,7 @@ const mixOf = (shares: readonly (readonly [terrain: number, share: number])[]): 
 const old = (name: string): Preset => PLANET_PRESETS.find((p) => p.name === name)!;
 
 export const PRESET_GROUPS: readonly { name: string; presets: readonly Preset[] }[] = [
-  { name: 'One terrain', presets: ['Classic', 'Dune World', 'Wild Green', 'Golden Plains', 'Ice Age', 'Mire Lands', 'Fire World', 'Autumn Woods', 'Stone Heights'].map(old) },
+  { name: 'One terrain', presets: [{ ...old('Classic'), tip: 'Green woods, hills and a mild sea.' }, ...['Dune World', 'Wild Green', 'Golden Plains', 'Ice Age', 'Mire Lands', 'Fire World', 'Autumn Woods', 'Stone Heights'].map(old)] },
   {
     name: 'Mixed terrains',
     presets: [
@@ -82,3 +83,6 @@ const row = (facts: readonly string[]): string => facts.map((f) => f.replaceAll(
 export const terrainLine = (s: PlanetSettings): string => row(terrainsOf(s).map((k) => `${TERRAINS[k].name} (${PLAIN[k]})`));
 /** "Water: Normal · Mountains: High · Landmarks: Few". */
 export const landLine = (s: PlanetSettings): string => row([`Water: ${WATER_LEVELS[s.water]}`, `Mountains: ${MOUNTAIN_LEVELS[s.mountains]}`, `Landmarks: ${LANDMARK_LEVELS[s.landmarks]}`]);
+
+/** The file name of a preset's small globe (public/ui/planets, made by tools/planet-globes.mjs). */
+export const globeOf = (name: string): string => `${name.toLowerCase().replaceAll(' ', '-')}.webp`;

@@ -94,7 +94,7 @@ import { OnlineMatch } from './ui/onlineMatch';
 import { lobbyUrl } from './ui/lobby';
 import { OnlineGame } from './net/onlineGame';
 import { online } from './net/session';
-import { newLuck, POP_LIMITS, readSetup, rivalsOf, START_SIZES } from './ui/matchSetup';
+import { newLuck, POP_LIMITS, readSetup, rivalsOf, startOf, START_SIZES } from './ui/matchSetup';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
@@ -613,7 +613,8 @@ async function boot(): Promise<void> {
   // Step 103: the title and the match setup come before this file is loaded (src/ui/front.ts); the choices are in the
   // address (?seed, ?ai, ?rival, ?fog, ?village, ?speed ...), so Restart and Leave keep them.
   const setup = readSetup(params);
-  const startSize = START_SIZES[setup.start];
+  // (Step 221: the test ranges keep a village with homes.)
+  const start = spellTestOn && !params.has('village') ? 1 : setup.start, startSize = START_SIZES[start];
   /** Step 102: the difficulty being played; true while a saved match is played forward. */
   let levelNow = aiLevel, resuming = false;
   /**
@@ -671,10 +672,10 @@ async function boot(): Promise<void> {
   if (net) { /* (Step 160: OnlineGame sets the villages up, the same in every player's game.) */ }
   else if (startMode === 'match') {
     const own = Math.min(startSize.kin, standInCount);
-    world.issue({ kind: 'setupVillage', village: me, huts: own > 0 ? startSize.huts : 0, kin: own, wood: startSize.wood });
+    world.issue(startOf(me, start, own));
     // Step 15a: each computer rival's village starts like yours. Outside a real match (and for tools that ask for a
     // crowd with ?standins=) the rest of the stand-ins live in the villages not playing.
-    for (const v of rivalVillages) world.issue({ kind: 'setupVillage', village: v, huts: startSize.huts, kin: startSize.kin, wood: startSize.wood });
+    for (const v of rivalVillages) world.issue(startOf(v, start));
     const rest = inMatch && params.get('standins') === null ? 0 : standInCount - own - rivalVillages.length * startSize.kin;
     const homes = others.filter((v) => !rivalVillages.includes(v));
     for (let k = 0; k < homes.length && rest > 0; k++) {

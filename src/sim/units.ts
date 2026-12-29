@@ -451,7 +451,7 @@ type UnitOrder =
   /** Step 9b: the Busy village option (idle Kin help build, fetch wood, and chop when there is no wood). */
   | { readonly kind: 'setBusy'; readonly village: number; readonly on: boolean }
   /** Step 9b: the match start for a village: finished small Huts, Kin living in them, logs on the woodpile. */
-  | { readonly kind: 'setupVillage'; readonly village: number; readonly huts: number; readonly kin: number; readonly wood: number }
+  | { readonly kind: 'setupVillage'; readonly village: number; readonly huts: number; readonly kin: number; readonly wood: number; readonly store?: number }
   /** Step 10b: Kin sent to a finished lodge to train (they queue at its door; at most WAR.queueMax a lodge, extra refused). */
   | { readonly kind: 'trainAt'; readonly ids: readonly number[]; readonly lodge: number }
   /** Step 10b: the lodge's Train button: the nearest idle Kin of its village goes (count of them, default 1). */
@@ -5988,7 +5988,7 @@ export class Units {
     }
   }
 
-  /** The match start: finished small Huts round the centre, Kin living in them, logs on the woodpile. */
+  /** The match start: finished small Huts round the centre (none at a bare start), Kin living in them, logs in store. */
   private setupVillage(cmd: Extract<UnitCommand, { kind: 'setupVillage' }>): void {
     const v = cmd.village;
     if (!(v >= 0 && v < this.terrain.villages.length)) return;
@@ -6022,7 +6022,8 @@ export class Units {
       k++;
     }
     this.refreshHuts();
-    const store = this.startStore(v);
+    // Step 221: `store` 0 leaves the logs on the woodpile: the tribe builds its own Storehouse.
+    const store = cmd.store === 0 ? this.piles[v] : this.startStore(v);
     if (store && cmd.wood > 0) this.woods.addStart(store.id, v & 3, cmd.wood);
   }
 
