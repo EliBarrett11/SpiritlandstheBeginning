@@ -153,6 +153,7 @@ import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER, CANOE_T, BALLOON_T, type HutTarget } from './render/buildings';
 import { VesselView } from './render/vesselView';
+import { VesselRings } from './render/vesselRings';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
 import { BUILD, EASE, FOOD } from './sim/economy';
@@ -917,6 +918,10 @@ async function boot(): Promise<void> {
   const tribeRings = new TribeRings();
   tribeRings.enabled = settings.tribeRings;
   scene.add(tribeRings.mesh);
+  // Step 212: round the canoes and balloons that are chosen, or that people of yours are on the way to.
+  const vesselRings = new VesselRings((x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(vesselRings.mesh);
+  budget.register('Vessel rings', 0.05);
   budget.register('Tribe rings', 0.1);
   const towerRings = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(towerRings.mesh);
@@ -1022,12 +1027,22 @@ async function boot(): Promise<void> {
     store: () => build.store(),
     explored: (point: number) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, point),
     seen: (point: number) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, point),
-    hoverOwn: () => !!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinMade(build.hover),
+    hoverOwn: () => build.hoverVessel > 0 || (!!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinMade(build.hover)),
     // Step 11a.
     anyBuildingAt: (x: number, y: number) => build.buildingAt(x, y),
     points: () => [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)],
     sideChanged: (v: number) => { kin.viewerVillage = v; },
-    vesselAt: (x: number, y: number) => vesselView.vesselAt(x, y, cam.camera),
+    // Step 212: one the player sees now, with no building or hill in front of it.
+    vesselAt: (x: number, y: number) => {
+      const hit = vesselView.vesselAt(x, y, cam.camera, (id) => {
+        const v = world.units.vessels.byId(id);
+        return !!v && v.gone < 0 && (!fogMap || v.village === PLAYER_VILLAGE || world.vision.sees(PLAYER_VILLAGE % 4, v.point));
+      });
+      if (!hit) return 0;
+      if (build.buildingAt(x, y) && build.hitT < hit.t) return 0;
+      const g = cam.screenToGround(x, y);
+      return g && g.distanceTo(cam.camera.position) < hit.t - 3 ? 0 : hit.id;
+    },
     yardAt: (x: number, y: number) => build.yardAt(x, y),
     headAt: (x: number, y: number) => headView.headAt(x, y, cam.camera),
     hallAt: (x: number, y: number) => !!hallView?.hallAt(x, y, cam.camera),
@@ -1089,7 +1104,7 @@ async function boot(): Promise<void> {
   let hoverFrame = 0;
   const hoverOutline = (): void => {
     if (hoverFrame++ % 2) return;
-    let unitId = -1, isCaller = false, bId = -1, tribe = -1;
+    let unitId = -1, isCaller = false, bId = -1, tribe = -1, vId = 0;
     if (pointerIn && pointer.x >= 0 && !placing && !build.placing) {
       const x = pointer.x, y = pointer.y;
       let bd = Infinity;
@@ -1099,7 +1114,15 @@ async function boot(): Promise<void> {
           const d = (p.x - x) ** 2 + (p.y - y) ** 2;
           if (d < bd) { bd = d; unitId = p.id; isCaller = caller; }
         }
-      if (unitId >= 0) {
+      // Step 212: a canoe or balloon, with whoever sits in it.
+      vId = build.hoverVessel;
+      const vs = vId ? world.units.vessels.byId(vId) : undefined;
+      if (vs && unitId >= 0 && world.units.byId(unitId)?.vessel !== vId) vId = 0;
+      if (vs && vId) {
+        unitId = -1;
+        isCaller = false;
+        tribe = vs.village % 4;
+      } else if (unitId >= 0) {
         const u = world.units.byId(unitId);
         if (!u || u.role === ROLE_WANDERER) tribe = -1;
         else if (isCaller) tribe = u.tribe;
@@ -1119,8 +1142,8 @@ async function boot(): Promise<void> {
     }
     kin.hoverId = isCaller ? -1 : unitId;
     callers.hoverId = isCaller ? unitId : -1;
-    huts.hoverKey = bId;
-    const T = unitId < 0 && bId < 0 && pointerIn && pointer.x >= 0 && !placing && !build.placing ? build.hoverThing : null;
+    huts.hoverKey = vId ? -1000000 - vId : bId;
+    const T = unitId < 0 && bId < 0 && !vId && pointerIn && pointer.x >= 0 && !placing && !build.placing ? build.hoverThing : null;
     let shape: HoverTarget | null = groveView.hover(T?.grove ?? null);
     if (!shape && T && T.tree >= 0) {
       const t = treeTarget(trees, T.tree);
@@ -1131,12 +1154,12 @@ async function boot(): Promise<void> {
     heapView.hover(T?.heap?.id ?? -1);
     herdView.hoverId = T?.herd?.id ?? -1;
     const thing = !!shape || !!T?.heap || !!T?.herd;
-    const on = unitId >= 0 || bId >= 0 || thing;
+    const on = unitId >= 0 || bId >= 0 || vId > 0 || thing;
     outlineU.on.value = on ? 1 : 0;
     if (on) {
       // Linear colour before the tone curve: divided by the exposure so the line reads the same by day and night.
       const k = 1 / Math.max(0.5, renderer.toneMappingExposure);
-      if (thing) outlineU.color.value.set(2.6 * k, 1.15 * k, 0.06 * k);
+      if (thing || (vId && build.canBoard)) outlineU.color.value.set(2.6 * k, 1.15 * k, 0.06 * k);
       else if (tribe < 0 || tribe === playerTribe) outlineU.color.value.set(1.9 * k, 1.85 * k, 1.75 * k);
       else { const c = dyeLin[tribe % dyeLin.length]; outlineU.color.value.set(c.r * 3 * k, c.g * 3 * k, c.b * 3 * k); }
       outlineU.width.value = Math.max(1.5, Math.min(3, renderer.getPixelRatio() * 1.6));
@@ -1775,6 +1798,12 @@ async function boot(): Promise<void> {
       if (army) {
         if (!e.shiftKey) kin.selected.clear();
         for (const id of army) kin.selected.add(id);
+        return;
+      }
+      // Step 212: a click on a canoe or balloon: everyone of yours aboard, or the vehicle itself.
+      const vessel = click && !orders.debug ? orders.hooks.vesselAt(e.clientX, e.clientY) : 0;
+      if (vessel && orders.selectVessel(vessel, e.clientX, e.clientY, e.shiftKey)) {
+        build.unpick();
         return;
       }
       orders.select(pts, x0, y0, x1, y1, e.shiftKey, !!over, e.ctrlKey);
@@ -3537,6 +3566,21 @@ async function boot(): Promise<void> {
           }
         }
         seeThrough.end();
+      });
+      budget.measure('Vessel rings', () => {
+        vesselRings.begin();
+        if (kin.selected.size || build.hutId >= 0) orders.vessel = 0;
+        const VS = world.units.vessels;
+        if (VS.list.length && !viewMode && !unitView) {
+          const chosen = orders.chosenVessels(), boards = new Set<number>();
+          for (const u of world.units.list) if (u.board && u.village === PLAYER_VILLAGE && u.state === ALIVE) boards.add(u.board);
+          for (const id of new Set([...chosen, ...boards])) {
+            const f = vesselView.frame.get(id), v = VS.byId(id);
+            if (f && v && v.gone < 0) vesselRings.add(f, boards.has(id), now / 1000);
+          }
+          if (orders.vessel && !(VS.byId(orders.vessel)?.gone === -1)) orders.vessel = 0;
+        } else orders.vessel = 0;
+        vesselRings.end();
       });
       budget.measure('Tribe rings', () => {
         tribeRings.begin();

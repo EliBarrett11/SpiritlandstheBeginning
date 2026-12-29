@@ -897,6 +897,9 @@ export interface Ball {
   /** Step 16a: height above the ground (cm) it leaves from and lands at (a balloon's basket; 0 on the ground or water). */
   readonly fromCm: number;
   readonly toCm: number;
+  /** Step 212: the floor (cm over the sea) of the vessel it leaves from and of the one it is thrown at (none: the ground there). */
+  readonly fromFloor?: number;
+  readonly toFloor?: number;
   /** Step 170: thrown up at this Night Drake. */
   readonly drake?: number;
 }
@@ -904,6 +907,8 @@ export interface Ball {
 export interface Impact {
   readonly p: V;
   readonly at: number;
+  /** Step 212: it burst this high (cm over the sea), at a canoe's or balloon's floor, not on the ground. */
+  readonly floor?: number;
   /** Step 170: a Night Drake's breath, not a fireball: the ground fire alone, no blast. */
   readonly breath?: boolean;
 }
@@ -3641,7 +3646,7 @@ export class Units {
       u.swing = T;
       u.swingKind = 1;
       u.nextSwing = T + COMBAT.fireTicks + this.rng.nextInt(4);
-      for (const s of [-1, 1]) this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: this.ballPct(u), fromCm: this.altOf(u), toCm: D.highCm, drake: b.id });
+      for (const s of [-1, 1]) this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: this.ballPct(u), fromCm: this.altOf(u), toCm: D.highCm, drake: b.id, fromFloor: u.vessel ? this.vessels.byId(u.vessel)?.altCm : undefined });
     }
   }
 
@@ -5643,7 +5648,7 @@ export class Units {
     if (!us.length) {
       // None of your Kin selected: the nearest idle ones go.
       const c = this.info(b).c;
-      const idle = this.list.filter((u) => u.village === v && u.type === KIN && u.state === ALIVE && u.role !== ROLE_WANDERER && !u.log && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
+      const idle = this.list.filter((u) => u.village === v && u.type === KIN && u.state === ALIVE && u.role !== ROLE_WANDERER && !u.log && !this.booked(u) && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
       idle.sort((a, z) => dist2(a.p, c) - dist2(z.p, c) || a.id - z.id);
       us = idle.slice(0, BUILD.autoBuilders);
     }
@@ -6525,7 +6530,7 @@ export class Units {
   /** Step 102: village v's Kin with no job and no order (not counting `but`). */
   idleKin(v: number, but?: Unit): number {
     let n = 0;
-    for (const u of this.list) if (u !== but && u.village === v && this.trainable(u) && !u.log && !u.vessel && (u.order === ORDER_WANDER || u.order === ORDER_NONE)) n++;
+    for (const u of this.list) if (u !== but && u.village === v && this.trainable(u) && !u.log && !u.vessel && !this.booked(u) && (u.order === ORDER_WANDER || u.order === ORDER_NONE)) n++;
     return n;
   }
 
@@ -7509,6 +7514,7 @@ export class Units {
       if (only && !only.has(u.id)) continue;
       c.total++;
       if (u.order === ORDER_GATHER) c.gathering++;
+      else if (u.craft) c.building++;
       else if (u.log) c.carrying++;
       else if (u.order === ORDER_BUILD || u.order === ORDER_HAUL) c.building++;
       else if (u.order === ORDER_CHOP) c.chopping++;
@@ -7777,7 +7783,7 @@ export class Units {
         const door = this.lodgePlaces(b).door;
         // The nearest idle Kin; with none idle, the nearest working one (13a-fix: its job ends, a carried log is
         // dropped where it stands). Never one already in a lodge's line.
-        const free = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN && u.order !== ORDER_STAY);
+        const free = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN && u.order !== ORDER_STAY && !this.booked(u));
         const idle = free.filter((u) => !u.log && (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.moveIn);
         const near = (a: Unit, z: Unit): number => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id;
         idle.sort(near);
@@ -7998,6 +8004,14 @@ export class Units {
   }
 
   /** A Kin that can go and train (not a warrior, not the Spiritcaller). */
+  /**
+   * Step 212: making a canoe or a balloon, or on the way to climb into one: it stands there without an order, so the
+   * lodges, new buildings and fires took it for an idle Kin and called it away, and its vessel was never made.
+   */
+  private booked(u: Unit): boolean {
+    return u.craft !== 0 || u.board !== 0;
+  }
+
   private trainable(u: Unit): boolean {
     return u.type === KIN && u.role === ROLE_KIN && u.state === ALIVE;
   }
@@ -8112,7 +8126,7 @@ export class Units {
   private recruit(q: LodgeQueue, b: Building): void {
     if (q.ids.length >= WAR.repeatLine) return;
     const v = this.villageOfSite(b);
-    const kin = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN && u.order !== ORDER_STAY && !u.vessel);
+    const kin = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN && u.order !== ORDER_STAY && !u.vessel && !this.booked(u));
     if (kin.length <= Math.max(WAR.repeatLeave, this.keepFree[v] ?? 0)) return;
     const idle = kin.filter((u) => !u.log && !u.moveIn && u.sickT <= this.tickNo && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
     const from = idle.length > (this.keepFree[v] ?? 0) ? idle : kin.filter((u) => u.self === 1 && !u.log && (u.order === ORDER_BUILD || u.order === ORDER_CHOP || (u.order === ORDER_GATHER && !u.basket)));
@@ -10574,7 +10588,8 @@ export class Units {
       }
       if (VS.aboard(v) > 0) v.emptySince = -1;
       else {
-        if (v.emptySince < 0) v.emptySince = T;
+        // Step 212 (Elliott): by its tribe's own Dock or Balloon Hut it never falls apart; the time runs only away from there.
+        if (v.emptySince < 0 || ((T + v.id) % 10 === 0 && this.atHome(v))) v.emptySince = T;
         // (Step 152: not while someone is on the way to climb in.)
         if (T - v.emptySince >= VESSEL.decayTicks && !this.list.some((u) => u.board === v.id)) VS.wreck(v, T);
       }
@@ -10587,6 +10602,16 @@ export class Units {
         else if (then === THEN_LAND) this.emptyVessel(v, null);
       }
     }
+  }
+
+  /** Step 212: an empty vessel by a finished Dock (a canoe) or Balloon Hut (a balloon) of the tribe it belongs to, or still where its maker left it. */
+  atHome(v: Vessel): boolean {
+    const near = unitsFromCm(VESSEL.homeCm), type = v.kind === BOAT ? DOCK : BALLOON_HUT;
+    for (const b of this.buildings.list) {
+      if (b.type !== type || !this.yardReady(b) || this.villageOfSite(b) !== v.village) continue;
+      if ((!v.used && v.home === b.id) || dist2(this.info(b).c, v.p) <= near * near) return true;
+    }
+    return false;
   }
 
   /** A Kin making a vessel: walks to the yard, works there, then takes the new vessel out to a free place. */
@@ -10616,8 +10641,10 @@ export class Units {
     }
     // Step 152: it takes wood, which comes to the yard a log at a time while someone works there; a vessel is finished
     // once there is enough for it (they wait). What is over stays at the yard for the next one.
-    if (this.tickNo % 10 === 0) this.stockYard(b, u.village, VESSEL.wood[kind]);
-    if (u.craftT + 1 >= VESSEL.craftTicks[kind]) {
+    // Step 212: one that waits for its last logs looks every tick, or the builders got them first for minutes on end.
+    const waits = u.craftT + 1 >= VESSEL.craftTicks[kind];
+    if (waits || this.tickNo % 10 === 0) this.stockYard(b, u.village, VESSEL.wood[kind]);
+    if (waits) {
       const has = this.yardWood.get(b.id) ?? 0;
       if (has < VESSEL.wood[kind]) return;
       this.yardWood.set(b.id, has - VESSEL.wood[kind]);
@@ -10759,6 +10786,7 @@ export class Units {
       v.village = u.village;
       VS.version++;
     }
+    v.used = true;
     this.seat(u, v, k);
   }
 
@@ -11368,12 +11396,13 @@ export class Units {
   private knock(u: Unit, src: readonly number[], dist: number, weapon = false, out = false): void {
     if (u.state !== ALIVE && u.state !== DOWN) return;
     // Step 186: mid-cast only spells throw her.
-    if (weapon && this.casting(u)) return;
+    // Step 212 (Elliott): but out of a balloon a fireball always throws her, mid-cast too.
+    if (weapon && this.casting(u) && !this.inBalloon(u)) return;
     // Step 30: a Spirit Ward stops every spell's knockback and throw (it sparks).
     if (!weapon && u.wardT > this.tickNo) return this.wardHit(u, src, true);
     // Step 16a: a blast knocks the weak out of a vessel (into the water, or a long fall from a balloon); a Shieldbearer
     // or the Spiritcaller holds on.
-    let dropCm = 0;
+    let dropCm = 0, aloft = false;
     // Step 54 (Elliott): a push knocks someone off a tower's platform (the fall hurts like any other).
     if (u.onTower) {
       dropCm = WAR.towerDeckCm;
@@ -11384,6 +11413,7 @@ export class Units {
       // Step 152: `out`: nobody holds on (a Stinging Swarm).
       if (!out && (u.role === ROLE_SHIELD || (u.type === CALLER && !this.inBalloon(u)))) return;
       dropCm = this.altOf(u);
+      aloft = dropCm > 0;
       this.unseat(u);
     }
     let dir = scaleTo(tangent([u.p[0] - src[0], u.p[1] - src[1], u.p[2] - src[2]], u.p), Q);
@@ -11403,6 +11433,8 @@ export class Units {
     u.knock = rolls;
     u.flyN = COMBAT.knockFly + (rolls - 1) * COMBAT.rollExtra;
     u.downN = this.lieTicks(u);
+    // Step 212: out of a balloon the fall takes as long as a fall does (0.45 s for a metre, 2.2 s for 24), then they slide out.
+    if (aloft) u.flyN = Math.max(u.flyN, Math.trunc((isqrt(Math.trunc((dropCm * 200) / 981)) * 4) / 3));
     u.stateT = u.flyN;
     u.killed = false;
     u.from[0] = u.p[0]; u.from[1] = u.p[1]; u.from[2] = u.p[2];
@@ -11852,9 +11884,16 @@ export class Units {
   private throwFire(u: Unit, foe: Unit | undefined, tp: readonly number[]): void {
     const T = this.tickNo;
     const speed = unitsFromCm(COMBAT.fireCmPerTick);
-    const fly = Math.max(2, Math.trunc((isqrt(dist2(u.p, tp)) + speed - 1) / speed));
+    // Step 212: up to a balloon or down from one is further to fly, and a vessel under way is led like a runner.
+    const mine = u.vessel ? this.vessels.byId(u.vessel) : undefined, theirs = foe?.vessel ? this.vessels.byId(foe.vessel) : undefined;
+    const up = unitsFromCm(Math.abs(this.levelOf(u.point, mine) - this.levelOf(foe ? foe.point : u.point, theirs)));
+    const fly = Math.max(2, Math.trunc((isqrt(dist2(u.p, tp) + (mine || theirs ? up * up : 0)) + speed - 1) / speed));
     const lead = COMBAT.fireLeave + fly;
     let aim: V = [tp[0], tp[1], tp[2]];
+    if (theirs && theirs.speed > 0)
+      aim = onSphere([aim[0] + Math.trunc((theirs.h[0] * theirs.speed * lead) / Q), aim[1] + Math.trunc((theirs.h[1] * theirs.speed * lead) / Q), aim[2] + Math.trunc((theirs.h[2] * theirs.speed * lead) / Q)]);
+    const go = mine ? mine.speed * COMBAT.fireLeave : 0;
+    const from: V = go ? onSphere([u.p[0] + Math.trunc(((mine as Vessel).h[0] * go) / Q), u.p[1] + Math.trunc(((mine as Vessel).h[1] * go) / Q), u.p[2] + Math.trunc(((mine as Vessel).h[2] * go) / Q)]) : [u.p[0], u.p[1], u.p[2]];
     if (foe && foe.state === ALIVE && foe.speed > 0)
       aim = onSphere([aim[0] + Math.trunc((foe.h[0] * foe.speed * lead) / Q), aim[1] + Math.trunc((foe.h[1] * foe.speed * lead) / Q), aim[2] + Math.trunc((foe.h[2] * foe.speed * lead) / Q)]);
     let dir = scaleTo(tangent([aim[0] - u.p[0], aim[1] - u.p[1], aim[2] - u.p[2]], u.p), Q);
@@ -11862,8 +11901,13 @@ export class Units {
     const side = scaleTo(crossR(u.p, dir), unitsFromCm(COMBAT.twinCm));
     for (const s of [-1, 1]) {
       const to = onSphere([aim[0] + s * side[0], aim[1] + s * side[1], aim[2] + s * side[2]]);
-      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: this.ballPct(u), fromCm: this.altOf(u), toCm: foe ? this.altOf(foe) : 0 });
+      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from, to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: this.ballPct(u), fromCm: this.altOf(u), toCm: foe ? this.altOf(foe) : 0, fromFloor: mine?.altCm, toFloor: theirs?.altCm });
     }
+  }
+
+  /** Step 212: how high (cm over the sea) someone at a grid point is: on their vessel's floor, else on the ground. */
+  private levelOf(pt: number, v: Vessel | undefined): number {
+    return v ? v.altCm : Math.max(0, this.heightAt(pt));
   }
 
   /** A fireball lands: damage and splash, knock-backs, buildings hit catch fire. Step 179 (Elliott): never to the
@@ -11877,7 +11921,7 @@ export class Units {
       if (b && dist2(b.p, c) <= hr * hr) this.hurtDrake(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * ball.pct) / 100));
       return;
     }
-    this.impacts.push({ p: c, at: T });
+    this.impacts.push({ p: c, at: T, floor: ball.toFloor });
     const dR = unitsFromCm(COMBAT.directCm), sR = unitsFromCm(COMBAT.splashCm);
     for (const t of this.fighters) {
       // A body the twin ball knocked over this same tick is still hit.
@@ -12641,7 +12685,7 @@ export class Units {
       for (const u of this.list) {
         if (u.village !== v || u.state !== ALIVE) continue;
         if (u.douse === b.id) there++;
-        else if (this.trainable(u) && (u.order === ORDER_WANDER || u.order === ORDER_NONE || u.self === 1) && !u.log && !u.basket && !u.inside && !u.vessel && !u.listen && u.sickT <= this.tickNo && u.fearT <= this.tickNo && dist2(u.p, c) <= r * r) near.push(u);
+        else if (this.trainable(u) && (u.order === ORDER_WANDER || u.order === ORDER_NONE || u.self === 1) && !u.log && !u.basket && !u.inside && !u.vessel && !this.booked(u) && !u.listen && u.sickT <= this.tickNo && u.fearT <= this.tickNo && dist2(u.p, c) <= r * r) near.push(u);
       }
       if (there || !near.length || this.raiderNear(near[0], c, unitsFromCm(COMBAT.fleeCm))) continue;
       near.sort((a, z) => dist2(a.p, c) - dist2(z.p, c) || a.id - z.id);

@@ -10,7 +10,7 @@ import { PATHING } from './economy';
  * their tribe (stealing). A canoe needs someone aboard to move; it moves over water only, along a path of grid points
  * deep enough to float it, and its passengers step out when it lies at the shore. A balloon rises to its flying height,
  * flies straight to where it is sent and hovers there; it lands on dry ground to let its passengers out, and an empty
- * balloon stays on the ground. A vessel left empty for decayTicks falls apart.
+ * balloon stays on the ground. A vessel left empty for decayTicks falls apart, but never by its tribe's own yard (step 212).
  *
  * This file keeps the vessels and moves them. The units' rules (units.ts) seat and unseat people, make vessels, and
  * decide what happens when one arrives (its `then`).
@@ -52,8 +52,10 @@ export const VESSEL = {
   craftTicks: [250, 350] as const,
   /** Step 152: the wood one takes (canoe, balloon), out of the tribe's stores as it is finished. */
   wood: [4, 3] as const,
-  /** Empty this long (ticks), it falls apart: 3 minutes. */
+  /** Empty this long (ticks) away from home, it falls apart: 3 minutes. */
   decayTicks: 1800,
+  /** Step 212 (Elliott): home is within this (cm) of its tribe's own Dock (canoes) or Balloon Hut (balloons). */
+  homeCm: 4000,
   /** Step 187: at most this many being made at one Dock or Balloon Hut at a time (each by its own Kin). */
   yardMost: 5,
   /** Step 187: with no wood in store for them, up to this many Kin of a tribe cut some at a time. */
@@ -108,8 +110,9 @@ export interface Vessel {
   arrived: boolean;
   /** The tick it was last left empty (-1: someone is aboard). */
   emptySince: number;
-  /** The building it was made at (id). */
+  /** The building it was made at (id), and whether anyone has climbed in since its maker left it (step 212). */
   readonly home: number;
+  used: boolean;
   /** The tick it fell apart (-1 whole). */
   gone: number;
 }
@@ -204,7 +207,7 @@ export class Vessels {
       id: this.nextId++, kind, village, p: [p[0], p[1], p[2]], h: [h[0], h[1], h[2]], point, speed: 0,
       altCm: kind === BALLOON ? ground : 0, grounded: kind === BALLOON,
       seats: new Array(VESSEL.seats[kind === BALLOON ? 1 : 0]).fill(0), target: null, path: null, pathI: 0, then: THEN_NONE, ashore: [0, 0, 0],
-      arrived: false, emptySince: tick, home, gone: -1,
+      arrived: false, emptySince: tick, home, used: false, gone: -1,
     };
     this.list.push(v);
     this.version++;
@@ -556,7 +559,7 @@ export class Vessels {
     for (const v of this.list) {
       mix(v.id); mix(v.kind); mix(v.village); mix(v.p[0]); mix(v.p[1]); mix(v.p[2]); mix(v.h[0]); mix(v.h[1]); mix(v.h[2]);
       mix(v.speed); mix(v.altCm); mix(v.grounded ? 1 : 0); for (const s of v.seats) mix(s);
-      mix(v.target ? v.target[0] : 0); mix(v.path ? v.path.length - v.pathI : -1); mix(v.then); mix(v.emptySince); mix(v.gone);
+      mix(v.target ? v.target[0] : 0); mix(v.path ? v.path.length - v.pathI : -1); mix(v.then); mix(v.emptySince); mix(v.gone); if (v.used) mix(1);
     }
   }
 }

@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ERRAND_MARK, ERRAND_STEAL, SCOUT } from '../sim/scouting';
 import { STOREHOUSE, BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER, maxBuildersOf, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
-import { VESSEL } from '../sim/vessels';
+import { BALLOON, VESSEL } from '../sim/vessels';
+import { boarding } from './vesselPick';
 import { COMBAT, FOOD } from '../sim/economy';
 import type { Herd } from '../sim/herds';
 import { CARRY_FOOD, CARRY_WOOD, HEAP_ID, HERD_ID, ROUTE_ID, type Grove, type Heap } from '../sim/food';
@@ -25,7 +26,7 @@ import type { GameCamera } from '../render/camera';
 import { hutFrame, type PlacementGhost } from '../render/hutGame';
 import type { KinView } from '../render/kin';
 import { R } from '../render/terrainMath';
-import { buildingMark, foreignMark, groveMark, heapMark, herdMark, treeMark } from '../ui/markInfo';
+import { buildingMark, foreignMark, groveMark, heapMark, herdMark, treeMark, vesselMark } from '../ui/markInfo';
 import type { MarkSpec, MarkWant } from '../ui/marks';
 import { TRIBE_DYES } from '../render/buildings';
 import { readyVessels, yardInfo } from '../ui/yardInfo';
@@ -170,6 +171,10 @@ export class BuildInput {
   private itemList: PickItem[] = [];
   /** 13a-fix: the building under the cursor (this frame), the right-click order it takes, and its label. */
   hover: Building | null = null;
+  /** Step 212: how far off the building found last is (m), and the canoe or balloon under the cursor (id, 0 none) with whether the selected people can climb in. */
+  hitT = Infinity;
+  hoverVessel = 0;
+  canBoard = false;
   hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Climb in' | 'Go inside' | 'Guard this home' | 'Gather food' | 'Hunt' | 'Fetch' | 'Send goods here' = '';
   private readonly tag = document.createElement('div');
   private hoverTree = -1;
@@ -291,6 +296,7 @@ export class BuildInput {
     const o = this.ray.ray.origin, d = this.ray.ray.direction;
     const hit = pickBuilding([o.x, o.y, o.z], [d.x, d.y, d.z], this.itemList, R);
     budget.report('building-pick', performance.now() - t0);
+    this.hitT = hit ? hit.t : Infinity;
     return hit ? this.world.units.building(hit.id) ?? null : null;
   }
 
@@ -344,6 +350,11 @@ export class BuildInput {
     const b = this.hutAt(x, y);
     this.hutId = b ? b.id : -1;
     this.foeId = b ? -1 : (this.foeAt(x, y)?.id ?? -1);
+  }
+
+  /** Step 212: no building is chosen (a canoe or balloon was clicked). */
+  unpick(): void {
+    this.hutId = this.foeId = -1;
   }
 
   /** Step 133: another tribe's standing building under a screen point, once the player has found it, or null. */
@@ -670,8 +681,12 @@ export class BuildInput {
    * (your unfinished plot or building), Pray (your Spirit Circle). The cursor itself is the orders' (OrderInput.update).
    */
   private hoverUpdate(pointer: { x: number; y: number }): void {
-    const b = pointer.x >= 0 && !this.placing && !this.settings.open ? this.buildingAt(pointer.x, pointer.y) : null;
-    const U = this.world.units;
+    const U = this.world.units, on = pointer.x >= 0 && !this.placing && !this.settings.open;
+    // Step 212: a canoe or balloon in front of whatever else is there.
+    const v = on ? U.vessels.byId(this.orders.hooks.vesselAt(pointer.x, pointer.y)) : undefined;
+    this.hoverVessel = v && v.gone < 0 ? v.id : 0;
+    this.canBoard = false;
+    const b = on && !this.hoverVessel ? this.buildingAt(pointer.x, pointer.y) : null;
     const mine = !!b && U.villageOfSite(b) === PLAYER_VILLAGE;
     const kinSel = this.orders.own().some((id) => {
       const u = U.byId(id);
@@ -698,12 +713,15 @@ export class BuildInput {
     // Step 189: a canoe or balloon your selected people can climb into, with its free seats.
     let label: string = order;
     if (order === 'Make a canoe' || order === 'Make a balloon') label = b && U.yardRoom(b) > 0 ? `${order} · ${VESSEL.wood[b.type === DOCK ? 0 : 1]} wood` : `No room to make more now`;
-    const v = pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.own().some((id) => !U.byId(id)?.vessel) ? U.vessels.byId(this.orders.hooks.vesselAt(pointer.x, pointer.y)) : undefined;
-    if (v && v.gone < 0) {
-      const free = v.seats.filter((s) => !s).length;
-      if (free && U.vessels.boardPoint(v) >= 0 && (v.village === PLAYER_VILLAGE || free === v.seats.length)) {
+    if (v && this.hoverVessel) {
+      order = '';
+      // (Step 212: the Spiritcaller too.)
+      const can = this.orders.movers().some((id) => !U.byId(id)?.vessel) ? boarding(U.vessels, v, PLAYER_VILLAGE) : 'away';
+      if (can === 'climb' || can === 'take') {
+        const free = v.seats.filter((s) => !s).length;
+        this.canBoard = true;
         order = 'Climb in';
-        label = v.village === PLAYER_VILLAGE ? `Climb in · ${free} of ${v.seats.length} seats free` : `Take it · ${free} seats`;
+        label = can === 'climb' ? `Climb in · ${free} of ${v.seats.length} seats free` : `Take it · ${free} seats`;
       }
     }
     this.hover = b;
@@ -720,7 +738,7 @@ export class BuildInput {
 
   /** What can be gathered under the mouse (looked for ten times a second, when no building is under it). */
   private look(pointer: { x: number; y: number }): void {
-    const quiet = pointer.x < 0 || this.placing || this.settings.open || this.orders.debug || !!this.orders.mode || !!this.hover;
+    const quiet = pointer.x < 0 || this.placing || this.settings.open || this.orders.debug || !!this.orders.mode || !!this.hover || !!this.hoverVessel;
     if (quiet) {
       this.hoverHeap = this.hoverGrove = this.hoverHerd = null;
       this.hoverTree = -1;
@@ -760,7 +778,16 @@ export class BuildInput {
       if (picked) building(picked, true);
       const p = (q: readonly number[]): THREE.Vector3 => this._g.set(q[0], q[1], q[2]);
       const heap = this.hoverHeap, grove = this.hoverGrove, herd = this.hoverHerd;
-      if (this.hover && !this.settings.open && !this.orders.mode) building(this.hover, false);
+      // Step 212: the canoe or balloon that is chosen, and the one under the mouse.
+      const vessel = (id: number, pinned: boolean): void => {
+        const s = id ? U.vessels.byId(id) : undefined;
+        if (!s || s.gone >= 0) return;
+        const at = p(s.p), g = Math.max(0, groundHeight(this._n.copy(at).normalize())), fly = s.kind === BALLOON;
+        add(`v${s.id}`, at, (fly ? Math.max(0, s.altCm / 100 - g) + 12.6 : 4.2), fly ? 2.2 : 3.6, pinned, () => vesselMark(w, s, v, this.orders.movers().length > 0));
+      };
+      vessel(this.orders.vessel, true);
+      if (this.hoverVessel && !this.settings.open && !this.orders.mode) vessel(this.hoverVessel, false);
+      else if (this.hover && !this.settings.open && !this.orders.mode) building(this.hover, false);
       else if (this.hoverSite && U.sky) {
         const [title, ...rest] = this.hoverSite.split(/: | · /);
         add('sky', p(U.sky.p), 7, 5, false, () => ({ title, foot: rest.join('. ') }));

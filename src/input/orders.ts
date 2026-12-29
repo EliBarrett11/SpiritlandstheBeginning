@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu';
+import { boarding } from './vesselPick';
+import { VESSEL_NAMES } from '../sim/vessels';
 import type { World } from '../sim';
 import { HEAP_ID, HERD_ID, type Grove, type Heap } from '../sim/food';
 import type { Herd } from '../sim/herds';
@@ -15,7 +17,7 @@ import type { TreeView } from '../render/trees';
 import { R } from '../render/terrainMath';
 import { UnitBanners, type BannerRow } from '../ui/banners';
 import { Hud } from '../ui/hud';
-import { CURSOR_ATTACK, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE, CURSOR_TRAIN } from '../ui/icons';
+import { CURSOR_ATTACK, CURSOR_BOARD, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE, CURSOR_TRAIN } from '../ui/icons';
 
 const NOBODY: ReadonlySet<number> = new Set();
 /** Step 144: hover orders that show the plain pointer. */
@@ -73,6 +75,8 @@ export class OrderInput {
   private readonly _g = new THREE.Vector3();
   private readonly _m = new THREE.Matrix4();
   readonly pointer = { x: -1, y: -1 };
+  /** Step 212: the canoe or balloon that is chosen itself (id, 0 none): an empty one, or another tribe's. */
+  vessel = 0;
   /** Step 9b: the building input's parts the orders use (set by main once both exist). */
   hooks = {
     hut: (): void => {},
@@ -321,6 +325,15 @@ export class OrderInput {
       bd = d;
       best = u;
     }
+    // Step 212: an enemy canoe or balloon with people in it is as good as those people, for Emberthrowers.
+    if (!best && this.ofRole(ROLE_EMBER).length) {
+      const v = this.world.units.vessels.byId(this.hooks.vesselAt(x, y));
+      if (v && v.village !== PLAYER_VILLAGE)
+        for (const id of v.seats) {
+          const u = id ? this.world.units.byId(id) : undefined;
+          if (u && this.enemy(u)) return u;
+        }
+    }
     return best;
   }
 
@@ -332,6 +345,7 @@ export class OrderInput {
   select(pts: { id: number; x: number; y: number; ph?: number }[], x0: number, y0: number, x1: number, y1: number, add: boolean, tight = false, same = false): void {
     // Step 11a: an enemy's disguised Shade caught by a click or box is revealed at once (a rules command, so it works
     // the same online). A click on no unit of yours may pick an enemy (shown, read only).
+    this.vessel = 0;
     const units = this.world.units;
     const myTribe = PLAYER_VILLAGE % 4;
     const isClick = x1 - x0 < 6 && y1 - y0 < 6;
@@ -488,6 +502,59 @@ export class OrderInput {
     return out;
   }
 
+  /**
+   * Step 212 (Elliott): a click on a canoe or balloon: with your people in it, everyone aboard is chosen (Shift adds them,
+   * or drops them if they all were); an empty one, or another tribe's, is chosen itself. False: someone who is not
+   * aboard stands right under the mouse, and is meant.
+   */
+  selectVessel(id: number, x: number, y: number, add: boolean): boolean {
+    const U = this.world.units, v = U.vessels.byId(id), sel = this.kin.selected;
+    if (!v || v.gone >= 0) return false;
+    for (const p of this.hooks.points()) if (onBody(p, x, y) && U.byId(p.id)?.vessel !== id) return false;
+    const crew = v.village === PLAYER_VILLAGE ? v.seats.filter((s) => s) : [];
+    this.mode = null;
+    if (crew.length) {
+      const all = add && crew.every((s) => sel.has(s));
+      if (!add) sel.clear();
+      for (const s of crew) if (all) sel.delete(s);
+      else sel.add(s);
+      this.vessel = 0;
+    } else {
+      if (add) return true;
+      sel.clear();
+      this.vessel = id;
+    }
+    return true;
+  }
+
+  /** Step 212: the vehicles that are chosen: those with someone of yours aboard who is selected, and the one picked itself. */
+  chosenVessels(): Set<number> {
+    const s = new Set<number>(this.vessel ? [this.vessel] : []);
+    for (const id of this.kin.selected) {
+      const u = this.world.units.byId(id);
+      if (u?.vessel && u.village === PLAYER_VILLAGE) s.add(u.vessel);
+    }
+    return s;
+  }
+
+  /** Step 212: people told to climb into a vehicle: says how many go, or why none can. False: it is out of reach (the order is for the ground there). */
+  private climbIn(id: number, ids: readonly number[], queue: boolean): boolean {
+    const U = this.world.units, v = U.vessels.byId(id);
+    if (!v || v.gone >= 0) return false;
+    const can = boarding(U.vessels, v, PLAYER_VILLAGE), what = VESSEL_NAMES[v.kind].toLowerCase();
+    if (can === 'away') return false;
+    if (can === 'full') this.say(`That ${what} is full`);
+    else if (can === 'held') {
+      if (this.ofRole(ROLE_EMBER).length) return false; // (They throw at it.)
+      this.say(`Enemies are aboard that ${what}: it can be taken only when it is empty`);
+    } else {
+      const free = v.seats.filter((s) => !s).length, n = Math.min(free, ids.length), who = n === 1 ? 'One goes' : `${n} go`;
+      this.world.issue({ kind: 'board', ids, vessel: id, queue });
+      this.say(`${who} to ${can === 'take' ? 'take' : 'climb into'} the ${what}${ids.length > free ? ` (it has ${free === 1 ? 'one free seat' : `${free} free seats`})` : ''}`);
+    }
+    return true;
+  }
+
   /** Step 16a: Land / get out (L): each selected balloon comes down and lets its people out; a canoe at the shore lets them out. */
   land(): void {
     const vs = new Set(this.aboard().map((id) => this.world.units.byId(id)!.vessel));
@@ -524,10 +591,7 @@ export class OrderInput {
     if (want === null) {
       const vAt = this.hooks.vesselAt(x, y);
       const out = ids.filter((id) => !aboard.includes(id));
-      if (vAt > 0 && out.length) {
-        this.world.issue({ kind: 'board', ids: out, vessel: vAt, queue });
-        return true;
-      }
+      if (vAt > 0 && out.length && this.climbIn(vAt, out, queue)) return true;
       // Step 16a: your finished Dock or Balloon Hut: each Kin makes a vessel there.
       const kinOnly = out.filter((id) => { const u = this.world.units.byId(id); return !!u && u.type === KIN && !isWarrior(u); });
       const yard = kinOnly.length ? this.hooks.yardAt(x, y) : null;
@@ -998,7 +1062,10 @@ export class OrderInput {
     }
     if (e.code === 'Escape') {
       if (this.mode) this.mode = null;
-      else this.kin.selected.clear();
+      else {
+        this.kin.selected.clear();
+        this.vessel = 0;
+      }
       return;
     }
     if (e.code === 'Period' && !e.repeat) {
@@ -1133,7 +1200,9 @@ export class OrderInput {
     let want = '';
     // Step 10b: a spear point over a dummy (warriors selected), or with Attack / Attack-move waiting.
     const overDummy = warSel > 0 && this.pointer.x >= 0 && this.mode !== 'chop' && this.mode !== 'move' && this.mode !== 'guard' && this.mode !== 'patrol' && this.dummyAt(this.pointer.x, this.pointer.y) >= 0;
-    if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing() && (overDummy || this.mode === 'attack' || this.mode === 'amove' || this.mode === 'patrol' || this.mode === 'fire' || this.mode === 'mark' || (!this.mode && this.enemyAt(this.pointer.x, this.pointer.y)))) want = CURSOR_ATTACK;
+    // Step 212: a canoe or balloon they can climb into.
+    if (this.pointer.x >= 0 && !this.mode && !this.hooks.placing() && this.hooks.hoverOrder() === 'Climb in') want = CURSOR_BOARD;
+    else if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing() && (overDummy || this.mode === 'attack' || this.mode === 'amove' || this.mode === 'patrol' || this.mode === 'fire' || this.mode === 'mark' || (!this.mode && this.enemyAt(this.pointer.x, this.pointer.y)))) want = CURSOR_ATTACK;
     else if (this.ownSel.size && this.mode === 'repair') want = CURSOR_BUILD;
     else if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing()) {
       this.hoverSite = this.mode ? -1 : this.hooks.siteAt(this.pointer.x, this.pointer.y);

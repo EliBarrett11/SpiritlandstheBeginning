@@ -147,10 +147,10 @@ export class CombatFx {
     this.mesh.name = 'combat-fire';
   }
 
-  /** A sphere position (rules) at a height above the drawn ground (m). */
-  private at(p: readonly number[], up: number, out: THREE.Vector3): THREE.Vector3 {
+  /** A sphere position (rules) at a height above the drawn ground (m), or over a canoe's or balloon's floor (step 212; cm over the sea). */
+  private at(p: readonly number[], up: number, out: THREE.Vector3, floor?: number): THREE.Vector3 {
     out.set(p[0], p[1], p[2]).divideScalar(SPHERE_UNITS).normalize();
-    return out.multiplyScalar(R + this.ground(out.x, out.y, out.z) + up);
+    return out.multiplyScalar(R + (floor === undefined ? this.ground(out.x, out.y, out.z) : floor / 100) + up);
   }
 
   /**
@@ -168,10 +168,11 @@ export class CombatFx {
     // (Asked for some 30 times a frame for one ball: the ground at both ends is looked up once.)
     if (this.endsOf !== b) {
       this.endsOf = b;
-      this.at(b.from, 1.3, this.endA);
-      this.at(b.to, 0.9, this.endZ);
+      this.at(b.from, 1.3, this.endA, b.fromFloor);
+      // (A Night Drake is as high over the ground as the rules say.)
+      this.at(b.to, 0.9 + (b.drake ? b.toCm / 100 : 0), this.endZ, b.toFloor);
       const k = Math.max(0, Math.min(1, (this.nowT - b.t0) / Math.max(1, b.at - b.t0)));
-      if (this.body && k > 0.35 && !b.drake && !b.toCm) {
+      if (this.body && k > 0.35 && !b.drake) {
         const who = this.body.at(this.endZ, this.endA, b.tribe, this.on), near = Math.max(0, Math.min(1, (k - 0.35) / 0.5));
         const w = who.sure * near * near * (3 - 2 * near);
         if (w > 0) this.endZ.lerp(this.on, w);
@@ -296,7 +297,8 @@ export class CombatFx {
     // New impacts: a quick flash, the blast (flames, sparks, smoke) and a short, small ground fire.
     for (const im of impacts) {
       if (im.at <= this.lastImpact) continue;
-      this.fire.blaze(this.at(im.p, 0, new THREE.Vector3()), L.groundFireS, L.groundFireSize);
+      // (Step 212: one that burst at a balloon or a canoe leaves no fire on the ground.)
+      if (im.floor === undefined) this.fire.blaze(this.at(im.p, 0, new THREE.Vector3()), L.groundFireS, L.groundFireSize);
       if (im.breath) continue;
       const on = this.ends.get(im.p);
       if (on?.id) {
@@ -305,8 +307,9 @@ export class CombatFx {
         this.body?.hit(on.id, on.from);
         continue;
       }
-      this.fire.burst(this.at(im.p, 0.15, new THREE.Vector3()));
-      this.flashes.push({ at: this.at(im.p, 0.4, new THREE.Vector3()), t: this.clock });
+      const high = im.floor === undefined ? 0 : 0.6;
+      this.fire.burst(this.at(im.p, 0.15 + high, new THREE.Vector3(), im.floor), !high);
+      this.flashes.push({ at: this.at(im.p, 0.4 + high, new THREE.Vector3(), im.floor), t: this.clock });
     }
     if (impacts.length) this.lastImpact = Math.max(this.lastImpact, impacts[impacts.length - 1].at);
     for (const [k, e] of this.ends) if (this.clock - e.seen > 2) this.ends.delete(k);

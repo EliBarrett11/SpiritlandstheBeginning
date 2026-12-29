@@ -15,6 +15,9 @@ import { ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CANOE, ICON_CHOP, ICON_EMBER
 import { buildingInfo, unitInfo } from './inspect';
 import type { MarkAction, MarkSpec } from './marks';
 import { yardInfo } from './yardInfo';
+import { boarding } from '../input/vesselPick';
+import { BALLOON, VESSEL, VESSEL_NAMES, type Vessel } from '../sim/vessels';
+import { TRIBE_NAMES } from '../sim/matchOptions';
 
 const ROLE_ICONS = [ICON_KIN, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE];
 const ROLE_ONE = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade'];
@@ -181,6 +184,31 @@ function yardMark(w: World, b: Building, dye: string): MarkSpec {
       ...(i.ready ? [{ id: 'show', label: `Show ${i.ready} ready`, face: ICON_EYE, time: i.fade, tip: i.fade ? `Left empty, the first falls apart in ${i.fade}` : 'Fly to the next empty one' }] : []),
       ...(lead ? [{ id: 'cancel', label: 'Call one off', face: ICON_STOP, key: 'Delete', tip: 'The last begun: its Kin goes back to the village, the wood stays' }] : []),
     ],
+  };
+}
+
+/** Step 212: a canoe or balloon: whose it is, its seats, and what can be done with it. `chosen`: people of yours are selected. */
+export function vesselMark(w: World, v: Vessel, me: number, chosen: boolean): MarkSpec {
+  const VS = w.units.vessels, name = VESSEL_NAMES[v.kind], what = name.toLowerCase(), n = VS.aboard(v), mine = v.village === me, b = boarding(VS, v, me);
+  const coming = w.units.list.filter((u) => u.village === me && u.state === ALIVE && u.board === v.id).length, right = chosen ? 'right-click' : 'select people, then right-click';
+  const left = n || v.emptySince < 0 || w.units.atHome(v) ? Infinity : Math.ceil((VESSEL.decayTicks - (w.tick - v.emptySince)) / 10);
+  const up = v.kind === BALLOON && !v.grounded;
+  let foot = '';
+  let tone: MarkSpec['tone'];
+  if (coming) foot = `${coming === 1 ? 'One of yours is' : `${coming} of yours are`} on the way to climb in`;
+  else if (b === 'held') foot = 'Enemies are aboard: it can be taken only when it is empty';
+  else if (b === 'take') foot = `Empty: ${right} to climb in, and it is yours`;
+  else if (mine && n) foot = up ? 'Click it to choose everyone aboard, then right-click where to go. L lands it' : 'Click it to choose everyone aboard, then right-click where to go';
+  else if (b === 'climb') foot = `Empty: ${right} to climb in`;
+  else if (b === 'away') foot = up ? 'In the air' : 'Out of reach from the shore';
+  if (left <= 90 && !coming) {
+    foot = `Left alone here, it falls apart in ${clock(left)}`;
+    tone = 'warn';
+  }
+  return {
+    title: name, sub: mine ? `Your ${what}` : `${TRIBE_NAMES[v.village % 4]} tribe`,
+    pips: { icon: v.kind === BALLOON ? ICON_BALLOON : ICON_CANOE, on: n, soon: Math.min(coming, v.seats.length - n), of: v.seats.length, l: `${n} of ${v.seats.length} seats taken` },
+    foot, tone,
   };
 }
 
