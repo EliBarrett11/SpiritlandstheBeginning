@@ -212,11 +212,13 @@ export class SpellView {
   prepare(): void {
     this.first.push(...this.drake.prepare(this.d.camera), ...this.gather.prepare());
     this.host.prepare();
+    this.ward.prepare(true);
   }
 
   prepared(): void {
     for (const o of this.first) o.visible = false;
     this.first.length = 0;
+    this.ward.prepare(false);
   }
 
   /** Step 159: whether someone's veil closed over them just now (an enemy is still drawn, fading, for that long). */

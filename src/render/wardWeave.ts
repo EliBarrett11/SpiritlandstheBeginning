@@ -179,5 +179,5 @@ export class WardWeave {
   thread(from: THREE.Vector3, to: THREE.Vector3, up: THREE.Vector3, k: number, own: number, col: THREE.Color, wide: number, leaves: boolean): void {
     this.threads.add(from.x, from.y, from.z, k, to.x, to.y, to.z, own, col.r, col.g, col.b, wide, up.x, up.y, up.z, leaves ? 1 : 0);
   }
-  end(): void { this.mantles.end(); this.shields.end(); this.threads.end(); }
+  end(warm = false): void { for (const c of [this.mantles, this.shields, this.threads]) { if (warm && !c.n) c.add(0); c.end(); } }
 }

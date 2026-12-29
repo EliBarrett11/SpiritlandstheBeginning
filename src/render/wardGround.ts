@@ -58,7 +58,7 @@ export class WardGround {
       this.group.add(sheet.mesh);
     }
   }
-  begin(): void { for (const r of this.rings) r.sheet.mesh.visible = false; }
+  begin(warm = false): void { for (const r of this.rings) r.sheet.mesh.visible = warm; }
   put(i: number, at: THREE.Vector3, drawn: number, glow: number, day: number, tribe: number, tint: THREE.Color, t: number): void {
     const r = this.rings[i];
     if (!r || glow <= 0.01) return;

@@ -21,6 +21,8 @@ const PARENT = [-1, 0, 1, 2, 0, 0];
 
 export class Guardians {
   readonly group = new THREE.Group();
+  /** While the game loads: all of them drawn, so the first cast has nothing left to make. */
+  warm = false;
   private readonly slots: Slot[] = [];
   private readonly t: N = uniform(0);
   private readonly day: N = uniform(1);
@@ -98,7 +100,7 @@ export class Guardians {
 
   begin(t: number, day: number): void {
     this.t.value = t % 3600; this.day.value = day;
-    for (const s of this.slots) for (const o of s.of) if (o) o.root.visible = false;
+    for (const s of this.slots) for (const o of s.of) if (o) o.root.visible = this.warm;
   }
 
   /** Stands one of them somewhere this frame. */

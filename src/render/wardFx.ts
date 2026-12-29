@@ -120,6 +120,9 @@ export class WardFx {
     this.group.add(this.rings.group, this.weave.group, this.spirits.group);
   }
 
+  /** While the game loads (behind its screen) everything here is drawn once: on = that begins, off = the match does. */
+  prepare(on: boolean): void { this.spirits.warm = on; }
+
   private n(k: string): number { return lookNum(WARD_LOOK, k); }
   private onGround(p: THREE.Vector3, lift: number, out = new THREE.Vector3()): THREE.Vector3 {
     out.copy(p).normalize();
@@ -139,7 +142,7 @@ export class WardFx {
     this.clock += dt;
     this.blasts.length = 0;
     const cam = camera.position, tmp = new THREE.Vector3(), day = this.dayAt(cam), v = new THREE.Vector3(), pale = lookColour(WARD_LOOK.paleColour) as THREE.Color;
-    this.spirits.begin(this.clock, day); this.rings.begin(); this.weave.begin(this.clock, day);
+    this.spirits.begin(this.clock, day); this.rings.begin(this.spirits.warm); this.weave.begin(this.clock, day);
     // ---- each ward from its cast on (one clock through cast and landing)
     for (const c of this.calls) c.t += dt;
     const casting = new Set<number>();
@@ -251,7 +254,7 @@ export class WardFx {
     for (const x of this.threads) { x.t += dt; if (!x.leaves || x.to.gone === 0) x.end.copy(x.to.feet); }
     this.threads = this.threads.filter((x) => x.t < x.last);
     for (const x of this.threads) if (x.t > 0) this.weave.thread(x.from, x.end, x.end.clone().normalize(), x.t / x.last, x.own, x.own < 0.3 ? pale : this.tints[x.tribe], x.wide, x.leaves);
-    this.weave.end();
+    this.weave.end(this.spirits.warm);
   }
 
   private one(w: WardNow): One {
