@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 217: worship at the ancient sites (2026-12-29)
+## Step 226: worship at the ancient sites (2026-12-29; step 217 in the code)
 
 Elliott: "Stoneheads are not working correctly, they can't be easily selected to worship with any units. They need a UI display update that matches our buildings. The same for the Shaman temple structure." (Taken to be the Hall of the First Ones.)
 
