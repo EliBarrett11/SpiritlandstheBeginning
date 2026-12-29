@@ -553,27 +553,46 @@ export const SWARM_LOOK: LookValues = {
 export const VEIL_LOOK: LookValues = {
   // Colours.
   beadColour: '#dcecf2', // her bead: pale silver
-  mistColour: '#e9efef', // the mist where the sky lights it
-  shadeColour: '#8496a3', // its cooler underside
-  dayLight: 0.8, // how bright it is by day
-  night: 0.13, // and in full night
+  mistColour: '#e9f0f2', // the mist where the sky lights it
+  shadeColour: '#48647c', // its cooler underside
+  rayColour: '#fff1d2', // the sun's rays falling into it
+  signColour: '#cfe8ff', // the signs that drift in it
+  eyeColour: '#bfeaff', // the wolves' eyes
+  dewColour: '#dff2ff',
+  threadColour: '#d8edff', // the threads that wind up her arm
+  dayLight: 0.72, // how bright it is by day
+  night: 0.12, // and in full night
   groundFade: 0.45, // m above the ground over which it thins to nothing
   // The cast.
   beadGlow: 1.1,
-  gather: 46, // wisps a second winding up to her palm
-  run: 230, // wisps a second in the tongue running to the target
-  // The bank where it lands.
-  burst: 120, // wisps as it breaks and rolls out
-  hang: 34, // wisps a second while it hangs
+  gather: 34, // wisps a second winding up to her palm
+  threads: 9, // threads of mist up her arm
+  thread: 0.8, // how bright they are
+  // The wolves.
+  wolves: 7,
+  wolfSize: 1.3, // times a wolf's own size
+  wolf: 1, // how thick they are
+  eye: 2.6, // how their eyes shine
+  dew: 0.62, // how the dew behind them shines
+  shed: 26, // wisps a second off each
+  // The bank where they run round.
+  bank: 0.5, // how thick, for each metre looked through
+  ray: 0.8, // how strong the rays in it are
+  sign: 0.5, // how bright the signs are
+  burst: 60, // wisps as it rolls out
+  hang: 16, // wisps a second while it hangs
   // The veiled.
-  ghostColour: '#c3d3da', // what the player's own wash out to
-  ghost: 0.3, // how far, over the whole body
-  ghostRim: 0.75, // and further at its edges
-  shroud: 0.42, // how thick the mist round each is
-  shroudSize: 0.95, // m
+  ghostColour: '#5f86a3', // what the player's own wash out to
+  ghost: 0.9, // how far, over the whole body
+  ghostRim: 0.1, // and further at its edges
+  clear: 0.6, // how far the player's own are seen through
+  ghostGlow: 0.85, // the silver light along their edges and in the mist that turns inside them
+  shroud: 0.26, // how thick the mist round each is
+  shroudSize: 0.8, // m
   trail: 9, // wisps a second streaming off a runner
-  tear: 12, // wisps as a blow tears it
-  lift: 6, // wisps as it runs out
+  step: 0.9, // how the dew in their footprints shines
+  tear: 26, // wisps as a blow tears it
+  lift: 8, // wisps as it runs out
 };
 
 /** Trance Song (step 162): src/render/tranceFx.ts (the strands of song, the ripples, the coils), the cast in caller.ts. */

@@ -1588,7 +1588,34 @@ function veiled(col: N, mist: N, n: N | null): N {
   col = mix(col, vec3(pale.r, pale.g, pale.b).mul(dot(col, vec3(0.3, 0.59, 0.11)).mul(lookNum(FEVER_LOOK, 'bodyGain')).add(lookNum(FEVER_LOOK, 'bodyLift'))), sickly(mist).mul(lookNum(FEVER_LOOK, 'body')));
   const c = lookColour(VEIL_LOOK.ghostColour);
   const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.4)) : float(0.4);
-  return mix(col, vec3(c.r, c.g, c.b), veil.mul(rim.mul(lookNum(VEIL_LOOK, 'ghostRim')).add(lookNum(VEIL_LOOK, 'ghost'))));
+  // The mist climbs them from the feet up; under it their colours drain to silver, and mist drifts slowly inside them.
+  const over = n ? mistOver(veil) : veil, swirl = n ? mistSwirl() : float(0.5), grey = dot(col, vec3(0.3, 0.59, 0.11)).mul(0.8).add(0.12);
+  return mix(col, vec3(c.r, c.g, c.b).mul(grey.mul(1.1).add(swirl.mul(0.22)).add(rim.mul(0.2))), over.mul(rim.mul(lookNum(VEIL_LOOK, 'ghostRim')).add(lookNum(VEIL_LOOK, 'ghost'))).min(1));
+}
+/** How bright the mist's own light is (main: less by night, or it blazes). */
+export const veilLight = uniform(1);
+/** How far the mist of a Mist Veil covers this part of the body (at rest, so it does not swim as they move). */
+function mistOver(veil: N): N {
+  const y = positionGeometry.y.add(sin(positionGeometry.x.mul(13).add(time.mul(1.6))).mul(0.06)), top = veil.mul(2.3);
+  return smoothstep(top, top.sub(0.45), y).mul(step(float(0.004), veil));
+}
+/** Under a Mist Veil one sees through them, most in the middle and least at the edges and where the mist inside is thick. */
+function seenThrough(mist: N, n: N | null): N {
+  const veil = mist.mul(step(mist, 1.005)), look = normalize(cameraPosition.sub(positionWorld));
+  const rim = n ? smoothstep(0.75, 0.25, abs(dot(n.normalize(), look))) : float(0), thick = n ? mistOver(veil) : veil;
+  const gone = thick.mul(rim.oneMinus()).mul(n ? mistSwirl().mul(-0.45).add(1.2) : float(1)).mul(lookNum(VEIL_LOOK, 'clear'));
+  return interleavedGradientNoise(screenCoordinate.xy).greaterThanEqual(gone);
+}
+/** Mist turning slowly inside them (0..1). */
+function mistSwirl(): N {
+  const P = positionGeometry, a = sin(P.y.mul(5.2).sub(time.mul(0.9)).add(sin(P.x.mul(7).add(P.z.mul(5)).add(time.mul(0.6))).mul(1.7)));
+  return a.mul(sin(P.x.mul(9).sub(P.y.mul(4)).add(time.mul(0.7)).add(a.mul(1.3)))).mul(0.5).add(0.5);
+}
+/** The silver light along the edges of someone under a Mist Veil, and in the line where it climbs them. */
+function mistEdge(mist: N, rim: N): N {
+  const veil = mist.mul(step(mist, 1.005)), c = lookColour(VEIL_LOOK.threadColour), top = veil.mul(2.3), line = smoothstep(0.16, 0, abs(top.sub(0.25).sub(positionGeometry.y))).mul(smoothstep(1, 0.9, veil));
+  const inside = pow(mistSwirl(), float(3)).mul(0.22).add(0.03);
+  return vec3(c.r, c.g, c.b).mul(pow(rim, float(2.2)).mul(mistSwirl().mul(0.5).add(0.75)).add(inside).mul(mistOver(veil)).add(line.mul(0.5))).mul(veilLight).mul(lookNum(VEIL_LOOK, 'ghostGlow')).mul(step(float(0.004), veil));
 }
 /** Step 164: the same number over 1 is War Fever (1 + how strong): their edges glow like coals, beating with the blood. */
 function fevered(mist: N, n: N | null): N {
@@ -1602,7 +1629,7 @@ function fevered(mist: N, n: N | null): N {
     .add(mix(vec3(l.r, l.g, l.b), vec3(l2.r, l2.g, l2.b), ember).mul(lookNum(STEP_LOOK, 'body')).add(mix(vec3(w.r, w.g, w.b), vec3(w2.r, w2.g, w2.b), ember).mul(rim).mul(lookNum(STEP_LOOK, 'bodyRim'))).mul(g))
     // (step 178: the sick: a slow, unwell green at their edges, swelling and sinking like a shallow breath.)
     .add(vec3(sk.r, sk.g, sk.b).mul(sickly(mist)).mul(sin(time.mul(2.6)).mul(0.3).add(0.7)).mul(pow(rim, float(1.4)).mul(lookNum(FEVER_LOOK, 'bodyRim')).add(lookNum(FEVER_LOOK, 'bodyGlow'))))
-    .add(n ? calledSigns(mist, rim) : vec3(0));
+    .add(n ? calledSigns(mist, rim) : vec3(0)).add(n ? mistEdge(mist, rim) : vec3(0));
 }
 /** Dithered fade: f < 1.5 draws where noise < f; f >= 2 is the other half of a cross-fade (noise >= f - 2). */
 function keep(f: N): N {
@@ -1849,7 +1876,7 @@ export class PeopleView {
     m.colorNode = wetColour(col, 0.22);
     if (A.glow) m.emissiveNode = this.embers(gar.rgb, fixedArray(A.glow, 'float').element(int(cell)).mul(step(3.5, pid)), sk.tint);
     m.roughnessNode = wetRough(mix(float(0.62), float(0.88), step(2.5, pid)), 0.42);
-    m.maskNode = keep(sk.fade).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
+    m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
     m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm);
     m.emissiveNode = A.glow ? (m.emissiveNode as N).add(fevered(sk.veil, sk.nrm)) : fevered(sk.veil, sk.nrm);
     m.name = `people-crowd-${w}-${o}`;
@@ -1865,7 +1892,7 @@ export class PeopleView {
     m.positionNode = sk.pos;
     m.mrtNode = outlineMask(sk.hl);
     const u = uv();
-    const keepF = keep(sk.fade);
+    const keepF = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm));
     {
       // Garments: one atlas per outfit (cell per material); derivatives from the unwrapped UV (no seams at the wrap).
       const pid = varying(attribute('part', 'float'), 'vPartN');
@@ -1928,7 +1955,7 @@ export class PeopleView {
     }
     // Skin that lies well under the close-up clothes is not drawn (it can never poke through them).
     const hide = orm.b;
-    m.maskNode = keep(sk.fade).and(hide.greaterThan(0.5).or(isBody.lessThan(0.5)));
+    m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(hide.greaterThan(0.5).or(isBody.lessThan(0.5)));
     m.name = `people-near-${w}${kind === 'kin' ? '' : '-' + kind}${spiritTribe >= 0 ? '-spirit' + spiritTribe : ''}-skin`;
     return m;
   }
@@ -1951,7 +1978,7 @@ export class PeopleView {
     const dark = vec3(0.012, 0.008, 0.005).mul(sk.hair), tip = vec3(0.04, 0.026, 0.016).mul(sk.hair);
     m.colorNode = veiled(mix(mix(dark, tip, t.r), dark, solid), sk.veil, sk.nrm);
     m.roughnessNode = float(0.82);
-    m.maskNode = keep(sk.fade).and(smoothstep(0.04, 0.45, t.a).max(solid).greaterThan(0.3));
+    m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(smoothstep(0.04, 0.45, t.a).max(solid).greaterThan(0.3));
     m.alphaToCoverage = true;
     m.name = `people-near-${w}-hair`;
     return m;
@@ -1981,6 +2008,7 @@ export class PeopleView {
         mat.vertexColors = false;
         const v = varying(attribute('iVeil', 'float'), 'vPropVeil');
         mat.colorNode = vec4(veiled(c.rgb, v, null), c.a);
+        mat.maskNode = mat.maskNode ? (mat.maskNode as N).and(seenThrough(v, null)) : seenThrough(v, null);
         mat.emissiveNode = mat.emissiveNode ? (mat.emissiveNode as N).add(fevered(v, null)) : fevered(v, null);
       }
       const mesh = new THREE.InstancedMesh(sharedCorners(P[name]), mat, cap);

@@ -33,6 +33,7 @@ import { ASH_DUST, DUST, setFronts, uDust, uGreySky, uHere, uHighCloud, uMood, u
 import { StormView } from './render/stormFx';
 import { coverAt, fallAt, frontAt, skyState, stormAt as thunderAt, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU } from './render/clouds';
+import { gradeSun } from './render/mistLight';
 import { RainView } from './render/rainFx';
 import { LeafView, PeakCloudView, PuffView, SandView, SnowView, SparkView } from './render/airFx';
 import { shareOf, weightsAt, type Share } from './render/weatherKinds';
@@ -3472,7 +3473,11 @@ async function boot(): Promise<void> {
       budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
       kin.reservedLights = callers.nearLights;
       // Step 159: under a Mist Veil: the player's own go half see-through, others fade away (kin.ts), then are hidden.
-      for (const id of spellView.veiledFrom.keys()) kin.veiled.set(id, world.units.byId(id)?.tribe === PLAYER_VILLAGE % 4);
+      // (The player's own fade into the mist once the pack is round them.)
+      for (const [id, from] of spellView.veiledFrom) {
+        const own = world.units.byId(id)?.tribe === PLAYER_VILLAGE % 4;
+        if (!own || world.tick - from >= 5) kin.veiled.set(id, own);
+      }
       for (const id of kin.veiled.keys()) if (!spellView.veiledFrom.has(id)) kin.veiled.delete(id);
       kin.called.clear();
       for (const [id, g] of spellView.call.glow) kin.called.set(id, g);
@@ -3810,6 +3815,7 @@ async function boot(): Promise<void> {
       sky.sunDir.copy(sunV);
       sky.moonDir.copy(moonV);
       fogU.sun.value.copy(sunV);
+      gradeSun.value.copy(sunV.dot(cam.rig.focus) > -0.04 * cam.rig.focus.length() ? sunV : moonV);
       starQ.setFromAxisAngle(pole, starAngle(day.hour));
       starM.makeRotationFromQuaternion(starQ);
       atmosphere.uStarRot.value.setFromMatrix4(starM);

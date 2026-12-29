@@ -28,6 +28,8 @@ import type { TerrainTextures } from './terrainTextures';
 import { GATHER_LOOK } from './spellLooks';
 import { GATHER_FLY, STEP_FLY, StepFx, stepBody, type Stepping, type StepCast, type StepJump } from './stepFx';
 import { HostFx, type HostCast, type HostLand, type HostOne } from './hostFx';
+import { shape } from './wildlife';
+import { T_FULL } from '../sim/wood';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
 import { SwarmFx, type SwarmCloud, type SwarmKnot, type SwarmStream } from './swarmFx';
@@ -180,7 +182,7 @@ export class SpellView {
     this.fever = new FeverFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.fever.group);
     this.swarm = new SwarmFx(d.fire, d.ground);
-    this.veil = new VeilFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p));
+    this.veil = new VeilFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p), (at, r) => this.standing(at, r), shape('mistWolf'));
     this.bolts.group.add(this.veil.group);
     this.trance = new TranceFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.trance.group);
@@ -220,6 +222,18 @@ export class SpellView {
   veilClosing(id: number): boolean {
     const t = this.veiledFrom.get(id);
     return t !== undefined && this.d.world.tick - t < 12;
+  }
+
+  /** The trees and boulders standing within r metres of a place. */
+  private standing(at: THREE.Vector3, r: number): { at: THREE.Vector3; r: number; high: number }[] {
+    const out: { at: THREE.Vector3; r: number; high: number }[] = [], k = R / SPHERE_UNITS, T = this.d.world.trees, B = this.d.world.boulders, units = this.d.world.units;
+    const near = (pos: Int32Array, n: number): THREE.Vector3 | null => {
+      const x = pos[n * 3] * k, y = pos[n * 3 + 1] * k, z = pos[n * 3 + 2] * k, l = at.length() / R;
+      return Math.hypot(x * l - at.x, y * l - at.y, z * l - at.z) < r ? new THREE.Vector3(x * l, y * l, z * l) : null;
+    };
+    for (let n = 0; n < T.count; n++) { const x = near(T.pos, n); if (x && units.woods.state[n] === T_FULL) out.push({ at: x, r: 0.35, high: 0 }); }
+    for (let n = 0; n < B.count; n++) { const x = near(B.pos, n); if (x) out.push({ at: x, r: B.diamCm[n] / 200, high: B.diamCm[n] > 260 ? 0 : 1 }); }
+    return out;
   }
 
   /** Step 159: how much it is day at a place (0 in full night .. 1), as the rules' night has it. */
@@ -652,7 +666,7 @@ export class SpellView {
         }
         const own = u.tribe === me % 4;
         if (!U.veiled(u)) {
-          if (this.veiledFrom.delete(u.id) && !u.inside && (own || this.d.seen(u))) ends.push({ feet: this.dirAt(u.p, new THREE.Vector3()), hit: u.swing >= 0 && tick - u.swing < 5 });
+          if (this.veiledFrom.delete(u.id) && !u.inside && (own || this.d.seen(u))) ends.push({ feet: this.dirAt(u.p, new THREE.Vector3()), face: new THREE.Vector3(u.h[0], u.h[1], u.h[2]).normalize(), hit: u.swing >= 0 && tick - u.swing < 5 });
           continue;
         }
         if (!this.veiledFrom.has(u.id)) this.veiledFrom.set(u.id, tick);
