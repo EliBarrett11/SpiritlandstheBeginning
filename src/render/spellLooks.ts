@@ -648,26 +648,43 @@ export const VEIL_LOOK: LookValues = {
   lift: 8, // wisps as it runs out
 };
 
-/** Trance Song (step 162): src/render/tranceFx.ts (the strands of song, the ripples, the coils), the cast in caller.ts. */
+/** Trance Song: src/render/tranceFx.ts (the moths, the great moth, the pattern in the grass, the masks), the cast in caller.ts. */
 export const TRANCE_LOOK: LookValues = {
   // Colours.
   beadColour: '#b98cff', // her bead: violet
-  coreColour: '#f3c9ff', // the bright heart of a strand
-  glowColour: '#b04cff', // round it, on the beat
-  deepColour: '#4a1fd6', // and between beats
-  core: 1.5, // how bright the heart is
-  glow: 1.25,
+  glowColour: '#a060ff', // the light of it all
+  silverColour: '#d8ccff', // moonlight: wing edges, bands, threads
+  roseColour: '#ff1468', // the fire in the eyes on the wings,
+  goldColour: '#ff9c24', // and the arms that turn in it
+  rootColour: '#6a5a94', // the wings: by the body,
+  velvetColour: '#170a38', // the dark middle and the hem,
+  duskColour: '#46209a', // outward,
+  wineColour: '#5c1650', // and the bands between
+  darkColour: '#07030f', // pupils
+  furColour: '#a898cc', // its body
   // The cast.
   beadGlow: 1.6,
-  strand: 0.42, // m, half the width of a strand with its glow
-  weave: 1.0, // m, how far the five sway apart
-  // Where it lands.
-  ripple: 0.6,
-  burst: 11, // strands thrown out
-  // The tranced.
-  coil: 0.95, // how strong the strand round each is
-  coilStrand: 0.17, // m, half its width
-  motes: 3, // a second, off each
+  moths: 190, // notes of a song
+  small: 0.24, // m, half across
+  // The great moth.
+  great: 6.2, // m, half across
+  high: 5.2, behind: 2.6, // m, over them and beyond them
+  tip: 0.62, // rad, turned to the player
+  sheer: 0.93, // how solid its velvet is
+  eyeGlow: 0.8, eyeDay: 0.75, // the eyes' light, by night and by day
+  dust: 520, // motes a second on a beat
+  greatLight: 34,
+  // On the ground.
+  across: 6.4, // m, half across the pattern (a song 6 m wide)
+  print: 0.95,
+  ring: 0.8,
+  // The taken.
+  mask: 0.36, // m, half across the moth over their eyes
+  maskOut: 0.12, // m, before the middle of the head
+  shut: -0.45, // rad, how far its wings close round the head
+  maskLight: 7,
+  thread: 2.2, // m, the thread toward her
+  handDust: 16, footDust: 9, // motes a second
 };
 
 /** Night Drake (step 170): src/render/drakeFx.ts (the dragon, its flight, its fire, the bite), the cast in caller.ts. */

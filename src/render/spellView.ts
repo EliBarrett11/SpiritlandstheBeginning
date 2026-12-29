@@ -23,7 +23,7 @@ import { RiseFx, type RiseCast, type RiseNow } from './riseFx';
 import { gradeSun } from './mistLight';
 import { HungerWorld, type HungerCast, type HungerNow } from './hungerWorld';
 import { DrakeFx, type DrakeCast, type DrakeNow } from './drakeFx';
-import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
+import { TranceFx, type HeadPose, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
 import { WarFx, type EachWeapon, type WarCast, type WarHit, type WarLand, type WarOne } from './warFx';
 import { paintAt } from './warRun';
 import { GatherFx, type GatherCast } from './gatherFx';
@@ -102,8 +102,6 @@ const MUD0 = new THREE.Color(0.06, 0.055, 0.035);
 const MUD1 = new THREE.Color(0.13, 0.12, 0.08);
 /** Mist Veil (step 159): the mist leaves her hand this many seconds into the cast (caller.ts VEIL_CUE). */
 const VEIL_SEND = 1.0;
-/** Trance Song (step 162): the song leaves her hand this many seconds into the cast (as the hand passes her lips). */
-const TRANCE_SING = 0.9;
 /** Night Drake (step 170): she sends it this many seconds into the cast (caller.ts DRAKE_CUE). */
 const DRAKE_SEND = 1.9;
 /** War Fever (step 164): her cry leaves her this many seconds into the cast (caller.ts WAR_CUE). */
@@ -138,6 +136,8 @@ export interface SpellViewDeps {
   weapons: EachWeapon;
   /** Spirit Step: what someone looks like from far (people drawn now). */
   figure: (id: number) => Figure | null;
+  /** Trance Song: where someone's head is as drawn (null: only their feet are known). */
+  headPose: (id: number) => HeadPose | null;
   /** The view camera (Spirit Bolt's trails face it). */
   camera: THREE.Camera;
 }
@@ -198,7 +198,7 @@ export class SpellView {
     this.swarm = new SwarmFx(d.fire, d.ground);
     this.veil = new VeilFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p), (at, r) => this.standing(at, r), shape('mistWolf'));
     this.bolts.group.add(this.veil.group);
-    this.trance = new TranceFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.trance = new TranceFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p));
     this.bolts.group.add(this.trance.group);
     this.drake = new DrakeFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.drake.group);
@@ -226,6 +226,7 @@ export class SpellView {
     this.first.push(...this.drake.prepare(this.d.camera), ...this.gather.prepare());
     this.host.prepare();
     this.ward.prepare(true);
+    this.trance.prepare(true);
     this.fever.prepare(true);
     this.step.prepare(true);
     this.wind.prepare(true);
@@ -236,6 +237,7 @@ export class SpellView {
     for (const o of this.first) o.visible = false;
     this.first.length = 0;
     this.ward.prepare(false);
+    this.trance.prepare(false);
     this.fever.prepare(false);
     this.step.prepare(false);
     this.wind.prepare(false);
@@ -749,23 +751,24 @@ export class SpellView {
       for (const z of U.spells.zones) if (z.spell === SPELL_VEIL) vBanks.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (tick + alpha - z.t0) / 10 });
       this.veil.update(dt * this.fxRate, this.d.camera, vCasts, vBanks, ones, ends);
     }
-    // Trance Song (step 162): the breath and the strands of song, the ripples where it lands, everyone it holds.
+    // Trance Song: her breath and the moths of her song, the great moth where it lands, everyone it holds.
     {
-      const ct = SPELLS[SPELL_TRANCE].castTicks / 10;
       const tCasts: TranceCast[] = [], tLands: TranceLand[] = [], ones: TranceOne[] = [];
       for (const u of U.list) {
         if (u.order === ORDER_CAST && u.spell === SPELL_TRANCE && u.castTick >= 0) {
           const s = (tick + alpha - u.castTick) / 10;
-          tCasts.push({ key: u.id * 100000 + u.castTick, palm: this.d.callers.tranceHand(u.id), feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - TRANCE_SING) / Math.max(0.1, ct - TRANCE_SING))) });
+          tCasts.push({ key: u.id * 100000 + u.castTick, palm: this.d.callers.tranceHand(u.id), lips: this.d.callers.tranceLips(u.id), feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s });
         }
         if (u.tranceT <= tick || u.inside || (u.state !== ALIVE && u.state !== DOWN) || !this.d.seen(u)) continue;
         const feet = this.dirAt(u.p, new THREE.Vector3()), up = feet.clone().normalize();
-        const vel = new THREE.Vector3(u.h[0], u.h[1], u.h[2]);
-        vel.addScaledVector(up, -vel.dot(up)).normalize().multiplyScalar(u.walking ? (u.speed * R * 10) / SPHERE_UNITS : 0);
-        ones.push({ id: u.id, feet, vel, t: (LAND.trance.ticks - (u.tranceT - tick) + alpha) / 10, left: (u.tranceT - tick - alpha) / 10 });
+        const face = new THREE.Vector3(u.h[0], u.h[1], u.h[2]);
+        face.addScaledVector(up, -face.dot(up)).normalize();
+        const her = U.list.find((x) => x.type === CALLER && x.tribe === u.tribe && x.state === ALIVE);
+        ones.push({ id: u.id, feet, face, speed: u.walking ? (u.speed * R * 10) / SPHERE_UNITS : 0, head: this.d.headPose(u.id), her: her ? this.dirAt(her.p, new THREE.Vector3()) : null, busy: u.foeU > 0 || u.foeB > 0, t: (LAND.trance.ticks - (u.tranceT - tick) + alpha) / 10, left: (u.tranceT - tick - alpha) / 10 });
       }
       for (const z of U.spells.zones) if (z.spell === SPELL_TRANCE) tLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (tick + alpha - z.t0) / 10 });
-      this.trance.update(dt * this.fxRate, this.d.camera, tCasts, tLands, ones);
+      this.trance.update(dt * this.fxRate, this.d.camera, tCasts, tLands, ones, fireSrc);
+      if (this.trance.blasts.length) this.bolts.others = [...this.trance.blasts, ...this.bolts.others];
     }
     // Night Drake (step 170): the dragon gathering behind her as she calls, then on the hunt.
     {

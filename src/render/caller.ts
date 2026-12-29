@@ -715,6 +715,12 @@ export class CallerView implements Fighters {
     return c && tranceCast(c) ? c.palm : null;
   }
 
+  /** Trance Song: her lips while she sings, or null. */
+  tranceLips(id: number): THREE.Vector3 | null {
+    const c = this.callers.get(id);
+    return c && tranceCast(c) ? c.feet.clone().addScaledVector(c.dir, 1.56 * (this.people ? SPIRIT_SCALE : 1)).addScaledVector(c.head, 0.16) : null;
+  }
+
   veilHand(id: number): THREE.Vector3 | null {
     const c = this.callers.get(id);
     return c && veilCast(c) ? c.palm : null;
@@ -1380,7 +1386,7 @@ export class CallerView implements Fighters {
           if (!a.fired && tc >= 0) a.fired = true;
         } else if (tranceCast(c)) {
           // Trance Song: the bead turns violet as she draws breath, then swells and sinks with the song as it leaves
-          // her (the strands of song: tranceFx.ts).
+          // her (the moths: tranceFx.ts).
           const L = SPELL_LOOKS[SPELL_TRANCE];
           const on = smooth(0.1, 0.6, a.t), beat = 0.75 + 0.25 * Math.sin(a.t * 9);
           glow = 0.35 + lookNum(L, 'beadGlow') * on * beat * (tc < 0 ? 1 : Math.exp(-tc / 0.7));

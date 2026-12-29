@@ -1674,6 +1674,7 @@ async function boot(): Promise<void> {
     seen: (u) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, u.point),
     weapons: (each) => people.hotWeapons(each),
     figure: (id) => callers.figureOf(id) ?? kin.figureOf(id),
+    headPose: (id) => kin.headPose(id),
     ground: (x, y, z) => heightField.groundDir(x, y, z),
     redoRegion: (face, i0, j0, i1, j1) => {
       const d = [0, 0, 0];
