@@ -114,7 +114,7 @@ try {
         g.setView({ dir: c, altitude: 3.2, heading: 0 });
       }, ids);
       const shot = async (village) => {
-        await page.evaluate((v) => window.__game.kin.viewerVillage(v), village);
+        await page.evaluate((v) => window.__game.kin.viewerVillage?.(v), village);
         await frame();
         await sleep(1500);
         return sharp(await page.screenshot()).extract({ left: Math.round(W / 2 - 600), top: Math.round(H / 2 - 520), width: 1200, height: 1040 }).png().toBuffer();
@@ -125,7 +125,7 @@ try {
       const look1 = await page.evaluate((ids) => ids.map((id) => window.__game.kin.roleInfo(id)), ids);
       console.log('disguise (enemy view)', JSON.stringify(look1));
       await row(tiles, 'disguise.png');
-      await page.evaluate(() => window.__game.kin.viewerVillage(0));
+      await page.evaluate(() => window.__game.kin.viewerVillage?.(0));
     }
     if (want('village')) {
       // Village 0's Spiritcaller among her Kin, at game zoom.

@@ -66,7 +66,7 @@ import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
 import { isLandSpell, LAND, MAGIC, MANA, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, smooth1000, Spells, type ManaCounts, type ManaTaker } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT, STOREHOUSE } from './buildings';
-import { ERRAND_FIRE, ERRAND_MARK, ERRAND_STEAL, SCOUT, secretOf, type Mark, type Secret } from './scouting';
+import { ERRAND_FIRE, ERRAND_MARK, ERRAND_STEAL, SCOUT, secretOf, SPY, type Mark, type Secret } from './scouting';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
 import { HALL_RULES, hallChecksum, isBlessed, newHall, type Hall } from './hall';
 import { newSkyStone, SKY_RULES, skyChecksum, skyStep, type SkyStone, type Wyrm } from './skystone';
@@ -766,6 +766,8 @@ export interface Unit {
   lookout: boolean;
   lookT: number;
   noticed: number;
+  /** Step 234: an unmasked Shade running for safety: which try this is (0: not running). */
+  bolt: number;
   douse: number;
   /** Step 152: the building it was sent to attack and turned from to fight off an attacker (back to it after; 0 none). */
   backB: number;
@@ -4166,7 +4168,7 @@ export class Units {
       lodge: 0, inside: false, stay: 0, shelter: false, storm: 0, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, towerSoak: 0, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
       spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
-      chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, errand: ERRAND_FIRE, lookout: false, lookT: 0, noticed: 0, douse: 0, backB: 0, guardSlot: -1, backIn: 0, castU: 0, hitV: -1, hitVT: 0,
+      chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, errand: ERRAND_FIRE, lookout: false, lookT: 0, noticed: 0, bolt: 0, douse: 0, backB: 0, guardSlot: -1, backIn: 0, castU: 0, hitV: -1, hitVT: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, throwDmg: 0, deathBack: false, fightAt: [0, 0, 0],
       feverT: 0, swiftT: 0, veilT: 0, wardT: 0, sickT: 0, sickPow: 0, sickN: 0, sickBy: -1, sickImm: 0, fearT: 0, burnT: 0, ownThrow: false, later: [], steadyT: 0, callT: 0, callV: 0, wildSit: false, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
       vessel: 0, vSeat: -1, board: 0, craft: 0, craftT: 0,
@@ -4361,15 +4363,15 @@ export class Units {
         break;
       case 'disguise': {
         const u = this.byId(cmd.id);
-        if (u && u.role === ROLE_SHADE && u.state === ALIVE) u.disguisedAs = cmd.tribe >= 0 && cmd.tribe < 4 && cmd.tribe !== u.tribe ? cmd.tribe : -1;
+        if (!u || u.role !== ROLE_SHADE || u.state !== ALIVE) break;
+        const as = cmd.tribe >= 0 && cmd.tribe < 4 && cmd.tribe !== u.tribe ? cmd.tribe : -1;
+        // Step 234: just unmasked, it must get away first.
+        if (as < 0 || this.mayDisguise(u)) u.disguisedAs = as;
         break;
       }
       case 'reveal': {
         const u = this.byId(cmd.id);
-        if (u && u.disguisedAs >= 0) {
-          u.disguisedAs = -1;
-          u.revealed = this.tickNo;
-        }
+        if (u) this.unmask(u);
         break;
       }
       case 'placeHut':
@@ -4597,6 +4599,13 @@ export class Units {
    * the rest take it now. Returns the command for those, or null when nobody is left.
    */
   private lineUp(cmd: UnitCommand): UnitCommand | null {
+    // Step 234: an order to one Shade.
+    if (cmd.kind === 'setFire' && cmd.queue) {
+      const u = this.byId(cmd.id);
+      if (!u || u.state !== ALIVE || !this.waits(u)) return { ...cmd, queue: false };
+      if (u.queue.length < ECONOMY.queueMax) u.queue.push({ kind: 'order', cmd: { ...cmd, queue: false } });
+      return null;
+    }
     if (!cmd.queue || !LINE_UP.has(cmd.kind)) return cmd;
     const now: number[] = [];
     let k = 0;
@@ -7764,6 +7773,7 @@ export class Units {
     u.chantOn = false;
     u.foeU = u.foeB = u.fireB = 0;
     u.errand = ERRAND_FIRE;
+    u.bolt = 0;
     this.endLookout(u);
     u.backB = 0;
     u.guardSlot = -1;
@@ -8577,6 +8587,11 @@ export class Units {
       u.chant = false;
       if (u.drill === DRILL_SIT) u.drill = DRILL_NONE;
       if (away > unitsFromCm(1500) * unitsFromCm(1500)) this.seek(u, u.post);
+      return;
+    }
+    // Step 234: in disguise it stands about like the Kin it plays.
+    if (u.disguisedAs >= 0) {
+      u.drill = DRILL_NONE;
       return;
     }
     if (night) {
@@ -11422,7 +11437,7 @@ export class Units {
       this.autoFight(t, from);
     }
     // A warrior or Spiritcaller hit while not fighting anyone (step 152: or while attacking a building) turns on the one who hit it.
-    if (from && this.armedUnit(t) && t.state === ALIVE && !t.listen && !t.fireB && !t.foeU && t.spell < 0 && this.hostile(t, from) && !(t.role === ROLE_SHADE && t.disguisedAs >= 0) && this.nearPost(t, from))
+    if (from && this.armedUnit(t) && t.state === ALIVE && !t.listen && !t.fireB && !t.bolt && !t.foeU && t.spell < 0 && this.hostile(t, from) && !(t.role === ROLE_SHADE && t.disguisedAs >= 0) && this.nearPost(t, from))
       this.autoFight(t, from);
   }
 
@@ -12478,28 +12493,160 @@ export class Units {
     }
   }
 
-  /** A Shade setting a fire: walks to the building, kneels 6 s, and it burns (the disguise is gone). */
+  /** Step 234: twelve directions round a point (sine, cosine, of 1000), straight on first, then to both sides in turn. */
+  private static readonly ROUND: readonly (readonly [number, number])[] = [
+    [0, 1000], [500, 866], [-500, 866], [866, 500], [-866, 500], [1000, 0], [-1000, 0], [866, -500], [-866, -500], [500, -866], [-500, -866], [0, -1000],
+  ];
+
+  /** Step 234: where a Shade lights a building: against its back wall, or as near to that as there is room. */
+  private backOf(b: Building): V | null {
+    const I = this.info(b), c = I.c, back = scaleTo(tangent([c[0] - I.door[0], c[1] - I.door[1], c[2] - I.door[2]], c), Q);
+    if (!len(back)) return null;
+    const e: [V, V] = [scaleTo(crossR(c, back), Q), back], r = this.bRadius(b) + unitsFromCm(90);
+    for (const [x, y] of Units.ROUND) {
+      const q = this.offset(c, e, Math.trunc((x * r) / 1000), Math.trunc((y * r) / 1000));
+      if (this.free(q, this.pointOf(q), 0)) return q;
+    }
+    return null;
+  }
+
+  /**
+   * A Shade setting a fire: step 234 (Elliott): it goes round behind the building, kneels 6 s, and it burns. In disguise
+   * it also learns what the building can tell, keeps the disguise, and slips away to stand among the people near by.
+   */
   private setFireTick(u: Unit): void {
     const b = this.building(u.fireB);
-    if (!b || b.state === DESTROYED || b.fire > 0) return this.endFight(u);
+    if (!b || b.state === DESTROYED) return this.endFight(u);
     const c = this.info(b).c;
-    const r = this.bRadius(b) + unitsFromCm(90);
-    if (dist2(u.p, c) > (r + unitsFromCm(60)) * (r + unitsFromCm(60))) {
-      u.work = 0;
-      this.closeIn(u, c, r);
+    if (b.fire > 0) {
+      // Someone else's fire: it is no place to be.
+      const near = unitsFromCm(SPY.blendCm[0]);
+      return dist2(u.p, c) < near * near ? this.slipAway(u, b) : this.endFight(u);
+    }
+    const spot = this.backOf(b), off = unitsFromCm(u.work > 0 ? 200 : 100), reach = this.bRadius(b) + unitsFromCm(250);
+    const there = !spot || dist2(u.p, spot) <= off * off;
+    if (!there || dist2(u.p, c) > reach * reach) {
+      if (u.work > 0) u.work = 0;
+      const to = spot ?? c, same = unitsFromCm(60);
+      if (u.walking && dist2(u.target, to) <= same * same) return;
+      // (Each time it stops short it tries again; with no way there it gives up.)
+      if (--u.work < -SPY.tries) return this.endFight(u);
+      this.setTarget(u, to);
+      u.walking = true;
+      u.running = true;
+      u.acting = false;
+      this.wait(u, this.paths.request(this.pointOf(to, u.point), [u.point]));
       return;
     }
+    if (u.work < 0) u.work = 0;
     this.stand(u, c);
     if (++u.work < COMBAT.setFireTicks) return;
     u.veilT = 0;
     this.buildings.apply({ kind: 'burn', id: b.id });
     this.buildingHurt.set(b.id, this.tickNo);
-    if (u.disguisedAs >= 0) {
-      u.disguisedAs = -1;
-      u.revealed = this.tickNo;
-    }
     u.work = 0;
+    if (u.disguisedAs >= 0 && this.stealable(u, b)) this.learn(u, b);
+    this.slipAway(u, b);
+  }
+
+  /** Step 234: its fire lit, a disguised Shade walks off and stands about near by, by its "own" people for choice. */
+  private slipAway(u: Unit, b: Building): void {
     this.endFight(u);
+    if (u.disguisedAs < 0 || u.order !== ORDER_NONE || u.state !== ALIVE) return;
+    const at = this.blendSpot(u, b);
+    if (at) this.runTo(u, at);
+  }
+
+  private runTo(u: Unit, at: V): void {
+    this.startMove(u, at);
+    this.groupPath([u], at);
+  }
+
+  private blendSpot(u: Unit, b: Building): V | null {
+    const c = this.info(b).c, e = this.basis(c), far = unitsFromCm(SPY.blendCm[SPY.blendCm.length - 1] + 4600), by = unitsFromCm(SPY.beside), hot = unitsFromCm(1000);
+    const about = this.list.filter((w) => w !== u && w.state === ALIVE && !w.inside && w.eve !== EVE_INSIDE && dist2(w.p, c) <= far * far);
+    const kin = about.filter((w) => w.tribe === u.disguisedAs && w.role === ROLE_KIN), eyes = about.filter((w) => w.tribe !== u.tribe && w.role === ROLE_SHADE && w.disguisedAs < 0 && !w.onTower);
+    const fires = this.buildings.list.filter((o) => o.fire > 0 && o.state !== DESTROYED).map((o) => this.info(o).c);
+    const spotR = unitsFromCm(COMBAT.spotCm + 200);
+    let best: V | null = null, bs = Infinity;
+    for (const cm of SPY.blendCm)
+      for (const [x, y] of Units.ROUND) {
+        const r = unitsFromCm(cm), q = this.offset(c, e, Math.trunc((x * r) / 1000), Math.trunc((y * r) / 1000)), pt = this.pointOf(q);
+        if (!this.free(q, pt, unitsFromCm(20)) || this.crowded(q, 2 * UNIT_RULES.bodyR + unitsFromCm(60))) continue;
+        if (fires.some((f) => dist2(f, q) < hot * hot)) continue;
+        let s = isqrt(dist2(u.p, q));
+        if (!kin.some((w) => dist2(w.p, q) < by * by)) s += unitsFromCm(1200);
+        if (eyes.some((w) => dist2(w.p, q) < spotR * spotR)) s += unitsFromCm(5000);
+        if (s < bs) {
+          bs = s;
+          best = q;
+        }
+      }
+    return best;
+  }
+
+  /** Step 234: whether a Shade may put on a disguise now (one just unmasked must get away first). */
+  mayDisguise(u: Unit): boolean {
+    return u.role === ROLE_SHADE && u.state === ALIVE && !u.bolt && !u.listen && !(u.revealed >= 0 && this.tickNo - u.revealed < SPY.shakenTicks);
+  }
+
+  /** Step 234 (Elliott): a disguised Shade is found out: it runs for a safe place and hides there (out in the open country it hides where it is). */
+  private unmask(u: Unit): void {
+    if (u.disguisedAs < 0) return;
+    u.disguisedAs = -1;
+    u.revealed = this.tickNo;
+    if (u.role === ROLE_SHADE && u.state === ALIVE && !u.listen && !u.vessel && !u.inside && !u.callT && !this.combat2) {
+      if (this.safeAt(u, u.p, SPY.safeCm)) this.apply({ kind: 'lookout', ids: [u.id], on: true });
+      else this.boltOff(u, 1);
+    }
+  }
+
+  private boltOff(u: Unit, attempt: number): void {
+    const home = this.villagePos(u.village % this.terrain.villages.length);
+    const at = (attempt < SPY.tries - 1 ? this.refuge(u, home) : null) ?? this.standBy(home, this.pointOf(home), this.basis(home), true, []);
+    this.runTo(u, at);
+    u.sneak = false;
+    u.bolt = attempt;
+  }
+
+  /** Step 234: whether p is well away from every other tribe's buildings and people. */
+  private safeAt(u: Unit, p: readonly number[], cm: number): boolean {
+    const r = unitsFromCm(cm), a = unitsFromCm(SPY.peopleCm);
+    for (const b of this.buildings.list) {
+      if (b.state === DESTROYED || dist2(this.info(b).c, p) > r * r) continue;
+      const v = this.villageOfSite(b);
+      if (v >= 0 && v !== u.village) return false;
+    }
+    return !this.list.some((w) => w.tribe !== u.tribe && w.state === ALIVE && !w.inside && w.role !== ROLE_WANDERER && dist2(w.p, p) <= a * a);
+  }
+
+  /** Step 234: the nearest ring round a Shade with a safe place on it, and of those the place nearest home. */
+  private refuge(u: Unit, home: readonly number[]): V | null {
+    const e = this.basis(u.p);
+    for (const cm of SPY.refugeCm) {
+      const r = unitsFromCm(cm);
+      let best: V | null = null, bd = Infinity;
+      for (const [x, y] of Units.ROUND) {
+        const q = this.offset(u.p, e, Math.trunc((x * r) / 1000), Math.trunc((y * r) / 1000)), d = dist2(q, home);
+        if (d >= bd || !this.free(q, this.pointOf(q), unitsFromCm(10)) || !this.safeAt(u, q, SPY.safeCm)) continue;
+        bd = d;
+        best = q;
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  /** Step 234, each tick, a Shade on the run: once it stops somewhere safe it hides there; else it runs on, in the end home. */
+  private boltTick(u: Unit): void {
+    if (u.state !== ALIVE || u.order === ORDER_MOVE) return;
+    if (u.order !== ORDER_NONE || u.listen || u.vessel) {
+      u.bolt = 0;
+      return;
+    }
+    if (u.bolt < SPY.tries && !this.safeAt(u, u.p, SPY.safeCm - 1000)) return this.boltOff(u, u.bolt + 1);
+    u.bolt = 0;
+    this.apply({ kind: 'lookout', ids: [u.id], on: true });
   }
 
   /** Step 154: enemies each tribe follows, and what it has learnt of others (scouting.ts). */
@@ -12555,18 +12702,24 @@ export class Units {
     }
     this.stand(u, c);
     if (++u.work < SCOUT.stealTicks) return;
+    this.learn(u, b);
+    u.work = 0;
+    this.endFight(u);
+  }
+
+  /** Its tribe knows what this building tells, for a while. */
+  private learn(u: Unit, b: Building): void {
     const of = this.villageOfSite(b), kind = secretOf(b.type), until = this.tickNo + SCOUT.secretTicks;
     const known = this.secrets.find((k) => k.tribe === u.tribe && k.of === of && k.kind === kind);
     if (known) known.until = until;
     else this.secrets.push({ tribe: u.tribe, of, kind, until });
-    u.work = 0;
-    this.endFight(u);
   }
 
   /** Step 154, each tick: Lookouts settle while they stand still; marks and secrets run out. */
   private scoutTick(): void {
     const T = this.tickNo;
     for (const u of this.list) {
+      if (u.bolt) this.boltTick(u);
       if (!u.lookout) continue;
       if (u.state !== ALIVE || u.role !== ROLE_SHADE || u.order !== ORDER_NONE || u.listen || u.fearT > T) {
         this.endLookout(u);
@@ -12607,17 +12760,20 @@ export class Units {
     return !!this.seenBy && dist2(f.p, u.p) > r * r && !this.seenBy(u.tribe, f.point);
   }
 
+  /** Step 234: how far someone up on a Watch Tower at p sees now (cm; set by the world: less by night). */
+  towerSightCm: (p: readonly number[]) => number = () => COMBAT.spotTowerCm;
+
   /** Step 152: a Shade that isn't disguised itself sees through any enemy Shade's disguise near it (much further from a Watch Tower). */
   private spotShades(): void {
     const hidden = this.fighters.filter((u) => u.role === ROLE_SHADE && u.disguisedAs >= 0 && u.state === ALIVE);
     if (!hidden.length) return;
     for (const s of this.list) {
       if (s.role !== ROLE_SHADE || s.disguisedAs >= 0 || s.state !== ALIVE || s.listen || (s.inside && !this.guardsHome(s))) continue;
-      const r = unitsFromCm(s.onTower ? COMBAT.spotTowerCm : s.inside ? HOME_WAR.spotCm : COMBAT.spotCm);
+      // Step 234 (Elliott): up on a Watch Tower it unmasks whoever comes within the tower's sight.
+      const r = unitsFromCm(s.onTower ? this.towerSightCm(s.p) : s.inside ? HOME_WAR.spotCm : COMBAT.spotCm);
       for (const h of hidden) {
         if (h.disguisedAs < 0 || h.tribe === s.tribe || dist2(h.p, s.p) > r * r) continue;
-        h.disguisedAs = -1;
-        h.revealed = this.tickNo;
+        this.unmask(h);
       }
     }
   }
@@ -12992,7 +13148,7 @@ export class Units {
         // Warriors and Spiritcallers take on enemies near them: idle (stand ground: only within reach), on guard
         // (near the spot), on attack-move. Not while casting, chanting by order, or disguised.
         // Under a Mist Veil they wait unseen until ordered (attacking ends the veil); step 159: attack-moving is such an order.
-        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) || u.lookout || (u.veilT > T && u.order !== ORDER_AMOVE) || this.swaying(u)) continue;
+        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) || u.lookout || u.bolt || (u.veilT > T && u.order !== ORDER_AMOVE) || this.swaying(u)) continue;
         // Step 217: back to its prayers once no enemy is near.
         const next = u.order === ORDER_NONE && isWarrior(u) ? u.queue[0] : undefined;
         if (next?.kind === 'order' && next.cmd.kind === 'worship' && !this.nearestEnemy(u, u.p, scanR)) {
@@ -13049,7 +13205,8 @@ export class Units {
           continue;
         }
         const f = this.nearestEnemy(u, u.p, fleeR, true);
-        if (f && f.role !== ROLE_SINGER) this.autoFight(u, f);
+        // (Step 234: nor after an unmasked Shade that runs: warriors do that. It ran for ever with the same Kin at its heels.)
+        if (f && f.role !== ROLE_SINGER && !f.bolt) this.autoFight(u, f);
       }
     }
     this.makeRoom();
@@ -13118,7 +13275,7 @@ export class Units {
       mix(u.spell); mix(u.castTick);
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
-      mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.errand); if (u.lookout) { mix(u.lookT); mix(u.noticed); } mix(u.douse); mix(u.backB); mix(u.guardSlot); mix(u.backIn); mix(u.castU); mix(u.hitV); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
+      mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.errand); if (u.lookout) { mix(u.lookT); mix(u.noticed); } mix(u.bolt); mix(u.douse); mix(u.backB); mix(u.guardSlot); mix(u.backIn); mix(u.castU); mix(u.hitV); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
       mix(u.ownThrow ? 1 : 0); mix(u.later.length); mix(u.steadyT); mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.sickPow); mix(u.sickN); mix(u.sickBy); mix(u.sickImm); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.wildSit ? 1 : 0); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       if (u.order === ORDER_GATHER || u.basket) { mix(u.basket); mix(u.load); mix(u.grove); mix(u.plant); mix(u.store); }
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);

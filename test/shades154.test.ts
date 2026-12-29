@@ -175,9 +175,10 @@ describe('Step 154: secrets', () => {
     w.issue({ kind: 'reveal', id: s.id });
     run(w, 80);
     expect(w.units.secrets.length).toBe(0);
+    for (let k = 0; k < 900 && s.bolt; k++) w.step(); // (step 234: it runs for safety first)
     w.issue({ kind: 'disguise', id: s.id, tribe: 1 });
     w.issue({ kind: 'steal', ids: [s.id], building: circle.id });
-    run(w, 150);
+    run(w, 500);
     expect(w.units.secrets.map((k) => k.kind)).toEqual([SECRET_SPELLS]);
     for (const type of [HUT, CAMPFIRE, TOWER]) expect(w.units.stealable(s, { ...circle, type })).toBe(false);
   });

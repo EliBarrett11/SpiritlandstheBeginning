@@ -24,7 +24,7 @@ const UNIT_ABOUT = [
   'A front-line fighter behind a heavy shield. Strong up close, no reach.',
   'Throws fire from a distance and sets buildings alight. Weak up close.',
   'Its chant makes people sit and listen until they join its tribe. Strike it to break the chant.',
-  'Scouts from hiding, and walks among you as one of your Kin to steal secrets and set fires. Click a suspect to unmask it.',
+  'Scouts from hiding, and walks among you as one of your Kin to steal secrets and set fires. Click a suspect to unmask it; a Shade of yours on a Watch Tower sees through them.',
 ] as const;
 /** By building type (src/sim/buildings.ts). */
 const BUILDING_ABOUT = [
