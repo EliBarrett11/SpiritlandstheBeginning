@@ -12,13 +12,14 @@ Elliott, after playing v215: "The player can see what's in the fog before it's e
 - **Seen before, not in sight now:** everything as it was last seen. New `src/render/lastSeen.ts` keeps a memory per building, tree, stretch of ground, fruit tree, heap of goods and torch; drawing reads that memory (`shown` in `main.ts`) in place of the real world. A rival's home that burned down still stands there until you look again; one built since is not there; land a spell moved keeps its old shape.
 - **In sight:** live, as before.
 - **Not drawn out of sight at all:** people, animals, vessels, spells, fires, fireballs, births, Wanderer camps' smoke.
+- **After joining the other steps of the day:** a Watcher Head out of sight keeps the spell, the eyes and the prayer ring it was last seen with; a herd's grazing places show only on ground your tribe has seen; the hint "beside food" on a home's plot speaks only of food you have found.
 - **The rules are untouched:** a match plays the same with the fog on or off, and saved matches go on.
 
-**Left as it was:** a rival's village mark on the map still shows once its ground is explored; a far great spell still darkens the sky; the Sky Stone and the Watcher Heads show their present state once found. A building at the very edge of explored ground is cut where the fog begins.
+**Left as it was:** a rival's village mark on the map still shows once its ground is explored; a far great spell still darkens the sky; the Sky Stone shows its present state once found. A building at the very edge of explored ground is cut where the fog begins.
 
-**Tests:** new `test/fog219.test.ts` (8): a village never seen, the map's tones, buildings burned, built and grown out of sight, a felled tree, moved ground, the same match with and without the fog, and the memory's speed. FULLTESTS `npm run check:shaders`: all accepted, the ground still 16 textures on Ultra. Looked at in Chrome on a cloud machine on Low, by day and by night: `docs/shots/step-219/unexplored.png` and `last-seen.png`. No speed run on the graphics card.
+**Tests:** new `test/fog219.test.ts` (8): a village never seen, the map's tones, buildings burned, built and grown out of sight, a felled tree, moved ground, the same match with and without the fog, and the memory's speed. The full tests, joined with steps 216 (settlements), 217, 221 and 223 to 225: 1,395 of 1,395; 10a, 10b and 12a miss their 4 ms on this slow machine (5 to 12 ms), as before. `npm run check:shaders`: all accepted, the ground still 16 textures on Ultra. Looked at in Chrome on a cloud machine on Low, by day and by night: `docs/shots/step-219/unexplored.png` and `last-seen.png`. No speed run on the graphics card.
 
-**For Elliott:** F3 shows a new line, "What was last seen" (target 0.2 ms). How bright the unexplored land is by day and by night is three colours at the top of `src/render/fogTint.ts`; say if it should be lighter or darker. The label on the site stays v223, the highest step so far.
+**For Elliott:** F3 shows a new line, "What was last seen" (target 0.2 ms). How bright the unexplored land is by day and by night is three colours at the top of `src/render/fogTint.ts`; say if it should be lighter or darker.
 ## Step 226: worship at the ancient sites (2026-12-29; step 217 in the code)
 
 Elliott: "Stoneheads are not working correctly, they can't be easily selected to worship with any units. They need a UI display update that matches our buildings. The same for the Shaman temple structure." (Taken to be the Hall of the First Ones.)
@@ -42,9 +43,9 @@ The rules changed, so saved matches from before cannot be continued.
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
-| 15 | 30 | 15 | 15 | 5 | about 80 |
+| 15 | 40 | 35 | 15 | 10 | about 115 |
 
-The slow part: a match in Chrome without a graphics card takes 1.5 minutes to load and 20 seconds a picture.
+The slow parts: the full tests take 15 minutes here and ran twice (once more after joining the other steps); a match in Chrome without a graphics card takes 1.5 minutes to load and 20 seconds a picture.
 | 3 | 3 | 20 | 8 | 2 | about 36 |
 
 ---
