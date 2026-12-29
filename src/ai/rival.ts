@@ -223,8 +223,6 @@ const FOUND_TICKS = 2400;
 const STORE_CREW = 3;
 /** Step 201: this many homes with no Storehouse in reach get one of their own. */
 const STORE_HOMES = 3;
-/** Step 216: a forward base is at most this long a walk from home (cm). */
-const FORWARD_WALK_CM = 12000;
 /** Step 216 (Elliott: homes by food grow faster, but must be defended): from so many people on it settles beside its food,
  *  this many homes round each Storehouse there, by difficulty (Easy mostly stays at home). */
 const SETTLE_PEOPLE = [60, 34, 24] as const;
@@ -711,23 +709,11 @@ export class Rival {
     return this.ownBuildings().filter((b) => b.type === STOREHOUSE && b.progress >= PROGRESS_FULL && d2(this.bPos(b), home) > r2(OUTPOST_CM) && U.freshAt(U.info(b).c));
   }
 
-  /** Step 216: whether one can walk to an outpost from home well within one search (beyond, units go straight: an army
-   *  drowned under a cliff, sent back and forth to a tower on its far side). Worked out once for each outpost. */
-  private shortWalk(b: Building): boolean {
-    let ok = this.walks.get(b.id);
-    if (ok === undefined) {
-      const U = this.world.units, cm = U.walkCm(U.villagePos(this.village), this.bPos(b));
-      this.walks.set(b.id, (ok = cm >= 0 && cm <= FORWARD_WALK_CM));
-    }
-    return ok;
-  }
-  private readonly walks = new Map<number, boolean>();
-
   /** Its forward base: the outpost nearest its foe, if it is nearer the foe than home is. */
   private forwardBase(): Building | null {
     // (Waves that fly gather at home, by the Balloon Hut.)
     if (!this.tune.forward || this.needFerry()) return null;
-    const o = this.outposts().find((b) => this.shortWalk(b));
+    const o = this.outposts()[0];
     if (!o) return null;
     const U = this.world.units;
     const foe = U.villagePos(this.foe);

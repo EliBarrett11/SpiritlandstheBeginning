@@ -19,6 +19,7 @@ import { TRIBE_ARTS, TRIBE_ATLAS } from './tribeArt';
 import { TRIBE_HUTS } from './tribeHut';
 import { buildTribeModels, DRESSED_MODELS, DRESSED_TRIBES, TRIBE_BUILDINGS } from './tribeDress';
 import { fixedArray, uniform } from './sharedUniforms';
+import { bend, FALLS, FOOT_M, newRaze, RAZE_STAGES, stepRaze, strike, SWAY_S, CRASH_S, type Raze } from './razing';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -66,7 +67,7 @@ export interface HutTarget {
   fromSize: number;
   progress: number;
   finished: boolean;
-  /** 0..3 damage steps. */
+  /** Damage, 0..4 (4: no health left); each whole step is a stage (razing.ts). */
   damage: number;
   /** Fire strength 0..1. */
   fire: number;
@@ -97,6 +98,8 @@ interface Shown extends HutTarget {
   up: THREE.Vector3;
   z: THREE.Vector3;
   seed: number;
+  /** Step 233: how it moves under blows and comes down. */
+  raze: Raze;
 }
 
 /** Parts appear over this much progress per second at most (a stage of 25 % takes about 3 s to settle in). */
@@ -138,13 +141,15 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   // Step 21: buildings' outlines catch a faint moonlit rim at night (not the ground decals).
   if (draw !== 'decal') mat.userData.nightRim = 0.7;
   const iO = attribute('iO', 'vec4'), iX = attribute('iX', 'vec4'), iY = attribute('iY', 'vec4');
-  const iS = attribute('iS', 'vec4'), iT = attribute('iT', 'vec4');
+  const iS = attribute('iS', 'vec4'), iT = attribute('iT', 'vec4'), iW = attribute('iW', 'vec4');
   const kA = attribute('kA', 'vec4'), kB = attribute('kB', 'vec4'), kC = attribute('kC', 'vec4');
   const pos = attribute('position', 'vec3'), nrm = attribute('normal', 'vec3'), tan = attribute('kTan', 'vec3');
   const X: N = iX.xyz, Y: N = iY.xyz;
   const Z: N = cross(X, Y);
   const toW = (v: N): N => X.mul(v.x).add(Y.mul(v.y)).add(Z.mul(v.z));
-  const p = iS.x, ruin = iS.w;
+  // Step 233: 1000 on top of the ruin's seconds: beaten down, not burnt (it lies broken, not charred).
+  const beatenV = step(500, iS.w);
+  const p = iS.x, ruin = iS.w.sub(beatenV.mul(1000));
   const down = iY.w;
   const kind = kA.y;
 
@@ -159,13 +164,13 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const ease = bk.mul(bk).mul(bk).mul(2.70158).add(bk.mul(bk).mul(1.70158)).add(1);
   const pivot: N = kB.xyz;
   const lp0: N = pivot.add(pos.sub(pivot).mul(ease));
-  // Destroyed: the roof slumps over a few seconds, then everything sinks away over about a minute (not the ash).
+  // Destroyed: it comes down in a heap (step 233, razing.ts), then sinks away over about a minute (not the ash).
   const ruined = step(0, ruin);
-  const rk = smoothstep(0, 4, ruin).mul(ruined);
-  const thatchy = max(isKind(kind, KIND.shell), isKind(kind, KIND.card));
-  const roofish = mix(float(0.45), float(1), thatchy);
-  const slump = rk.mul(roofish).mul(step(1.0, lp0.y));
-  const yS = mix(lp0.y, float(1.0).add(lp0.y.sub(1.0).mul(0.22)).sub(valueNoise3(lp0.mul(0.9)).mul(0.25)), slump);
+  // Damaged: the higher, the more it sags out of shape, in soft waves, so that nothing comes loose from its neighbour.
+  const hurt = smoothstep(0.6, 3.4, iS.y).mul(float(1).sub(iW.z));
+  const sag = valueNoise3(lp0.mul(0.55).add(dot(iO.xyz, vec3(0.37, 0.21, 0.13)))).sub(0.5);
+  const up1 = clamp(lp0.y.sub(0.9), 0, 5);
+  const yS = lp0.y.sub(up1.mul(hurt).mul(smoothstep(0.35, 0.75, sag.add(0.5))).mul(0.42));
   const sinkAway = smoothstep(10, 62, ruin).mul(ruined).mul(float(1).sub(isKind(kind, KIND.ash))).mul(2.6);
   // Plan stretched to the plot, and bent down with the planet's curve (the plot is level on the sphere).
   const kq = floor(iT.w.div(10));
@@ -173,8 +178,15 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   // Step 50: a big lodge grows taller above its door (the door stays one person tall).
   const kY = kq.div(100).add(1);
   const yT = mix(yS, float(LODGE_DOOR_TOP).add(yS.sub(LODGE_DOOR_TOP).mul(kY)), step(float(LODGE_DOOR_TOP), yS));
-  const px = lp0.x.mul(sx), pz = lp0.z.mul(sz);
-  const lp: N = vec3(px, yT.sub(sinkAway).sub(px.mul(px).add(pz.mul(pz)).div(2 * R)), pz);
+  const crook = up1.mul(hurt).mul(sag).mul(0.42);
+  const px0 = lp0.x.add(crook).mul(sx), pz0 = lp0.z.sub(crook).mul(sz);
+  // Step 233: it leans and is crushed above its foot (razing.ts, bend). In the heap some parts stick up and lie askew: by
+  // where each part grows from, so a part keeps together.
+  const own = valueNoise3(pivot.mul(1.9).add(3.7));
+  const above = max(yT.sub(FOOT_M), 0);
+  const px = px0.add(iW.x.mul(above)).add(own.sub(0.5).mul(iW.z).mul(above.min(2.5)).mul(0.5)), pz = pz0.add(iW.y.mul(above)).add(own.mul(2.7).fract().sub(0.5).mul(iW.z).mul(above.min(2.5)).mul(0.5));
+  const yB = yT.sub(above.mul(iW.z).mul(own.mul(0.34).add(0.73).min(1)));
+  const lp: N = vec3(px, yB.sub(sinkAway).sub(px.mul(px).add(pz.mul(pz)).div(2 * R)), pz);
   // Cloth and hides move in the shared wind (more at the free bottom edge).
   // Step 108: a banner (sign) hangs like cloth.
   const cloth = max(isKind(kind, KIND.cloth), isKind(kind, KIND.sign)), hide = isKind(kind, KIND.hide);
@@ -196,13 +208,15 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   if (draw !== 'decal') mat.mrtNode = outlineMask(varying(step(length(wp.sub(uHoverAt)), float(0.05)), 'vHoverB'));
 
   // Varyings packed into vec4s (the GPU allows 16 vertex outputs, three's lighting uses several).
-  const vL = varying(vec4(lp, kB.w));
+  // (Patterns stay where they are on a part as it moves: the place before the bend.)
+  const vL = varying(vec4(px0, yT, pz0, kB.w));
   const vU = varying(vec4(attribute('uv', 'vec2'), iX.w, seed));
   const vK = varying(vec4(kA.x, kA.y, useV, dot(Y, uNightDir)));
   const vC = varying(kC);
   const vNo = varying(vec4(normalize(toW(nrm)), iT.z));
   const vTa = varying(vec4(normalize(toW(tan)), iT.y));
-  const vS = varying(iS);
+  // (Step 233: what is hung on last, banners and signs, and what has no cover, stones and fires, isn't torn open.)
+  const vS = varying(vec4(iS.x, iS.y.mul(step(kA.z, float(1.001))).mul(float(1).sub(iW.w)), iS.z, iS.w));
   const vLocal = vL.xyz, vB = vL.w, vUv = vU.xy, vTribe = vU.z, vSeed = vU.w;
   const vA = vK;
   const vUpDotSun = vK.w;
@@ -212,8 +226,9 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const dyes = fixedArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
 
   const fragKind = vA.y;
-  const fp = vS.x, fdmg = vS.y, ffire = vS.z, fruin = vS.w;
-  const fRuined = step(0, fruin);
+  const fp = vS.x, fdmg = vS.y, ffire = vS.z;
+  const beaten = step(500, vS.w), fruin = vS.w.sub(beaten.mul(1000));
+  const fRuined = step(0, fruin), fBurnt = fRuined.mul(float(1).sub(beaten));
   // Walls: daub over wattle; patches have fallen off (more with damage) and show the wattle.
   const isWall = isKind(fragKind, KIND.wall);
   const daubOn = step(vB, fp);
@@ -252,21 +267,21 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   // Thatch: scorched patches with damage; char spreading with the fire (glowing at the front); all char once burnt.
   const spread = vC.w;
   const scorchN = valueNoise3(vLocal.mul(1.6).add(vSeed.mul(3.3))).mul(0.7).add(valueNoise3(vLocal.mul(5.0)).mul(0.3));
-  const scorched = smoothstep(fdmg.mul(0.09).add(0.02), fdmg.mul(0.09).sub(0.02), scorchN).mul(step(0.5, fdmg)).mul(thatchyF(fragKind));
+  const scorched = smoothstep(fdmg.mul(0.1).add(0.02), fdmg.mul(0.1).sub(0.02), scorchN).mul(step(0.5, fdmg)).mul(thatchyF(fragKind));
   const front = ffire.mul(1.25).sub(0.1);
-  const burnt = max(smoothstep(front, front.sub(0.12), spread).mul(step(0.001, ffire)), fRuined).mul(thatchyF(fragKind));
+  const burnt = max(smoothstep(front, front.sub(0.12), spread).mul(step(0.001, ffire)), fBurnt).mul(thatchyF(fragKind));
   col = mix(col, col.mul(0.22).add(vec3(0.02, 0.016, 0.012)), scorched);
   col = mix(col, vec3(0.025, 0.02, 0.018), burnt);
   const frontBand = smoothstep(front.sub(0.16), front, spread).mul(smoothstep(front.add(0.05), front, spread)).mul(step(0.001, ffire)).mul(thatchyF(fragKind));
   emissive = emissive.add(vec3(2.2, 0.75, 0.15).mul(frontBand).mul(flick).mul(smoothstep(0.45, 0.75, valueNoise3(vLocal.mul(3.0).add(uTimeK.mul(0.6))))));
   // Wood, rope and walls char once the Hut burns down.
-  col = mix(col, col.mul(0.12), fRuined.mul(float(1).sub(thatchyF(fragKind))).mul(smoothstep(0, 3, fruin)));
+  col = mix(col, col.mul(0.12), fBurnt.mul(float(1).sub(thatchyF(fragKind))).mul(smoothstep(0, 3, fruin)));
 
   // Thatch cards: ragged lower edge (straw tips of different lengths), holes with damage.
   const isCard = isKind(fragKind, KIND.card);
   const strawJag = valueNoise3(vec3(vUv.x.mul(42), 0.5, vSeed)).mul(0.11).add(valueNoise3(vec3(vUv.x.mul(6), 1.5, vSeed)).mul(0.07)).add(0.02);
   // Holes burnt or torn through the courses only once damaged.
-  const cardA = smoothstep(strawJag.sub(0.012), strawJag.add(0.012), vB).mul(float(1).sub(step(scorchN, fdmg.mul(0.09))));
+  const cardA = smoothstep(strawJag.sub(0.012), strawJag.add(0.012), vB).mul(float(1).sub(step(scorchN, fdmg.mul(0.1))));
   alpha = mix(alpha, cardA, isCard);
   // Courses are darker just below the next course (its shadow), lighter at their tips.
   col = col.mul(mix(float(1), mix(float(0.8), float(1.06), smoothstep(0.55, 0.05, vB)), isCard));
@@ -348,7 +363,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const contact = isKind(fragKind, KIND.contact);
   const ash = isKind(fragKind, KIND.ash);
   const ashN = valueNoise3(vLocal.mul(1.7).add(vSeed));
-  const ashA = vB.mul(fRuined).mul(smoothstep(0.2, 0.45, ashN.add(0.35).sub(smoothstep(20, 62, fruin).mul(0.9))));
+  const ashA = vB.mul(fBurnt).mul(smoothstep(0.2, 0.45, ashN.add(0.35).sub(smoothstep(20, 62, fruin).mul(0.9))));
   // Step 8: the fire's ash bed (grey ash and charcoal, glowing specks near the middle) and trampled earth with
   // footprints (a jittered grid of small pressed ovals, each turned its own way).
   const ashBed = isKind(fragKind, KIND.ashBed);
@@ -369,7 +384,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
     col = mix(col, mix(vec3(0.012, 0.011, 0.01), vec3(0.11, 0.105, 0.1), smoothstep(0.35, 0.75, ashN)).mul(mix(float(1), float(0.6), smoothstep(0.8, 1.0, vB))), ashBed);
     col = mix(col, vec3(0.15, 0.115, 0.08).mul(earthN.mul(0.35).add(0.8)).mul(float(1).sub(footprint.mul(0.4))), trample);
     emissive = emissive.add(vec3(1.0, 0.32, 0.06).mul(ashBed).mul(smoothstep(0.92, 1.0, vB)).mul(smoothstep(0.62, 0.85, valueNoise3(vLocal.mul(11).add(uTimeK.mul(0.25))))).mul(night.add(0.3)).mul(use));
-    emissive = emissive.add(vec3(1.0, 0.3, 0.05).mul(ash).mul(fRuined).mul(smoothstep(12, 0, fruin)).mul(smoothstep(0.72, 0.9, valueNoise3(vLocal.mul(9).add(uTimeK.mul(0.3))))));
+    emissive = emissive.add(vec3(1.0, 0.3, 0.05).mul(ash).mul(fBurnt).mul(smoothstep(12, 0, fruin)).mul(smoothstep(0.72, 0.9, valueNoise3(vLocal.mul(9).add(uTimeK.mul(0.3))))));
   }
 
   // Level-of-detail cross-fade (screen-door dither): keep the pixel if dither < fade (or >= for the other level).
@@ -383,6 +398,17 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const Bn: N = cross(Nn, Tn);
   const strength = mix(mix(float(1), float(0.5), max(cloth, isKind(fragKind, KIND.dark))), float(0), artK);
   const nW: N = normalize(Tn.mul(nt.x.mul(strength)).add(Bn.mul(nt.y.mul(strength))).add(Nn));
+  // Step 233: from the second stage on the cover is torn open: the thatch courses are gone there, and the shell, hides and
+  // walls behind show the dark inside with the poles of the frame across it. Few and big, with a ragged, pale broken lip.
+  const torn = smoothstep(0.75, 3.1, fdmg);
+  const rent = valueNoise3(vLocal.mul(0.95).add(vSeed.mul(9.7))).mul(0.78).add(valueNoise3(vLocal.mul(4.2).add(vSeed)).mul(0.22));
+  const covers = max(max(max(thatchyF(fragKind), paintedK), artK), isWall.mul(step(0.35, vLocal.y)));
+  const gone = torn.mul(0.48).sub(rent).add(step(0.8, fdmg).mul(0.02));
+  const open = step(0, gone).mul(covers);
+  const poles = smoothstep(0.2, 0.1, abs(fract(atan(vLocal.z, vLocal.x).mul(3.4)).sub(0.5)));
+  const inside = mix(vec3(0.012, 0.009, 0.007), vec3(0.17, 0.11, 0.065), poles);
+  col = mix(col, inside, open);
+  col = mix(col, vec3(0.36, 0.27, 0.15), smoothstep(-0.028, -0.004, gone).mul(float(1).sub(step(0, gone))).mul(covers).mul(torn).mul(0.75));
   // Step 101: roofs and walls darken and shine in the rain.
   mat.colorNode = Fn(() => dusted(wetColour(col), dot(nW, normalize(tsl.positionWorld))))();
   mat.emissiveNode = emissive;
@@ -390,7 +416,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   mat.normalNode = transformNormalToView(nW);
   mat.opacityNode = alpha;
   // (Thrown away here, not through alpha: alpha to coverage would make the kept pixels of a cut-out half clear.)
-  mat.maskNode = keep.greaterThan(0.5);
+  mat.maskNode = keep.greaterThan(0.5).and(open.mul(isCard).lessThan(0.5));
   if (draw === 'decal') {
     mat.transparent = true;
     mat.depthWrite = false;
@@ -489,8 +515,8 @@ interface Batch {
   partR: number;
 }
 
-const INST = ['iO', 'iX', 'iY', 'iS', 'iT'] as const;
-const INST_STRIDE = 20;
+const INST = ['iO', 'iX', 'iY', 'iS', 'iT', 'iW'] as const;
+const INST_STRIDE = 24;
 /** Per-vertex floats: position 3, normal 3, kTan 3, uv 2, kA 4, kB 4, kC 4. */
 const V_STRIDE = 23;
 
@@ -589,6 +615,7 @@ export class BuildingView {
         s = {
           ...t, shownP: t.finished ? FINISHED_P : Math.min(t.progress, 0.0), shownSize: t.size,
           origin: up.clone().multiplyScalar(R + t.levelM), x, up, z: fwd, seed: ((t.key * 2654435761) >>> 0) / 4294967296,
+          raze: newRaze(((t.key * 2654435761) >>> 0) / 4294967296, t.damage, t.ruinS),
         };
         this.shown.set(t.key, s);
       }
@@ -606,6 +633,8 @@ export class BuildingView {
         s.shownSize = t.size;
         s.shownP = 0;
       }
+      // (Step 233: burning as it comes down, it lies charred; a vessel falls apart as it always did.)
+      if (t.ruinS < 0 || t.moving) s.raze.burnt = t.fire > 0.15 || !!t.moving;
       Object.assign(s, t, { origin: s.origin, x: s.x, up: s.up, z: s.z });
     }
     for (const k of [...this.shown.keys()]) if (!seen.has(k)) this.shown.delete(k);
@@ -625,6 +654,47 @@ export class BuildingView {
 
   /** Step 32: Earthshakes under way (where, reach m, strength 0..1): buildings in them rock and jolt (drawn only). */
   quakes: { at: THREE.Vector3; r: number; k: number }[] = [];
+  /**
+   * Step 233: something struck a building: it jolts away from there (from: in the world; null: from nowhere). hard: the lean
+   * it swings to, m per m of height. Tells where on its wall it was struck (out: world, `up` m high), or null if it isn't there.
+   */
+  jolt(key: number, from: THREE.Vector3 | null, hard: number, up: number, out: THREE.Vector3, sees: (x: number, y: number, z: number) => boolean = () => true): THREE.Vector3 | null {
+    const s = this.shown.get(key);
+    // (Out of sight it stands as it was last seen: nothing tells of the blow.)
+    if (!s || s.ruinS >= 0 || !sees(s.origin.x, s.origin.y, s.origin.z)) return null;
+    const d = from ? this.v.copy(from).sub(s.origin) : null, dx = d ? d.dot(s.x) : 0, dz = d ? d.dot(s.z) : 0;
+    const l = Math.hypot(dx, dz) || 1, reach = this.half(s);
+    // (A big building gives less than a small one.)
+    strike(s.raze, -dx, -dz, (hard * 3) / Math.max(3, reach));
+    const a = d ? Math.atan2(dx / l, dz / l) : Math.random() * Math.PI * 2, r = d ? Math.min(reach, Math.max(reach * 0.6, l - 0.7)) : reach;
+    return out.copy(s.origin).addScaledVector(s.x, Math.sin(a) * r).addScaledVector(s.z, Math.cos(a) * r).addScaledVector(s.up, up);
+  }
+
+  /** Half its plot, about where its wall stands (m). */
+  private half(s: Shown): number {
+    return s.type === 8 ? 1.5 : s.type === 2 ? 3.6 : isLodgeT(s.type) ? (s.type === 7 ? 2.6 : 4.4) : s.type === 1 ? 1 : (s.type ?? 0) === 0 && s.size === 0 ? 2.4 : 3.2;
+  }
+
+  /** Step 233: what gave way since it was last asked (razeFx.ts): a stage of damage reached, a fall begun, or the crash. */
+  readonly broke: { what: 'stage' | 'sway' | 'crash'; stage: number; at: THREE.Vector3; up: THREE.Vector3; x: THREE.Vector3; z: THREE.Vector3; key: number; r: number; tall: number; type: number; lean: { x: number; z: number }; burnt: boolean }[] = [];
+  private tell(s: Shown, what: 'stage' | 'sway' | 'crash'): void {
+    if (this.broke.length > 40) this.broke.shift();
+    const r = this.half(s);
+    this.broke.push({ what, stage: s.raze.stage, at: s.origin, up: s.up, x: s.x, z: s.z, key: s.key, r, tall: s.type === 8 ? 6.5 : s.type === 2 ? 2.5 : 2.2 + r * 0.45, type: s.type ?? 0, lean: { x: s.raze.leanX, z: s.raze.leanZ }, burnt: s.raze.burnt });
+  }
+
+  private razeStep(s: Shown, dt: number): void {
+    const r = s.raze;
+    stepRaze(r, dt, Math.min(3.99, s.damage), s.ruinS, s.type === 8 ? FALLS.tower : s.type === 2 ? FALLS.stones : FALLS.home);
+    if (s.moving) return;
+    if (s.ruinS < 0) {
+      const now = RAZE_STAGES.filter((k) => r.damage >= k).length;
+      if (now > r.stage) { r.stage = now; this.tell(s, 'stage'); } else r.stage = now;
+      r.fell = 0;
+    } else if (r.fell < 1) { r.fell = 1; if (s.ruinS < SWAY_S + 0.5) this.tell(s, 'sway'); }
+    else if (r.fell < 2 && s.ruinS >= CRASH_S - 0.1) { r.fell = 2; if (s.ruinS < CRASH_S + 1) this.tell(s, 'crash'); }
+  }
+
   private shakeT = 0;
   private readonly saveO = new THREE.Vector3();
   private readonly saveU = new THREE.Vector3();
@@ -637,6 +707,7 @@ export class BuildingView {
     let huts = 0;
     this.shakeT += dt;
     for (const s of this.shown.values()) {
+      this.razeStep(s, dt);
       // Step 32: rocked by a quake: the origin jolts about and the building tilts, hardest near the middle.
       let shook = false;
       for (const q of this.quakes) {
@@ -740,11 +811,12 @@ export class BuildingView {
     A[o] = s.origin.x; A[o + 1] = s.origin.y; A[o + 2] = s.origin.z; A[o + 3] = s.scale[1];
     A[o + 4] = s.x.x; A[o + 5] = s.x.y; A[o + 6] = s.x.z; A[o + 7] = s.tribe;
     A[o + 8] = s.up.x; A[o + 9] = s.up.y; A[o + 10] = s.up.z; A[o + 11] = down ? 1 : 0;
-    A[o + 12] = p; A[o + 13] = s.damage; A[o + 14] = s.fire; A[o + 15] = s.ruinS;
+    A[o + 12] = p; A[o + 13] = Math.min(3.2, s.raze.damage); A[o + 14] = s.fire; A[o + 15] = s.ruinS < 0 || s.raze.burnt ? s.ruinS : s.ruinS + 1000;
     A[o + 16] = Math.min(1, s.use) + 2 * Math.round((s.pulse ?? 0) * 50); A[o + 17] = fade; A[o + 18] = other;
     // Step 50: iT.w packs the plan stretch across (under 10) and the lodge's height stretch over its door, in hundredths
     // above 1, times 10.
     A[o + 19] = s.scale[0] + 10 * Math.round(((s.scale[2] ?? 1) - 1) * 100);
+    A[o + 20] = s.raze.leanX; A[o + 21] = s.raze.leanZ; A[o + 22] = s.raze.crush; A[o + 23] = s.type === 1 || s.type === 2 ? 1 : 0;
     b.n++;
   }
 
@@ -894,6 +966,7 @@ class HutFx {
   private readonly smoke: { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute };
   private readonly flames: { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute };
   counts = { smoke: 0, flames: 0 };
+  private readonly q = { x: 0, y: 0, z: 0 };
   private readonly v = new THREE.Vector3();
 
   constructor() {
@@ -976,8 +1049,11 @@ class HutFx {
     const FA = this.flames.a.array as Float32Array, FB = this.flames.b.array as Float32Array;
     const local = new THREE.Vector3();
     const toWorld = (s: Shown, p: readonly number[], out: THREE.Vector3): THREE.Vector3 => {
-      const px = p[0] * s.scale[0], pz = p[2] * s.scale[1];
-      return out.copy(s.origin).addScaledVector(s.x, px).addScaledVector(s.up, stretchY(p[1], s.scale[2]) - (px * px + pz * pz) / (2 * R)).addScaledVector(s.z, pz);
+      // (Step 233: they go with the building as it leans and falls.)
+      const q = this.q;
+      q.x = p[0] * s.scale[0]; q.y = stretchY(p[1], s.scale[2]); q.z = p[2] * s.scale[1];
+      bend(q, s.raze);
+      return out.copy(s.origin).addScaledVector(s.x, q.x).addScaledVector(s.up, q.y - (q.x * q.x + q.z * q.z) / (2 * R)).addScaledVector(s.z, q.z);
     };
     for (const s of huts) {
       const far = this.v.copy(s.origin).sub(cam).length() > 900;

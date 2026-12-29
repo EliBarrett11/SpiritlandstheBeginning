@@ -32,11 +32,11 @@ export const EFFECTS = {
   // Feet (near ones only).
   step: e(5, -21, 14, 0.05, 5), wade: e(3, -11, 25, 0.08, 4),
   // Fights.
-  cut: e(4, -5, 95, 0.05, 6), thump: e(4, -1, 90, 0.05, 6), shield: e(3, -3, 100, 0.06, 4), hew: e(3, -3, 100, 0.09, 4), body: e(3, -3, 80, 0.08, 4),
+  cut: e(4, -5, 95, 0.05, 6), thump: e(4, -1, 90, 0.05, 6), shield: e(3, -3, 100, 0.06, 4), hew: e(3, 0, 110, 0.09, 5), body: e(3, -3, 80, 0.08, 4),
   bash: e(2, 0, 100, 0.08, 3), punch: e(4, -6, 85, 0.05, 5), burnhand: e(3, -4, 90, 0.07, 4), staff: e(3, -2, 110, 0.1, 2), whump: e(3, -2, 120, 0.06, 5),
   splash: e(3, -5, 85, 0.12, 3), hurl: e(3, -8, 95, 0.07, 4), blast: e(4, 0, 150, 0.06, 5),
   // Buildings.
-  raised: e(1, -3, 130, 0.5, 2), collapse: e(2, 1, 170, 0.3, 3), alight: e(1, -4, 110, 0.6, 2),
+  raised: e(1, -3, 130, 0.5, 2), collapse: e(2, 3, 190, 0.3, 3), giveway: e(2, 0, 140, 0.2, 3), creak: e(3, -5, 90, 0.5, 2), alight: e(1, -4, 110, 0.6, 2),
   burning: e(2, -6, 90, 0.5, 3), storm: e(2, -1, 120, 0.4, 2), thrown: e(2, -2, 110, 0.3, 2), flint: e(1, -10, 45, 0.5, 1),
   // Spells: her call, and what comes of it.
   call: e(2, -4, 140, 0.3, 2), earth: e(2, 2, 260, 0.6, 3), bedded: e(2, 2, 200, 0.4, 2), grind: e(2, 2, 240, 0.6, 2), slam: e(2, 4, 260, 0.3, 2), wings: e(2, -3, 140, 0.3, 2), choir: e(2, 1, 200, 0.5, 2), join: e(2, 0, 170, 0.4, 2), whisper: e(2, 0, 150, 0.5, 2), hush: e(2, -1, 160, 0.5, 2), growl: e(2, 0, 140, 0.25, 3), water: e(2, 0, 200, 0.6, 2), twister: e(2, 0, 220, 0.5, 2), embers: e(1, 0, 200, 0.5, 2),
@@ -54,7 +54,7 @@ export const EFFECTS = {
   // The player's own hand, and news.
   click: e(2, -16, 0, 0.04, 2), pick: e(2, -14, 0, 0.08, 1), go: e(2, -9, 0, 0.1, 1), fight: e(2, -11, 0, 0.1, 1), work: e(2, -9, 0, 0.1, 1), place: e(1, -6, 0, 0.1, 1), nope: e(1, -4, 0, 0.25, 1), charged: e(1, -17, 0, 1.5, 1), greatready: e(1, -9, 0, 2, 1),
   // News, each to be known without reading it (step 213). Horns are for an attack (warn) and for victory alone.
-  good: e(1, -11, 0, 2, 1), note: e(1, -6, 0, 2, 1), warn: e(2, -2, 0, 5, 1), omen: e(1, 0, 0, 5, 1), herfall: e(1, 0, 0, 2, 1), herback: e(1, -2, 0, 2, 1), shehere: e(1, -2, 0, 5, 1),
+  good: e(1, -11, 0, 2, 1), note: e(1, -6, 0, 2, 1), warn: e(2, -2, 0, 5, 1), siege: e(2, -1, 0, 5, 1), omen: e(1, 0, 0, 5, 1), herfall: e(1, 0, 0, 2, 1), herback: e(1, -2, 0, 2, 1), shehere: e(1, -2, 0, 5, 1),
   homesfull: e(1, -9, 0, 2, 1), bowl: e(1, -8, 0, 2, 1), fed: e(1, -6, 0, 2, 1), dusk: e(1, -4, 0, 5, 1), arms: e(1, -6, 0, 1, 1), craft: e(1, -3, 0, 1, 1), skycrack: e(2, -3, 0, 2, 1), hatch: e(1, -3, 0, 5, 1), won: e(1, 0, 0, 5, 1), lost: e(1, -2, 0, 5, 1),
 } satisfies Record<string, Effect>;
 export type EffectName = keyof typeof EFFECTS;

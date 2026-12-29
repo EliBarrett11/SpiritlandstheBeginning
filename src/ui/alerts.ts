@@ -1,6 +1,7 @@
 /**
  * Step 17d: the alert feed. A short column of notes beside the left panel for what a player must not miss:
- *  - your people or a building under attack (one note a place every 10 s; places within 30 m count as one);
+ *  - your people or a building under attack (one note a place every 10 s; places within 30 m count as one; step 233:
+ *    people and buildings each by themselves, and a building off the screen is told by a drum);
  *  - a building of yours finished; warriors ready from a lodge;
  *  - step 133: an enemy's big spell as it is cast (a large warning when it falls near you); the Sky Stone cracking and its
  *    Starwyrm;
@@ -54,7 +55,7 @@ export class AlertFeed {
   heard: ((sound: EffectName) => void) | null = null;
   private last: Note | null = null;
   private lastCheck = 0;
-  private readonly attackAt: { at: V3; t: number }[] = [];
+  private readonly attackAt: { at: V3; t: number; home: boolean }[] = [];
   private readonly finished = new Set<number>();
   private readonly warriors = new Set<number>();
   /** Step 152: the tick of the last plunder told. */
@@ -99,6 +100,8 @@ export class AlertFeed {
     /** Step 133: whether the player sees a place now, and an arrow on the screen's edge towards one. */
     private readonly seesAt: (p: readonly number[]) => boolean = () => true,
     private readonly point: (at: V3) => void = () => {},
+    /** Step 233: whether the player is looking at a place now, near enough to see what happens there. */
+    private readonly looksAt: (at: V3) => boolean = () => false,
   ) {
     this.warnEl.className = 'spell-warning';
     this.warnEl.style.display = 'none';
@@ -130,8 +133,8 @@ export class AlertFeed {
     if (this.last) this.fly(this.last.at);
   }
 
-  private add(text: string, at: readonly number[], kind: Kind, now: number, sound: EffectName = SOUNDS[kind]): void {
-    this.heard?.(sound);
+  private add(text: string, at: readonly number[], kind: Kind, now: number, sound: EffectName | null = SOUNDS[kind]): void {
+    if (sound) this.heard?.(sound);
     const el = document.createElement('button');
     el.className = `strap alert-note alert-${kind}`;
     // Step 194: the news in large letters, what follows a colon under it, and a sign of what it is about.
@@ -301,12 +304,13 @@ export class AlertFeed {
     const w = this.world, me = this.player(), T = w.tick;
     const units = w.units;
     // Under attack: your people or buildings hit in the last half second.
-    const attacked = (p: readonly number[], what: string): void => {
+    const attacked = (p: readonly number[], what: string, home = false): void => {
       for (let k = this.attackAt.length - 1; k >= 0; k--) if (now - this.attackAt[k].t > 10) this.attackAt.splice(k, 1);
       const near = (q: readonly number[]): boolean => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < unitsFromCm(3000);
-      if (this.attackAt.some((a) => near(a.at))) return;
-      this.attackAt.push({ at: [p[0], p[1], p[2]], t: now });
-      if (this.primed) this.add(what, p, 'attack', now);
+      if (this.attackAt.some((a) => a.home === home && near(a.at))) return;
+      this.attackAt.push({ at: [p[0], p[1], p[2]], t: now, home });
+      // (A building the player is looking at is heard by the blows themselves.)
+      if (this.primed) this.add(what, p, 'attack', now, !home ? 'warn' : this.looksAt([p[0], p[1], p[2]]) ? null : 'siege');
     };
     for (const u of units.list) {
       if (u.village !== me || u.state !== ALIVE || u.role === ROLE_WANDERER) continue;
@@ -316,7 +320,7 @@ export class AlertFeed {
       if (T - hit > 5) continue;
       const b = w.buildings.byId(id);
       if (!b || b.state === DESTROYED || units.villageOfSite(b) !== me) continue;
-      attacked(this.pos(b), `Your ${BUILDING_TYPE_NAMES[b.type] ?? 'building'} is under attack`);
+      attacked(this.pos(b), `Your ${BUILDING_TYPE_NAMES[b.type] ?? 'building'} is under attack`, true);
     }
     // Step 148: a Storehouse of yours that fell.
     for (const b of w.buildings.list) {

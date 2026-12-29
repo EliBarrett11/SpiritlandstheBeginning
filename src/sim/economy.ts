@@ -51,8 +51,14 @@ export const ECONOMY = {
 export const PATHING = {
   /** Point expansions per tick, all searches together (step 10a: 2500, from 6000: about 1 ms a tick at most). */
   budget: 2500,
-  /** A search gives up after this many points (about 160 m round its goal): beyond, units walk straight. */
+  /** After this many points (a walk of up to about 600 m) a search goes on as a long one, in what the others leave of
+   * the budget, or at least longLeast points a tick, until it is there or the land is done (step 230). */
   maxPoints: 10000,
+  longLeast: 600,
+  /** Step 230: a goal shut in by walls or trees (a search that ends within this many points) is reached from the open
+   * ground nearest it, at most this many points further out. */
+  shutPoints: 64,
+  shutRings: 6,
   /** The woodpile's standing search reaches this far (points; about 100 m round it). */
   pileMaxPoints: 4500,
   /** Slopes steeper than this are walls: rise per 1000 cm of run (tan 35 degrees = 0.700). */
@@ -668,9 +674,10 @@ export const COMBAT = {
   /** Buildings' health by type (Hut, Campfire, Spirit Circle, woodpile (never hurt), four lodges, Watch Tower (step 16b: 900,
    *  so an outpost can be taken down),
    *  step 16a: Dock, Balloon Hut); melee does
-   *  meleeBuildingPct per cent of its damage to them. */
+   *  meleeBuildingPct per cent of its damage to them (step 233: was 25; Elliott: 10 Shieldbearers fell an empty home in
+   *  about 10 s). */
   buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000, 900, 800, 700, 800] as readonly number[],
-  meleeBuildingPct: 25,
+  meleeBuildingPct: 80,
   /** Fire spreads to buildings within spreadCm (edge to edge): one chance in spreadOdds a second each. */
   spreadCm: 300,
   spreadOdds: 8,

@@ -670,6 +670,12 @@ export interface Unit {
   losAt?: number;
   /** Step 17a: the search being waited for when the way ahead was last checked, and whether it was open. */
   pendFor?: Search | null;
+  /** Step 230: its search found no way: it walks straight, and stops before deep water. */
+  noWay?: boolean;
+  /** Step 230: how often deep water beside its way held it up. */
+  turns?: number;
+  /** Step 230: the path point it must stand right on before it goes on (-1: none). */
+  care?: number;
   pendClear?: boolean;
   /** Waiting for a search (stands meanwhile); the point it searched from, or (from the woodpile) the tree point to reverse to. */
   pend: Search | null;
@@ -1345,7 +1351,7 @@ export class Units {
     this.props = new ObstacleMap(this.graph);
     this.maps = [this.fixed, this.huts, this.trunks, this.props];
     this.woods = new Woods(trees, this.graph, (pt) => this.heightAt(pt));
-    this.paths = new PathFinder(this.graph, (pt) => this.heightAt(pt), (pt) => this.wetAt(pt), (pt) => this.groundPct(pt), (pt) => this.wadesAt(pt));
+    this.paths = new PathFinder(this.graph, (pt) => this.heightAt(pt), (pt) => this.wetAt(pt), (pt) => this.groundPct(pt), (pt) => this.wadesAt(pt), (a, b) => this.sinksBetween(a, b));
     const g = this.graph;
     const treePoints = new Set<number>();
     for (let k = 0; k < trees.count; k++) {
@@ -4666,6 +4672,9 @@ export class Units {
     const s = u.pend;
     u.pend = null;
     u.pendRev = -1;
+    u.noWay = false;
+    u.turns = 0;
+    u.care = -1;
     if (!s) return;
     const n = (this.searchRefs.get(s) ?? 1) - 1;
     if (n > 0) this.searchRefs.set(s, n);
@@ -4966,7 +4975,8 @@ export class Units {
     // Paths that came back.
     for (const u of this.list) {
       const s = u.pend;
-      if (!s || !s.done) continue;
+      // (Step 230: a long search goes on for the others of its group.)
+      if (!s || !(s.done || (s.slow && u.pendRev < 0 && s.reached(u.point)))) continue;
       let path: number[] | null = null;
       if (u.pendRev >= 0) {
         const back = s.pathFrom(u.pendRev);
@@ -4986,7 +4996,8 @@ export class Units {
         // Outside the woodpile's search: a search of its own.
         this.wait(u, this.paths.request(s.goal, [u.point]));
       }
-      // (No path at all: it walks straight.)
+      // (No path at all: it walks straight, but stops before water: step 230.)
+      else u.noWay = true;
     }
     for (const u of this.list) {
       const build = u.order === ORDER_BUILD;
@@ -5400,11 +5411,6 @@ export class Units {
   homeFed(b: Building, v: number): boolean {
     if (!this.food.on || !this.food.eaters.includes(v) || !this.mouths(v)) return true;
     return this.tickNo - (this.homeFood.get(b.id) ?? -BUILD.homeHungryTicks) < BUILD.homeHungryTicks;
-  }
-
-  /** Step 216: how long the walk over the land from a to b is (cm, along the grid; -1: no way there). */
-  walkCm(a: readonly number[], b: readonly number[]): number {
-    return this.paths.walkFrom(this.pointOf(a))[this.pointOf(b)];
   }
 
   /** Step 216: whether a home has fresh food: a Storehouse in reach with some in it, and a grove or herd that lives beside it. */
@@ -8637,6 +8643,17 @@ export class Units {
     return this.below([P[pt * 3], P[pt * 3 + 1], P[pt * 3 + 2]], pt, 0);
   }
 
+  /** Step 230: whether the water gets too deep halfway between two neighbouring points (a ford's corner: both can be
+   *  stood on, the middle can't), with a hand's width to spare. */
+  private sinksBetween(a: number, b: number): boolean {
+    const P = this.graph.pos;
+    for (let k = 1; k <= 3; k++) {
+      const p = onSphere([0, 1, 2].map((c) => Math.trunc((P[a * 3 + c] * (4 - k) + P[b * 3 + c] * k) / 4)) as V);
+      if (this.below(p, k < 3 ? a : b, 10 - UNIT_RULES.deepCm)) return true;
+    }
+    return false;
+  }
+
   /** Whether p (on grid point point) is in deep water. */
   deep(p: readonly number[], point: number): boolean {
     return this.below(p, point, -UNIT_RULES.deepCm);
@@ -9965,8 +9982,10 @@ export class Units {
       const q = path[u.pathI];
       const x = u.p[0] - P[q * 3], y = u.p[1] - P[q * 3 + 1], z = u.p[2] - P[q * 3 + 2];
       const dq = x * x + y * y + z * z;
-      let passed = dq < pass * pass;
-      if (!passed && u.pathI + 1 < path.length) {
+      // (Step 230: back on its way beside deep water: right onto the point first, not past its corner.)
+      const care = u.care === u.pathI;
+      let passed = dq < (care ? unitsFromCm(40) ** 2 : pass * pass);
+      if (!care && !passed && u.pathI + 1 < path.length) {
         const r = path[u.pathI + 1];
         const ax = u.p[0] - P[r * 3], ay = u.p[1] - P[r * 3 + 1], az = u.p[2] - P[r * 3 + 2];
         const bx = P[q * 3] - P[r * 3], by = P[q * 3 + 1] - P[r * 3 + 1], bz = P[q * 3 + 2] - P[r * 3 + 2];
@@ -10108,7 +10127,7 @@ export class Units {
         // sets off straight towards the target (the walk never steps into deep water; the path takes over when ready).
         const to = tangent([u.target[0] - u.p[0], u.target[1] - u.p[1], u.target[2] - u.p[2]], u.p);
         // Only where the way ahead (the next ~18 m towards the target) is open ground, checked once a search.
-        if (u.pendFor !== u.pend) {
+        if (u.pendFor !== u.pend || (u.pend.slow && (this.tickNo + u.id) % 40 === 0)) {
           u.pendFor = u.pend;
           u.pendClear = this.paths.clearLine(u.point, this.pointOf(u.target, u.point), 6, true);
         }
@@ -10346,6 +10365,27 @@ export class Units {
           // area: stop (a stroller stands instead).
           u.speed = 0;
           if (life && u.walking) this.arrived(u);
+          // Step 230: with no way there on foot, its walk ends at the water.
+          if (u.noWay) u.stuck = RU.stuckTicks * 6;
+          // Step 230: held up by deep water beside its way (a ford, pushed off it): from the nearest point of the way on.
+          if (u.path && u.pathI < u.path.length) {
+            let near = u.pathI, nd = this.graph.d2(u.path[near], u.p);
+            for (let k = Math.max(0, u.pathI - 2 * PATHING.lookAhead); k < u.pathI; k++) {
+              const dk = this.graph.d2(u.path[k], u.p);
+              if (dk < nd) { nd = dk; near = k; }
+            }
+            // (Held up there again and again: no way after all.)
+            if ((near < u.pathI || u.care !== near) && (u.turns = (u.turns ?? 0) + 1) > 40) {
+              u.path = null;
+              u.noWay = true;
+            } else if (near < u.pathI || u.care !== near) {
+              u.pathI = u.losAt = u.care = near;
+              u.losPath = u.path;
+              u.losFrom = undefined;
+              u.best = 1 << 30;
+              u.stuck = 0;
+            }
+          }
         } else {
           u.p[0] = np[0]; u.p[1] = np[1]; u.p[2] = np[2];
           u.point = point;
@@ -10381,9 +10421,11 @@ export class Units {
       nxt[k] = 1;
       setDirty(k);
     };
-    const shove = (u: Unit, k: number, np: V): void => {
+    const shove = (u: Unit, by: Unit, k: number, np: V): void => {
       if (u.order === ORDER_WANDER && this.safe[this.graph.nearest(np, u.point)] !== u.village) return;
       if (u.p[0] === np[0] && u.p[1] === np[1] && u.p[2] === np[2]) return;
+      // Step 230: one's own side pushes nobody under (enemies do, and blows and spells throw people in).
+      if (by.village === u.village && this.deep(np, u.point) && !(u.floatT > this.tickNo)) return;
       u.p[0] = np[0]; u.p[1] = np[1]; u.p[2] = np[2];
       mark(k);
     };
@@ -10445,8 +10487,8 @@ export class Units {
           if (pinned[k] && !pinned[o]) shareU = 0;
           else if (pinned[o] && !pinned[k]) shareU = 4;
           const mu = Math.trunc((over * shareU) / 4), mw = over - mu;
-          if (mu) shove(u, k, onSphere([u.p[0] - Math.trunc((nx * mu) / d), u.p[1] - Math.trunc((ny * mu) / d), u.p[2] - Math.trunc((nz * mu) / d)]));
-          if (mw) shove(w, o, onSphere([w.p[0] + Math.trunc((nx * mw) / d), w.p[1] + Math.trunc((ny * mw) / d), w.p[2] + Math.trunc((nz * mw) / d)]));
+          if (mu) shove(u, w, k, onSphere([u.p[0] - Math.trunc((nx * mu) / d), u.p[1] - Math.trunc((ny * mu) / d), u.p[2] - Math.trunc((nz * mu) / d)]));
+          if (mw) shove(w, u, o, onSphere([w.p[0] + Math.trunc((nx * mw) / d), w.p[1] + Math.trunc((ny * mw) / d), w.p[2] + Math.trunc((nz * mw) / d)]));
           moved++;
         });
       }
@@ -11057,6 +11099,9 @@ export class Units {
   private readonly bRad = new Map<number, number>();
   /** Each building's last tick hit (the interface's under-attack ping). */
   readonly buildingHurt = new Map<number, number>();
+  /** Step 233: what struck buildings in the last second, for drawing only: no rule reads it. The tick, the building, where it
+   *  came from (null: from nowhere, as an earthquake), how much of the building's health it took (per 1000), and what it was. */
+  readonly struckB: { at: number; b: number; from: readonly number[] | null; cost: number; how: 'blow' | 'fire' | 'spell' | 'inside' }[] = [];
 
   /** Full health. */
   hpMax(u: Unit): number {
@@ -11564,12 +11609,14 @@ export class Units {
   }
 
   /** Damage to a building (in health points of its type). */
-  private hurtBuilding(b: Building, dmg: number): void {
+  private hurtBuilding(b: Building, dmg: number, from: readonly number[] | null = null, how: 'blow' | 'fire' | 'spell' = 'spell'): void {
     const hp = COMBAT.buildingHp[b.type] ?? 0;
     if (!hp || dmg <= 0) return;
     if (b.village >= 0 && this.spells.zones.length && this.spells.inZone(SPELL_HAVEN, b.village, this.info(b).c)) dmg = Math.max(1, Math.trunc((dmg * LAND.haven.keepPct) / 100));
-    this.buildings.apply({ kind: 'hurt', id: b.id, amount: Math.max(1, Math.trunc((dmg * HEALTH_FULL + hp - 1) / hp)) });
+    const cost = Math.max(1, Math.trunc((dmg * HEALTH_FULL + hp - 1) / hp));
+    this.buildings.apply({ kind: 'hurt', id: b.id, amount: cost });
     this.buildingHurt.set(b.id, this.tickNo);
+    this.struckB.push({ at: this.tickNo, b: b.id, from: from && [from[0], from[1], from[2]], cost, how });
   }
 
   private stopChant(s: Unit): void {
@@ -12059,9 +12106,10 @@ export class Units {
       // Step 205: fireballs do nothing to a home with people in it (its guards know it was hit): it is stormed first.
       if (this.capOf(b) && this.list.some((w) => w.state === ALIVE && this.homeInside(w) === b.id)) {
         this.buildingHurt.set(b.id, T);
+        this.struckB.push({ at: T, b: b.id, from: ball.from, cost: 0, how: 'fire' });
         continue;
       }
-      this.hurtBuilding(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuildingPct * ball.pct) / 10000));
+      this.hurtBuilding(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuildingPct * ball.pct) / 10000), ball.from, 'fire');
       // Step 136: fireballs wear it down first; it only catches fire once badly damaged.
       if (isKinBuilt(b.type) && b.health * 100 <= HEALTH_FULL * COMBAT.ballBurnPct) this.buildings.apply({ kind: 'burn', id: b.id });
     }
@@ -12300,6 +12348,7 @@ export class Units {
   private landBlows(): void {
     const T = this.tickNo;
     while (this.struck.length && this.struck[0].at < T - 10) this.struck.shift();
+    while (this.struckB.length && this.struckB[0].at < T - 10) this.struckB.shift();
     let w = 0;
     for (const h of this.blows) {
       if (h.at > T) {
@@ -12321,7 +12370,7 @@ export class Units {
         }
       } else {
         const b = this.building(h.b);
-        if (this.hittable(b)) this.hurtBuilding(b, Math.max(1, Math.trunc((h.dmg * COMBAT.meleeBuildingPct) / 100)));
+        if (this.hittable(b)) this.hurtBuilding(b, Math.max(1, Math.trunc((h.dmg * COMBAT.meleeBuildingPct) / 100)), a.p, 'blow');
       }
     }
     this.blows.length = w;
@@ -12717,6 +12766,7 @@ export class Units {
       if (T < S.next) continue;
       S.next = T + H.stormTicks;
       this.buildingHurt.set(id, T);
+      this.struckB.push({ at: T, b: id, from: null, cost: 0, how: 'inside' });
       this.driveOut(folk[0], b, u);
     }
   }

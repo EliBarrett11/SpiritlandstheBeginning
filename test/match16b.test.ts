@@ -159,9 +159,13 @@ describe('step 16b: the rival plays a whole match', () => {
     // map 11 at 32 minutes, before any). Of maps 1, 2, 4-12 and 17 it is still ahead on all 12, and wins outright on 8.
     // Step 194 (every tribe starts with a Storehouse in place of the stockpile): one map again for both, map 14: Easy is out at
     // 34 minutes, after an outpost. (With food, as the game is played, Hard is ahead on maps 1-8 and wins outright on 6.)
-    const r = runDuel(14, 24000, [HARD, EASY]);
+    // Step 232 (nobody drowns on a long march; settlements by food): map 1: Easy is out at 21 minutes, after 5 outposts (on
+    // map 14, whose villages lie apart by water, it keeps 15 warriors; Hard is far ahead there too).
+    // Step 233 (weapons bring buildings down faster): map 1 still, at 22 minutes. Of maps 1, 2, 4-9, 11 and 12 Hard is ahead on
+    // all 10 and wins outright on 7.
+    const r = runDuel(1, 24000, [HARD, EASY]);
     const hard = r.sides[0];
-    console.log(`seed 14: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 1: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.

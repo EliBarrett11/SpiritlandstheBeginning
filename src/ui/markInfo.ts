@@ -108,11 +108,14 @@ function hutMark(w: World, b: Building): MarkSpec {
 
 /** Step 201: how many of a tribe's homes a building at a place would serve, or serves (Storehouse, Campfire, Spirit Circle). */
 /** Step 216 (Elliott): which of a tribe's homes have no spirit fire in reach, and which no Storehouse (once the tribe needs
- *  food, or soon will). A fire that is only out, or a Storehouse only empty, is no lack: both stand there. */
-export function homesLacking(w: World, v: number): { fire: Building[]; store: Building[] } {
+ *  food, or soon will). A fire that is only out, or a Storehouse only empty, is no lack: both stand there. Step 230: and
+ *  which have no food, also with an empty Storehouse. */
+export function homesLacking(w: World, v: number): { fire: Building[]; store: Building[]; food: Building[] } {
   const U = w.units, homes = w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v);
   const eats = U.food.on && U.food.eaters.includes(v) && U.population[v] >= U.selfFed() - FOOD.soonPeople;
-  return { fire: homes.filter((h) => !U.homeFire(h, v)), store: eats ? homes.filter((h) => !U.homeStoreNear(h, v)) : [] };
+  const store = eats ? homes.filter((h) => !U.homeStoreNear(h, v)) : [];
+  // (food: with no Storehouse in reach, or none there has any left.)
+  return { fire: homes.filter((h) => !U.homeFire(h, v)), store, food: homes.filter((h) => store.includes(h) || !U.homeFed(h, v)) };
 }
 
 /** Step 216: what a home built at a place would lack: '' if nothing. */

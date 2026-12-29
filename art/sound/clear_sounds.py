@@ -492,6 +492,35 @@ def sounds(m):
         return far(add((crumble(r, 0.5, 60, 200, 900, 0), 0, 0.8), (push(46, 0.06, 0.5, 2), 0.4, 2), (push(62, 0.05, 0.5, 2), 0.55, 1.3), (band(pink(r, len(t)), 60, 1400) * np.exp(-t / 0.5), 0.4, 0.9), (crumble(r, 2.4, 55, 200, 1500), 0.4, 1.2),
                        *((thock(r, 140, 1800, 0.05), 0.4 + a, r.uniform(0.4, 1)) for a in np.cumsum(r.uniform(0.05, 0.22, 8)))), r, 1.4, 2500, 0.3)
 
+    # ---- step 233: buildings under attack
+
+    def giveway(r, i):
+        # Poles crack through, and a piece of the roof slides off and lands.
+        k = r.uniform(0.9, 1.1)
+        crack = np.zeros(int(0.5 * SR))
+        at = 0.0
+        while at < 0.3:
+            put(crack, tick(r, 500, 5000, r.uniform(0.005, 0.016), 0.08), at, r.uniform(0.35, 1))
+            at += r.uniform(0.012, 0.05)
+        return far(add((push(70 * k, 0.045), 0, 1.4), (thock(r, 110 * k, 1700, 0.07), 0, 1.4), (crack, 0.01, 1.3), (scrape(r, 0.45, 300, 2600), 0.2, 0.5), (push(58, 0.05, 0.4, 1.6), 0.62, 1.2), (thock(r, 95, 900, 0.07), 0.62, 1.0), (crumble(r, 1.1, 45, 250, 1700), 0.6, 0.9)), r, 0.9, 2800, 0.22)
+
+    def creak(r, i):
+        # A frame about to go: dry wood slipping and catching, no tone in it.
+        d = 1.1 + 0.2 * i
+        x = np.zeros(int((d + 0.2) * SR))
+        at, gap = 0.0, r.uniform(0.035, 0.05)
+        while at < d:
+            u = at / d
+            put(x, tick(r, 260 + 200 * u, 1900 + 900 * u, r.uniform(0.006, 0.012), 0.07), at, np.sin(np.pi * u) ** 0.8 * r.uniform(0.5, 1))
+            gap = np.clip(gap * r.uniform(0.86, 1.14), 0.014, 0.06)
+            at += gap
+        return far(add((x, 0, 1), (scrape(r, d, 220, 1100), 0, 0.35)), r, 0.6, 2400, 0.2)
+
+    def siege(r, i):
+        # Not the horn: a war drum far off, three slow strokes and two quick ones (a home is being torn down).
+        beats = ((0, 1), (0.42, 0.85), (0.84, 1), (1.12, 0.8), (1.26, 1.15)) if i == 0 else ((0, 1), (0.28, 0.8), (0.42, 1), (0.84, 0.85), (1.26, 1.15))
+        return far(add(*((drumhit(r, 54), at, v) for at, v in beats)), r, 1.5, 1600, 0.3)
+
     def timber(r, i):
         # As it was, but the ground's answer is twigs and leaves settling (it was a rain of small tones: "weird bubble sounds").
         d = 2.0
@@ -534,6 +563,6 @@ def sounds(m):
                 thump=(thump, 4), shield=(shield, 3), collapse=(collapse, 2), timber=(timber, 2), click=(click, 2), good=(good, 1), note=(note, 1), warn=(warn, 2), won=(won, 1),
                 hammer=(hammer, 4), beam=(beam, 2), chop=(chop, 4), split=(split, 3), dig=(dig, 3), hunt=(hunt, 3), douse=(douse, 3), doused=(doused, 1), stone=(stone, 3),
                 cut=(cut, 4), bash=(bash, 2), punch=(punch, 4), burnhand=(burnhand, 3), staff=(staff, 3), whump=(whump, 3), body=(body, 3), swayed=(swayed, 1),
-                raised=(raised, 1), hew=(hew, 3), storm=(storm, 2), thrown=(thrown, 2), flint=(flint, 1), burning=(burning, 2),
+                raised=(raised, 1), hew=(hew, 3), giveway=(giveway, 2), creak=(creak, 3), siege=(siege, 2), storm=(storm, 2), thrown=(thrown, 2), flint=(flint, 1), burning=(burning, 2),
                 homesfull=(homesfull, 1), bowl=(bowl, 1), fed=(fed, 1), herfall=(herfall, 1), herback=(herback, 1), shehere=(shehere, 1), dusk=(dusk, 1), omen=(omen, 1), arms=(arms, 1), craft=(craft, 1),
                 skycrack=(skycrack, 2), hatch=(hatch, 1), swoop=(swoop, 1), lost=(lost, 1), pick=(pick, 2), go=(go, 2), fight=(fight, 2), work=(work, 2), place=(place, 1))
