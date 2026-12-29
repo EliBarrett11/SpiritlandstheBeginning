@@ -202,28 +202,34 @@ export const CALL_LOOK: LookValues = {
   printLife: 4, // s
 };
 
-/** Whirlwind (step 29): her spin's wind and dust; the tornado's funnel, cloud, dust ring and debris. */
+/** Whirlwind: the storm of dust, the dancer in it and her mask, the ribbons of wind, the track (windWorld.ts). */
 export const WIND_LOOK: LookValues = {
-  // Colours.
-  dustColour: '#9c8a72', // dust: the funnel's bands, the ground ring
-  darkColour: '#5a4c3c', // the dense dusty core
-  cloudColour: '#8a8d92', // the churning grey cloud
-  debrisColour: '#3a2e22', // dirt, sticks
-  strawColour: '#a88a4e', // grass and thatch
-  streakColour: '#d8dde0', // wind streaks round her as she spins
-  // Cast.
-  castStreaks: 260, // wind streaks a second round her while she spins
-  castDust: 30, // dust puffs a second at her feet
-  // The tornado.
-  height: 26, // m, at full strength (shrinks to 70%)
-  baseRadius: 2.4, // m: the funnel's scale (the core's foot is 0.8 of it: about 4 m across at full strength)
-  lean: 4, // m the top leads its travel
-  spin: 2.2, // how fast the streaks go round
-  rise: 0.9, // how fast they climb
-  cloudRate: 22, // cloud puffs a second overhead
-  dustRate: 160, // dust a second in the ring round its foot
-  debrisRate: 140, // bits of debris a second
-  endTime: 2.2, // s to lift off and fade
+  // Colours. (The dust has the land's: landAt in windRun.ts.)
+  cloudColour: '#8f969e',
+  cloudDeep: '#2c3138',
+  ribbonColour: '#dfeaf0',
+  sparkColour: '#a9d4ff',
+  glowColour: '#5fa8e6', // deep inside, at night
+  rimColour: '#bcd8ff', // moonlight on its edge
+  claySkin: '#cfc4ae', // the mask: white clay, dark wood, ochre
+  woodColour: '#38200f',
+  ochreColour: '#a8501c',
+  // The storm.
+  thick: 1.15,
+  sunlit: 1.15, // the side toward the sun
+  shaded: 0.4,
+  dancer: 1,
+  nightGlow: 0.9,
+  nightRim: 1.3,
+  spin: 0.62, // turns a second
+  climb: 0.22,
+  // The ribbons, what flies, the ground.
+  ribbon: 0.75,
+  ribbonNight: 0.3,
+  leaves: 1,
+  track: 0.85,
+  sparks: 0.9,
+  sparkLight: 9,
 };
 
 /** Spirit Ward: the beadwork ring, the tribe's guardian, the mantles it leaves and their shields (wardFx.ts). */

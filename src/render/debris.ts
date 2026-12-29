@@ -126,6 +126,8 @@ export class Dust {
   readonly mesh: THREE.InstancedMesh;
   readonly list: Puff[] = [];
   readonly day = uniform(1);
+  /** Its colour (it may be changed: the storm's dust has the land's). */
+  readonly earth: N;
   private readonly info: THREE.InstancedBufferAttribute;
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -133,6 +135,7 @@ export class Dust {
   private readonly s = new THREE.Vector3();
   constructor(name: string, earth: THREE.Color, glow: THREE.Color, private readonly cap: number, private readonly ground: Ground) {
     const g = new THREE.PlaneGeometry(1, 1), mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+    this.earth = uniform(earth.clone());
     this.info = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('dI', this.info);
     const I: N = varying(attribute('dI', 'vec4')), age: N = I.x, seed: N = I.y;
@@ -143,7 +146,7 @@ export class Dust {
     const thick: N = smoothstep(0, 0.85, body).mul(smoothstep(1, 0.65, r));
     // Lighter where it is thin and folded up toward the light, darker in its folds.
     const shade: N = n2.mul(0.45).add(n1.mul(0.25)).add(0.85).sub(thick.mul(0.25));
-    mat.colorNode = vec3(earth.r, earth.g, earth.b).mul(shade).mul(this.day as N).add(vec3(glow.r, glow.g, glow.b).mul(I.w).mul(thick.oneMinus().mul(0.6).add(0.4)));
+    mat.colorNode = vec3(this.earth).mul(shade).mul(this.day as N).add(vec3(glow.r, glow.g, glow.b).mul(I.w).mul(thick.oneMinus().mul(0.6).add(0.4)));
     mat.opacityNode = mix(float(0), thick, I.z).mul(smoothstep(0, 0.06, age)).mul(smoothstep(1, 0.4, age));
     mat.fog = true;
     mat.name = name;

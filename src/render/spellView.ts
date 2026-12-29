@@ -16,7 +16,7 @@ import { SpearFx, type SpearCast, type SpearHit, type Struck } from './spearFx';
 import { ZAP_S, zapAt } from './spearRun';
 import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
 import { type CallCast, CallFx, type CallOrb, type Called } from './callFx';
-import { WindFx, type WindNow } from './windFx';
+import { WindWorld, type WindCast, type WindHurt, type WindNow, type WindThrown } from './windWorld';
 import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
 import { LevelFx, type LevelCast, type LevelNow } from './levelFx';
 import { RiseFx, type RiseCast, type RiseNow } from './riseFx';
@@ -176,7 +176,7 @@ export class SpellView {
     this.bolts.group.add(this.spear.group);
     this.embers = new EmberFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.embers.group);
-    this.wind = new WindFx(d.fire, d.ground);
+    this.wind = new WindWorld(d.ground, (p) => this.dayAt(p));
     this.bolts.group.add(this.wind.group);
     this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100, LAND.call.kneelTicks / 10, d.callers.people?.a ?? null, d.tribes);
     this.bolts.group.add(this.call.group);
@@ -226,6 +226,7 @@ export class SpellView {
     this.ward.prepare(true);
     this.fever.prepare(true);
     this.step.prepare(true);
+    this.wind.prepare(true);
   }
 
   prepared(): void {
@@ -234,6 +235,7 @@ export class SpellView {
     this.ward.prepare(false);
     this.fever.prepare(false);
     this.step.prepare(false);
+    this.wind.prepare(false);
   }
 
   /** Step 159: whether someone's veil closed over them just now (an enemy is still drawn, fading, for that long). */
@@ -554,8 +556,10 @@ export class SpellView {
   }
   /** Ember Rain's look (src/render/emberFx.ts; drawn inside bolts.group). */
   readonly embers: EmberFx;
-  /** Whirlwind's look (src/render/windFx.ts; drawn inside bolts.group). */
-  readonly wind: WindFx;
+  /** Whirlwind's look (src/render/windWorld.ts; drawn inside bolts.group). */
+  readonly wind: WindWorld;
+  /** Homes struck up to this tick have shed their thatch. */
+  private tornAt = 0;
   /** Call of Kin's look (src/render/callFx.ts; particles and light only). */
   readonly call: CallFx;
   /** Spirit Ward's look (src/render/wardFx.ts; drawn inside bolts.group). */
@@ -874,7 +878,7 @@ export class SpellView {
       const on = !!G && (G.winner === -1 || now - G.ended < 60);
       this.gather.update(dt * this.fxRate, this.d.camera, gCasts, on ? { id: G.t0, at: this.dirAt(G.at, new THREE.Vector3()), r: G.ringCm / 100, t: (now - G.t0) / 10, ended: G.winner === -1 ? -1 : (now - G.ended) / 10, wear: Math.min(1, Math.max(0, (now - G.t0 - LAND.gather.fightTicks) / 30)) } : null);
     }
-    // Whirlwinds (step 29): drawn by WindFx (the funnel, its cloud, dust ring and debris).
+    // Whirlwinds: the storm, the dancer in it and all it carries (windWorld.ts).
     const tw: WindNow[] = U.winds.map((w) => ({
       id: w.id,
       at: this.dirAt(w.p, new THREE.Vector3()),
@@ -882,9 +886,21 @@ export class SpellView {
       s: Units.windStrength(w, tick) / 1000,
       t: (tick + alpha - w.t0) / 10,
       left: (w.until - tick - alpha) / 10,
-      form: MAGIC.wind.formTicks / 10,
+      last: (w.until - w.t0) / 10,
     }));
-    this.wind.update(dt * this.fxRate, tw);
+    const gales: WindCast[] = [], torn8: WindHurt[] = [], blown: WindThrown[] = [];
+    for (const u of U.list) {
+      if (u.order === ORDER_CAST && u.spell === SPELL_WIND && u.castTick >= 0) gales.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: (tick + alpha - u.castTick) / 10, lands: SPELLS[SPELL_WIND].castTicks / 10 });
+      if (u.state === FLYING && u.knock === 3) { const at = this.d.callers.people?.flying(u.id); if (at) blown.push({ id: u.id, at }); }
+    }
+    if (tw.length) for (const h of U.struckB) {
+      if (h.how !== 'spell' || h.at <= this.tornAt) continue;
+      const b = this.d.world.buildings.byId(h.b);
+      if (b) torn8.push({ at: this.dirAt(U.info(b).c, new THREE.Vector3()), stone: b.type === 2 });
+    }
+    this.tornAt = tick;
+    this.wind.update(dt * this.fxRate, this.d.camera, tw, gales, torn8, blown, fireSrc);
+    if (this.wind.blasts.length) this.bolts.others = [...this.bolts.others, ...this.wind.blasts];
     // Spirit Ward (step 30): the shimmer from her staff, the landing ring, each warded one's bubble, hits on them.
     const wards: WardNow[] = [], wCasts: WardCast[] = [], hits: WardHit[] = [];
     for (const u of U.list) {
