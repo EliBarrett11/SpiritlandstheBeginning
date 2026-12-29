@@ -4,6 +4,47 @@ Newest entry at the top.
 
 ---
 
+## Step 242: buildings are easier to place (2026-12-29)
+
+Elliott, after the first online match: buildings were hard to place, "always too close to the edge or on uneven earth"; could the
+Kin flatten the land with their jumps first?
+
+- **"Too near the edge" was the joins of the planet's six faces**, which nobody can see. Nothing could stand within two grid points
+  of one; on about half the starts that took 20 to 38 % of the land round the village. A plot now goes on over a join: its cells
+  count on past the face's edge (`foldPoint`, `foldCell`, `foldDir` in `src/sim/cube.ts`, the graph's `at`, `gridToDir` for
+  drawing). Only a small patch round the eight corners of the cube, where three faces meet, is still refused
+  (`cornerShare`).
+- **Slopes:** a plot may now span 6.5 m from its lowest to its highest corner (was 3 m; `steepRangeCm`). The Kin jump it flat to its middle
+  height, and the ground round it is eased (`Buildings.banks`), so no bank is left too steep to walk. Where that would not come to rest within
+  4 points (cliffs), the plot is refused. Steeper plots take longer to level (up to about twice) and move in smaller steps.
+- **The plot under the mouse** moves to the nearest spot that fits within two steps (as the Dock's did, further), and keeps facing the
+  same way over a join. It says when the Kin will flatten a slope first.
+- **Clearer words** when a spot is refused.
+- Rivals and starting villages use the ground over a join too. Maps are laid out by the gentle-ground rule as before.
+- Trees and rocks on the banks move with the ground. The ground's redraw by a join costs half of what it did (the list of ghost points
+  is kept).
+- The rules changed: old saves end, and both players online need this version.
+
+**Tests:** @@TESTS@@
+**Speed:** not measured (cloud machine).
+**Pictures:** none in the repo; looked at in the cloud browser (`tools/look-242.mjs`).
+
+**For Elliott:** two numbers to turn if wanted: how steep (`steepRangeCm`) and how much longer a slope takes (`slopeWorkPct`), in
+`src/sim/buildings.ts`.
+
+| Time | Minutes |
+|---|---|
+| Reading, planning | 5 |
+| Coding | 5 |
+| Tests | @@T@@ |
+| Looking at it | 10 |
+| Fixing | 4 |
+| **Total** | **about @@TOTAL@@** |
+
+Slow part: the cloud browser and the full tests. The first look waited on people files that had not been copied (`npm run people`).
+
+---
+
 ## Step 239: a darker fog of war (2026-12-29)
 
 Elliott: "I'll prefer our usual fog but just darker in colour like most RTS games use." (He first asked about rolling
