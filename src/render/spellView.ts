@@ -11,7 +11,7 @@
  *    lava, smoke, ash and sparks from the crater, burning trees.
  * All effects are CPU particles in the existing fire and spirit systems (no new draw calls but the ground map).
  */
-import { BoltFx, type BoltNow } from './boltFx';
+import { BoltFx, type BoltCast, type BoltNow } from './boltFx';
 import { SpearFx, type SpearCast } from './spearFx';
 import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
 import { CallFx, type CallOrb, type Called } from './callFx';
@@ -39,7 +39,7 @@ import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_WANDERER, ROLE_EMBER, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_DRAKE, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BOLT, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_DRAKE, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -548,7 +548,13 @@ export class SpellView {
       now.push({ id: b.id, from, to, k, r: MAGIC.bolt.radiusCm / 100 });
     }
     for (const id of this.boltFrom.keys()) if (!U.bolts.some((b) => b.id === id)) this.boltFrom.delete(id);
-    this.bolts.update(dt * this.fxRate, this.d.camera, now, fireSrc);
+    const throws: BoltCast[] = [];
+    for (const u of U.list) {
+      if (u.type !== CALLER || u.order !== ORDER_CAST || u.spell !== SPELL_BOLT || u.castTick < 0) continue;
+      const palm = this.d.callers.boltHand(u.id);
+      if (palm) throws.push({ id: u.id, palm, to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_BOLT].castTicks)) });
+    }
+    this.bolts.update(dt * this.fxRate, this.d.camera, now, fireSrc, throws);
     // Sky Spear: a storm knot over each cast (with her staff tip for the arc), a strike for each new one the rules made.
     const casts: SpearCast[] = [];
     for (const u of U.list) {

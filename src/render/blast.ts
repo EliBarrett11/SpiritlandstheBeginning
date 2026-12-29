@@ -1,0 +1,95 @@
+/**
+ * Blasts on the ground (Spirit Bolt's new look): where a spell has just struck, the grass is pushed flat by the front as
+ * it passes and is burnt away in the crater until that fades, and the picture bends a little along the front (post.ts).
+ * The effect that owns a blast fills its slot each frame; the grass (groundcover.ts) and the picture read the slots.
+ * Graphics only.
+ */
+import * as THREE from 'three/webgpu';
+import * as tsl from 'three/tsl';
+import { uniform, uniformArray } from './sharedUniforms';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type N = any;
+const { Fn, If, float, fract, length, max, normalize, sin, smoothstep, vec2, vec3, vec4 } = tsl as any;
+
+export const BLASTS = 4;
+
+export interface Blast {
+  at: THREE.Vector3;
+  /** Grass gone within this (m), and how far gone, 0..1. */
+  crater: number;
+  burn: number;
+  /** The front: how far out it is now (m), how hard it pushes the grass 0..1, and how far it bends the picture (m). */
+  front: number;
+  push: number;
+  bend: number;
+}
+
+const zeros = (): THREE.Vector4[] => Array.from({ length: BLASTS }, () => new THREE.Vector4());
+const A = zeros(), B = zeros(), C = zeros();
+/** Middle (world) and crater radius; front, push, burn, bend; middle on screen (uv) and metres to uv. */
+const uA: N = uniformArray(A, 'vec4'), uB: N = uniformArray(B, 'vec4'), uC: N = uniformArray(C, 'vec4');
+/** How many are at work, on the grass and on the picture: 0 costs one comparison. */
+const uGrass: N = uniform(0), uBend: N = uniform(0);
+
+/** Half the width of the front (m), for the grass and for the picture. */
+const WIDE = 1.5, THIN = 0.8;
+
+const v = new THREE.Vector3();
+/** Hands over this frame's blasts (the newest BLASTS of them). */
+export function setBlasts(list: readonly Blast[], camera: THREE.PerspectiveCamera | THREE.Camera): void {
+  const from = Math.max(0, list.length - BLASTS);
+  let grass = 0, bend = 0;
+  for (let i = 0; i < BLASTS; i++) {
+    const b = list[from + i];
+    if (!b) {
+      A[i].set(0, 0, 0, 0);
+      B[i].set(0, 0, 0, 0);
+      C[i].set(0, 0, 0, 0);
+      continue;
+    }
+    A[i].set(b.at.x, b.at.y, b.at.z, b.crater);
+    v.copy(b.at).applyMatrix4(camera.matrixWorldInverse);
+    const far = -v.z, k = far > 0.5 ? b.bend : 0;
+    B[i].set(b.front, b.push, b.burn, k);
+    v.applyMatrix4(camera.projectionMatrix);
+    C[i].set(v.x * 0.5 + 0.5, 0.5 - v.y * 0.5, (0.5 * camera.projectionMatrix.elements[5]) / Math.max(0.5, far), camera.projectionMatrix.elements[5] / camera.projectionMatrix.elements[0]);
+    if (b.burn > 0 || b.push > 0) grass = 1;
+    if (k > 0) bend = 1;
+  }
+  uGrass.value = grass;
+  uBend.value = bend;
+}
+
+/** For a plant standing at ip (world): the way it is pushed (xyz, 0..1) and how far it is burnt away (w, 0..1). */
+export const grassBlast: (ip: N) => N = Fn(([ip]: N[]) => {
+  const out: N = vec4(0).toVar();
+  If(uGrass.greaterThan(0.5), () => {
+    // Each plant by its own chance, so the crater's edge is ragged.
+    const odd: N = fract(sin(ip.x.mul(12.99).add(ip.y.mul(78.23)).add(ip.z.mul(37.72))).mul(437.58));
+    for (let i = 0; i < BLASTS; i++) {
+      const a: N = uA.element(i), b: N = uB.element(i);
+      const off: N = ip.sub(a.xyz), d: N = length(off);
+      const push: N = smoothstep(WIDE, 0, d.sub(b.x).abs()).mul(b.y);
+      const burn: N = smoothstep(a.w, a.w.mul(0.72), d.add(odd.mul(a.w).mul(0.3))).mul(b.z);
+      out.assign(vec4(out.xyz.add(normalize(off.add(vec3(1e-4))).mul(push)), max(out.w, burn)));
+    }
+  });
+  return out;
+});
+
+/** How far to shift the picture (uv) at a point of the ground wp seen at uv. */
+export const pictureBend: (wp: N, at: N) => N = Fn(([wp, at]: N[]) => {
+  const out: N = vec2(0).toVar();
+  If(uBend.greaterThan(0.5), () => {
+    for (let i = 0; i < BLASTS; i++) {
+      const b: N = uB.element(i), c: N = uC.element(i);
+      const x: N = length(wp.sub(uA.element(i).xyz)).sub(b.x).div(THIN);
+      // In at the front's back, out at its lip, as thick air bends light.
+      const k: N = x.mul(float(1).sub(x.mul(x)).max(0).pow(2)).mul(b.w).mul(c.z);
+      const way: N = at.sub(c.xy).mul(vec2(c.w, 1));
+      out.addAssign(way.div(max(length(way), 1e-4)).mul(vec2(float(1).div(max(c.w, 0.01)), 1)).mul(k));
+    }
+  });
+  return out;
+});

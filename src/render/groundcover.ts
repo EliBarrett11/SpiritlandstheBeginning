@@ -12,6 +12,7 @@ import { grassVariation } from './terrainLod';
 import { cubeToDir, dirToFace, R, valueNoise, type FaceST, type HeightField } from './terrainMath';
 import { gustAt, uWind } from './trees';
 import { grassWave, sunShade, uHere } from './weather';
+import { grassBlast } from './blast';
 import { fixedArray, uniform } from './sharedUniforms';
 import { BIG_GROWS, BIG_PLACES, BIG_THIN, BLOCK, BLOCKS, bigPlantAt } from './bigPlants';
 
@@ -512,7 +513,9 @@ function instancePosition(end: number, windScale: number, big = false): { pos: N
   const g = positionGeometry;
   // (And those left in the highest views stand larger, or they would be specks.)
   if (big) shrink = shrink.mul(smoothstep(BIG_GROWS[0], BIG_GROWS[1], dist).mul(BIG_GROWS[2]).add(1));
-  const height = ia.y.mul(shrink);
+  // A spell's blast: burnt away in its crater, pushed flat as its front passes (blast.ts).
+  const blast: N = grassBlast(ip);
+  const height = ia.y.mul(shrink).mul(blast.w.oneMinus());
   const width = ia.z.mul(big ? shrink : shrink.mul(0.5).add(0.5));
   let p: N = ax.mul(g.x.mul(width)).add(up.mul(g.y.mul(height))).add(az.mul(g.z.mul(width)));
   // Wind: lean with the gust plus a sway, more towards the tip (y^2); a little flutter on top.
@@ -527,7 +530,9 @@ function instancePosition(end: number, windScale: number, big = false): { pos: N
   const wave = grassWave(ip, t).mul(step(15.5, ia.w)).mul(step(ia.w, float(19.5))).mul(uHere.z.mul(0.55));
   const bend = g.y.mul(g.y).mul(height).mul(ib.w).mul(windScale);
   p = p.add(wdir.mul(bend.mul(sway.add(wave)))).add(side.mul(bend.mul(flutter))).sub(up.mul(bend.mul(bend).mul(0.25).mul(sway.mul(sway))));
-  const pos = select(keep, ip.add(p), vec3(0));
+  const flat = g.y.mul(height);
+  p = p.add(blast.xyz.sub(up.mul(length(blast.xyz).mul(0.55))).mul(flat));
+  const pos = select(keep.and(blast.w.lessThan(0.97)), ip.add(p), vec3(0));
   return { pos, up, dist, az };
 }
 

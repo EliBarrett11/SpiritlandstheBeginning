@@ -13,44 +13,50 @@ export type LookValues = Record<string, number | string>;
  *  line-shaped trails, and crash down together (drawn by src/render/boltFx.ts). */
 export const BOLT_LOOK: LookValues = {
   // Release, at her free hand.
-  releaseMotes: 40, // motes thrown toward the target
-  releaseFlash: 1.5, // flash at the hand
+  releaseMotes: 24, // motes thrown toward the target
+  releaseFlash: 0.7, // flash at the hand
+  gatherRadius: 0.8, // m, how far out the threads wind in from
   // Colours.
-  coreColour: '#effffd', // white-hot heads and ribbon cores
-  trailColour: '#2fe8ff', // the cyan of the bolts, trails, sparks, shockwave and light
-  deepColour: '#0b6cff', // the trails' tails cool to this
+  coreColour: '#d8fbff', // the hottest: heads, the roots of the spikes
+  trailColour: '#00c3ee', // the cyan of the flames, sparks, cracks and light
+  deepColour: '#0446c4', // the tails cool to this
+  earthColour: '#4a3524', // clods thrown up
+  dustColour: '#5b4e3c',
+  grassColour: '#5d7a2c', // torn turf
   // Flight.
-  strands: 3, // bolts
+  strands: 3, // flames
   weaveTurns: 2.2, // turns round each other in a flight
-  weaveRadius: 0.55, // m, widest apart (mid-flight)
+  weaveRadius: 0.7, // m, widest apart (mid-flight)
   arc: 0.22, // arc height as a share of the distance
   arcMax: 7, // m, highest arc
-  headSize: 0.45, // m
-  headGlow: 4,
-  haloSize: 1.1, // m
-  haloGlow: 1,
-  ribbonWidth: 0.45, // m, each trail's glow
-  coreWidth: 0.09, // m, each trail's white-hot line
-  trailLife: 0.28, // s, trail length
-  trailGlow: 1.6,
-  sparkRate: 60, // sparks a second per bolt
+  flameGlow: 0.85, // how bright the flames are
+  ribbonWidth: 0.42, // m, half the width of a flame
+  trailLife: 0.42, // s, trail length
+  sparkRate: 45, // sparks a second per flame
   light: 40, // light it casts while flying
   lightRange: 12, // m
   // Impact.
-  flashSize: 4, // m
-  flashGlow: 8,
-  burst: 120, // spirit sparks
+  darkTime: 0.07, // s of dark before the burst
+  spikes: 13, // spikes of spirit fire
+  spikeLength: 4.2, // m, the tall one a third more
+  flashSize: 1.3, // m
+  flashGlow: 5,
+  burst: 90, // spirit sparks
   burstSpeed: 9, // m/s
-  embers: 80, // embers skidding over the ground
-  dust: 10, // puffs
-  dustSize: 1.1, // m
-  shockRadius: 1.8, // x the blast radius
-  shockTime: 0.45, // s
-  shockGlow: 3.5,
-  scorchTime: 2.5, // s the scorch glows
-  scorchGlow: 1.2,
-  impactLight: 45,
-  impactTime: 0.9, // s the impact light fades over
+  clods: 64, // clods of earth and stones
+  tufts: 34, // torn turf
+  throwSpeed: 9.5, // m/s, clods and turf
+  dust: 34, // wisps of dust
+  dustSize: 1.7, // m
+  shockRadius: 2.1, // x the blast radius
+  shockTime: 0.5, // s
+  airBend: 0.45, // m, how far the front bends the picture
+  craterSize: 5.6, // m across
+  craterTime: 10, // s till it is gone
+  coolTime: 7, // s the cracks glow
+  wisps: 14, // wisps a second off the hot crater
+  impactLight: 38,
+  impactTime: 0.8, // s the impact light fades over
   shake: 0.35, // m, the camera's thump (near)
 };
 
