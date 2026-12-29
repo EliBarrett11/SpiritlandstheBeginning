@@ -49,11 +49,21 @@ export const PEOPLE_CLIPS = [
   // Step 119 (tools/brawl.mjs): each fighter's stance, attacks and steps on guard (see brawl.ts).
   'kin-guard', 'kin-hook', 'kin-smash', 'kin-kick', 'kin-step', 'shield-guard', 'shield-cut', 'shield-sweep', 'shield-stab', 'shield-bash', 'shield-step',
   'shade-guard', 'shade-leap', 'shade-slash', 'shade-gut', 'shade-step', 'ember-guard', 'ember-hurl', 'ember-over', 'ember-sweep', 'ember-step',
-  'truth-guard', 'truth-rap', 'truth-drum', 'truth-step',
+  'truth-guard', 'truth-rap', 'truth-drum', 'truth-call', 'truth-step', 'truth-over', 'truth-rap-low', 'truth-drum-low', 'truth-hurt-high', 'truth-hurt-low', 'truth-hurt-down', 'ember-slap', 'ember-palm', 'ember-scoop', 'ember-slap-low', 'ember-palm-low', 'ember-scoop-low', 'ember-hurt-high', 'ember-hurt-low', 'ember-hurt-down',
+  // Step 207 (tools/brawl.mjs): the Kin's left and right, uppercut and blows at one on the ground; and what each blow does to them.
+  'kin-combo', 'kin-upper', 'kin-stomp', 'kin-pound', 'kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut',
+  // And the Shieldbearer against them: its blows at one on the ground, what its blade does to a Kin, what a Kin's blows do to it.
+  'shield-fire', 'shield-chop', 'shield-spike', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down', 'shade-pin', 'shade-rake', 'shade-hurt-high', 'shade-hurt-low', 'shade-hurt-down', 'kin-hurt-lift', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab',
+  // Blows brought down to a crouching Shade.
+  'kin-hook-low', 'kin-combo-low', 'kin-upper-low', 'shield-sweep-low', 'shield-stab-low', 'shield-bash-low', 'shade-slash-low', 'shade-gut-low',
+  // Under a Truthsinger's chant: knees giving, swaying to the drum, rising changed.
+  'heed-sink', 'heed-sway', 'heed-rise', 'heed-sink-shield', 'heed-sway-shield', 'heed-rise-shield', 'heed-sink-shade', 'heed-sway-shade', 'heed-rise-shade', 'heed-sink-ember', 'heed-sway-ember', 'heed-rise-ember',
+  // The Shaman's staff in a fight (woman only; callerFight.ts).
+  'spirit-guard', 'spirit-advance', 'spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-smash-low', 'spirit-sweep-low', 'spirit-thrust-low', 'spirit-kick', 'spirit-fell', 'spirit-hurt-low', 'spirit-hurt-side',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
-export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call', 'spirit-wind', 'spirit-ward', 'spirit-mountain', 'spirit-quake', 'spirit-level', 'spirit-rise', 'spirit-fever', 'spirit-hunger', 'spirit-swarm', 'spirit-veil', 'spirit-trance', 'spirit-raptor', 'spirit-war', 'spirit-host', 'spirit-step', 'spirit-gather']);
+export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call', 'spirit-wind', 'spirit-ward', 'spirit-mountain', 'spirit-quake', 'spirit-level', 'spirit-rise', 'spirit-fever', 'spirit-hunger', 'spirit-swarm', 'spirit-veil', 'spirit-trance', 'spirit-raptor', 'spirit-war', 'spirit-host', 'spirit-step', 'spirit-gather', 'spirit-guard', 'spirit-advance', 'spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-smash-low', 'spirit-sweep-low', 'spirit-thrust-low', 'spirit-kick', 'spirit-fell', 'spirit-hurt-low', 'spirit-hurt-side']);
 
 /** Step 59: the clips a sick person plays 'cough' in place of (standing idle, a warrior's stand, talking, listening). */
 export function coughsFor(clip: string): boolean {
@@ -288,7 +298,7 @@ export function frameAt(c: ClipData, t: number, hold: boolean): [number, number,
 }
 
 /** Gait clips: played by the step phase (0..1) at ground speed over the clip's own speed, so the feet don't slide. */
-export const GAITS = new Set<string>(['walk', 'brisk', 'run', 'flee', 'carry-brisk', 'carry-run', 'wade', 'dance', 'spirit-strut',
+export const GAITS = new Set<string>(['walk', 'brisk', 'run', 'flee', 'carry-brisk', 'carry-run', 'wade', 'dance', 'spirit-strut', 'spirit-advance',
   'run-b', 'run-c', 'walk-b', 'walk-c', 'brisk-b', 'brisk-c', 'shield-run', 'shield-walk', 'ember-run', 'ember-walk', 'truth-run', 'truth-walk', 'shade-run', 'shade-walk',
   'kin-step', 'shield-step', 'shade-step', 'ember-step', 'truth-step']);
 

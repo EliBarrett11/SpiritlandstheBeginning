@@ -4,6 +4,33 @@ Newest entry at the top.
 
 ---
 
+## Step 207: the combat overhaul (2026-12-29)
+
+Elliott wanted to look closely at how combat really looks, one pairing at a time, then as a whole battle, and to make it "as best quality as possible". Every pairing of Kin, Shieldbearer, Shade, Truthsinger, Emberthrower and Spiritcaller was filmed at full speed and reworked, and then a battle of 25 against 25. All of it goes live together.
+
+- **Blows:** every blow the rules land is now drawn, meets the other's body, and is answered: a flinch to the side it came from, a stagger, dust or sparks. New clips for every kind of fighter (people repo, `tools/brawl.mjs`), lower ones against a crouching Shade, others at someone on the ground. `STRIKES` and `BLOWS` in `brawl.ts`.
+- **Coming in and getting up:** fighters stop into their guard instead of on one leg, get up into it, and step back into place after a blow.
+- **Emberthrowers** strike with burning hands at close quarters; fireballs burst on the body or shield they hit; the flames go out in a fall and are lit again.
+- **Truthsingers:** those who listen sink to their knees, sway, and rise on the other side.
+- **The Spiritcaller** fights with her staff (`callerFight.ts`): lunge, sweep, kick and overhead. Before this her blows did damage and were never drawn.
+- **Held things** stay in the hand as one move fades into the next (`BoneFade`), for people near the camera.
+- **Crowds:** nobody is outlined through the others in a crowd (`clearOfOthers`), and the light of many fires together no longer turns everyone orange (`shareLight`).
+- **Faults that were live:** black rims and backs on shields (`sharedCorners`).
+- **Spreading out (a change to the rules, Elliott: "a reasonable amount ... easier to read"):** those fighting keep about 2 m from everyone but their own enemy (`Units.makeRoom`), run in opened out (`runInCm`), go to a free side of the enemy (`goRound`), and at most four strike at one enemy while the rest wait their turn (`waitTurn`). The nearest other fighter was 0.6 m away, touching; now it is usually 1.2 to 1.8 m. As fireballs catch fewer people in a spread-out army, their splash is 2.2 m (was 2 m) and a shield takes 24% off (was 30%). Numbers in `COMBAT`.
+- **Fight Viewer** (a tool): `?arena=1&duel=kin,shield` for any two fighters, `duel=battle` for two armies (`src/ui/duel.ts`).
+
+**Ends older saved matches.**
+
+**Who wins:** 16 to 32 battles for each of 30 pairings, old rules against new. Most end as they did. Shieldbearers come out a little stronger against as many Emberthrowers and against large crowds of Kin and Shades. Rivals, 45-minute matches: Hard beats Easy 24 of 24; Hard beats Normal 15 of 24 (step 206: 17 of 24).
+
+**Speed** (Elliott's PC, Ultra, 200 against 200, three runs each in turn): 56.3 fps, step 206 57.9 (measured just before the last change to the spacing rule). It was 55.2 before fighters far off were made cheaper to draw.
+
+**Tests:** the full run passes 1,303 of 1,305. The wood speed test (step 9a) misses beside the others and passes alone. The night attack test (step 157) plays one chosen map, and on map 3 the first attack now comes after its 20 minutes, so it plays map 1, where one comes at 18.5 minutes, in the dark. (Over maps 1 to 12, a first attack comes within 20 minutes on 2 maps, step 206: 3; on map 12 it comes by day, in both.) The speed tests of steps 10a and 12a (4 ms) missed when run alone on Elliott's PC, 5.0 and 5.4 ms, as they did before this step. New: `callerFight`, `crowdLook`, `fight207`, `spread207`.
+
+**Looked at:** films of all 21 pairings and of the battle, from close by and from the match's own view.
+
+---
+
 ## Step 206: a smaller, lighter Spiritcaller (2026-12-28)
 
 Elliott, on seeing her fight: "a little bit too large now, she looks like a giant ... her outfit has lost its feminine look with too many items, the shamans should show a lot of skin ... stances, walk and other animations should be more feminine and powerful, strutting and striking", and "the head pieces and mask are most important". Worked from the look approved on 2026-12-16.

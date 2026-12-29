@@ -65,6 +65,8 @@ export interface FallStart {
   speed: number;
   /** How far over the ground they are thrown from (a tower, a balloon), m. */
   high: number;
+  /** Step 207: in a long robe, which holds the legs together. */
+  robe?: boolean;
   /** -1..1 for each k. */
   rnd: (k: number) => number;
 }
@@ -90,8 +92,8 @@ export function startFall(a: PeopleAssets, sex: Sex, s: FallStart): Fall {
     to = [v3.x, v3.z];
     const far = Math.hypot(v3.x, v3.z), speed = far / T;
     const dx = far > 1e-3 ? v3.x / far : 0, dz = far > 1e-3 ? v3.z / far : -1;
-    // Hit at the chest (the legs trail), or now and then low (the legs are swept from under them).
-    const over = s.wind ? 6 * (r(1) > 0 ? 1 : -1) : (r(1) > -0.6 ? 1 : -0.7) * (1.6 + 0.35 * speed + 0.5 * r(2));
+    // Hit at the chest (the legs trail), or now and then low (the legs are swept from under them; never the Shaman's: she goes over backwards).
+    const over = s.wind ? 6 * (r(1) > 0 ? 1 : -1) : (s.scale > 1.4 ? 0.95 : r(1) > -0.6 ? 1 : -0.7) * (1.6 + 0.35 * speed + 0.5 * r(2));
     // Down again after three quarters of the throw, then sliding the rest.
     const air = T * (s.wind ? 0.95 : 0.75), up = upFor(air, 0.85 + s.high / s.scale);
     vel = [v3.x / T, s.high > 1 ? Math.max(-14, up) : Math.max(1.3, up), v3.z / T];
@@ -110,7 +112,7 @@ export function startFall(a: PeopleAssets, sex: Sex, s: FallStart): Fall {
     spin = 1.6 * r(3);
     topple = { x: Math.sin(w) * 4, z: Math.cos(w) * 4, hold: 1 + 0.5 * r(4) };
   }
-  const t = startTumble(S.rig, s.pose, vel, tip, spin, r);
+  const t = startTumble(S.rig, s.pose, vel, tip, spin, r, s.robe);
   t.topple = topple;
   return {
     t, q: s.q.clone(), feet: s.feet.clone(), at: [t.x[0], t.x[2]], to, flyS: T, led: s.why !== 'dies', acc: 0, held: false, riseT: 0,
@@ -162,7 +164,7 @@ export function stepFall(f: Fall, dt: number, state: number, left: number, speed
 const AIM: [number, number] = [0, 0];
 
 /** The pose to draw in the person's own frame (q, feet) this frame, eased into the get-up. */
-export function drawFall(f: Fall, a: PeopleAssets, sex: Sex, q: THREE.Quaternion, feet: THREE.Vector3, scale: number): Float32Array {
+export function drawFall(f: Fall, a: PeopleAssets, sex: Sex, q: THREE.Quaternion, feet: THREE.Vector3, scale: number, guard = ''): Float32Array {
   if (f.held) return f.pose;
   if (!f.moved && f.riseT <= 0 && q.equals(f.drawnQ) && feet.equals(f.drawnFeet)) return f.pose;
   f.drawnQ.copy(q);
@@ -187,10 +189,17 @@ export function drawFall(f: Fall, a: PeopleAssets, sex: Sex, q: THREE.Quaternion
     up[o + 4] += dx;
     up[o + 6] += dz;
   }
+  // Step 207: in a fight they come up into their guard, not to a stand with the arms hanging.
+  let to = up;
+  const gw = Math.min(1, Math.max(0, f.riseT / RISE_S - 0.62) / 0.36);
+  if (gw > 0 && guard && S.start[guard] !== undefined) {
+    const g = (base + S.start[guard]) * n;
+    to = risePose(S.rig, up, clipPose(data, S.cols, g, g, 0, g, g, 0, 0, G.subarray(0, n)), gw * gw * (3 - 2 * gw), H.subarray(0, n));
+  }
   const w = Math.min(1, Math.max(0, f.riseT / (RISE_S * 0.75)));
-  return risePose(S.rig, now, up, w * w * (3 - 2 * w), f.pose);
+  return risePose(S.rig, now, to, w * w * (3 - 2 * w), f.pose);
 }
-const A = new Float32Array(64 * 8), B = new Float32Array(64 * 8);
+const A = new Float32Array(64 * 8), B = new Float32Array(64 * 8), G = new Float32Array(64 * 8), H = new Float32Array(64 * 8);
 
 /** The pose between two clips as last drawn, or standing (nobody drew them last frame). */
 export function poseOf(a: PeopleAssets, sex: Sex, L: { a: string; at: number; ah: boolean; b: string; bt: number; bh: boolean; w: number } | null): Float32Array {

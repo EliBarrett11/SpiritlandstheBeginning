@@ -15,4 +15,12 @@ describe('shapes with shared corners', () => {
     const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
     expect(sharedCorners(g).attributes.position.count).toBe(24);
   });
+  it('hands on what goes by person as it is (tribe, veil), however few people there is room for', () => {
+    const g = new THREE.TorusGeometry(1, 0.1, 8, 40).toNonIndexed(), each = new THREE.InstancedBufferAttribute(new Float32Array(4), 1);
+    g.setAttribute('iVeil', each);
+    const out = sharedCorners(g);
+    expect(out.attributes.iVeil).toBe(each);
+    expect(out.attributes.position.count).toBeLessThan(g.attributes.position.count);
+    for (const k of ['position', 'normal', 'uv']) expect(Array.from(out.attributes[k].array).every(Number.isFinite), k).toBe(true);
+  });
 });

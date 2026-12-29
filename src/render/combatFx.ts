@@ -153,6 +153,16 @@ export class CombatFx {
     return out.multiplyScalar(R + this.ground(out.x, out.y, out.z) + up);
   }
 
+  /**
+   * Step 207: who a ball is about to strike, so that it bursts on their shield or chest and not through them (kin.ts):
+   * the place on them (out) and how surely (0..1); told as it is about to land, and when it has.
+   */
+  body: { at(z: THREE.Vector3, from: THREE.Vector3, tribe: number, out: THREE.Vector3): { id: number; sure: number }; coming(id: number, from: THREE.Vector3): void; hit(id: number, from: THREE.Vector3): void } | null = null;
+  /** Where each ball in the air now ends as drawn, and on whom; by its landing place in the rules. */
+  private readonly ends = new Map<readonly number[], { at: THREE.Vector3; from: THREE.Vector3; id: number; told: boolean; seen: number }>();
+  private readonly on = new THREE.Vector3();
+  private nowT = 0;
+
   /** Where a ball is at flight fraction k (0 in the palm, 1 landed): out of the palm on a low arc to the target. */
   private ballAt(b: Ball, k: number, out: THREE.Vector3): THREE.Vector3 {
     // (Asked for some 30 times a frame for one ball: the ground at both ends is looked up once.)
@@ -160,6 +170,21 @@ export class CombatFx {
       this.endsOf = b;
       this.at(b.from, 1.3, this.endA);
       this.at(b.to, 0.9, this.endZ);
+      const k = Math.max(0, Math.min(1, (this.nowT - b.t0) / Math.max(1, b.at - b.t0)));
+      if (this.body && k > 0.35 && !b.drake && !b.toCm) {
+        const who = this.body.at(this.endZ, this.endA, b.tribe, this.on), near = Math.max(0, Math.min(1, (k - 0.35) / 0.5));
+        const w = who.sure * near * near * (3 - 2 * near);
+        if (w > 0) this.endZ.lerp(this.on, w);
+        let e = this.ends.get(b.to);
+        if (!e) this.ends.set(b.to, (e = { at: new THREE.Vector3(), from: this.endA.clone(), id: 0, told: false, seen: 0 }));
+        e.at.copy(this.endZ);
+        e.id = who.sure > 0.6 ? who.id : 0;
+        e.seen = this.clock;
+        if (!e.told && e.id && (b.at - this.nowT) * 0.1 < 0.22) {
+          e.told = true;
+          this.body.coming(e.id, e.from);
+        }
+      }
     }
     const a = this.v1.copy(this.endA);
     const z = this.v2.copy(this.endZ);
@@ -179,6 +204,7 @@ export class CombatFx {
     const L = BALL_LOOK;
     const T = tick + alpha;
     this.clock += dt;
+    this.nowT = T;
     this.q.copy(camera.quaternion);
     const cam = camera.position;
     let nf = 1, ng = 1;
@@ -272,10 +298,18 @@ export class CombatFx {
       if (im.at <= this.lastImpact) continue;
       this.fire.blaze(this.at(im.p, 0, new THREE.Vector3()), L.groundFireS, L.groundFireSize);
       if (im.breath) continue;
+      const on = this.ends.get(im.p);
+      if (on?.id) {
+        this.fire.burst(on.at, false);
+        this.flashes.push({ at: on.at.clone(), t: this.clock });
+        this.body?.hit(on.id, on.from);
+        continue;
+      }
       this.fire.burst(this.at(im.p, 0.15, new THREE.Vector3()));
       this.flashes.push({ at: this.at(im.p, 0.4, new THREE.Vector3()), t: this.clock });
     }
     if (impacts.length) this.lastImpact = Math.max(this.lastImpact, impacts[impacts.length - 1].at);
+    for (const [k, e] of this.ends) if (this.clock - e.seen > 2) this.ends.delete(k);
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const fl = this.flashes[i];
       const age = (this.clock - fl.t) / L.flashS;

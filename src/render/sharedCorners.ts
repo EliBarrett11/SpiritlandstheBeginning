@@ -12,7 +12,10 @@ export function sharedCorners(g: THREE.BufferGeometry): THREE.BufferGeometry {
   if (g.index) return g;
   const had = done.get(g);
   if (had) return had;
-  const names = Object.keys(g.attributes);
+  // (What goes by person, not by corner, such as the tribe and the veil, is handed on as it is: read by corner it ran out,
+  // and the shields and grips were drawn black.)
+  const each = Object.keys(g.attributes).filter((k) => (g.attributes[k] as THREE.InstancedBufferAttribute).isInstancedBufferAttribute);
+  const names = Object.keys(g.attributes).filter((k) => !each.includes(k));
   const attrs = names.map((k) => g.attributes[k] as THREE.BufferAttribute);
   if (attrs.some((a) => !a.isBufferAttribute || !(a.array instanceof Float32Array))) return g;
   const n = attrs[0].count;
@@ -58,6 +61,7 @@ export function sharedCorners(g: THREE.BufferGeometry): THREE.BufferGeometry {
     for (let v = 0; v < kept; v++) for (let c = 0; c < s; c++) to[v * s + c] = from[first[v] * s + c];
     out.setAttribute(names[k], new THREE.BufferAttribute(to, s, a.normalized));
   });
+  for (const k of each) out.setAttribute(k, g.attributes[k]);
   out.setIndex(new THREE.BufferAttribute(kept > 65535 ? index : Uint16Array.from(index), 1));
   out.boundingSphere = g.boundingSphere;
   out.boundingBox = g.boundingBox;

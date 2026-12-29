@@ -20,6 +20,45 @@ const NEAR_M = 2.4;
 const HALF_W = 0.75;
 const TALL = 2.15;
 
+/**
+ * Step 207: who among a crowd is covered by someone else in it. For each person (x, y, z, size), how much of their line
+ * is left: 0 where another stands well in front of them on the screen, 1 where nobody does, between the two at the edge.
+ * Without this a battle seen from the side was scribbled over with the lines of everyone behind the front rank.
+ */
+export function clearOfOthers(p: Float32Array, n: number, eye: { x: number; y: number; z: number }, out: Float32Array): void {
+  out.fill(1, 0, n);
+  if (n < 2) return;
+  let fx = 0, fy = 0, fz = 0;
+  for (let i = 0; i < n; i++) { fx += p[i * 4] - eye.x; fy += p[i * 4 + 1] - eye.y; fz += p[i * 4 + 2] - eye.z; }
+  const f = Math.hypot(fx, fy, fz) || 1; fx /= f; fy /= f; fz /= f;
+  // The screen's sideways and upward ways (up: away from the planet's middle).
+  let rx = fy * eye.z - fz * eye.y, ry = fz * eye.x - fx * eye.z, rz = fx * eye.y - fy * eye.x;
+  const r = Math.hypot(rx, ry, rz);
+  if (r < 1e-6) return;
+  rx /= r; ry /= r; rz /= r;
+  const hx = ry * fz - rz * fy, hy = rz * fx - rx * fz, hz = rx * fy - ry * fx;
+  const U = new Float32Array(n), V = new Float32Array(n), D = new Float32Array(n), cells = new Map<number, number[]>();
+  // Cells about a person wide at the crowd's middle distance; each person is put in every cell they cover.
+  const cell = 2.5 / (f / n), key = (a: number, b: number): number => a * 65536 + b;
+  for (let i = 0; i < n; i++) {
+    const x = p[i * 4], y = p[i * 4 + 1], z = p[i * 4 + 2], m = Math.hypot(x, y, z) || 1, k = 1 + (0.9 * p[i * 4 + 3]) / m;
+    const dx = x * k - eye.x, dy = y * k - eye.y, dz = z * k - eye.z, d = (D[i] = dx * fx + dy * fy + dz * fz);
+    if (d < 0.5) { D[i] = 0; continue; }
+    U[i] = (dx * rx + dy * ry + dz * rz) / d; V[i] = (dx * hx + dy * hy + dz * hz) / d;
+    const w = (1.1 * p[i * 4 + 3]) / d, h = (1.9 * p[i * 4 + 3]) / d;
+    const a0 = Math.floor((U[i] - w) / cell), a1 = Math.min(a0 + 12, Math.floor((U[i] + w) / cell)), b0 = Math.floor((V[i] - h) / cell), b1 = Math.min(b0 + 12, Math.floor((V[i] + h) / cell));
+    for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) { const g = key(a, b), l = cells.get(g); if (l) l.push(i); else cells.set(g, [i]); }
+  }
+  for (let i = 0; i < n; i++) {
+    if (!D[i]) continue;
+    for (const j of cells.get(key(Math.floor(U[i] / cell), Math.floor(V[i] / cell))) ?? []) {
+      if (j === i || D[i] - D[j] < 1.2) continue;
+      const s = p[j * 4 + 3], q = Math.max((Math.abs(U[i] - U[j]) * D[j]) / (1.1 * s), (Math.abs(V[i] - V[j]) * D[j]) / (1.9 * s));
+      out[i] = Math.min(out[i], Math.max(0, Math.min(1, (q - 0.75) / 0.25)));
+    }
+  }
+}
+
 export class SeeThrough {
   readonly mesh: THREE.Mesh;
   enabled = true;
@@ -38,6 +77,7 @@ export class SeeThrough {
   });
   private readonly plain = new THREE.Color(0.8, 0.76, 0.66);
   private n = 0;
+  private readonly clear = new Float32Array(CAP);
   private readonly eye = new THREE.Vector3();
   /**
    * The same figures with nothing in front of them: the post chain draws these to a small picture of their own and lays
@@ -127,6 +167,9 @@ export class SeeThrough {
     this.geom.instanceCount = this.n;
     this.over.visible = this.mesh.visible = this.enabled && this.n > 0;
     if (!this.mesh.visible) return;
+    clearOfOthers(this.a.array as Float32Array, this.n, this.eye, this.clear);
+    const b = this.b.array as Float32Array;
+    for (let i = 0; i < this.n; i++) b[i * 4 + 3] *= this.clear[i];
     for (const x of [this.a, this.b]) {
       x.clearUpdateRanges();
       x.addUpdateRange(0, this.n * 4);

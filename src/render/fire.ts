@@ -11,7 +11,7 @@ import type { FireSource } from './fireLight';
 import { farBoost } from './farFx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { instanceColor, length, smoothstep, uv: uvNode, float } = tsl as any;
+const { instanceColor, length, smoothstep, uv: uvNode, float, attribute, mx_noise_float, vec3, mix } = tsl as any;
 
 interface Bit {
   x: THREE.Vector3;
@@ -25,6 +25,8 @@ interface Bit {
   c1: THREE.Color;
   up: number;
   drag: number;
+  /** Step 207: a fire's smoke: broken at the edges and thinning out as it rises (its own pattern, 0 to 1). Others: a soft disc. */
+  wisp?: number;
 }
 
 interface Ball {
@@ -54,14 +56,27 @@ class Particles {
   private readonly s = new THREE.Vector3();
   private readonly c = new THREE.Color();
   private readonly q = new THREE.Quaternion();
+  /** Smoke only: how thick each puff is now, and its pattern (0 for a plain disc). */
+  private readonly thin: THREE.InstancedBufferAttribute | null = null;
   constructor(readonly max: number, additive: boolean, name: string) {
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide });
     const d = length(uvNode().sub(0.5)).mul(2);
     mat.colorNode = instanceColor;
-    mat.opacityNode = additive ? smoothstep(1, 0.0, d).pow(1.8) : smoothstep(1, 0.2, d).mul(float(0.55));
+    const geo = new THREE.PlaneGeometry(1, 1);
+    if (additive) mat.opacityNode = smoothstep(1, 0.0, d).pow(1.8);
+    else {
+      this.thin = new THREE.InstancedBufferAttribute(new Float32Array(max * 2).fill(0), 2);
+      this.thin.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aThin', this.thin);
+      const thin = attribute('aThin', 'vec2');
+      const at = vec3(uvNode().mul(2.6), thin.y.mul(37));
+      const n = mx_noise_float(at).mul(0.65).add(mx_noise_float(at.mul(2.3)).mul(0.35));
+      const torn = smoothstep(0.0, 0.75, float(1.12).sub(d).add(n.mul(0.9))).mul(smoothstep(1, 0.7, d));
+      mat.opacityNode = mix(smoothstep(1, 0.2, d), torn, thin.y.greaterThan(0).select(float(1), float(0))).mul(thin.x);
+    }
     mat.name = name;
     mat.fog = true;
-    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, max);
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
     this.mesh.frustumCulled = false;
     // Never zero instances (the pipeline would build the first time one appears: a hitch).
     this.mesh.count = 1;
@@ -91,17 +106,43 @@ class Particles {
       const k = b.age / b.life;
       const env = smoke ? Math.min(1, k * 4) * (1 - k) : Math.min(1, k * 10) * (1 - k) ** 1.2;
       // Step 17e: bigger far away (farFx.ts), so fire and smoke read from the planet view.
-      const sz = (b.size + b.grow * b.age) * (smoke ? Math.min(1, (1 - k) * 3) : 1) * farBoost(camera.position, b.x);
+      const sz = (b.size + b.grow * b.age) * (smoke && !b.wisp ? Math.min(1, (1 - k) * 3) : 1) * farBoost(camera.position, b.x);
       this.m.compose(b.x, this.q, this.s.set(sz, sz, sz));
       this.mesh.setMatrixAt(n, this.m);
       this.c.copy(b.c0).lerp(b.c1, k).multiplyScalar(smoke ? 1 : env);
       this.mesh.setColorAt(n, this.c);
+      this.thin?.setXY(n, b.wisp ? 0.7 * Math.min(1, k * 7) * (1 - k) ** 1.2 : 0.55, b.wisp ?? 0);
       n++;
     }
     this.mesh.count = n;
+    if (this.thin) this.thin.needsUpdate = true;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
+}
+
+/**
+ * Step 207: fires burning close together share their light. One lights a fight as it always did; five or six in one
+ * battle no longer add up until everyone there is plain orange. From: the first of the list that belongs to this.
+ */
+export function shareLight(out: FireSource[], from: number): void {
+  const n = out.length - from;
+  let all = 0;
+  for (let i = 0; i < n; i++) all += out[from + i].r;
+  if (all <= 22) return;
+  const near = new Float32Array(n);
+  for (let i = 0; i < n; i++) near[i] += out[from + i].r;
+  for (let i = 0; i < n; i++) {
+    const a = out[from + i];
+    for (let j = i + 1; j < n; j++) {
+      const b = out[from + j], x = a.x - b.x, y = a.y - b.y, z = a.z - b.z, m = Math.max(a.range, b.range), q = (x * x + y * y + z * z) / (m * m);
+      if (q >= 1) continue;
+      near[i] += b.r * (1 - q);
+      near[j] += a.r * (1 - q);
+    }
+  }
+  // (Up to 22 together, one ground fire, nothing changes; beyond that the whole grows by its fourth root.)
+  for (let i = 0; i < n; i++) if (near[i] > 22) { const k = Math.pow(22 / near[i], 0.75), a = out[from + i]; a.r *= k; a.g *= k; a.b *= k; }
 }
 
 export class FireFx {
@@ -131,7 +172,7 @@ export class FireFx {
   }
 
   private smokePuff(x: THREE.Vector3, size: number, life: number): void {
-    this.smoke.add({ x: x.clone(), v: this.rnd(0.3).clone(), age: 0, life, size, grow: size * 1.4, c0: SMOKE0, c1: SMOKE1, up: 0.9, drag: 1.2 });
+    this.smoke.add({ x: x.clone(), v: this.rnd(0.3).clone(), age: 0, life, size, grow: size * 1.4, c0: SMOKE0, c1: SMOKE1, up: 0.9, drag: 1.2, wisp: 0.05 + 0.95 * Math.random() });
   }
 
   /** Step 8: palms burning since the last update (for the light list). */
@@ -141,6 +182,7 @@ export class FireFx {
   /** Step 8: this frame's fire lights: burning palms, fireballs in flight, ground fires. */
   lights(out: FireSource[]): void {
     let k = 0;
+    const from = out.length;
     for (const p of this.lastPalms) out.push({ x: p.at.x, y: p.at.y, z: p.at.z, r: 3.2 * p.s, g: 1.3 * p.s, b: 0.35 * p.s, range: 5, flicker: 0.35, seed: k++ * 1.7 });
     for (const b of this.balls) out.push({ x: b.x.x, y: b.x.y, z: b.x.z, r: 14, g: 5.5, b: 1.4, range: 9, flicker: 0.25, seed: k++ * 1.7 });
     for (const z of this.blazes) {
@@ -148,6 +190,7 @@ export class FireFx {
       const up = this.t.copy(z.at).normalize();
       out.push({ x: z.at.x + up.x * 0.6, y: z.at.y + up.y * 0.6, z: z.at.z + up.z * 0.6, r: 22 * s, g: 8.5 * s, b: 2.2 * s, range: 11, flicker: 0.4, seed: k++ * 1.7 });
     }
+    shareLight(out, from);
   }
 
   /** Flames in a palm this frame (strength 0..1; dt for the rate). */
@@ -224,8 +267,8 @@ export class FireFx {
     for (let i = 0; i < n; i++) this.flame(this.t.copy(at).add(this.rnd(spread * 2)), this.rnd(0.3), size * (0.6 + Math.random() * 0.6), 0.4 + Math.random() * 0.4, 1.8);
   }
 
-  /** A burst where a fireball lands. */
-  burst(at: THREE.Vector3): void {
+  /** A burst where a fireball lands (ground: and a short fire there). */
+  burst(at: THREE.Vector3, ground = true): void {
     const up = at.clone().normalize();
     for (let i = 0; i < 46; i++) {
       const v = this.rnd(7).clone().addScaledVector(up, 2 + Math.random() * 3);
@@ -235,9 +278,9 @@ export class FireFx {
       const v = this.rnd(9).clone().addScaledVector(up, 3 + Math.random() * 4);
       this.flames.add({ x: at.clone(), v, age: 0, life: 0.9 + Math.random() * 0.8, size: 0.025, grow: 0, c0: EMBER, c1: DEEP, up: -6, drag: 0.6 });
     }
-    for (let i = 0; i < 10; i++) this.smokePuff(at.clone().add(this.rnd(0.8)).addScaledVector(up, 0.4), 0.4, 2.5 + Math.random() * 1.5);
+    for (let i = 0; i < 9; i++) this.smokePuff(at.clone().add(this.rnd(1.3)).addScaledVector(up, 0.3 + Math.random() * 0.5), 0.3 + Math.random() * 0.25, 1.6 + Math.random() * 1.4);
     // A short fire where it landed.
-    this.blaze(at, 2.5, 0.6);
+    if (ground) this.blaze(at, 2.5, 0.6);
   }
 
   update(dt: number, camera: THREE.Camera): void {

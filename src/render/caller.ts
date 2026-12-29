@@ -12,7 +12,7 @@ import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, halfToFloat, skeleton, type KinAnim, type Q4, type Skeleton, type V3 } from './kinPose';
 import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
-import { ALIVE, DEAD, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, type Unit } from '../sim/units';
+import { ALIVE, DEAD, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_ATTACK, type Unit } from '../sim/units';
 import { HALL_RULES } from '../sim/hall';
 import { SPHERE_UNITS } from '../sim/cube';
 import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_DRAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
@@ -24,6 +24,7 @@ import { AURA_LIGHT, SpiritAura } from './spiritAura';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import { drawFall, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
 import { seedU } from './kinLook';
+import { fightClip, newCallerFight, stepClocks, stepRoom, strikeBone, struckStaff, swingStaff, type CallerFight, type Fighter, type Fighters } from './callerFight';
 import type { SpiritStaffs } from './staff';
 
 /** 14e: she walks at the one unit speed (3.3 m/s); her walk plays at most this fast (x its natural pace) so it stays a
@@ -313,6 +314,8 @@ interface Caller {
   cutT: number;
   /** Her weight (stride.ts), the slope under her, where her head turns (and toward what, until when), the staff at the last cut. */
   body: Lean; speedWas: number; slope: { x: number; z: number; drop: number }; look3: { x: number; y: number; z: number };
+  /** Step 207: how she fights now (callerFight.ts), and how long the last cut's fade lasts (s). */
+  fight: CallerFight; cutS: number;
   fadeS: number; staffWas: THREE.Matrix4 | null; staffAt: THREE.Matrix4 | null; aura: number;
 }
 
@@ -382,7 +385,11 @@ class SpiritFx {
 
 export interface CallerStats { callers: number; drawn: number; far: number; poseMs: number; lightMs: number; particles: number; lightsOn: number; triangles: number }
 
-export class CallerView {
+export class CallerView implements Fighters {
+  /** Step 207: everyone she may fight (kin.ts), as last drawn. */
+  foes: Fighters | null = null;
+  /** Tools (Fight Viewer): one of her clips held at a time (s). */
+  held: { id: number; clip: PeopleClip; t: number } | null = null;
   readonly group = new THREE.Group();
   /** Step 22: the Spiritcaller under the cursor (her id; -1 none), outlined. */
   hoverId = -1;
@@ -523,16 +530,22 @@ export class CallerView {
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : mountainCast(c) ? 'cast-mountain' : quakeCast(c) ? 'cast-quake' : levelCast(c) ? 'cast-level' : riseCast(c) ? 'cast-rise' : feverCast(c) ? 'cast-fever' : hungerCast(c) ? 'cast-hunger' : swarmCast(c) ? 'cast-swarm' : veilCast(c) ? 'cast-veil' : tranceCast(c) ? 'cast-trance' : drakeCast(c) ? 'cast-drake' : warCast(c) ? 'cast-war' : hostCast(c) ? 'cast-host' : stepCast(c) ? 'cast-step' : gatherCast(c) ? 'cast-gather' : c.act?.name ?? null }, tribe);
+      let clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : mountainCast(c) ? 'cast-mountain' : quakeCast(c) ? 'cast-quake' : levelCast(c) ? 'cast-level' : riseCast(c) ? 'cast-rise' : feverCast(c) ? 'cast-fever' : hungerCast(c) ? 'cast-hunger' : swarmCast(c) ? 'cast-swarm' : veilCast(c) ? 'cast-veil' : tranceCast(c) ? 'cast-trance' : drakeCast(c) ? 'cast-drake' : warCast(c) ? 'cast-war' : hostCast(c) ? 'cast-host' : stepCast(c) ? 'cast-step' : gatherCast(c) ? 'cast-gather' : c.act?.name ?? null }, tribe);
+      const o = c.fight.foe ? this.foe(c.fight.foe) : null, F2 = st === 'alive' && !c.act && !c.fall && !c.wading ? fightClip(c.fight, c.speed, o ? o.feet.distanceTo(c.feet) : 99) : null;
+      if (F2) clip = F2;
+      const hold = this.held?.id === c.id ? this.held : null;
+      if (hold) clip = hold.clip;
+      const again = F2 !== null && clip === c.pc && (clip === c.fight.hurt ? c.fight.hurtT : clip === c.fight.as ? c.fight.t : 1) < c.ph - 0.2;
+      if (again) { c.cutT = 0; c.cutS = 0.12; c.staffWas = c.staffAt?.clone() ?? null; }
       if (clip !== c.pc) {
         // Changed again before the last change was over: the bone pass carries the pose on from where it was (dead blending).
-        if (c.prev && c.prevW > 0.02 && !c.fall) { c.prev = null; c.prevW = 0; c.cutT = 0; c.staffWas = c.staffAt?.clone() ?? null; }
+        if (c.prev && c.prevW > 0.02 && !c.fall) { c.prev = null; c.prevW = 0; c.cutT = 0; c.cutS = F2 ? 0.16 : CUT_S; c.staffWas = c.staffAt?.clone() ?? null; }
         else {
           if (!c.fall) c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
           c.prevW = 1;
         }
         // Quick into her quick casts, unhurried everywhere else.
-        c.fadeS = clip === 'punch' ? 0.16 : clip === 'lift' || clip === 'spirit-ward' ? 0.24 : clip === 'spirit-boss' ? 0.6 : 0.42;
+        c.fadeS = F2 ? (clip === c.fight.hurt ? 0.08 : clip === c.fight.as ? 0.14 : 0.3) : clip === 'punch' ? 0.16 : clip === 'lift' || clip === 'spirit-ward' ? 0.24 : clip === 'spirit-boss' ? 0.6 : 0.42;
         c.pc = clip;
         c.ph = 0;
       }
@@ -542,6 +555,7 @@ export class CallerView {
       // Time in her clip: falls from the fall, gaits by the step (no foot slide), casts and prayer from the action.
       if (st !== 'alive') { c.ph = c.fallT; c.pHold = true; }
       else if (GAITS.has(clip)) { c.ph += Math.min(CALLER_MAX_RATE * dt, (dt * c.speed) / Math.max(0.1, C.speed * SPIRIT_SCALE)); c.pHold = false; }
+      else if (F2 && (clip === c.fight.as || clip === c.fight.hurt)) { c.ph = clip === c.fight.as ? c.fight.t : c.fight.hurtT; c.pHold = true; }
       else if (clip === 'point') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = true; }
       // Spirit Bolt: the left jab of the punch clip, quick (reaches out by BOLT_CUE) and held out until the act ends.
       else if (clip === 'punch') { c.ph = Math.min(BOLT_REACH, (c.act ? c.act.t : 1) * (BOLT_REACH / BOLT_CUE)); c.pHold = true; }
@@ -552,6 +566,7 @@ export class CallerView {
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
       if (GAITS.has(clip)) c.ph %= clipSeconds(C);
+      if (hold) { c.ph = hold.t; c.pHold = true; }
       c.prevW = Math.max(0, c.prevW - dt / c.fadeS);
       if (c.prevW <= 0) c.prev = null;
       const A = c.prev ?? { clip, t: c.ph, hold: c.pHold };
@@ -561,11 +576,11 @@ export class CallerView {
       // Whirlwind (step 29): she spins once on the spot (the clip holds her arms out for it).
       const q = this.leaning(c, this.basisQuat(c, windCast(c) && c.act ? windSpin(c.act.t) : 0), dt);
       // Step 188: her ragdoll's pose in place of the clips.
-      const body = c.fall && !V.bodiesFull ? drawFall(c.fall, V.a, 'woman', q, c.feet, SPIRIT_SCALE) : undefined;
+      const body = c.fall && !V.bodiesFull ? drawFall(c.fall, V.a, 'woman', q, c.feet, SPIRIT_SCALE, c.fight.foe || c.fight.guard > 0 ? 'spirit-guard' : '') : undefined;
       c.drawnM = c.feet.length() - R;
       c.lastPose = { a: A.clip, at: A.t, ah: A.hold, b: clip, bt: c.ph, bh: c.pHold, w };
       const dist = cam ? c.feet.distanceTo(cam.position) : 0;
-      const slot = V.slot('woman', S.start[A.clip] + a0, S.start[A.clip] + a1, fa, S.start[clip] + b0, S.start[clip] + b1, fb, w, { id: c.id, since: c.cutT, dur: body ? 0.08 : CUT_S, switched: c.cutT === 0 }, body ? undefined : this.lookAt(c, q, clip, dt), body ? undefined : this.footing(c, dist, V, A.clip, a0, clip, b0, w, dt), body);
+      const slot = V.slot('woman', S.start[A.clip] + a0, S.start[A.clip] + a1, fa, S.start[clip] + b0, S.start[clip] + b1, fb, w, { id: c.id, since: c.cutT, dur: body ? 0.08 : c.cutS, switched: c.cutT === 0 }, body ? undefined : this.lookAt(c, q, clip, dt), body ? undefined : this.footing(c, dist, V, A.clip, a0, clip, b0, w, dt), body);
       const seen = !cam || this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(c.feet).addScaledVector(c.dir, SPIRIT_TOP * 0.5), c.fall ? (c.wind && c.ust === FLYING ? 9 : 5) : 2.9));
       const step = this.stepping.get(c.id);
       const it: PeopleItem = {
@@ -581,7 +596,7 @@ export class CallerView {
       if (held) {
         // Through a cut the staff goes from where it was with the hand that holds it.
         const to = c.staffAt = (c.staffAt ?? new THREE.Matrix4()).compose(c.feet, q, ONE3).invert().multiply(held);
-        if (c.staffWas && c.cutT < CUT_S) { mixFrames(c.staffWas, to, smoother(c.cutT / CUT_S), to); held.compose(c.feet, q, ONE3).multiply(to); } else c.staffWas = null;
+        if (c.staffWas && c.cutT < c.cutS) { mixFrames(c.staffWas, to, smoother(c.cutT / c.cutS), to); held.compose(c.feet, q, ONE3).multiply(to); } else c.staffWas = null;
       }
       this.presence(c, it, V, tribe, dist, step?.there ?? 1);
       if (held && (step?.there ?? 1) > 0.5) {
@@ -753,6 +768,58 @@ export class CallerView {
     } else c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z));
   }
 
+  // ---------------------------------------------------------------- step 207: her fights
+  private foe(id: number): Fighter | null { return id ? this.foes?.fighter(id) ?? this.fighter(id) : null; }
+  fighter(id: number): Fighter | null {
+    const c = this.callers.get(id);
+    if (!c) return null;
+    const pose = c.ust === DEAD || c.ust === DROWNED || c.ust === FLYING ? 'gone' : c.fall && c.fall.riseT > 0.2 ? 'rising' : c.fall || c.ust !== ALIVE ? 'lying' : 'up';
+    return { id, dir: c.dir, feet: c.feet, head: c.head, blow: c.fight.last ?? '', pose, tall: true };
+  }
+  boneOf(id: number, bone: string, out: THREE.Vector3): boolean {
+    const c = this.callers.get(id), a = this.people?.a;
+    if (!c || !a) return false;
+    const S = a.sexes.woman, k = S.rig.at[bone] * 8 + 4;
+    if (c.fall) { out.set(c.fall.pose[k], c.fall.pose[k + 1], c.fall.pose[k + 2]).multiplyScalar(SPIRIT_SCALE).applyQuaternion(c.fall.drawnQ).add(c.fall.drawnFeet); return true; }
+    const L = c.lastPose, data = a.boneTex.image.data as Float32Array;
+    if (!L) { out.copy(c.feet).addScaledVector(c.dir, 1.5); return true; }
+    out.set(0, 0, 0);
+    for (const [clip, t, hold, w] of [[L.a, L.at, L.ah, 1 - L.w], [L.b, L.bt, L.bh, L.w]] as const) {
+      const [f0, f1, f] = frameAt(S.file.clips[clip], t, hold);
+      for (const [r, x] of [[f0, w * (1 - f)], [f1, w * f]] as const) {
+        const o = (a.rowBase.woman + S.start[clip] + r) * S.cols * 8 + k;
+        out.x += data[o] * x; out.y += data[o + 1] * x; out.z += data[o + 2] * x;
+      }
+    }
+    out.multiplyScalar(SPIRIT_SCALE).applyQuaternion(this.basisQuat(c)).add(c.feet);
+    return true;
+  }
+  /** Tools (Fight Viewer): her blow drawn now. */
+  blowDrawn(id: number): string { return this.callers.get(id)?.fight.as ?? ''; }
+  /** A blow has landed on her: she gives to it (away: from the one who struck, on the ground). */
+  struck(id: number, blow: string, away: THREE.Vector3): void {
+    const c = this.callers.get(id);
+    if (!c || c.ust !== ALIVE || c.fall || c.act) return;
+    if (!struckStaff(c.fight, blow)) {
+      // (Half-way through her own blow: only her weight shows it.)
+      const left = this.sideV.crossVectors(c.dir, c.head);
+      c.body.vx += away.dot(c.head) * 0.5; c.body.vy += away.dot(left) * 0.5;
+    }
+  }
+  private fighting(c: Caller, dt: number): void {
+    const f = c.fight, up = c.ust === ALIVE && !c.fall;
+    stepClocks(f, dt, up || (c.ust === ALIVE && !!c.fall && c.fall.riseT > 0));
+    if (!up) { f.stepIn = f.room = f.stepTo = 0; return; }
+    const o = this.foe(f.foe), bone = strikeBone(f);
+    const at = o && o.pose !== 'gone' && o.pose !== 'lying' ? this.v.copy(o.feet).sub(c.feet).dot(c.head) : 0;
+    const hit = o && bone && (this.foes?.boneOf(o.id, bone, this.v) || this.boneOf(o.id, bone, this.v)) ? this.v.sub(c.feet).dot(c.head) : null;
+    const by = stepRoom(f, dt, at, hit, SPIRIT_SCALE);
+    if (Math.abs(by) < 1e-3 || this.perched.has(c.id)) return;
+    c.feet.addScaledVector(c.head, by);
+    const l = 1 / c.feet.length();
+    c.feet.multiplyScalar(l * (R + this.ground(c.feet.x * l, c.feet.y * l, c.feet.z * l)));
+  }
+
   /** Step 188: thrown, killed or shaken off her feet she falls as everyone does (fall.ts), and gets up where she came to rest. */
   private falling(c: Caller, dt: number): void {
     c.cutT += dt;
@@ -760,13 +827,17 @@ export class CallerView {
     if (c.wantFall) {
       const why = c.wantFall, g = c.feet.length() - R, high = why === 'thrown' && c.lastPose && c.drawnM - g > 1 ? c.drawnM - g : 0;
       c.wantFall = null;
+      c.cutS = CUT_S;
       c.fall = startFall(a, 'woman', {
         why, pose: c.fall?.pose ?? poseOf(a, 'woman', c.lastPose), q: this.basisQuat(c), feet: c.dir.clone().multiplyScalar(R + g + high), scale: SPIRIT_SCALE,
         land: c.land, flyS: c.flyS, wind: c.wind, front: c.front, speed: c.speed, high, rnd: (k) => seedU((c.id * 2654435761 + this.frameNo * 40503) >>> 0, k) * 2 - 1,
       });
       c.cutT = 0;
     }
-    if (c.fall && !stepFall(c.fall, dt, c.ust, c.stateT / 10, c.speed, c.feet, SPIRIT_SCALE, ground, true)) {
+    // (Up, and swinging already: straight into the blow.)
+    const swings = c.ust === ALIVE && c.fight.as !== null && c.fight.t > 0.05;
+    if (c.fall && (!stepFall(c.fall, dt, c.ust, c.stateT / 10, c.speed, c.feet, SPIRIT_SCALE, ground, true) || swings)) {
+      c.cutS = swings ? 0.18 : CUT_S;
       c.fall = null;
       c.prev = null;
       c.cutT = 0;
@@ -818,6 +889,13 @@ export class CallerView {
       if (hallPraying && c.act?.name !== 'prayer' && this.clip.prayer) this.play(u.id, 'prayer');
       else if (!hallPraying && c.act?.name === 'prayer') { this.crossFrom(c); c.act = null; }
       c.seen = this.frameNo;
+      const f = c.fight;
+      f.foe = u.state === ALIVE && u.order === ORDER_ATTACK ? u.foeU : 0;
+      if (u.swing !== f.swing) {
+        f.swing = u.swing;
+        const ago = (tick - u.swing + alpha) * 0.1;
+        if (u.swing >= 0 && ago < 1 && u.state === ALIVE && (u.foeU || u.foeB)) swingStaff(f, u.id, u.swing, ago, u.swingKind === 2, this.foe(u.foeU));
+      }
       this.place(c, alpha, dt);
     }
     for (const [id, c] of this.callers) if (c.seen !== this.frameNo && id >= 0) this.callers.delete(id);
@@ -844,6 +922,7 @@ export class CallerView {
       for (const c of list) {
         this.placeFeet(c);
         this.animate(c, dt);
+        this.fighting(c, dt);
         this.falling(c, dt);
       }
       const tL = performance.now();
@@ -922,7 +1001,7 @@ export class CallerView {
       glow: 0.2, inlay: 0, yawOff: 0, look: { yaw: 0, pitch: 0 }, light: 0, crystal: new THREE.Vector3(), palm: new THREE.Vector3(), seen: 0,
       wading: false, pc: 'spirit-stand', ph: 0, pHold: false, prev: null, prevW: 0,
       body: newLean(), speedWas: 0, slope: { x: 0, z: 0, drop: 0 }, look3: { x: 0, y: 0, z: 0 }, fadeS: 0.4, staffWas: null, staffAt: null, aura: 0,
-      fall: null, wantFall: null, land: d.clone(), flyS: 0, wind: false, front: false, drawnM: 0, lastPose: null, cutT: 1e3,
+      fall: null, wantFall: null, land: d.clone(), flyS: 0, wind: false, front: false, drawnM: 0, lastPose: null, cutT: 1e3, fight: newCallerFight(), cutS: CUT_S,
     };
   }
 

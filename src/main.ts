@@ -27,6 +27,7 @@ import { LAND, SPELL_NAMES, SPELLS } from './sim/spells';
 import { SpellTestRange } from './ui/spellTest';
 import { SpellShop } from './ui/spellShop';
 import { Arena } from './ui/arena';
+import { Duel } from './ui/duel';
 import { WeatherTest } from './ui/weatherTest';
 import { ASH_DUST, DUST, setFronts, uDust, uGreySky, uHere, uHighCloud, uMood, uOvercast } from './render/weather';
 import { StormView } from './render/stormFx';
@@ -755,6 +756,8 @@ async function boot(): Promise<void> {
     const staffs = new SpiritStaffs(await staffTextures());
     scene.add(staffs.group);
     callers.setPeople(people, staffs);
+    callers.foes = kin;
+    kin.shamans = callers;
     kin.morePeople = (v) => { if (spiritShow.people) callers.drawPeople(v); };
     spiritShow.staffs = staffs.group;
     budget.register('spiritcaller-people', 0.2);
@@ -1280,7 +1283,19 @@ async function boot(): Promise<void> {
       }, PLANET_RADIUS)
     : null;
   if (spellShop && spellTest) spellTest.el.style.display = 'none';
-  const arena = arenaOn && spellTest
+  const duel = arenaOn && spellTest && params.has('duel')
+    ? new Duel({
+        world,
+        stand: spellTest.stand,
+        villageDirs: () => Array.from({ length: world.terrain.villages.length }, (_, i) => villageDir(i).toArray() as V3),
+        ground: (d) => heightField.groundDir(d[0], d[1], d[2]),
+        setView: (dir, toward, altitude) => cam.setView({ dir, toward, altitude }),
+        blow: (id) => kin.blowDrawn(id) || callers.blowDrawn(id),
+        strike: (a, b) => kin.strikeInfo(a, b),
+        hold: (h) => { callers.held = h as typeof callers.held; },
+      }, PLANET_RADIUS, renderer.domElement, params.get('duel') ?? '')
+    : null;
+  const arena = arenaOn && spellTest && !duel
     ? new Arena({
         world,
         stand: spellTest.stand,
@@ -1292,7 +1307,7 @@ async function boot(): Promise<void> {
         },
       }, PLANET_RADIUS)
     : null;
-  if (arena && spellTest) spellTest.el.style.display = 'none';
+  if ((arena || duel) && spellTest) spellTest.el.style.display = 'none';
   const weatherTest = weatherTestOn && spellTest
     ? new WeatherTest({
         terrain: world.terrain,
@@ -2156,6 +2171,7 @@ async function boot(): Promise<void> {
   const w = window as unknown as Record<string, unknown>;
   Object.defineProperty(w, '__perf', { get: () => ({ ...stats.snapshot(), gpuInfo, tick: world.tick, checksum: world.checksum() }) });
   w.__game = {
+    duel,
     /** Step 100, tools: the fronts now (as drawn), the wind, and the weather test page's choices. */
     weather: {
       info: () => ({ level: world.weather.level, fronts: frontsNow.map((f) => ({ ...f, dir: [...f.dir] })), haze: rainMistU.strength.value, sky: skyHere, devils: puffView.devils.map((d) => d.at.toArray()), wind: uWind.value.toArray(), overcast: uOvercast.value }),
@@ -3389,7 +3405,8 @@ async function boot(): Promise<void> {
     if (net) loadedOnline();
     else if (framesDrawn === LOADED_FRAMES) loading.done();
     const now = time;
-    const dt = last < 0 ? 16.67 : now - last;
+    const rawDt = last < 0 ? 16.67 : now - last;
+    const dt = duel ? duel.dt(rawDt) : rawDt;
     last = now;
     const dts = Math.min(dt, 100) / 1000;
 
@@ -3491,6 +3508,7 @@ async function boot(): Promise<void> {
       kin.extraRings = callers.rings(kin.selected);
       kin.sunDir.copy(sunV);
       for (const v of world.units.food.eaters) kin.hungry[v] = world.units.food.fed[v] === FED_HUNGRY;
+      kin.struck = world.units.struck;
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       budget.measure('Units through cover', () => {
         seeThrough.begin(cam.camera.position);
@@ -3520,6 +3538,7 @@ async function boot(): Promise<void> {
         }
         tribeRings.end();
       });
+      combatFx.body = kin.fireBody;
       combatFx.update(world.units.balls, world.units.impacts, world.tick, alpha, cam.camera, unitDt);
       budget.report('Fight fire', combatFx.ms);
       dizzyFx.update(world.units.list, (u) => world.units.hpMax(u), (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out), cam.camera, now / 1000);
@@ -3541,7 +3560,8 @@ async function boot(): Promise<void> {
       cam.rig.moveBy(0, cam.rig.screenGroundSpan() * autopilot.screensPerSecond * dts);
       cam.rig.rotateBy(autopilot.turnPerSecond * dts);
     }
-    budget.measure('Game rules and interface', () => cam.update(dts));
+    budget.measure('Game rules and interface', () => cam.update(duel ? Math.min(rawDt, 100) / 1000 : dts));
+    duel?.pose(cam.camera, Math.min(rawDt, 100) / 1000);
     if (camOverride) {
       // Step 7d, tools: a fixed camera (shots of the Spiritcaller from any angle).
       const c = cam.camera;
@@ -3857,6 +3877,7 @@ async function boot(): Promise<void> {
         spellTest?.update();
         spellShop?.update();
         arena?.update();
+        duel?.update();
         spellInput.update(now);
         showEasedGround();
         spellView.fxRate = simSpeed * matchRate();
