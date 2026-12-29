@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BY_THEMSELVES, Happenings, LANDS } from '../src/render/happenings';
-import { SPELL_BOLT, SPELL_COUNT, SPELL_DRAKE, SPELL_EMBERS, SPELL_SPEAR, SPELL_STAR, SPELL_SWARM, SPELL_WIND } from '../src/sim/spells';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_COUNT, SPELL_DRAKE, SPELL_EMBERS, SPELL_SPEAR, SPELL_STAR, SPELL_SWARM, SPELL_WIND } from '../src/sim/spells';
 import { DO_CHOP } from '../src/sim/units';
 import { EFFECT_NAMES, EFFECTS, reach } from '../src/ui/effects';
 
@@ -20,7 +20,7 @@ describe('step 198: effects', () => {
     expect(reach('warn', 900, 0, 900).gain).toBe(EFFECTS.warn.gain);
   });
   it('gives every spell a sound: as it lands, or by what it brings', () => {
-    expect([...BY_THEMSELVES].sort((a, b) => a - b)).toEqual([SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_STAR, SPELL_SPEAR, SPELL_EMBERS, SPELL_DRAKE].sort((a, b) => a - b));
+    expect([...BY_THEMSELVES].sort((a, b) => a - b)).toEqual([SPELL_BRIDGE, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_STAR, SPELL_SPEAR, SPELL_EMBERS, SPELL_DRAKE].sort((a, b) => a - b));
     expect(Object.keys(LANDS).length + BY_THEMSELVES.length).toBe(SPELL_COUNT);
   });
   it('tells a blow, an axe stroke and a death once, and nothing of what was there before or is hidden', () => {

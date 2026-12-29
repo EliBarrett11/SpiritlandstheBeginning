@@ -122,7 +122,7 @@ class Pieces {
 interface Puff { x: THREE.Vector3; v: THREE.Vector3; size: number; grow: number; age: number; life: number; k: number; seed: number; turn: number; lit: number }
 
 /** Dust: torn wisps that catch the light from above, and the blast's own light while they are fresh. */
-class Dust {
+export class Dust {
   readonly mesh: THREE.InstancedMesh;
   readonly list: Puff[] = [];
   readonly day = uniform(1);

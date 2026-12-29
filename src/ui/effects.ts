@@ -29,7 +29,7 @@ export const EFFECTS = {
   // Buildings.
   raised: e(1, -3, 130, 0.5, 2), collapse: e(2, 1, 170, 0.3, 3), alight: e(1, -4, 110, 0.6, 2),
   // Spells: her call, and what comes of it.
-  call: e(2, -4, 140, 0.3, 2), earth: e(2, 2, 260, 0.6, 3), settle: e(2, 2, 200, 0.4, 2), water: e(2, 0, 200, 0.6, 2), twister: e(2, 0, 220, 0.5, 2), embers: e(1, 0, 200, 0.5, 2),
+  call: e(2, -4, 140, 0.3, 2), earth: e(2, 2, 260, 0.6, 3), settle: e(2, 2, 200, 0.4, 2), grind: e(2, 2, 240, 0.6, 2), slam: e(2, 4, 260, 0.3, 2), water: e(2, 0, 200, 0.6, 2), twister: e(2, 0, 220, 0.5, 2), embers: e(1, 0, 200, 0.5, 2),
   swarm: e(1, -3, 90, 0.5, 2), bolt: e(2, -1, 170, 0.2, 3), spear: e(2, 3, 260, 0.2, 2), star: e(1, 1, 260, 0.5, 1), bless: e(2, -4, 140, 0.3, 2),
   curse: e(2, -2, 150, 0.3, 2), leap: e(1, -3, 140, 0.3, 2), roar: e(2, 0, 220, 1, 2), great: e(1, 2, 0, 4, 1), swayed: e(1, -9, 80, 0.4, 2),
   // The player's own hand, and news.

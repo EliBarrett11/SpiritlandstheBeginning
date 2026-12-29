@@ -588,7 +588,7 @@ export class CallerView {
         const tt = this.time + c.id * 1.7;
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
         staffs.add(held, glow, c.crystal, tribe);
-        if (levelCast(c)) c.palm.setFromMatrixColumn(held, 1).normalize().multiplyScalar(-STAFF_M).add(c.crystal);
+        if (levelCast(c) || riseCast(c)) c.palm.setFromMatrixColumn(held, 1).normalize().multiplyScalar(-STAFF_M).add(c.crystal);
       } else c.crystal.copy(c.feet).addScaledVector(c.dir, 2.8);
       if ((boltCast(c) || callCast(c) || windCast(c) || mountainCast(c) || feverCast(c) || hungerCast(c) || veilCast(c) || tranceCast(c) || drakeCast(c)) && !V.palm(it, 'l', c.palm))
         c.palm.copy(c.feet).addScaledVector(c.dir, 2.1).addScaledVector(c.head, 0.75);
@@ -675,6 +675,12 @@ export class CallerView {
   levelStaff(id: number): THREE.Vector3 | null {
     const c = this.callers.get(id);
     return c && levelCast(c) ? c.palm : null;
+  }
+
+  /** Her staff's foot while she casts Rising Path (its stone is crystalOf: light and grit trail behind both), or null. */
+  riseStaff(id: number): THREE.Vector3 | null {
+    const c = this.callers.get(id);
+    return c && riseCast(c) ? c.palm : null;
   }
 
   /** Step 31: her free hand while she casts Fire Mountain (pressed to the earth: the cracks run from it), or null. */

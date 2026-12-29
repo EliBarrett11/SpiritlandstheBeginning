@@ -17,7 +17,7 @@ type P = readonly number[];
 
 /** What a spell sounds like as it lands. The rest are heard by what they bring (bolts, storms, falling fire). */
 export const LANDS: Readonly<Record<number, EffectName>> = {
-  [SPELL_BRIDGE]: 'earth', [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'water', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'earth', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
+  [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'water', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'earth', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
   [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'roar', [SPELL_WARD]: 'bless', [SPELL_VEIL]: 'bless', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
   [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'curse', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'bless', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
   [SPELL_STEP]: 'leap', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
@@ -162,6 +162,13 @@ export class Happenings {
     for (const s of S.bombs) once('blast', `m${s.id}`, s.lands - 1, s.at);
     for (const s of S.rains) goesOn('embers', s.id, s.t0, s.until, s.at);
     for (const m of S.morphs) if (m.spell === SPELL_LEVEL) once('settle', m.id, m.t0 + LAND.level.ticks - 1, m.at); // (all its earth drops at once)
+    for (const m of S.morphs) if (m.spell === SPELL_BRIDGE) {
+      // Its slabs grind up all along it, the sea pours off them, and the last slam home at the far end.
+      const mid = m.from.map((x, i) => (x + m.at[i]) / 2);
+      once('grind', m.id, m.t0, mid);
+      if (m.h0.some((h) => h < 0)) once('water', m.id, m.t0 + 8, mid);
+      once('slam', m.id, m.t0 + LAND.bridge.riseTicks - 1, m.at);
+    }
     for (const s of S.quakes) goesOn('earth', s.id, s.t0 + AGAIN.earth, s.until, s.at); // (its first is the cast's landing)
     for (const s of S.eruptions) if (s.t0 > 0) goesOn('earth', s.id, s.t0, s.until, s.at);
     if (this.told.size > 400) for (const k of [...this.told]) if (!live.has(k)) this.told.delete(k);

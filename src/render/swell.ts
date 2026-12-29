@@ -16,6 +16,8 @@ const { Fn, If, abs, atan, cos, dot, float, floor, fract, length, mat3, max, mix
 
 export const SWELLS = 4;
 export const WAVES = 3;
+/** Rising Paths drawn as fresh at once. */
+export const PATHS = 3;
 
 export interface Swell {
   at: THREE.Vector3;
@@ -39,7 +41,10 @@ const zeros = (): THREE.Vector4[] => Array.from({ length: SWELLS }, () => new TH
 const A = zeros(), B = zeros(), C = zeros(), D = zeros(), E = zeros();
 /** Middle and reach; crests (m) and flat; their heights (m) and seams; pattern's x and glow; press, drawn, shiver. */
 /** (One list for them all: the ground's shader may read only twelve uniform buffers.) */
-const uAll: N = uniformArray([...A, ...B, ...C, ...D, ...E], 'vec4');
+/** Rising Paths' numbers share it (pathGround.ts): four of these for each path. */
+export const pathRows = Array.from({ length: PATHS * 4 }, () => new THREE.Vector4());
+const uAll: N = uniformArray([...A, ...B, ...C, ...D, ...E, ...pathRows], 'vec4');
+export const pathRow = (path: number, k: number): N => uAll.element(5 * SWELLS + path * 4 + k);
 const part = (k: number): { element: (i: number) => N } => ({ element: (i) => uAll.element(k * SWELLS + i) });
 const uA = part(0), uB = part(1), uC = part(2), uD = part(3), uE = part(4);
 const uOn: N = uniform(0), uT: N = uniform(0);

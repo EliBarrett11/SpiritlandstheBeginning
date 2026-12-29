@@ -18,7 +18,7 @@ import { CallFx, type CallOrb, type Called } from './callFx';
 import { WindFx, type WindNow } from './windFx';
 import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
 import { LevelFx, type LevelCast, type LevelNow } from './levelFx';
-import { RiseFx } from './riseFx';
+import { RiseFx, type RiseCast, type RiseNow } from './riseFx';
 import { HungerFx, type HungerNow } from './hungerFx';
 import { DrakeFx, type DrakeCast, type DrakeNow } from './drakeFx';
 import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
@@ -171,7 +171,8 @@ export class SpellView {
     this.bolts.group.add(this.quake.group);
     this.level = new LevelFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.level.group);
-    this.rise = new RiseFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
+    this.rise = new RiseFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.rise.group);
     this.hunger = new HungerFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
     this.fever = new FeverFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.fever.group);
@@ -525,8 +526,6 @@ export class SpellView {
   readonly swarm: SwarmFx;
   /** Rising Path's look (src/render/riseFx.ts). */
   readonly rise: RiseFx;
-  /** Rising Path: per path, which of its points have started to move. */
-  private readonly riseStarted = new Map<number, Uint8Array>();
   private readonly wardSeen = new WeakSet<object>();
   private readonly orbFrom = new Map<number, THREE.Vector3>();
   private readonly calling = new Set<number>();
@@ -856,6 +855,24 @@ export class SpellView {
       if (foot && stone) lCasts.push({ id: u.id, stone, foot, to: this.dirAt(u.castAt, new THREE.Vector3()), t: (tick + alpha - u.castTick) / 10, cue: SPELLS[SPELL_LEVEL].castTicks / 10, r: LV.radiusCm / 100, outer: (LV.radiusCm + LV.edgeCm) / 100 });
     }
     this.level.update(dt * this.fxRate, this.d.camera, lNow, lCasts, fireSrc);
+    // Rising Path: the crack of light, the slabs, the water off them, the signs after.
+    const rNow: RiseNow[] = [];
+    for (let i = U.spells.ramps.length - 1; i >= 0 && rNow.length < 6; i--) {
+      const q = U.spells.ramps[i], t = (tick + alpha - q.t0) / 10;
+      if (t > 60) break;
+      rNow.push({ id: q.id, a: new THREE.Vector3(...q.a), b: new THREE.Vector3(...q.b), ha: q.ha / 100, hb: q.hb / 100, t });
+    }
+    const rCasts: RiseCast[] = [];
+    for (const u of U.list) {
+      if (u.type !== CALLER || u.order !== ORDER_CAST || u.spell !== SPELL_BRIDGE || u.castTick < 0) continue;
+      const foot = this.d.callers.riseStaff(u.id), stone = this.d.callers.crystalOf(u.id);
+      if (foot && stone) rCasts.push({ id: u.id, stone, foot, to: this.dirAt(u.castAt, new THREE.Vector3()), t: (tick + alpha - u.castTick) / 10, cue: SPELLS[SPELL_BRIDGE].castTicks / 10 });
+    }
+    this.rise.cam.copy(this.d.camera.position);
+    this.rise.update(dt * this.fxRate, this.d.camera, rNow, rCasts, fireSrc);
+    // (Its slam is felt as a bolt's thump is.)
+    this.bolts.shake = Math.max(this.bolts.shake, this.rise.shake);
+    this.rise.shake = 0;
     // Wasting Fever (step 59): the cloud blown from her palm (after the blow, FEVER_BLOW s into the cast), the cloud
     // hanging over the target while the rules have it, and the sick coughing.
     const fFlights: FeverFlight[] = [];
@@ -991,28 +1008,8 @@ export class SpellView {
       }
       return;
     }
-    if (m.spell === SPELL_BRIDGE) {
-      // Rising Path (step 48): the surface breaks as each point starts to move; water sheets off the ones from the sea.
-      let st = this.riseStarted.get(m.id);
-      if (!st) {
-        st = new Uint8Array(m.pts.length);
-        this.riseStarted.set(m.id, st);
-        for (const id of this.riseStarted.keys()) if (!this.d.world.units.spells.morphs.some((x) => x.id === id)) this.riseStarted.delete(id);
-      }
-      const cam = this.d.camera.position;
-      for (let i = 0; i < m.pts.length; i++) {
-        if (t < m.delay[i]) continue;
-        const dh = (m.h1[i] - m.h0[i]) / 100;
-        if (Math.abs(dh) < 0.3) continue;
-        const k = Math.min(1, (t - m.delay[i]) / m.dur[i]);
-        const wet = m.h0[i] < 0;
-        if (!st[i]) {
-          st[i] = 1;
-          this.rise.start({ at: this.pointAt(m.pts[i], new THREE.Vector3(), 0.1), wet, rise: dh, k }, cam);
-        } else if (wet && k < 1) this.rise.rising({ at: this.pointAt(m.pts[i], this.w, 0.1), wet, rise: dh, k }, dt, cam);
-      }
-      return;
-    }
+    // (Rising Path's own: riseFx.ts.)
+    if (m.spell === SPELL_BRIDGE) return;
     // A few moving points a frame (the busiest spells about 25 puffs a second).
     const tries = Math.min(12, Math.ceil(dt * 60));
     for (let k = 0; k < tries; k++) {

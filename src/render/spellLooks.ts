@@ -381,21 +381,60 @@ export const LEVEL_LOOK: LookValues = {
   markTime: 5, // s until it has faded
 };
 
-/** Rising Path (step 48): src/render/riseFx.ts (the path is the ground itself), the cast's bead in caller.ts. */
+/** Rising Path: src/render/riseFx.ts, its slabs and falling water in pathSlabs.ts, the stone in the ground and the sea round it in pathGround.ts, the cast's bead in caller.ts. */
 export const RISE_LOOK: LookValues = {
   // Colours.
   beadColour: '#e0a640', // her bead: earthy gold
-  goldColour: '#e8b456', // motes along the wave front
-  waterColour: '#9fc4cf', // water sheeting off
-  foamColour: '#e8f2f2', // spray
+  goldColour: '#ffa20a', // the light: behind her staff, the crack, the seams, the signs
+  coreColour: '#ffe08a', // the hot middle of it
+  deepColour: '#c04c08', // its thin ends
+  stoneColour: '#5b5147', // the slabs
+  earthColour: '#7a6248', // soil and stones thrown up
+  grassColour: '#5d7030',
+  dustColour: '#85745a',
+  waterColour: '#7fa9b4', // water pouring off
+  foamColour: '#e6f0f0', // spray and foam
   // The cast.
   beadGlow: 1.7,
-  // The rising.
-  rockBits: 7, // rock and soil bits thrown up where a land point starts to move
-  sprayBits: 8, // spray puffs where a sea point breaks the surface
-  sheetRate: 5, // water sheets a second off each rising sea point
-  motes: 2, // gold motes at each point of the wave front
-  moteGlow: 1.2,
+  glow: 0.62, // how bright the light in the ground, the rock and the sea burns
+  fireGlow: 1.35, // and the ribbons of it: her staff's, the crack's
+  nightGlow: 0.6, // the ground's and the sea's light at night, of its light by day
+  staffWidth: 0.13, // m: the light along her staff
+  sweep: 0.42, // s: the light it leaves behind it as she sweeps it
+  gritRate: 60, // grit and sparks a second behind it
+  splits: 7, // cracks that open round her feet as she heaves
+  // The crack of light that runs ahead.
+  crackTime: 0.75, // s it takes to the far end
+  crackGlow: 1.8,
+  strands: 3,
+  crackWidth: 0.2, // m
+  crackStay: 0.9, // s it burns on over the turf
+  // The slabs.
+  slabHigh: 1.35, // m they leap over their place
+  slabThick: 1.5, // m
+  slabStay: 2.5, // s they lie before the ground takes over
+  embers: 2.2, // the light in the seams between them
+  rocks: 7, // bits of rock and soil each throws up on land
+  turf: 2, // and torn tufts
+  burstDust: 3, // and puffs of dust
+  dustSize: 1.5, // m
+  motes: 4,
+  moteGlow: 1.3,
+  light: 5,
+  // At sea.
+  spray: 9, // puffs of spray as each breaks the surface
+  footSpray: 9, // spray a second where the falling water lands
+  fallTime: 3.2, // s the water goes on running off after the rock has come to rest
+  // The last ones slam home.
+  slamDust: 40,
+  slamSpeed: 6.5, // m/s
+  shake: 0.2,
+  // After.
+  signGlow: 1.9, // the carved signs
+  signDraw: 1.1, // s for them to light from the far end back to her
+  signTime: 6, // s until they have gone out
+  signMotes: 16, // motes a second off them
+  stoneTime: 16, // s until the stone has broken up and the ground shows again
 };
 
 /** Wasting Fever (step 59): src/render/feverFx.ts (the blown cloud, the sick cloud, coughs), the cast in caller.ts. */
