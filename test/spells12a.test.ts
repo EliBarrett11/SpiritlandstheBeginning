@@ -103,7 +103,7 @@ describe('step 12a: mana', () => {
       expect(u.actId).toBe(circle.id);
     }
     const T = w.units.spells.tribes[0];
-    expect(T.from.working).toBeGreaterThanOrEqual(5);
+    expect(T.from.praying).toBe(5);
     expect(T.income).toBe(Math.trunc((Spells.income(T.from) * (100 - BUILD.lightPct)) / 100)); // (Step 201: the homes' light.)
     // Another order ends the prayer.
     const before = kin.filter((u) => u.act === DO_PRAY && u.order === ORDER_ACT).length;
