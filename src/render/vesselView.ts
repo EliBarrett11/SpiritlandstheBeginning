@@ -1,3 +1,4 @@
+import { rowOf, type Row } from './rowing';
 import * as THREE from 'three/webgpu';
 import type { Vessels, Vessel } from '../sim/vessels';
 import { BALLOON } from '../sim/vessels';
@@ -19,6 +20,8 @@ const CANOE_LEVEL = 0.02;
 export const SEAT_FLOOR = { canoe: VK.canoeSeatY, balloon: VK.balloonSeatY } as const;
 
 interface Track {
+  /** The tick it last moved (step 238: the rowers). */
+  moved: number;
   prevTick: number;
   tick: number;
   prev: number[];
@@ -77,7 +80,7 @@ export class VesselView {
     const p = [vs.p[0], vs.p[1], vs.p[2]];
     const h = vs.h[0] || vs.h[1] || vs.h[2] ? [vs.h[0], vs.h[1], vs.h[2]] : [0, 0, 1];
     if (!t) {
-      t = { prevTick: tick, tick, prev: p, cur: p, prevH: h, curH: h, prevAlt: vs.altCm, curAlt: vs.altCm };
+      t = { prevTick: tick, tick, prev: p, cur: p, prevH: h, curH: h, prevAlt: vs.altCm, curAlt: vs.altCm, moved: -1e6 };
       this.tracks.set(vs.id, t);
     } else if (t.tick !== tick) {
       t.prevTick = t.tick; t.tick = tick;
@@ -85,7 +88,14 @@ export class VesselView {
       t.prevH = t.curH; t.curH = h;
       t.prevAlt = t.curAlt; t.curAlt = vs.altCm;
     }
+    if (vs.speed > 0) t.moved = tick;
     return t;
+  }
+
+  /** Step 238: how seat k of canoe `id` rows, or undefined in a balloon; `now` in ticks. */
+  row(id: number, k: number, now: number): Row | undefined {
+    const f = this.frame.get(id), t = this.tracks.get(id);
+    return f && t && f.kind !== BALLOON ? rowOf(id, k, t.moved, now) : undefined;
   }
 
   /** Where a seated person's feet go (unit direction and height in m) for seat k of vessel id; null if not drawn. */

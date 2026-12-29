@@ -62,6 +62,8 @@ export const PEOPLE_CLIPS = [
   'spirit-guard', 'spirit-advance', 'spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-smash-low', 'spirit-sweep-low', 'spirit-thrust-low', 'spirit-kick', 'spirit-fell', 'spirit-hurt-low', 'spirit-hurt-side',
   // The Wanderers (tools/nomad.mjs): travellers with a tall staff; and sitting down by their fire.
   'nomad-walk', 'nomad-trudge', 'nomad-stroll', 'nomad-run', 'nomad-rest', 'nomad-lean', 'nomad-look', 'nomad-down', 'nomad-sit', 'nomad-up',
+  // Step 238 (tools/paddle.mjs): rowing a canoe, on the left and on the right; and the paddle at rest (rowing.ts).
+  'paddle-l', 'paddle-r', 'paddle-rest-l', 'paddle-rest-r',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */

@@ -3738,12 +3738,12 @@ async function boot(): Promise<void> {
           const b = world.buildings.byId(u.tower);
           if (b) kin.perched.set(u.id, { dir: new THREE.Vector3(...hutFrame(b).dir).normalize(), groundM: b.levelCm / 100 + TW.deck });
         }
-      // Step 16a: people aboard a canoe or balloon sit on their seats, facing along it.
+      // Step 16a: people aboard a canoe or balloon row or stand in their places, facing along it.
       for (const u of kinUnits)
         if (u.vessel) {
           const st = vesselView.seat(u.vessel, u.vSeat);
           const f = vesselView.frame.get(u.vessel);
-          if (st && f) kin.perched.set(u.id, { dir: st.dir, groundM: st.groundM, face: st.dir.clone().add(new THREE.Vector3(f.fwd[0], f.fwd[1], f.fwd[2]).multiplyScalar(4 / R)).normalize().multiplyScalar(R) });
+          if (st && f) kin.perched.set(u.id, { dir: st.dir, groundM: st.groundM, row: vesselView.row(u.vessel, u.vSeat, world.tick + alpha), face: st.dir.clone().add(new THREE.Vector3(f.fwd[0], f.fwd[1], f.fwd[2]).multiplyScalar(4 / R)).normalize().multiplyScalar(R) });
         }
       kin.extraRings = callers.rings(kin.selected);
       kin.sunDir.copy(sunV);

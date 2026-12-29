@@ -66,6 +66,14 @@ export const VESSEL = {
   mooringGapCm: 650,
   /** Step 152: people climb out where it is at least this much (cm) shallower than the depth that drowns them. */
   wadeCm: 25,
+  /** Step 238: a canoe lands people only on ground no higher than this over the water (a beach, not a cliff's top)... */
+  landCm: 250,
+  /** ...that is part of at least this many grid points one can walk to (not a ledge)... */
+  landRoom: 5,
+  /** ...a step further to walk counts as this many for the canoe... */
+  landWalk: 4,
+  /** ...and looks at most this many points round the place that was clicked for one. */
+  landLook: 24000,
   /** Step 152: a canoe on its way may come this much nearer (cm) to a shallow grid point than to the floating one it is on. */
   brushCm: 60,
   /** Searches over the water reach at most this many points (about the whole sea of the 200 m planet). */
@@ -164,6 +172,10 @@ export class Vessels {
     private readonly heightAt: (pt: number) => number,
     private readonly blocked: (pt: number) => boolean = () => false,
     private readonly reef: Uint8Array | null = null,
+    /** Step 238: someone put on this point stands: neither deep water round it nor a building on it. */
+    private readonly stands: (pt: number) => boolean = (pt) => this.walkable(pt) && !this.blocked(pt),
+    /** Step 238: every point one can walk to from here (1), over ground that is not too steep. */
+    private readonly reach: (pt: number) => Uint8Array | null = () => null,
   ) {
     this.seen = new Int32Array(graph.count);
   }
@@ -181,6 +193,11 @@ export class Vessels {
   /** Ground a person can stand or wade on (not deep water). */
   walkable(pt: number): boolean {
     return this.heightAt(pt) >= -PATHING.deepCm;
+  }
+
+  /** Step 238: where people can step out of a canoe, or into one: low ground by the water that they can stand on. */
+  foothold(pt: number): boolean {
+    return this.heightAt(pt) <= VESSEL.landCm && this.stands(pt);
   }
 
   /** Dry land (a balloon lands only there). */
@@ -262,24 +279,24 @@ export class Vessels {
     return null;
   }
 
-  /** The nearest walkable point within shoreCm of a canoe (-1 none): where its passengers step out and others climb in. */
+  /** The nearest foothold within shoreCm of a canoe (-1 none): where its passengers step out and others climb in. */
   shorePoint(v: Vessel): number {
     const r2 = cm(VESSEL.shoreCm) * cm(VESSEL.shoreCm);
     const g = this.graph;
-    let best = -1, bd = r2;
-    const look = (pt: number): void => {
-      if (!this.walkable(pt) || this.blocked(pt)) return;
+    let best = -1, bd = Infinity;
+    // (Step 238: a point right beside the canoe's counts however far apart the grid's points are there.)
+    const look = (pt: number, beside: boolean): void => {
       const d = g.d2(pt, v.p);
-      if (d <= bd && (best < 0 || d < bd || pt < best)) {
+      if ((d <= r2 || beside) && (d < bd || (d === bd && pt < best)) && this.foothold(pt)) {
         bd = d;
         best = pt;
       }
     };
-    look(v.point);
+    look(v.point, true);
     for (let k = g.nStart[v.point]; k < g.nStart[v.point + 1]; k++) {
       const nb = g.nList[k];
-      look(nb);
-      for (let j = g.nStart[nb]; j < g.nStart[nb + 1]; j++) look(g.nList[j]);
+      look(nb, true);
+      for (let j = g.nStart[nb]; j < g.nStart[nb + 1]; j++) look(g.nList[j], false);
     }
     return best;
   }
@@ -304,18 +321,109 @@ export class Vessels {
    */
   sail(v: Vessel, t: readonly number[]): boolean {
     const tp = this.graph.nearest(t, v.point);
-    const boat = v.kind === BOAT;
-    const ashore = boat && !this.floats(tp);
-    const goal = ashore ? this.waterBy(tp) : tp;
-    if (goal < 0) return false;
-    let to = t;
-    if (!this.clear(goal, v)) {
-      const ok = (pt: number): boolean => !boat || this.floats(pt);
-      const path = ashore ? null : this.search(goal, (pt) => ok(pt) && this.clear(pt, v), ok, 4000);
-      const spot = ashore ? this.mooring(goal, v) : path && path.length ? path[path.length - 1] : -1;
-      if (spot >= 0) to = this.posOf(spot);
+    if (v.kind === BOAT && !this.floats(tp)) {
+      const l = this.landfall(v, t);
+      if (l) return this.send(v, this.posOf(l.water), THEN_ASHORE, l.walkTo);
+      // No shore there that anyone could climb: it lies off it, and they stay aboard.
+      const by = this.waterBy(tp);
+      return by >= 0 && this.send(v, this.besides(v, by) ?? this.posOf(by), THEN_NONE);
     }
-    return ashore ? this.send(v, to, THEN_ASHORE, t) : this.send(v, to, THEN_NONE);
+    return this.send(v, this.besides(v, tp) ?? t, THEN_NONE);
+  }
+
+  /** Step 152: the nearest place to a point that is clear of other vessels (null: the point itself is, or there is none). */
+  private besides(v: Vessel, goal: number): V | null {
+    if (this.clear(goal, v)) return null;
+    const ok = (pt: number): boolean => v.kind !== BOAT || this.floats(pt);
+    const path = this.search(goal, (pt) => ok(pt) && this.clear(pt, v), ok, 4000);
+    return path && path.length ? this.posOf(path[path.length - 1]) : null;
+  }
+
+  /**
+   * Step 238 (Elliott: people sent ashore at a cliff drowned at once): where a canoe sent to a place on land puts its
+   * people ashore: the nearest water it can get to that lies by a foothold from which they can walk to that place. A
+   * place nobody can walk to (a cliff's face) stands for the nearest one that somebody can. Null: there is no such shore.
+   */
+  landfall(v: Vessel, t: readonly number[]): { water: number; walkTo: V } | null {
+    const tp = this.graph.nearest(t, v.point);
+    let land: Uint8Array | null = null;
+    const roomy = (pt: number): boolean => {
+      if (!this.stands(pt)) return false;
+      const r = this.reach(pt);
+      if (!r) return true;
+      let n = 0;
+      for (let k = 0; k < r.length && n < VESSEL.landRoom; k++) n += r[k];
+      if (n < VESSEL.landRoom) return false;
+      land = r;
+      return true;
+    };
+    const near = this.search(tp, roomy, () => true, 60);
+    if (!near) return null;
+    const goal = near.length ? near[near.length - 1] : tp;
+    const start = this.floats(v.point) ? v.point : this.floatNear(v.point);
+    if (start < 0) return null;
+    // The shore nearest that place, but not one the canoe gets to only by a long way round (all in the grid's steps).
+    const water = this.flood(start), g = this.graph;
+    const q = [goal], steps = new Map<number, number>([[goal, 0]]);
+    let best = -1, bestCost = Infinity;
+    for (let n = 0; n < q.length && n < VESSEL.landLook; n++) {
+      const pt = q[n], d = steps.get(pt) as number;
+      if (d * VESSEL.landWalk >= bestCost) break;
+      const cost = d * VESSEL.landWalk + water[pt] - 1;
+      if (water[pt] && cost < bestCost && this.atShore(pt, land)) {
+        // (Beside another canoe lying there, if there is no room of its own.)
+        const c = this.clear(pt, v) ? cost : cost + VESSEL.landLook;
+        if (c < bestCost) {
+          best = pt;
+          bestCost = c;
+        }
+      }
+      for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) {
+        const nb = g.nList[k];
+        if (steps.has(nb)) continue;
+        steps.set(nb, d + 1);
+        q.push(nb);
+      }
+    }
+    return best < 0 ? null : { water: best, walkTo: goal === tp ? [t[0], t[1], t[2]] : this.posOf(goal) };
+  }
+
+  /** Whether a place on land lies right by water a canoe floats on, with no foothold beside that water: a cliff's edge or face. */
+  cliffAt(pt: number): boolean {
+    const g = this.graph;
+    let water = false;
+    const ring = [pt];
+    for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) ring.push(g.nList[k]);
+    for (const p of ring)
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const nb = g.nList[k];
+        if (!this.floats(nb)) continue;
+        water = true;
+        if (this.atShore(nb)) return false;
+      }
+    return water;
+  }
+
+  /** Every point a canoe can get to over the water from here: its steps there plus 1 (0: no way). */
+  private flood(start: number): Int32Array {
+    const g = this.graph, seen = new Int32Array(g.count), q = new Int32Array(g.count);
+    q[0] = start;
+    seen[start] = 1;
+    for (let n = 0, end = 1; n < end; n++)
+      for (let k = g.nStart[q[n]]; k < g.nStart[q[n] + 1]; k++) {
+        const nb = g.nList[k];
+        if (seen[nb] || !this.floats(nb)) continue;
+        seen[nb] = seen[q[n]] + 1;
+        q[end++] = nb;
+      }
+    return seen;
+  }
+
+  /** Whether water lies next to a foothold (on this land, when given). */
+  private atShore(pt: number, land: Uint8Array | null = null): boolean {
+    const g = this.graph;
+    for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) if (this.foothold(g.nList[k]) && (!land || land[g.nList[k]])) return true;
+    return false;
   }
 
   /** The floating point nearest a point on land, in steps (-1 none). */
@@ -325,14 +433,9 @@ export class Vessels {
     return path.length ? path[path.length - 1] : pt;
   }
 
-  /** A floating point next to walkable ground, near `near` (in steps over the water), clear of other vessels. -1 none. */
+  /** A floating point next to a foothold, near `near` (in steps over the water), clear of other vessels. -1 none. */
   mooring(near: number, self: Vessel | null): number {
-    const atShore = (pt: number): boolean => {
-      const g = this.graph;
-      for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) if (this.walkable(g.nList[k]) && !this.blocked(g.nList[k])) return true;
-      return false;
-    };
-    const path = this.search(near, (pt) => this.floats(pt) && atShore(pt) && this.clear(pt, self), (pt) => this.floats(pt) || pt === near, 4000);
+    const path = this.search(near, (pt) => this.floats(pt) && this.atShore(pt) && this.clear(pt, self), (pt) => this.floats(pt) || pt === near, 4000);
     if (!path) return -1;
     return path.length ? path[path.length - 1] : near;
   }
@@ -419,7 +522,8 @@ export class Vessels {
     }
   }
 
-  private steer(v: Vessel, aim: readonly number[], top: number, slowAt: number): number {
+  /** beside: aim is the next grid point of its way, right beside the one it is on. */
+  private steer(v: Vessel, aim: readonly number[], top: number, slowAt: number, beside = false): number {
     const to = tangent([aim[0] - v.p[0], aim[1] - v.p[1], aim[2] - v.p[2]], v.p);
     const d = len(to);
     const want = d < slowAt ? Math.max(cm(40), Math.trunc((top * d) / Math.max(1, slowAt))) : top;
@@ -434,23 +538,29 @@ export class Vessels {
       }
       const step = Math.min(v.speed, d);
       const np = onSphere([v.p[0] + Math.trunc((w[0] * step) / Q), v.p[1] + Math.trunc((w[1] * step) / Q), v.p[2] + Math.trunc((w[2] * step) / Q)]);
-      return this.moveTo(v, np) ? d - step : d;
+      return this.moveTo(v, np, beside) ? d - step : d;
     }
     return 0;
   }
 
-  private moveTo(v: Vessel, np: V): boolean {
+  private moveTo(v: Vessel, np: V, beside: boolean): boolean {
     const pt = this.graph.nearest(np, v.point);
     // A canoe never runs aground: it stays on floating points (or the one it started from).
     if (v.kind === BOAT && !this.floats(pt) && pt !== v.point) {
       // (Step 152: it may brush a shallow corner between two floating points, so tight turns don't stop it.)
-      if (isqrt(this.graph.d2(v.point, np)) - isqrt(this.graph.d2(pt, np)) > cm(VESSEL.brushCm)) return false;
+      // (Step 238: always when both lie side by side, or it swung to and fro before such a corner for ever.)
+      if (!beside && isqrt(this.graph.d2(v.point, np)) - isqrt(this.graph.d2(pt, np)) > cm(VESSEL.brushCm)) return false;
       v.p[0] = np[0]; v.p[1] = np[1]; v.p[2] = np[2];
       return true;
     }
     v.p[0] = np[0]; v.p[1] = np[1]; v.p[2] = np[2];
     v.point = pt;
     return true;
+  }
+
+  private nextTo(a: number, b: number): boolean {
+    for (let k = this.graph.nStart[a]; k < this.graph.nStart[a + 1]; k++) if (this.graph.nList[k] === b) return true;
+    return false;
   }
 
   /**
@@ -489,7 +599,7 @@ export class Vessels {
       const pt = v.path[v.pathI];
       const last = v.pathI === v.path.length - 1;
       const aim = last ? v.target : this.posOf(pt);
-      const d = this.steer(v, aim, top, last ? cm(300) : 0);
+      const d = this.steer(v, aim, top, last ? cm(300) : 0, this.nextTo(v.point, pt));
       if (stopped(d) && this.pullOff(v)) return;
       if (d <= (last ? cm(40) : pass) || (!last && this.graph.d2(pt, v.p) <= pass * pass)) v.pathI++;
       if (v.pathI < v.path.length) return;
