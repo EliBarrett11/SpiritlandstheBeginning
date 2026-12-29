@@ -26,6 +26,8 @@ async function page(name, url, size = { width: 960, height: 540 }) {
   return p;
 }
 const loaded = (p) => p.waitForFunction(() => window.__game && !document.querySelector('.loading:not(.loading-out)'), null, { timeout: 120000 });
+/** Her figure is drawn a moment after the match begins. */
+const shaman = (p) => p.waitForFunction(() => !!window.__game.spells.callerInfo(0), null, { timeout: 30000 });
 const until = (p, fn, arg, s = 40) => p.waitForFunction(fn, arg, { timeout: s * 1000, polling: 250 }).then(() => true, () => false);
 
 async function title() {
@@ -52,6 +54,7 @@ async function match(name, url, looks) {
   }
   if (name === 'day') {
     // Step 198: work, feet, a selection and a spell are heard at home.
+    await shaman(p);
     await p.evaluate(() => {
       const g = window.__game, me = g.spells.callerInfo(0), l = Math.hypot(...me.p), d = me.p.map((x) => x / l);
       g.setView({ dir: d, altitude: 22, heading: 0 });
@@ -81,6 +84,7 @@ async function fight() {
   await loaded(p);
   await p.mouse.click(480, 200);
   await until(p, () => window.__game.sound().state === 'running');
+  await shaman(p);
   await p.evaluate(() => {
     window.__heard = {};
     setInterval(() => { for (const x of window.__game.sound().log) { const k = x.replace(/\d+$/, ''); window.__heard[k] = 1; } }, 200);

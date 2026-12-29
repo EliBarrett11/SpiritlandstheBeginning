@@ -19,7 +19,7 @@ Elliott: most of the sound is great, the music most of all, but many effects "we
 
 **Measured:** how long a sound holds one pitch: `note` 1,161 ms to 46, `bowl` 842 to 6, `skycrack` 1,872 to 20, `hammer` 49 to 26; what still holds one is meant to (horns, voices, the owl, the flute at a defeat). Elliott on the second round: "sounding much much better".
 
-**Tests:** 1,348 of 1,348 on the finished step. 10a, 10b and 12a were not run (known misses on this PC). `check:sound` has a new part, a fight (`ONLY=fight`).
+**Tests:** 1,348 of 1,348; after that only `main.ts` changed (the placing sound no longer plays by itself as a match begins; types, the sound tests and a check in the game passed again). 10a, 10b and 12a were not run (known misses on this PC). `check:sound` has a new part, a fight (`ONLY=fight`).
 
 **Time report** (minutes, a rough guess)
 

@@ -1676,9 +1676,10 @@ async function boot(): Promise<void> {
     (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2,
     (b) => alerts.tellsOf(b));
   const heardAt = new THREE.Vector3();
-  let pickedWas = new Set<number>(), placedWas = -1, orderHeard: OrderSound | null = null;
+  let pickedWas = new Set<number>(), placedWas = -1, placeBy = 0, orderHeard: OrderSound | null = null;
   // (One click can give several orders: the most telling one is heard.)
   handGave.push((cmd) => {
+    if (cmd.kind === 'placeHut') placeBy = world.tick + 20;
     const s = orderSound(cmd.kind);
     if (s && (!orderHeard || ORDER_SOUNDS.indexOf(s) < ORDER_SOUNDS.indexOf(orderHeard))) orderHeard = s;
   });
@@ -1692,10 +1693,10 @@ async function boot(): Promise<void> {
     if (more || kin.selected.size !== pickedWas.size) pickedWas = new Set(kin.selected);
     if (orderHeard) sound.effect(orderHeard);
     orderHeard = null;
-    // (A plot of yours put down.)
+    // (A plot put down by hand: not the homes a match begins with.)
     let plots = 0;
     for (const b of world.buildings.list) if (b.village === PLAYER_VILLAGE) plots++;
-    if (placedWas >= 0 && plots > placedWas) sound.effect('place');
+    if (placeBy > world.tick && plots > placedWas) sound.effect('place');
     placedWas = plots;
   };
   if (matchMode && !viewMode && !unitView) {
