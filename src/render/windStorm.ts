@@ -207,6 +207,7 @@ export class WindStorm {
             const edge: N = smoothstep(0.55, 0.05, deepIn).mul(sideLit.mul(sideLit)), q3: N = p.sub(u.flash.xyz), fl: N = u.flash.w.div(dot(q3, q3).mul(0.35).add(1));
             col.addAssign(c('rimColour').mul(edge.mul(night).mul(num('nightRim') * 0.12)));
             col.addAssign(c('glowColour').mul(night.mul(smoothstep(0.2, 1.9, deepIn)).mul(lit.mul(lit).mul(1.5).add(0.12)).mul(num('nightGlow') * 0.6).mul(smoothstep(24, 8, p.y)).add(isHer.mul(night).mul(0.05))));
+            col.addAssign(c('rimColour').mul(night.mul(cloudy).mul(lit.mul(0.09).add(0.014))));
             col.addAssign(c('sparkColour').mul(fl).mul(num('sparks')));
             const gone: N = exp(dense.mul(stepLen).mul(-num('thick') * 1.5)).toVar();
             // The mask stands at its own depth in the dust.
