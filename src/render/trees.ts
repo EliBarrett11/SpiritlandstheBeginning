@@ -20,6 +20,7 @@ import {
   treeScale, buildElder, ELDER, type CardInfo, type TreePart, type TreeShape,
 } from './treeShapes';
 import { fixedArray, uniform } from './sharedUniforms';
+import { whirlPull } from './blast';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -276,6 +277,8 @@ const windOffset = (p: N, w: N, species: N, leaves: boolean): N => {
   const bp = w.w.mul(6.283).add(phase.mul(3.1));
   const bs = sin(t.mul(2.3).add(bp)).mul(0.6).add(sin(t.mul(3.7).add(bp.mul(1.7))).mul(0.4));
   off = off.add(wdir.mul(bs.mul(0.5).add(gust.mul(0.5))).add(up.mul(bs.mul(0.4))).mul(w.y.mul(0.09).mul(amp).mul(gust.add(0.4))));
+  // A Whirlwind near by: it leans in toward it and strains (blast.ts).
+  off = off.add(whirlPull(p).mul(w.x.mul(height).mul(0.075).mul(amp.mul(0.35).add(0.65)).add(w.y.mul(0.35))));
   if (leaves) {
     // Flutter: tiny, fast, different for every card corner.
     const fp = dot(positionGeometry, vec3(7.1, 3.3, 5.7));

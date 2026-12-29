@@ -192,6 +192,31 @@ export class OrderInput {
     window.addEventListener('blur', () => (this.shift = false));
   }
 
+  /** Step 241: those of yours up on a Watch Tower at the last look. */
+  private readonly perched = new Set<number>();
+
+  /**
+   * Step 241 (Elliott): someone up on a Watch Tower is chosen only from the tower itself, so that it is not left by
+   * accident: whoever goes up drops out of the selection (your Spiritcaller stays when she alone is chosen: her spells).
+   */
+  private leaveWatch(): void {
+    const sel = this.kin.selected;
+    for (const u of this.world.units.list) {
+      if (!u.onTower || u.village !== PLAYER_VILLAGE) {
+        this.perched.delete(u.id);
+        continue;
+      }
+      if (this.perched.has(u.id)) continue;
+      this.perched.add(u.id);
+      if (!this.debug && !(u.type === CALLER && sel.size === 1)) sel.delete(u.id);
+    }
+  }
+
+  /** Step 241: of these people, those a selection may take: not the ones up on a Watch Tower. */
+  pickable(ids: readonly number[]): number[] {
+    return ids.filter((id) => !this.world.units.byId(id)?.onTower);
+  }
+
   /** The selected Kin that are yours (the ones orders go to). */
   own(): number[] {
     const out: number[] = [];
@@ -305,7 +330,7 @@ export class OrderInput {
 
   private ownIds(): Set<number> {
     const s = new Set<number>();
-    for (const u of this.world.units.list) if (this.isOwn(u)) s.add(u.id);
+    for (const u of this.world.units.list) if (this.isOwn(u) && !u.onTower) s.add(u.id);
     return s;
   }
 
@@ -389,7 +414,7 @@ export class OrderInput {
     }
     const mine = this.debug ? null : this.ownIds();
     // Step 12a: your Spiritcaller too (the spell bar shows while she is selected).
-    if (mine) for (const u of this.world.units.list) if (u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE) mine.add(u.id);
+    if (mine) for (const u of this.world.units.list) if (u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE && !u.onTower) mine.add(u.id);
     const ok = (id: number) => !mine || mine.has(id);
     if (!add) this.kin.selected.clear();
     const now = performance.now();
@@ -1026,7 +1051,7 @@ export class OrderInput {
 
   /** Step 17c: select all your warriors (F2), or only the idle ones (F3; pressed again, centres on them). */
   army(idleOnly: boolean): void {
-    const ids = this.world.units.list.filter((u) => (idleOnly ? this.idleWarrior(u) : this.isOwn(u) && isWarrior(u))).map((u) => u.id);
+    const ids = this.world.units.list.filter((u) => (idleOnly ? this.idleWarrior(u) : this.isOwn(u) && isWarrior(u) && !u.onTower)).map((u) => u.id);
     if (!ids.length) return;
     const same = ids.length === this.kin.selected.size && ids.every((id) => this.kin.selected.has(id));
     this.kin.selected.clear();
@@ -1132,7 +1157,7 @@ export class OrderInput {
     this.lookInView();
     const mid = this.cam.rig.focus.clone().normalize(), here = this.banners.scope === 'screen';
     const far = (u: Unit): number => this._v.set(u.p[0], u.p[1], u.p[2]).normalize().distanceTo(mid) * R;
-    const kind = units.list.filter((u) => this.isOwn(u) && u.role === role && !u.vessel && (!here || this.inView.has(u.id))).map((u) => ({ id: u.id, idle: this.idleOf(u, role), d: far(u) }));
+    const kind = units.list.filter((u) => this.isOwn(u) && u.role === role && !u.vessel && !u.onTower && (!here || this.inView.has(u.id))).map((u) => ({ id: u.id, idle: this.idleOf(u, role), d: far(u) }));
     const add = bannerPick(kind, sel, anyone, all);
     const names = ['Kin', 'Shieldbearers', 'Emberthrowers', 'Truthsingers', 'Shades'], where = here ? ' on screen' : '';
     if (!add.length) {
@@ -1215,7 +1240,8 @@ export class OrderInput {
       // Step 50: Ctrl+1-9 (Alt+1-9 in a window) selects group n; twice quickly flies the camera to it.
       e.preventDefault();
       const n = Number(dm[1]);
-      const g = (this.groups[n] ?? []).filter((id) => this.world.units.list.some((u) => u.id === id && u.state === ALIVE));
+      const all = (this.groups[n] ?? []).filter((id) => this.world.units.list.some((u) => u.id === id && u.state === ALIVE)), g = this.pickable(all);
+      if (all.length && !g.length) this.say(`Group ${n} is up on Watch Towers: click a tower to choose who is there`);
       if (!g.length) return;
       this.kin.selected.clear();
       for (const id of g) this.kin.selected.add(id);
@@ -1278,6 +1304,7 @@ export class OrderInput {
 
   /** Per frame: markers, the cursor, and (a few times a second) the interface numbers. */
   update(dt: number): void {
+    this.leaveWatch();
     // Step 133: another tribe's unit picked to look at: its orders are its own business.
     const looking = this.kin.selected.size === 1 && this.world.units.byId([...this.kin.selected][0])?.village !== PLAYER_VILLAGE;
     this.markers.update(this.world, looking && !this.debug ? NOBODY : this.kin.selected, this.shift, dt, this.hooks.store());

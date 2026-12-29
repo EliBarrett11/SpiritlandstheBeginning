@@ -92,7 +92,7 @@ export function setBlasts(all: readonly Blast[], camera: THREE.PerspectiveCamera
 /** Water a spell opens in the ground (Spirit Step): no plant stands in it. A round pool (m), or a way along a great circle: its side, where it begins (unit), from and to along it and half its width (m). */
 export interface Hollow { at: THREE.Vector3; r: number }
 export interface HollowWay { side: THREE.Vector3; a: THREE.Vector3; from: number; to: number; half: number; long: number }
-const POOLS = 4, HOLLOW_WAYS = 2, H = Array.from({ length: POOLS + HOLLOW_WAYS * 3 }, () => new THREE.Vector4()), uH: N = uniformArray(H, 'vec4'), uHollow: N = uniform(0);
+const POOLS = 4, HOLLOW_WAYS = 2, WHIRL0 = POOLS + HOLLOW_WAYS * 3, WHIRLS = 5, TRACK0 = WHIRL0 + WHIRLS * 2 + 1, TRACKS = 26, H = Array.from({ length: TRACK0 + TRACKS }, () => new THREE.Vector4()), uH: N = uniformArray(H, 'vec4'), uHollow: N = uniform(0);
 export function setHollows(pools: readonly Hollow[], ways: readonly HollowWay[]): void {
   uHollow.value = pools.length || ways.length ? 1 : 0;
   for (let i = 0; i < POOLS; i++) { const p = pools[i]; if (p && spellSight.sees(p.at)) H[i].set(p.at.x, p.at.y, p.at.z, p.r); else H[i].set(0, 0, 0, 0); }
@@ -102,6 +102,35 @@ export function setHollows(pools: readonly Hollow[], ways: readonly HollowWay[])
     H[k].set(w.side.x, w.side.y, w.side.z, 0); H[k + 1].set(w.a.x, w.a.y, w.a.z, 0); H[k + 2].set(w.from, w.to, w.half, w.long);
   }
 }
+
+/** Wind that turns (Whirlwind): plants and trees within `out` m lean in and round (spin 0..1: how much round; below 0: they are blown outward). `track`: places it has gone over (world; w: how flat, 0..1). */
+export interface Whirl { at: THREE.Vector3; out: number; push: number; spin: number }
+const uWhirl: N = uniform(0), uTrack: N = uniform(0), uWind0: N = uniform(0);
+export function setWhirls(list: readonly Whirl[], track: readonly THREE.Vector4[], t: number): void {
+  const seen = list.filter((w) => w.push > 0.01 && spellSight.sees(w.at)).slice(0, WHIRLS), b = H[TRACK0 - 1];
+  uWhirl.value = seen.length; uWind0.value = t % 1000;
+  for (let i = 0; i < WHIRLS; i++) { const w = seen[i]; if (w) { H[WHIRL0 + i * 2].set(w.at.x, w.at.y, w.at.z, w.out); H[WHIRL0 + i * 2 + 1].set(w.push, w.spin, 0, 0); } else { H[WHIRL0 + i * 2].set(0, 0, 0, 1); H[WHIRL0 + i * 2 + 1].set(0, 0, 0, 0); } }
+  const at = track.filter((p) => p.w > 0.01 && spellSight.sees(v.set(p.x, p.y, p.z))).slice(0, TRACKS);
+  uTrack.value = at.length;
+  b.set(0, 0, 0, 0);
+  for (const p of at) { b.x += p.x / at.length; b.y += p.y / at.length; b.z += p.z / at.length; }
+  for (const p of at) b.w = Math.max(b.w, Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z) + 3);
+  for (let i = 0; i < TRACKS; i++) { const p = at[i]; if (p) H[TRACK0 + i].copy(p); else H[TRACK0 + i].set(0, 0, 0, 0); }
+}
+/** The way such wind pulls at a place (world), 0..1. */
+export const whirlPull: (ip: N) => N = Fn(([ip]: N[]) => {
+  const out: N = vec3(0).toVar();
+  If(uWhirl.greaterThan(0.5), () => {
+    for (let i = 0; i < WHIRLS; i++) {
+      const a: N = uH.element(WHIRL0 + i * 2), b: N = uH.element(WHIRL0 + i * 2 + 1), off: N = a.xyz.sub(ip), d: N = length(off).toVar();
+      If(d.lessThan(a.w), () => {
+        const way: N = off.div(max(d, 0.05)), round: N = normalize(ip).cross(way), beat: N = sin(uWind0.mul(8).add(d.mul(1.4)).add(ip.x.mul(2.1))).mul(0.2).add(0.85);
+        out.addAssign(way.mul(abs(b.y).oneMinus()).mul(b.y.lessThan(0).select(-1, 1)).add(round.mul(b.y.max(0))).mul(smoothstep(a.w, a.w.mul(0.2), d).mul(b.x).mul(beat)));
+      });
+    }
+  });
+  return out;
+});
 
 /** For a plant standing at ip (world): the way it is pushed (xyz, 0..1) and how far it is burnt away (w, 0..1). */
 export const grassBlast: (ip: N) => N = Fn(([ip]: N[]) => {
@@ -116,6 +145,16 @@ export const grassBlast: (ip: N) => N = Fn(([ip]: N[]) => {
       const burn: N = smoothstep(a.w, a.w.mul(0.72), d.add(odd.mul(a.w).mul(0.3))).mul(b.z);
       out.assign(vec4(out.xyz.add(normalize(off.add(vec3(1e-4))).mul(push)), max(out.w, burn)));
     }
+  });
+  out.xyz.addAssign(whirlPull(ip));
+  If(uTrack.greaterThan(0.5), () => {
+    const all: N = uH.element(TRACK0 - 1);
+    If(length(ip.sub(all.xyz)).lessThan(all.w), () => {
+      // Where the storm's foot went: pressed flat, round it, and here and there torn out.
+      const odd: N = fract(sin(ip.x.mul(12.99).add(ip.y.mul(78.23)).add(ip.z.mul(37.72))).mul(437.58)), best: N = float(0).toVar(), way: N = vec3(0).toVar();
+      for (let i = 0; i < TRACKS; i++) { const p: N = uH.element(TRACK0 + i), off: N = ip.sub(p.xyz), k: N = smoothstep(2.7, 1.1, length(off).add(odd.mul(0.9))).mul(p.w); If(k.greaterThan(best), () => { best.assign(k); way.assign(off); }); }
+      out.assign(vec4(out.xyz.add(normalize(way.cross(normalize(ip)).add(vec3(1e-4))).mul(best.mul(0.95))), max(out.w, best.mul(odd.lessThan(0.5).select(0.96, 0.25)))));
+    });
   });
   If(uHollow.greaterThan(0.5), () => {
     for (let i = 0; i < POOLS; i++) { const h: N = uH.element(i); out.w.assign(max(out.w, smoothstep(h.w.add(0.02), h.w.sub(0.25), length(ip.sub(h.xyz))).mul(h.w.greaterThan(0.05).select(1, 0)))); }

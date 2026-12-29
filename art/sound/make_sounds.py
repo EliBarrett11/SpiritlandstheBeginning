@@ -645,13 +645,16 @@ def water(r):
 
 
 def twister(r):
+    # Whirlwind going on: a low roar that turns, breath over it, sand hissing round and things knocking about in it.
     d = 7.0
     t = secs(d)
     n = len(t)
-    turn = 0.6 + 0.4 * np.sin(2 * np.pi * (1.1 * t + 0.1 * np.sin(t)))
-    x = band(pink(r, n), 40, 350) * turn + band(pink(r, n), 350, 1400) * turn ** 2 * 0.7
-    for f in (310, 470):
-        x += band(white(r, n), f * 0.94, f * 1.06) * turn ** 3 * 1.2
+    phase = 2 * np.pi * (0.62 * t + 0.12 * np.sin(1.7 * t + r.uniform(0, 6)))
+    turn, near = 0.62 + 0.38 * np.sin(phase), np.clip(np.sin(phase), 0, 1) ** 2
+    x = band(pink(r, n), 32, 130) * (0.75 + 0.25 * turn) * 1.5 + band(pink(r, n), 130, 520) * turn * 1.1 + band(pink(r, n), 520, 1900) * turn ** 2 * 0.5
+    x += band(white(r, n), 2200, 7000) * near * (0.4 + 0.6 * slow(r, d, 0.09, 0, 1)[:n]) * 0.16
+    for _ in range(7):
+        put(x, thud(r, r.uniform(60, 105), 0.05) * 0.5, r.uniform(0.3, d - 1), r.uniform(0.2, 0.5))
     return x * np.minimum(1, t / 1.0) * np.minimum(1, (d - t) / 1.0)
 
 
@@ -1199,6 +1202,57 @@ def lastdust(r):
     return far(x + band(white(r, n), 4500, 9500) * out ** 2 * 0.06, r, 1.0, 5000, 0.25)
 
 
+def windrise(r):
+    # Whirlwind comes: a stream of wind runs off over the ground, drops low, and the roar climbs up out of it.
+    d = 3.2
+    t = secs(d)
+    n = len(t)
+    run = np.clip(t / 0.35, 0, 1) * np.clip((1.3 - t) / 0.7, 0, 1)
+    up = np.clip((t - 0.5) / 1.5, 0, 1) ** 1.6 * np.clip((d - t) / 0.9, 0, 1)
+    beat = 0.7 + 0.3 * np.sin(2 * np.pi * np.cumsum(0.8 + 1.1 * np.clip(t / 2, 0, 1)) / SR)
+    x = (band(pink(r, n), 500, 2600) * 0.8 + band(white(r, n), 2600, 7500) * 0.12) * run
+    x += (band(pink(r, n), 30, 140) * 1.9 + band(pink(r, n), 140, 900) * beat * 1.0) * up
+    put(x, thud(r, 44, 0.16) * 1.1, 1.75, 1.0)
+    return far(x, r, 1.8, 3600, 0.3)
+
+
+def windtear(r):
+    # A home in the storm: a beam groans and gives, thatch rips off in handfuls.
+    d = 1.8
+    t = secs(d)
+    n = len(t)
+    groan = np.zeros(n)
+    at, step_ = 0.05, r.uniform(0.028, 0.04)
+    while at < 1.0:
+        i = int(at * SR)
+        m = min(int(0.02 * SR), n - i)
+        groan[i:i + m] += r.normal(size=m) * np.exp(-np.arange(m) / (0.004 * SR)) * r.uniform(0.4, 1)
+        at += step_ * r.uniform(0.6, 1.5) * (1.25 - 0.6 * at)
+    x = band(groan, 240, 1500) * 2.4
+    for _ in range(4):
+        rip = swish(r, r.uniform(0.18, 0.36), 1200, 6500, 0.3, 1.4)
+        put(x, rip, r.uniform(0.25, 1.2), r.uniform(0.5, 0.9))
+    put(x, tick(r, 400, 3800, 0.02, 0.5), r.uniform(0.75, 1.0), 1.1)
+    return far(x, r, 1.2, 3800, 0.25)
+
+
+def windfall(r):
+    # The storm lets go: its breath drawn off to nothing, a held moment, then all it carried comes down, small things last.
+    d = 5.2
+    t = secs(d)
+    n = len(t)
+    x = (band(pink(r, n), 40, 500) * 1.2 + band(pink(r, n), 500, 2400) * 0.45) * np.clip(1 - t / 0.75, 0, 1) ** 1.7
+    for _ in range(46):
+        at = 1.15 + r.gamma(1.6, 0.55)
+        if at > d - 0.5:
+            continue
+        put(x, tick(r, r.uniform(180, 500), r.uniform(1400, 3800), r.uniform(0.008, 0.03), 0.5), at, r.uniform(0.12, 0.55))
+    for _ in range(9):
+        put(x, thud(r, r.uniform(70, 120), 0.045), 1.2 + r.gamma(1.4, 0.4), r.uniform(0.25, 0.6))
+    x += band(white(r, n), 2600, 8000) * np.clip((t - 1.4) / 0.8, 0, 1) * np.clip((d - t) / 2.4, 0, 1) ** 2 * (0.5 + 0.5 * slow(r, d, 0.12, 0, 1)[:n]) * 0.05
+    return far(x, r, 1.2, 4600, 0.22)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
@@ -1206,7 +1260,8 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("skycall", skycall, 2), ("bedded", bedded, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
            ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2), ("warbeat", warbeat, 2), ("warroar", warroar, 2), ("wardrum", wardrum, 2), ("warlast", warlast, 1), ("strike", strike, 3),
            ("beadring", beadring, 2), ("guardian", guardian, 2), ("hideknock", hideknock, 4), ("heldfast", heldfast, 2), ("unweave", unweave, 2),
-           ("dustblow", dustblow, 2), ("plague", plague, 2), ("cough", cough, 5), ("lastdust", lastdust, 2), ("stillpool", stillpool, 2), ("upwater", upwater, 2))
+           ("dustblow", dustblow, 2), ("plague", plague, 2), ("cough", cough, 5), ("lastdust", lastdust, 2), ("stillpool", stillpool, 2), ("upwater", upwater, 2),
+           ("windrise", windrise, 2), ("windtear", windtear, 3), ("windfall", windfall, 2))
 
 
 def level(x, struck=False):

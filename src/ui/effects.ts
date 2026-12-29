@@ -50,6 +50,8 @@ export const EFFECTS = {
   dustblow: e(2, -4, 110, 0.4, 2), plague: e(2, 1, 200, 0.5, 2), cough: e(5, -7, 70, 0.22, 3), lastdust: e(2, -8, 70, 0.4, 2),
   // Spirit Step: still water and those who drop through it; then the river beneath, and up out of it again.
   stillpool: e(2, -3, 130, 0.4, 2), upwater: e(2, 0, 180, 0.4, 2),
+  // Whirlwind: it comes, a home torn at, and all it carried coming down.
+  windrise: e(2, 1, 220, 0.5, 2), windtear: e(3, -1, 130, 0.3, 3), windfall: e(2, -2, 150, 0.5, 2),
   curse: e(2, -2, 150, 0.3, 2), leap: e(1, -3, 140, 0.3, 2), roar: e(2, 0, 220, 1, 2), great: e(1, 2, 0, 4, 1), swayed: e(1, -2, 90, 0.4, 2), swoop: e(1, 1, 220, 0.6, 2),
   // The player's own hand, and news.
   click: e(2, -16, 0, 0.04, 2), pick: e(2, -14, 0, 0.08, 1), go: e(2, -9, 0, 0.1, 1), fight: e(2, -11, 0, 0.1, 1), work: e(2, -9, 0, 0.1, 1), place: e(1, -6, 0, 0.1, 1), nope: e(1, -4, 0, 0.25, 1), charged: e(1, -17, 0, 1.5, 1), greatready: e(1, -9, 0, 2, 1),
@@ -81,6 +83,6 @@ export const ORDER_SOUNDS = ['fight', 'work', 'go'] as const;
 export type OrderSound = (typeof ORDER_SOUNDS)[number];
 const BY_ORDER: Readonly<Record<string, OrderSound>> = Object.fromEntries([
   ['fight', 'attack attackMove setFire mark steal'], ['work', 'chop gather build repair craft crack pray worship hallPray trainAt link'],
-  ['go', 'moveUnits guard patrol postTower enterHut leaveHut board land sail holdGround stop wander rally'],
+  ['go', 'moveUnits guard patrol postTower towerOut enterHut leaveHut board land sail holdGround stop wander rally'],
 ].flatMap(([s, kinds]) => kinds.split(' ').map((k) => [k, s as OrderSound])));
 export const orderSound = (kind: string): OrderSound | undefined => BY_ORDER[kind];
