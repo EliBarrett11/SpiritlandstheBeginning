@@ -25,7 +25,7 @@ describe('step 198: effects', () => {
   });
   it('tells a blow, an axe stroke and a death once, and nothing of what was there before or is hidden', () => {
     const told: string[] = [];
-    const u = (id: number, more = {}): Record<string, unknown> => ({ id, type: 0, role: 1, state: 0, hitT: -1, hitKind: 0, hitBy: 0, converted: -1, castTick: -1, spell: -1, castAt: [0, 0, 0], p: [id, 0, 0], acting: false, act: 0, work: 0, inside: false, ...more });
+    const u = (id: number, more = {}): Record<string, unknown> => ({ id, type: 0, role: 1, state: 0, hitT: -1, hitKind: 0, hitBy: 0, converted: -1, veilT: 0, castTick: -1, spell: -1, castAt: [0, 0, 0], p: [id, 0, 0], acting: false, act: 0, work: 0, inside: false, ...more });
     const a = u(1, { hitT: 3 }), b = u(2), list = [a, b];
     const none: unknown[] = [];
     const units = { list, byId: (i: number) => list.find((x) => x.id === i), buildingHurt: new Map(), woods: { active: none }, balls: none, impacts: none, bolts: none, swarms: none, winds: none, drakes: none,
@@ -55,5 +55,17 @@ describe('step 198: effects', () => {
     a.state = 0;
     next(500);
     expect(told.length).toBe(4);
+    // A Mist Veil that runs out makes no sound; one they strike out of growls.
+    a.veilT = world.tick + 3;
+    next();
+    next(3);
+    a.veilT = 0;
+    next();
+    expect(told.length).toBe(4);
+    a.veilT = world.tick + 300;
+    next();
+    a.veilT = 0;
+    next();
+    expect(told.slice(4)).toEqual(['growl']);
   });
 });
