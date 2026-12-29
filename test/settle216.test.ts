@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { CAMPFIRE, CIRCLE, HUT, STOREHOUSE, type Building } from '../src/sim/buildings';
 import { CARRY_FOOD } from '../src/sim/food';
-import { KIN, unitsFromCm, type Unit } from '../src/sim/units';
+import { unitsFromCm, type Unit } from '../src/sim/units';
 import { buildingMark, homesLacking, lackingAt } from '../src/ui/markInfo';
 import { TradeWatch, tradeText } from '../src/ui/tradeWatch';
 
@@ -41,7 +41,7 @@ export function build(w: World, type: number, p: readonly number[], lo: number, 
 describe('step 216: what homes lack', () => {
   it('names homes with no fire in reach, and with no Storehouse once the tribe needs food', () => {
     const w = match(20), U = w.units;
-    expect(homesLacking(w, 0)).toEqual({ fire: [], store: [] });
+    expect(homesLacking(w, 0)).toEqual({ fire: [], store: [], food: [] });
     const home = mine(w, HUT)[0], c = U.info(home).c;
     expect(lackingAt(w, 0, c)).toBe('');
     for (const f of [...mine(w, CAMPFIRE), ...mine(w, CIRCLE), ...mine(w, STOREHOUSE)]) w.issue({ kind: 'hurt', id: f.id, amount: 1e9 });
@@ -96,7 +96,7 @@ describe('step 216: what a trade route carries', () => {
 
 describe('step 216: fresh food', () => {
   it('a home beside a grove, fed from a Storehouse, raises children and grows half as fast again', () => {
-    const w = match(12), U = w.units, own = U.food.groves.find((g) => g.owner === 0)!;
+    const w = match(16, 2), U = w.units, own = U.food.groves.find((g) => g.owner === 0)!;
     const store = build(w, STOREHOUSE, own.p, 1700, 2700);
     run(w, 30); // (Its land becomes the tribe's.)
     const home = build(w, HUT, own.p, 1000, 4400), fire = build(w, CAMPFIRE, U.info(home).c, 0, 4000), base = mine(w, HUT)[0];
@@ -115,12 +115,8 @@ describe('step 216: fresh food', () => {
       for (let t = 0; t < 10; t++) { U.food.stock.set(store.id, 60); w.step(); }
       return b.growT - was;
     };
-    const folk = U.list.filter((u) => u.village === 0 && u.type === KIN);
-    folk.forEach((u, k) => { u.homeId = k < 5 ? home.id : k < 10 ? base.id : 0; });
-    w.step();
+    run(w, 20);
     while ((w.tick % 10) !== 5) w.step();
-    U.residents.set(home.id, 5);
-    U.residents.set(base.id, 5);
     expect(U.caredFor(home, 0)).toBe(true);
     expect(care(home)).toBe(1500);
     expect(U.caredFor(base, 0)).toBe(true);

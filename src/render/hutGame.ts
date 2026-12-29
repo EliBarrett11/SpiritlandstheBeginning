@@ -51,8 +51,8 @@ function placed(b: Building, villages: readonly number[][]): Placed {
   return c;
 }
 
-/** The rules' building list as the renderer sees it (stage, damage, fire, ruin time, tribe). */
-export function hutTargets(world: World, villages: readonly number[][], alpha: number, override?: Partial<HutTarget>, ground?: (x: number, y: number, z: number) => number): HutTarget[] {
+/** The rules' building list as the renderer sees it (stage, damage, fire, ruin time, tribe). isNow (step 219): in sight now; others show no life. */
+export function hutTargets(world: World, villages: readonly number[][], alpha: number, override?: Partial<HutTarget>, ground?: (x: number, y: number, z: number) => number, isNow: (id: number) => boolean = () => true): HutTarget[] {
   const out: HutTarget[] = [];
   // Step 9b: births in the last 3 s swing their Hut's door hanging (strongest as the newborn steps out).
   const births = world.units.births;
@@ -75,8 +75,8 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       // Step 8: a Hut's fire burns while someone is home at night (the rules' clock); the Campfire and Circle are
       // round and not stretched to their plots.
       type: b.type,
-      fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: b.type === HUT ? (world.units.homeNow.get(b.id) !== HOME_STRUGGLING && hutLit(b.id, hutClock ? Math.floor(hutClock(dir)) % 86400 : world.clock.s) ? 0.5 : 0) : 1,
-      scale, pulse: pulses?.get(b.id) ?? 0,
+      fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: !isNow(b.id) ? 0 : b.type === HUT ? (world.units.homeNow.get(b.id) !== HOME_STRUGGLING && hutLit(b.id, hutClock ? Math.floor(hutClock(dir)) % 86400 : world.clock.s) ? 0.5 : 0) : 1,
+      scale, pulse: (isNow(b.id) && pulses?.get(b.id)) || 0,
       ...override,
     });
     // Step 9a: the woodpile shows its logs (the rules' count).

@@ -117,6 +117,8 @@ export class OrderInput {
     /** Step 11a: any building under a screen point; every unit's screen point (Kin, warriors, Spiritcallers);
      *  the rival control switch changed (the renderer's viewer side). */
     anyBuildingAt: (_x: number, _y: number): Building | null => null,
+    /** Step 219: whether the player has found a tree. */
+    treeKnown: (_tree: number): boolean => true,
     points: (): { id: number; x: number; y: number; ph?: number }[] => [],
     sideChanged: (_v: number): void => {},
     /** Step 16a: the vessel under a screen point (id, -1 none); your finished Dock or Balloon Hut under it (Kin make vessels there). */
@@ -135,6 +137,8 @@ export class OrderInput {
   /** Step 10b: the selection by kind (index role 0 Kin .. 4 Shade), and the tribe's warriors by kind. */
   private readonly selKinds = [0, 0, 0, 0, 0];
   private hoverSite = -1;
+  /** Step 219: the world as the player last saw it (set by main): the trees the mouse finds. */
+  shown: World;
 
   constructor(
     private readonly world: World,
@@ -146,6 +150,7 @@ export class OrderInput {
     debug: boolean,
     private readonly onDebug: (on: boolean) => void,
   ) {
+    this.shown = world;
     this.debug = debug;
     this.hud = new Hud({ hut: () => this.hooks.hut(), lodge: (t) => this.hooks.lodge(t) });
     this.banners = new UnitBanners((role, all, anyone) => this.bannerTap(role, all, anyone), () => this.countBanners());
@@ -461,13 +466,13 @@ export class OrderInput {
     const g = this.cam.screenToGround(x, y, this._g);
     if (!g) return -1;
     const cam = this.cam.camera;
-    const woods = this.world.woods;
+    const woods = this.shown.woods;
     let best = -1, bd = Infinity;
     const b = this.treeBase, t = this.treeTop;
     for (let k = 0, n = this.world.trees.count; k < n; k++) {
       const o = k * 3;
       const dx = b[o] - g.x, dy = b[o + 1] - g.y, dz = b[o + 2] - g.z;
-      if (dx * dx + dy * dy + dz * dz > 30 * 30) continue;
+      if (dx * dx + dy * dy + dz * dz > 30 * 30 || !this.hooks.treeKnown(k)) continue;
       if (!woods.hasWork(k) && k !== this.world.trees.old) continue; // step 64h: the Old Giant gathers its logs
       const p = this._v.set(b[o], b[o + 1], b[o + 2]).project(cam);
       const q = this._w.set(t[o], t[o + 1], t[o + 2]).project(cam);
@@ -488,7 +493,7 @@ export class OrderInput {
     if (best < 0) {
       let fd = 6 * 6;
       for (const k of woods.active) {
-        if (!woods.hasWork(k)) continue;
+        if (!woods.hasWork(k) || !this.hooks.treeKnown(k)) continue;
         const o = k * 3;
         const d = (b[o] - g.x) ** 2 + (b[o + 1] - g.y) ** 2 + (b[o + 2] - g.z) ** 2;
         if (d < fd) {
@@ -866,7 +871,7 @@ export class OrderInput {
     const U = this.world.units, able = this.movers().filter((id) => !U.byId(id)?.vessel);
     if (site === 'hall') return U.hall && !U.hall.used[PLAYER_VILLAGE] && able.some((id) => U.byId(id)?.type === CALLER) ? 'Be blessed' : '';
     const h = U.heads.list[Number(site.slice(1))];
-    return h && able.length && U.heads.awake(h) ? 'Pray' : '';
+    return h && able.length && (!this.hooks.seen(h.point) || U.heads.awake(h)) ? 'Pray' : '';
   }
 
   /** Step 152: your Spiritcaller, if she is under a screen point (within 30 px of her middle). */

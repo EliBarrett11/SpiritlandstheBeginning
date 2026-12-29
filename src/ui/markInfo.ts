@@ -108,11 +108,14 @@ function hutMark(w: World, b: Building): MarkSpec {
 
 /** Step 201: how many of a tribe's homes a building at a place would serve, or serves (Storehouse, Campfire, Spirit Circle). */
 /** Step 216 (Elliott): which of a tribe's homes have no spirit fire in reach, and which no Storehouse (once the tribe needs
- *  food, or soon will). A fire that is only out, or a Storehouse only empty, is no lack: both stand there. */
-export function homesLacking(w: World, v: number): { fire: Building[]; store: Building[] } {
+ *  food, or soon will). A fire that is only out, or a Storehouse only empty, is no lack: both stand there. Step 230: and
+ *  which have no food, also with an empty Storehouse. */
+export function homesLacking(w: World, v: number): { fire: Building[]; store: Building[]; food: Building[] } {
   const U = w.units, homes = w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v);
   const eats = U.food.on && U.food.eaters.includes(v) && U.population[v] >= U.selfFed() - FOOD.soonPeople;
-  return { fire: homes.filter((h) => !U.homeFire(h, v)), store: eats ? homes.filter((h) => !U.homeStoreNear(h, v)) : [] };
+  const store = eats ? homes.filter((h) => !U.homeStoreNear(h, v)) : [];
+  // (food: with no Storehouse in reach, or none there has any left.)
+  return { fire: homes.filter((h) => !U.homeFire(h, v)), store, food: homes.filter((h) => store.includes(h) || !U.homeFed(h, v)) };
 }
 
 /** Step 216: what a home built at a place would lack: '' if nothing. */
@@ -375,7 +378,7 @@ export const foodInReach = (w: World, v: number): boolean => (w.units.stores[v] 
 });
 
 export function groveMark(w: World, v: number, name: string, g: Grove): MarkSpec {
-  const reach = (w.units.stores[v] ?? []).some((s) => s.food && w.units.building(s.id) && w.units.grovesNear(w.units.building(s.id)!).includes(g));
+  const reach = (w.units.stores[v] ?? []).some((s) => s.food && w.units.building(s.id) && w.units.grovesNear(w.units.building(s.id)!).some((o) => o.id === g.id));
   return {
     title: name, ring: { icon: ICON_FOOD, v: `${g.food}`, part: (g.food * 100) / Math.max(1, g.max), tint: 'food' },
     foot: g.bare ? 'Picked bare: it grows back slowly' : reach ? 'Idle Kin gather it for your Storehouse' : w.units.hasStorehouse(v) ? 'Right-click it with Kin, or build a Storehouse close by' : 'Build a Storehouse close by to gather it',

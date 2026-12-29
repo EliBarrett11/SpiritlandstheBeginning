@@ -178,7 +178,7 @@ interface WyrmView {
 }
 
 export class SkyStoneView {
-  private readonly group = new THREE.Group();
+  readonly group = new THREE.Group();
   private readonly egg: THREE.Mesh;
   private readonly shells: THREE.Mesh[] = [];
   private readonly glow: THREE.Sprite;

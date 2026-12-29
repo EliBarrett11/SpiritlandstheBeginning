@@ -4,7 +4,65 @@ Newest entry at the top.
 
 ---
 
-## Step 221: a simpler new match window, and starting with only the Spirit Circle (2026-12-29)
+## Step 232 (built as 230): nobody walks into the sea on a long walk (2026-12-29)
+
+People sent far away could go straight over cliffs and into deep water. Four causes, all in the rules:
+
+- **A search gave up** after 10,000 points (walks from about 600 m): people then went straight. It now goes on as a long search until it is there, served after the others within the same budget a tick (`PATHING.longLeast`), and those of a group it has reached set off at once.
+- **A goal inside a building** or shut in by trunks had no way at all, however near. The search now starts from the open ground nearest it (`openUp` in `paths.ts`). This is what drowned a Hard tribe's army sent to its own tower; the rule of step 227 that kept its forward base within a 120 m walk is gone again.
+- **Fords with a deep corner:** both points can be stood on, the middle can't. Such a step is no way any more (`sinksBetween`).
+- **Jostling:** one's own side pushes nobody into deep water. Enemies still can, and blows and spells still throw people in.
+
+With no way on foot, people walk towards the place, stop where the water gets deep and stand there. Someone held up by deep water beside the way goes back onto it.
+
+**Signs over homes** (Elliott: no text above huts, a small icon or effect instead): one small glowing icon, a fire for no spirit fire in reach, a basket for no food (no Storehouse in reach, or an empty one). The words are on the card when a home is hovered or chosen, and in the news.
+
+**Measured:** groups of 16 sent 300 to 700 m. Maps 3 and 5 before: 16 of 128 got there and 22 drowned. Now on maps 3, 8 and 9, 176 of 192 got there, and nobody drowned on any map tried; the other 16 jam on a mountain of map 9, as before this step. On map 5 there is no safe way, and they stop. 200 people ordered at once, together or one by one: paths as fast as before (all within 7 ticks), and no more than 2,500 points a tick. Hard against Easy, 25 minutes on maps 1 and 2: Hard far ahead, losing 26 and 11 people.
+
+## Step 231 (built as 220): a rainbow that belongs there (2026-12-29)
+
+Elliott: "The rainbow looks really bad and out of place, it needs a big visual update, it also rotates to face the camera which looks funny." Only the look: no rule changes, saved matches go on.
+
+- **It stays put.** Each rainbow stands in one place, in the sunlit edge of a thunderstorm's rain, and never turns with the camera. It fades in and out over 7 s, goes when its storm has left it behind or the sun has moved round, and the next one (20 s later at the earliest) stands somewhere else.
+- **It looks like a real one:** a thin, soft band with red outside and violet inside, brighter sky within it, a faint second bow outside with its colours the other way round, less than half a circle, leaning back as the sun climbs. Parts of it are stronger where the showers are.
+- **It sits in the land:** its feet melt into the mist over hills and water (it reads the ground's height), it thins out as the camera comes near, and hills, trees and huts stand in front of it.
+- **As with a real one, it is seen only with the sun more or less behind you:** from the far side there is nothing. A low sun turns it golden.
+- **Also fixed:** the old one was drawn into the depth picture, so the haze, clouds and soft shading took it for something solid.
+
+Code: `src/render/rainbow.ts` (new, out of `stormFx.ts`); tools: `__game.weather.rainbow()`, `tools/look-220.mjs`.
+
+**Tests:** new `test/rainbow220.test.ts`: it does not move whatever the camera does, fades and rests, and is not there by night, without rain or from the planet view. The full tests before joining steps 223 to 229: 1,363 of 1,363. The three speed tests (10a, 10b, 12a) missed their limits on the cloud machine, which is slow; the rules were not touched. After joining: types and the weather, storm and rainbow tests. Drawn on the software GPU in WebGPU (High) without errors.
+
+**Pictures:** `shots/step-220` in the project's files, with a clip circling it. Elliott saw them and chose "Put it live". Not measured on a real graphics card: F3 in a storm.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 10 | 20 | 55 | 5 | about 95 |
+
+Most of it went on pictures: 5 to 17 seconds a frame on the software GPU.
+
+## Step 229 (built as 219): the fog of war shows only what your tribe knows (2026-12-29)
+
+Elliott, after playing v215: "The player can see what's in the fog before it's explored, unexplored areas should show the shape of the land and sea but not what's under the fog. Explored fog of war ... should show what's behind the fog as it was last seen."
+
+- **Never seen:** bare land and sea in one plain tone each, with light and shade for hills and coasts. No trees, terrains, lakes, rivers, buildings, rocks, landmarks, smoke or lights, on the planet, the minimap or the big map. The game says nothing about it under the mouse either.
+- **Seen before, not in sight now:** everything as it was last seen. New `src/render/lastSeen.ts` keeps a memory per building, tree, stretch of ground, fruit tree, heap of goods and torch; drawing reads that memory (`shown` in `main.ts`) in place of the real world. A rival's home that burned down still stands there until you look again; one built since is not there; land a spell moved keeps its old shape.
+- **In sight:** live, as before.
+- **Not drawn out of sight at all:** people, animals, vessels, spells, fires, fireballs, births, Wanderer camps' smoke.
+- **After joining the other steps of the day:** a Watcher Head out of sight keeps the spell, the eyes and the prayer ring it was last seen with; a herd's grazing places show only on ground your tribe has seen; the hint "beside food" on a home's plot speaks only of food you have found.
+- **The rules are untouched:** a match plays the same with the fog on or off, and saved matches go on.
+
+**Left as it was:** a rival's village mark on the map still shows once its ground is explored; a far great spell still darkens the sky; the Sky Stone shows its present state once found. A building at the very edge of explored ground is cut where the fog begins.
+
+**Tests:** new `test/fog219.test.ts` (8): a village never seen, the map's tones, buildings burned, built and grown out of sight, a felled tree, moved ground, the same match with and without the fog, and the memory's speed. The full tests, joined with steps 216 (settlements), 217, 221 and 223 to 225: 1,395 of 1,395; 10a, 10b and 12a miss their 4 ms on this slow machine (5 to 12 ms), as before. `npm run check:shaders`: all accepted, the ground still 16 textures on Ultra. Looked at in Chrome on a cloud machine on Low, by day and by night: `docs/shots/step-219/unexplored.png` and `last-seen.png`. No speed run on the graphics card.
+
+**For Elliott:** F3 shows a new line, "What was last seen" (target 0.2 ms). How bright the unexplored land is by day and by night is three colours at the top of `src/render/fogTint.ts`; say if it should be lighter or darker.
+
+---
+
+## Step 228 (built as 221): a simpler new match window, and starting with only the Spirit Circle (2026-12-29)
 
 Elliott: "players should have the option to start a game with only the stone circle built to begin with, and this should be the default option", and the setup window "is very cluttered and setting up a game is overwhelming". The design went to them first ("Perfect go for it!").
 
@@ -16,11 +74,37 @@ Elliott: "players should have the option to start a game with only the stone cir
 - Tools ask for the small village (`?village=small`), so their pictures and measurements stay comparable.
 - It changes the rules: matches saved before it can't be continued, and online both players need the new version.
 
-**Measured** (Normal computer tribes, four to a match, on each of the 21 ready-made planets, 8 minutes): from the Spirit Circle the first home stands after 0.7 to 1.5 minutes and homes for all usually after 2 to 4; the first child mostly comes one to two and a half minutes later than from a small village. Slowest: Dune World, where one tribe of four did not house everyone in 8 minutes. Hard against Easy from the Spirit Circle: Hard ahead on 7 of 7 maps (4 at 30 minutes, 3 at 25), two of them won outright.
+**Measured** (Normal computer tribes, four to a match, on each of the 21 ready-made planets, 8 minutes): from the Spirit Circle the first home stands after 0.7 to 1.5 minutes and homes for all usually after 2 to 4; the first child mostly comes one to two and a half minutes later than from a small village. Slowest: Dune World and Sun and Sand, where one tribe of four on each did not house everyone in 8 minutes. Hard against Easy from the Spirit Circle: Hard ahead on 7 of 7 maps (4 at 30 minutes, 3 at 25), two of them won outright.
 
-TESTS_HERE
+**Tests:** new `test/setup221.test.ts`; `test/front103.test.ts` updated. The full tests on this, step 227 and main's step 226 together: 226 of 226 files, 1,387 of 1,387 tests (10a, 10b and 12a, the speed tests known to miss their 4 ms on the cloud machine, were left out). Looked at in the built game on the software GPU. No speed run.
 
----
+Hard against Easy from the Spirit Circle again on the joined rules (seeds 1, 3, 5, 30 minutes): Hard ahead on 3 of 3, one won outright.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 12 | 14 | 25 | 6 | 4 | about 61 |
+
+Most of the time went on test runs, repeated because the settlement step and main moved under this one.
+
+## Step 227 (built as 216): reasons to settle beyond the start (2026-12-29)
+
+Elliott: "there's currently a bit too much available space around the start, meaning players may ignore building in other parts of the planet", herds make a Storehouse hard to place, and what homes need must be clearer. Then: homes grow faster beside food "but not only when beside food", no extra limits on where homes go, and a full tribe at a mature base is fine. So settling is a reward; staying at home loses nothing.
+
+- **Homes beside food:** within 45 m of a grove or a herd's grazing place, with a Storehouse in reach that holds food, children and growth come half as fast again (`BUILD.freshPct`). Homes fed by carriers keep the speed they had. The home's card says "Fresh food", and the spot says so while a Hut is placed.
+- **A Storehouse opens land** for about 20 m round it, so homes can stand by the food it was built for. Before, only Campfires, homes and warrior buildings did.
+- **Herds:** the three grazing places lie at most 26 m apart (they were up to 50), and a Storehouse that reaches one is hunted from at all three. One herd starts beside each shared grove. While a Storehouse is placed, the places of herds you have found are marked and lit when in reach.
+- **Space:** low hills round the starts (`KNOLLS`, made with the map; median 1.3 m, all walkable). Nothing forbids building.
+- **What homes lack:** a sign over homes with no fire or Storehouse, a warning in the news, the reason on the card, and the 45 m ring while placing a Campfire, Spirit Circle or Storehouse. The build menu explains the rule.
+- **Trade:** a Storehouse says what it sends and receives a minute and by how many carriers; a sign halfway along each route shows its load, or that it is under attack, which the news tells too (`src/ui/tradeWatch.ts`).
+- **Computer tribes** settle beside food: Hard from 24 people, Normal from 34, Easy from 60 (`SETTLE_PEOPLE`, `SETTLE_HOMES`).
+
+**Measured** (12 maps, small homes that fit): round the start (42 m) 37.5 before, 31.5 now; at a contested place with grove and herd a median of 28. Herds: before, 8 of 24 had no spot reaching all three places; now each has at least 22.
+
+Minutes to 100 people, a scripted player without enemies (seeds 1, 4, 7): staying home 16.3, 17.4, 18.5 (before this step 16.1, 17.2, 18.6); settling early 16.2, 13.8, 15.0.
+
+- **Found on the way:** a Hard tribe with a tower across a long cliff called its army back and forth to it; that walk is longer than one path search, so people went straight, over the cliff into the sea (62 drowned in one match). A forward base must now be within a 120 m walk (`FORWARD_WALK_CM`). The same can still happen to a player who orders a walk of more than about 150 m round water or cliffs.
 
 ## Step 226: worship at the ancient sites (2026-12-29; step 217 in the code)
 

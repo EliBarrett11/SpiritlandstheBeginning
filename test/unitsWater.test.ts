@@ -111,8 +111,9 @@ describe('Water rules (step 7c)', () => {
       const g = w.units.graph;
       for (const pt of [a.point, ...Array.from({ length: g.nStart[a.point + 1] - g.nStart[a.point] }, (_, k) => g.nList[g.nStart[a.point] + k])])
         w.terrain.heights[g.face[pt]][g.idx[pt]] = -400;
-      // Pushed: one at the edge of the deep, another stepping into it from the shore side.
+      // Pushed: one at the edge of the deep, an enemy stepping into it from the shore side (step 230: its own side can't).
       const b = us[1], c = us[2];
+      c.village = c.tribe = 1;
       const e = shore.edge(UNIT_RULES.deepCm - 4);
       put(w, b, e);
       put(w, c, lerp(e, shore.L, unitsFromCm(15) / dist(e, shore.L)));

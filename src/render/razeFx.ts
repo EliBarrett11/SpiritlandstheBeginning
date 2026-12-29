@@ -83,8 +83,8 @@ export class RazeFx {
     for (const h of world.units.struckB) {
       if (h.at <= this.seen) continue;
       const from = h.from ? this.from.set(h.from[0], h.from[1], h.from[2]).multiplyScalar(R / SPHERE_UNITS) : null;
-      const at = this.huts.jolt(h.b, from, jolted(h.how, h.cost), h.how === 'fire' ? 1.7 : 0.8 + Math.random() * 0.7, this.at);
-      if (!at || shown >= BLOWS || h.how === 'spell' || at.distanceToSquared(cam) > FAR_M * FAR_M || !this.sees(at.x, at.y, at.z)) continue;
+      const at = this.huts.jolt(h.b, from, jolted(h.how, h.cost), h.how === 'fire' ? 1.7 : 0.8 + Math.random() * 0.7, this.at, this.sees);
+      if (!at || shown >= BLOWS || h.how === 'spell' || at.distanceToSquared(cam) > FAR_M * FAR_M) continue;
       shown++;
       this.up.copy(at).normalize();
       if (from) this.out.copy(from).sub(at).addScaledVector(this.up, -this.out.copy(from).sub(at).dot(this.up)).normalize();

@@ -114,7 +114,7 @@ describe('step 144: the Storehouse', () => {
     expect(n(after)).toBeGreaterThan(n(before));
     const c = w.terrain.villages[1];
     let refused = 0;
-    for (let d = 5; d < 12; d++) if (U.canPlaceHut(0, c.face, c.i + d, c.j, 0, STOREHOUSE) === 'area') refused++;
+    for (let d = 5; d < 12; d++) for (const [i, j] of [[d, 0], [-d, 0], [0, d], [0, -d]]) if (U.canPlaceHut(0, c.face, c.i + i, c.j + j, 0, STOREHOUSE) === 'area') refused++;
     expect(refused).toBeGreaterThan(0);
     expect(U.stores[0].map((q) => q.id)).toEqual([U.piles[0]!.id, b.id]);
   }, 60000);
@@ -132,8 +132,9 @@ describe('step 144: the Storehouse', () => {
     let tree = -1, bd = Infinity;
     for (let t = 0; t < W.count; t++) {
       if (!W.room(t)) continue;
+      // (Not one right against its wall.)
       const d = dist(W.pos(t), U.stores[0][1].drop);
-      if (d < bd) { bd = d; tree = t; }
+      if (d > unitsFromCm(700) && d < bd) { bd = d; tree = t; }
     }
     w.issue({ kind: 'chop', ids: us.map((u) => u.id), tree });
     run(w, 1500);

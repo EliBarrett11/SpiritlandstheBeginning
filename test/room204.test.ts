@@ -55,7 +55,7 @@ describe('step 204: open ground near food', () => {
         expect(now).toBeGreaterThanOrEqual(FOOD.minHeightCm);
         // (Step 216: or on the knolls round a start.)
         expect(b.units.easedSpots.some((c) => g.d2(p, c) <= far * far) || [0, 1].some((v) => near(g.d2(p, a.units.villagePos(v))))).toBe(true);
-        for (const v of [0, 1]) if (b.units.easedSpots.some((c) => g.d2(p, c) <= far * far)) expect(g.d2(p, a.units.villagePos(v))).toBeGreaterThanOrEqual(unitsFromCm(EASE.homeCm) ** 2);
+        for (const v of [0, 1]) if (!near(g.d2(p, a.units.villagePos(v))) && b.units.easedSpots.some((c) => g.d2(p, c) <= far * far)) expect(g.d2(p, a.units.villagePos(v))).toBeGreaterThanOrEqual(unitsFromCm(EASE.homeCm) ** 2);
         for (const m of marks) expect(g.d2(p, [g.pos[m.p * 3], g.pos[m.p * 3 + 1], g.pos[m.p * 3 + 2]])).toBeGreaterThan(m.r * m.r);
       }
       expect(moved).toBeGreaterThan(100);

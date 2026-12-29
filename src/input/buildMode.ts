@@ -26,8 +26,8 @@ import type { GameCamera } from '../render/camera';
 import { hutFrame, type PlacementGhost } from '../render/hutGame';
 import type { KinView } from '../render/kin';
 import { R } from '../render/terrainMath';
-import type { TradeWatch } from '../ui/tradeWatch';
 import { buildingMark, foreignMark, groveMark, hallMark, headMark, heapMark, herdMark, treeMark, vesselMark } from '../ui/markInfo';
+import type { TradeWatch } from '../ui/tradeWatch';
 import type { MarkSpec, MarkWant } from '../ui/marks';
 import { TRIBE_DYES } from '../render/buildings';
 import { readyVessels, yardInfo } from '../ui/yardInfo';
@@ -162,7 +162,7 @@ export class BuildInput {
   seen: (b: Building) => boolean = () => true;
   /** Step 194: a few more words for the plot's tip (a Storehouse: the food in reach). */
   tipMore: () => string = () => '';
-  private shown = 0;
+  private shownYard = 0;
   private readonly _g = new THREE.Vector3();
   private readonly _n = new THREE.Vector3();
   /** 13a-fix: the building picker (the camera ray against each building's box). */
@@ -190,6 +190,8 @@ export class BuildInput {
   /** Step 102: a Watch Tower's reach, drawn while one is placed, selected or under the mouse (set by main). */
   reach: SpellGhost | null = null;
   private reachKey = '';
+  /** Step 219: the world as the player last saw it (set by main): what the mouse finds and the marks tell of. */
+  asSeen: World;
 
   constructor(
     private readonly world: World,
@@ -202,6 +204,7 @@ export class BuildInput {
     canvas: HTMLElement,
     private readonly settings: { open: boolean; show(on: boolean): void },
   ) {
+    this.asSeen = world;
     this.tip.className = 'plot-tip';
     this.tip.style.display = 'none';
     document.body.appendChild(this.tip);
@@ -277,11 +280,11 @@ export class BuildInput {
    */
   buildingAt(x: number, y: number): Building | null {
     const t0 = performance.now();
-    const list = this.world.buildings.list;
+    const list = this.asSeen.buildings.list;
     // A building never moves: its box's frame and ground height are worked out once (new ones added, gone ones
     // dropped when the list changes); the build progress is read each time.
-    if (this.itemsAt !== this.world.buildings.version) {
-      this.itemsAt = this.world.buildings.version;
+    if (this.itemsAt !== this.asSeen.buildings.version) {
+      this.itemsAt = this.asSeen.buildings.version;
       const live = new Set<number>();
       for (const b of list) {
         live.add(b.id);
@@ -302,7 +305,7 @@ export class BuildInput {
     const hit = pickBuilding([o.x, o.y, o.z], [d.x, d.y, d.z], this.itemList, R);
     budget.report('building-pick', performance.now() - t0);
     this.hitT = hit ? hit.t : Infinity;
-    return hit ? this.world.units.building(hit.id) ?? null : null;
+    return hit ? list.find((b) => b.id === hit.id) ?? null : null;
   }
 
   /**
@@ -434,8 +437,8 @@ export class BuildInput {
     if (!b) return;
     const all = readyVessels(this.world, b);
     if (!all.length) return;
-    const v = all[(all.findIndex((x) => x.id === this.shown) + 1) % all.length];
-    this.shown = v.id;
+    const v = all[(all.findIndex((x) => x.id === this.shownYard) + 1) % all.length];
+    this.shownYard = v.id;
     this.cam.rig.flyTo(new THREE.Vector3(v.p[0], v.p[1], v.p[2]).normalize());
   }
 
@@ -675,7 +678,7 @@ export class BuildInput {
     const b = this.hutId >= 0 ? this.world.units.building(this.hutId) : undefined;
     if (!b) {
       this.hutId = -1;
-      const foe = this.foeId >= 0 ? this.world.units.building(this.foeId) : undefined;
+      const foe = this.foeId >= 0 ? this.asSeen.buildings.byId(this.foeId) : undefined;
       if (foe && foe.state !== DESTROYED) this.ring.showBuilding(foe, [1, 0.35, 0.25]);
       else {
         this.foeId = -1;
@@ -791,7 +794,7 @@ export class BuildInput {
       add(`b${b.id}`, this._g.set(d[0], d[1], d[2]), box ? boxTop(box, b.progress) + 0.3 : 5, box ? Math.max(box.hx, box.hz) + 0.6 : 4, pinned, () => (own ? buildingMark(w, b, dye, this.trade) : foreignMark(w, b, this.seen(b), pinned)));
     };
     if (!this.placing && !this.orders.debug) {
-      const id = this.hutId >= 0 ? this.hutId : this.foeId, picked = id >= 0 ? U.building(id) : undefined;
+      const id = this.hutId >= 0 ? this.hutId : this.foeId, picked = id >= 0 ? this.asSeen.buildings.byId(id) : undefined;
       if (picked) building(picked, true);
       const p = (q: readonly number[]): THREE.Vector3 => this._g.set(q[0], q[1], q[2]);
       const heap = this.hoverHeap, grove = this.hoverGrove, herd = this.hoverHerd;
@@ -817,11 +820,11 @@ export class BuildInput {
         const [title, ...rest] = this.hoverSite.split(/: | · /);
         add('sky', p(U.sky.p), 7, 5, false, () => ({ title, foot: rest.join('. ') }));
       } else if (heap) add(`k${heap.id}`, p(heap.p), 1.6, 1.6, false, () => heapMark(w, heap));
-      else if (grove) add(`g${grove.id}`, p(grove.p), 4.4, 4, false, () => groveMark(w, v, GROVE_LOOKS[grove.terrain]?.name ?? 'Fruit', grove));
+      else if (grove) add(`g${grove.id}`, p(grove.p), 4.4, 4, false, () => groveMark(w, v, GROVE_LOOKS[grove.terrain]?.name ?? 'Fruit', this.asSeen.units.food.groves[grove.id - 1] ?? grove));
       else if (herd) add(`h${herd.id}`, p(herd.p), 3, 6, false, () => herdMark(w, v, herd));
       else if (this.hoverTree >= 0) {
         const t = this.hoverTree;
-        add(`t${t}`, this._g.set(w.trees.pos[t * 3], w.trees.pos[t * 3 + 1], w.trees.pos[t * 3 + 2]), w.woods.state[t] === T_FALLEN ? 1.5 : 7, 1.6, false, () => treeMark(w, t));
+        add(`t${t}`, this._g.set(w.trees.pos[t * 3], w.trees.pos[t * 3 + 1], w.trees.pos[t * 3 + 2]), this.asSeen.woods.state[t] === T_FALLEN ? 1.5 : 7, 1.6, false, () => treeMark(this.asSeen, t));
       }
       if (this.extra) next.push(...this.extra());
     }

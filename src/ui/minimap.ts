@@ -2,7 +2,7 @@ import type { FrontNow } from '../render/weatherLook';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { ARMY_LEAST, ArmyGroups } from './armyGroups';
 import { drawLost, type MapMarkers } from './mapMarkers';
-import { BIG_CAP_RAD, CAP_RAD, dirToMap, groundColour, MAP_FILTERS, mapFrame, mapToDir, passes, type MapFilter, type MapFrame, type V3 } from './minimapMath';
+import { BIG_CAP_RAD, CAP_RAD, dirToMap, groundColour, unknownColour, MAP_FILTERS, mapFrame, mapToDir, passes, type MapFilter, type MapFrame, type V3 } from './minimapMath';
 
 /** A dot on the minimap: a direction (any length), its tribe (-1 none), and its kind. */
 export interface MapDot {
@@ -236,10 +236,10 @@ export class Minimap {
         const shade = Math.max(0.55, Math.min(1.3, 1 + ((h - left) + (h - up)) * 0.12));
         prev = h;
         this.hRow[x] = h;
-        const c = groundColour(h, shade);
-        // Darker towards the rim (the far side of the planet).
         const fog = this.fogAt ? this.fogAt(dir[0], dir[1], dir[2]) : 1;
-        const fk = fog > 0.7 ? 1 : fog > 0.2 ? 0.55 : 0.13;
+        // Step 219: never seen: only the shape of land and sea. Darker towards the rim (the far side of the planet).
+        const c = fog > 0.2 ? groundColour(h, shade) : unknownColour(h, shade);
+        const fk = fog > 0.7 || fog <= 0.2 ? 1 : 0.55;
         const rim = fk - 0.35 * fk * Math.min(1, Math.max(0, (Math.hypot(mx, my) - 0.6) / 0.4));
         d[o] = ((c >> 16) & 255) * rim;
         d[o + 1] = ((c >> 8) & 255) * rim;

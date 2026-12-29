@@ -658,9 +658,10 @@ export class BuildingView {
    * Step 233: something struck a building: it jolts away from there (from: in the world; null: from nowhere). hard: the lean
    * it swings to, m per m of height. Tells where on its wall it was struck (out: world, `up` m high), or null if it isn't there.
    */
-  jolt(key: number, from: THREE.Vector3 | null, hard: number, up: number, out: THREE.Vector3): THREE.Vector3 | null {
+  jolt(key: number, from: THREE.Vector3 | null, hard: number, up: number, out: THREE.Vector3, sees: (x: number, y: number, z: number) => boolean = () => true): THREE.Vector3 | null {
     const s = this.shown.get(key);
-    if (!s || s.ruinS >= 0) return null;
+    // (Out of sight it stands as it was last seen: nothing tells of the blow.)
+    if (!s || s.ruinS >= 0 || !sees(s.origin.x, s.origin.y, s.origin.z)) return null;
     const d = from ? this.v.copy(from).sub(s.origin) : null, dx = d ? d.dot(s.x) : 0, dz = d ? d.dot(s.z) : 0;
     const l = Math.hypot(dx, dz) || 1, reach = this.half(s);
     // (A big building gives less than a small one.)

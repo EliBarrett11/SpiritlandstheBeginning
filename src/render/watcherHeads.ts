@@ -169,7 +169,10 @@ export function noise3(p: N): N {
   return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
 }
 
+interface HeadLook { awake: boolean; spell: number; done: number; tribes: number; owner: number; frac: number }
+
 interface HeadView {
+  last?: HeadLook;
   readonly h: WatcherHead;
   readonly group: THREE.Group;
   readonly uGlow: N;
@@ -313,6 +316,24 @@ export class WatcherHeadView {
     return this.heads.list[id]?.p ?? null;
   }
 
+  /** Step 219: whether the player sees a point now. */
+  sees: (point: number) => boolean = () => true;
+
+  /** What shows of a head now: awake, its spell, spells given since it woke, and the prayer. */
+  private stateOf(h: WatcherHead): HeadLook {
+    const H = this.heads;
+    const awake = H.awake(h);
+    const spell = H.showing(h);
+    // Prayer: the praying tribe's share of what this spell needs.
+    let who = -1, tribes = 0;
+    for (let t = 0; t < h.praying.length; t++) if (h.praying[t] > 0) { who = t; tribes++; }
+    let lead = -1, best = 0;
+    for (let t = 0; t < h.progress.length; t++) if (h.progress[t] > best) { best = h.progress[t]; lead = t; }
+    const owner = who >= 0 ? who : lead;
+    const frac = awake && spell >= 0 && owner >= 0 ? Math.min(1, h.progress[owner] / prayerNeed(spell)) : 0;
+    return { awake, spell, done: h.done, tribes, owner, frac };
+  }
+
   update(now: number, dt: number): void {
     if (now - this.regroundAt > 1) {
       this.regroundAt = now;
@@ -323,21 +344,15 @@ export class WatcherHeadView {
     if (G.length !== this.lastGifts) {
       for (let k = Math.max(0, G.length - (G.length - this.lastGifts)); k < G.length; k++) {
         const v = this.views[G[k].head];
-        if (v) v.flare = 2.2;
+        if (v && this.sees(v.h.point)) v.flare = 2.2;
       }
       this.lastGifts = G.length;
     }
     for (const v of this.views) {
-      const H = this.heads, h = v.h;
-      const awake = H.awake(h);
-      const spell = H.showing(h);
-      // Prayer: the praying tribe's share of what this spell needs.
-      let who = -1, tribes = 0;
-      for (let t = 0; t < h.praying.length; t++) if (h.praying[t] > 0) { who = t; tribes++; }
-      let lead = -1, best = 0;
-      for (let t = 0; t < h.progress.length; t++) if (h.progress[t] > best) { best = h.progress[t]; lead = t; }
-      const owner = who >= 0 ? who : lead;
-      const frac = awake && spell >= 0 && owner >= 0 ? Math.min(1, h.progress[owner] / prayerNeed(spell)) : 0;
+      const h = v.h;
+      // Step 219: out of sight it stays as the player last saw it.
+      if (!v.last || this.sees(h.point)) v.last = this.stateOf(h);
+      const { awake, spell, done, tribes, owner, frac } = v.last;
       // Eyes: dark asleep, a faint glow awake, brighter as the prayer fills, a flare on a gift.
       const want = (awake ? 0.5 + frac * 2.5 + (tribes ? 0.4 + 0.25 * Math.sin(now * 3.1 + h.id) : 0) : 0.02) + v.flare * 4;
       v.glow += (want - v.glow) * Math.min(1, dt * 3);
@@ -347,10 +362,10 @@ export class WatcherHeadView {
       v.uSign.value = v.shown;
       v.sign.visible = v.shown > 0.02;
       if (awake) {
-        const key = `${spell}:${h.done}`;
+        const key = `${spell}:${done}`;
         if (key !== v.signKey) {
           v.signKey = key;
-          this.drawSign(v, spell, HEAD_RULES.perWake - h.done);
+          this.drawSign(v, spell, HEAD_RULES.perWake - done);
         }
         v.sign.position.y = (RY + LIFT) * SCALE + 2.2 + Math.sin(now * 1.3 + h.id) * 0.15;
       }
