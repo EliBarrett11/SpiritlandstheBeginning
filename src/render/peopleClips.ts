@@ -185,12 +185,11 @@ export const STAND_INS: readonly [string, string][] = [
 // ---------------------------------------------------------------- step 13b: the Shade's disguise, the Spiritcaller
 
 /**
- * What a Shade looks like to the player. Disguised, enemies see an ordinary Kin of the imitated tribe (in that tribe's
- * dye); its own side (and anyone who has it selected) sees the Shade, in its own tribe's dye.
+ * What a Shade looks like: in disguise an ordinary Kin of the tribe it imitates, in that tribe's dye, to every player,
+ * its own too (step 234, Elliott; the player's own then wear a small mask over their heads, src/ui/disguise.ts).
  */
-export function shadeLook(u: { role: number; tribe: number; disguisedAs: number }, ownSide: boolean, selected: boolean): { role: number; tribe: number } {
-  if (u.role !== ROLE_SHADE || u.disguisedAs < 0 || ownSide || selected) return { role: u.role, tribe: u.tribe };
-  return { role: ROLE_KIN, tribe: u.disguisedAs };
+export function shadeLook(u: { role: number; tribe: number; disguisedAs: number }): { role: number; tribe: number } {
+  return u.role === ROLE_SHADE && u.disguisedAs >= 0 ? { role: ROLE_KIN, tribe: u.disguisedAs } : { role: u.role, tribe: u.tribe };
 }
 
 /** The tribes' names as the Spiritcaller's v1 parts spell them (TRIBE_NAMES order: Bison, Lion (was Heron), Serpent, Owl). */

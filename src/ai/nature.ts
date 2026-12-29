@@ -32,6 +32,7 @@ export interface Tune {
   sitePct: number;
   shades: number;
   shadeAt: number;
+  look: readonly number[];
   lodges: readonly number[];
   mix: readonly number[];
   towers: number;

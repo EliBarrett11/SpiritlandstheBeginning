@@ -4,7 +4,8 @@
  * is damaged or burning (Elliott 2026-12-27). Reads the rules, changes nothing.
  */
 import type { World } from '../sim';
-import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, DESTROYED, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
+import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, DESTROYED, HUT, isKinBuilt, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
+import { secretOf } from '../sim/scouting';
 import { BUILD, FOOD, HERD, WAR } from '../sim/economy';
 import { CARRY_FOOD, CARRY_WOOD, FED_HUNGRY, FED_WELL, HERD_ID, type Grove, type Heap } from '../sim/food';
 import { Herds, type Herd } from '../sim/herds';
@@ -360,8 +361,10 @@ export function hallMark(w: World, v: number, H: Hall, seen: boolean): MarkSpec 
 }
 
 /** Another tribe's building that the player has found; the clicked one also says what it is for. */
-export function foreignMark(w: World, b: Building, seen: boolean, more = false): MarkSpec {
+export function foreignMark(w: World, b: Building, seen: boolean, more = false, spies = false): MarkSpec {
   const i = buildingInfo(w, b, seen);
+  // Step 234: with Shades chosen, what they would do there.
+  if (spies && !b.fire && (isKinBuilt(b.type) || secretOf(b.type) >= 0)) return { title: i.title, sub: i.owner, foot: isKinBuilt(b.type) ? 'Right-click: set it on fire from behind' : 'Right-click in disguise: steal its secrets' };
   return { title: i.title, sub: i.owner, foot: [i.state, more ? i.about : ''].filter(Boolean).join('. '), tone: b.fire > 0 && seen ? 'bad' : undefined };
 }
 

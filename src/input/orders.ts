@@ -120,7 +120,6 @@ export class OrderInput {
     /** Step 219: whether the player has found a tree. */
     treeKnown: (_tree: number): boolean => true,
     points: (): { id: number; x: number; y: number; ph?: number }[] => [],
-    sideChanged: (_v: number): void => {},
     /** Step 16a: the vessel under a screen point (id, -1 none); your finished Dock or Balloon Hut under it (Kin make vessels there). */
     vesselAt: (_x: number, _y: number): number => 0,
     yardAt: (_x: number, _y: number): { id: number; type: number } | null => null,
@@ -247,15 +246,24 @@ export class OrderInput {
   }
 
   /**
-   * Step 10b: Disguise (V): the selected Shades put on another tribe's look, the next tribe with each press (then
-   * their own again); Shift+V takes it off.
+   * Step 10b: Disguise (V): the selected Shades put on another tribe's look, the next rival tribe with each press (then
+   * their own again); Shift+V takes it off. Step 234: the faces over them (disguise.ts) do the same with a click.
    */
   disguise(off: boolean): void {
-    for (const u of this.world.units.list) {
-      if (!this.kin.selected.has(u.id) || !this.isOwn(u) || u.role !== ROLE_SHADE) continue;
-      const next = off ? -1 : u.disguisedAs < 0 ? (u.tribe + 1) % 4 : (u.disguisedAs + 1) % 4 === u.tribe ? -1 : (u.disguisedAs + 1) % 4;
-      this.world.issue({ kind: 'disguise', id: u.id, tribe: next });
-    }
+    const us = this.ofRole(ROLE_SHADE).map((id) => this.world.units.byId(id)!), looks = [...this.rivalTribes(), -1];
+    if (!us.length) return;
+    // (All of them the same: the look after the first one's.)
+    this.wear(us, off ? -1 : looks[(looks.indexOf(us[0].disguisedAs) + 1) % looks.length]);
+  }
+
+  /** Step 234: the rival tribes there are to look like (set by main). */
+  rivalTribes: () => readonly number[] = () => [0, 1, 2, 3].filter((t) => t !== PLAYER_VILLAGE % 4);
+
+  /** Step 234: these Shades take on the look of a tribe's Kin (-1: their own look again). */
+  wear(us: readonly Unit[], tribe: number): void {
+    const able = tribe < 0 ? us : us.filter((u) => this.world.units.mayDisguise(u));
+    if (!able.length) return this.no('Just unmasked: it must get away first');
+    for (const u of able) this.world.issue({ kind: 'disguise', id: u.id, tribe });
   }
 
   /** Step 10b: Sneak (N): the selected Shades sneak (slow, bent low), or stop sneaking if they all are. */
@@ -661,13 +669,16 @@ export class OrderInput {
       return !!bAt && theirs;
     }
     if (bAt && theirs && (want === 'attack' || (want === null && war.length))) {
-      // Step 154: Shades in disguise steal what it can tell.
-      const spies = want === null ? this.ofRole(ROLE_SHADE).filter((id) => this.world.units.byId(id)!.disguisedAs >= 0) : [];
+      // Step 234 (Elliott): Shades go round behind it and set it on fire (Attack, F: with the dagger, when not disguised).
+      const lights = want === null && isKinBuilt(bAt.type) && bAt.progress > 0 ? this.ofRole(ROLE_SHADE) : [];
+      for (const id of lights) this.world.issue({ kind: 'setFire', id, building: bAt.id, queue });
+      // Step 154: what can't be lit (a Spirit Circle), Shades in disguise steal from.
+      const spies = want === null && !lights.length ? this.ofRole(ROLE_SHADE).filter((id) => this.world.units.byId(id)!.disguisedAs >= 0) : [];
       if (spies.length) {
         if (this.world.units.stealable({ village: PLAYER_VILLAGE }, bAt)) this.world.issue({ kind: 'steal', ids: spies, building: bAt.id, queue });
-        else this.no('Nothing to learn there. Try a finished lodge, Storehouse or Spirit Circle.');
+        else this.no('Nothing to burn or to learn there');
       }
-      const fighters = (want === 'attack' ? [...war, ...kinIds] : war).filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
+      const fighters = (want === 'attack' ? [...war, ...kinIds] : war).filter((id) => { const u = this.world.units.byId(id); return !!u && !lights.includes(id) && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
       if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, building: bAt.id, queue });
       const g = her.length ? this.cam.screenToGround(x, y, this._g) : null;
       if (g) this.herAfter(her, this.toSphere(g), queue, 12);
@@ -1208,7 +1219,6 @@ export class OrderInput {
       if (e.code === 'F7') {
         setPlayerVillage(PLAYER_VILLAGE === 0 ? 1 : 0);
         this.kin.selected.clear();
-        this.hooks.sideChanged(PLAYER_VILLAGE);
         this.say(PLAYER_VILLAGE ? 'Controlling the rival tribe' : 'Controlling your own tribe');
       } else this.testArmy(e.shiftKey ? PLAYER_VILLAGE : PLAYER_VILLAGE === 0 ? 1 : 0);
       return;

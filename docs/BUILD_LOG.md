@@ -4,6 +4,60 @@ Newest entry at the top.
 
 ---
 
+## Step 237 (built as 234): Shades in disguise, made clear and made to last (2026-12-29)
+
+Elliott: "it is not clear how a player uses the Spy disguise ability." (The game's name for the Spy is Shade.)
+
+- **Picking a disguise:** an idle Shade that is chosen has the faces of the rival tribes still in the match over its head,
+  each in its tribe's dye. One click and it is a Kin of that tribe; all chosen idle Shades change together. The same face
+  again takes the disguise off. Your own disguised Shades bear a small golden mask that only you see.
+- **A Kin to everyone:** all players see the disguise, at once, the Shade's owner too.
+- **Fire from behind:** right-click a rival building. The Shade walks round to its back, kneels there 6 s and lights it,
+  then goes 14 to 29 m off and stands about like any Kin, still disguised. It learns the building's secrets meanwhile. The
+  Spirit Circle can't burn: there it only steals the secrets. Undisguised Shades light fires too. Shift queues it.
+- **Found out** (a rival selects it, or a rival Shade sees it): it runs for a place 55 m from other tribes' buildings and 20 m
+  from their people, or home, and hides there on Lookout. Kin don't chase it, warriors do. It can't put on a new disguise
+  while it runs.
+- **Watch Towers:** a rival Shade posted in one sees through disguises within 45 m by day, less by night (was 25 m). On
+  foot still 10 m.
+- **Computer rivals** may pick out a Shade within 20 m of a building of theirs that was set on fire: Easy 20, Normal 45,
+  Hard 70 times in 100.
+
+This changes the rules: old saves end, and online both players need this version.
+
+Code: `src/sim/scouting.ts` (`SPY`, all distances and times), `src/sim/units.ts` (`unmask`, `boltOff`, `setFireTick`,
+`blendSpot`), `src/ui/disguise.ts` (the faces and masks), `suspect` in `src/ai/rival.ts`. Tests: `test/spy234.test.ts`.
+
+**Tests:** 1,418 of 1,421 tests passed (joined with steps 232 and 233). The other three are the speed tests (`tick10a`, `tick10b`,
+`tick12a`): their 4 ms limit is for Elliott's PC. On this cloud machine the live version misses it too, and the two run equally
+fast (average tick 5 to 8 ms in both). After joining steps 235 and 236 (drawing and sound only) all tests but the whole
+matches ran again: all passed (one more speed check, in `wood.test.ts`, only when run on its own). Hard against Easy on 8 maps: ahead on all 8, 5 won outright, the same as before the step. The test of two
+Hard rivals moved to map 18. Tried in the running game (`tools/look-234.mjs`): faces, one click, the Kin's look, the mask.
+
+Seen on the way, not changed: two Hard rivals often don't finish within 43 minutes, because the last one or two people are
+never found (2 of 18 maps ended; before the step 1 of 4). On map 4 it was one Emberthrower, not a hiding Shade.
+
+**Time report** (minutes, about): reading and planning 15, coding 30, tests 60, look in the game 25, fixing 10; total 140.
+Lost time: the first look waited 15 minutes on a mistake in the tool; the whole-match tests take 4 to 5 minutes a map.
+
+## Step 236: spells made mid-match stay hidden under the fog (2026-12-29)
+
+Found while checking the fog with the new spells: a spell's pieces that were first made during a match were only veiled at the next look round, up to 90 frames later. Until then a rival's spell stood as a grey wall against the sky over land never seen.
+
+- `veilMagic` in `main.ts` looks at the spells' pieces before every frame; each piece is still done only once. It has its own line in the F3 overlay, "Fog over spells" (target 0.1 ms).
+- Lightning is out of the depth picture too, as the spells are since step 235, so a strike over hidden land leaves no grey shape.
+- Drawing only: the rules are untouched and saved matches go on.
+
+**Tests:** new `test/fog236.test.ts` (2). Full tests: 1,469 of 1,469; 10a, 10b and 12a miss their 4 ms on this slow machine, as before. In Chrome on a cloud machine a rival's Night Drake over land never seen: the grey wall stood in the first three frames before, and in none of the same three now. No speed run on the graphics card.
+
+**Time report** (minutes, a rough guess; the checks of step 235 not counted)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 5 | 20 | 15 | 5 | about 55 |
+
+---
+
 ## Step 235: new looks for the first eleven spells (2026-12-29)
 
 Elliott: spell effects should be "epic and visually beautiful, and up to a AAA standard of detail and quality", one spell at a time from the least mana up. Each look was described first, built, filmed and approved by Elliott before the next. They asked for the finished ones to go live before the other nine.

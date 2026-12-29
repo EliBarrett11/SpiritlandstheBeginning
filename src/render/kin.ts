@@ -2121,9 +2121,8 @@ export class KinView {
       p.ov = { name: 'flinch-back', t: 0 };
       this.fx.burst('puff', p.feet.clone().addScaledVector(p.dir, 1.2), 16, null, 0.8);
     }
-    // Step 13b: a disguised Shade is a Kin of the imitated tribe to its enemies; its own side (and whoever has it
-    // selected) sees the Shade. The old models (no new people) show the disguise to everyone, as before.
-    const look = this.newView ? shadeLook(u, u.village === this.viewerVillage, this.selected.has(u.id)) : { role: u.disguisedAs >= 0 ? 0 : u.role, tribe: u.disguisedAs >= 0 ? u.disguisedAs : u.tribe };
+    // Step 234: a disguised Shade is a Kin of the imitated tribe to everyone, its own side too.
+    const look = shadeLook(u);
     p.drawRole = look.role;
     p.drawTribe = (look.tribe + p.tribeShift) % 4;
     if (u.state !== ALIVE) {
@@ -3133,8 +3132,6 @@ export class KinView {
   private palmLights = 0;
   /** Step 145: villages that are hungry (their idle Kin stand bent, arms over the belly). */
   readonly hungry: boolean[] = [];
-  /** Step 13b: the player's village (whose Shades are seen through their disguise). */
-  viewerVillage = 0;
   /** Step 13b: lights already taken this frame (the Spiritcallers' stones get theirs first); the limit is 6. */
   reservedLights = 0;
   /** Step 13b: more people for the new view this frame (the Spiritcallers), after the Kin and before the batches close. */

@@ -90,6 +90,7 @@ import { dayText, MapPanel } from './ui/mapPanel';
 import { homesInReach, homesLacking, homesState, lackingAt, personMark } from './ui/markInfo';
 import { TradeWatch } from './ui/tradeWatch';
 import { ICON_NO_FIRE, ICON_NO_FOOD } from './ui/icons';
+import { DisguiseUi } from './ui/disguise';
 import { StockSigns, WorldMarks, type MarkWant, type StockSign } from './ui/marks';
 import { loading } from './ui/loading';
 import { clockOf, MatchScreens } from './ui/matchScreens';
@@ -1121,7 +1122,6 @@ async function boot(): Promise<void> {
     // Step 11a.
     anyBuildingAt: (x: number, y: number) => build.buildingAt(x, y),
     points: () => [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)],
-    sideChanged: (v: number) => { kin.viewerVillage = v; },
     // Step 212: one the player sees now, with no building or hill in front of it.
     vesselAt: (x: number, y: number) => {
       const hit = vesselView.vesselAt(x, y, cam.camera, (id) => {
@@ -1160,8 +1160,18 @@ async function boot(): Promise<void> {
     foodSigns.foot(p, v);
     return v.addScaledVector(headAt.copy(v).normalize(), up);
   };
+  // Step 234: the faces over a chosen Shade, and the masks over the player's own disguised ones.
+  orders.rivalTribes = () => {
+    const M = world.match, sides = M.sides.length ? M.sides.filter((_, k) => M.outAt[k] < 0) : others.filter(plays);
+    return [...new Set(sides.filter((v) => v !== PLAYER_VILLAGE).map((v) => v % 4))].filter((t) => t !== PLAYER_VILLAGE % 4).sort();
+  };
+  const disguiseUi = new DisguiseUi({
+    units: () => world.units.list, chosen: () => kin.selected, get me() { return PLAYER_VILLAGE; }, may: (u) => world.units.mayDisguise(u),
+    rivals: () => orders.rivalTribes(), headOf: (id, out) => kin.headOf(id, out), wear: (us, tribe) => orders.wear(us, tribe),
+  }, TRIBE_DYES);
   const updateMarks = (dt: number): void => {
     marks.update(build.wants, dt, cam.camera);
+    disguiseUi.update(cam.camera, build.placing || orders.debug || orders.mode !== null);
     headView.told = (id) => marks.shows(`w${id}`);
     signs.length = 0;
     const F = world.units.food;
@@ -2684,8 +2694,6 @@ async function boot(): Promise<void> {
       fx: () => kin.fx.count,
       /** Step 7e: train (role), a role's action (at a world point), a person's role state, the role actions; fire. */
       train: (ids: number[], role: number) => world.issue({ kind: 'train', ids, role }),
-      /** Step 13b: whose eyes the Shades' disguises are seen with (a village; tools only). */
-      viewerVillage: (v: number) => { kin.viewerVillage = v; },
       roleAct: (id: number, name: string, at?: number[]) => roleAct(id, name, at ? new THREE.Vector3(at[0], at[1], at[2]) : null),
       sitters: (id: number) => kin.sittersOf(id),
       isMan: (id: number) => kin.roleInfo(id)?.man ?? false,
@@ -3545,15 +3553,21 @@ async function boot(): Promise<void> {
   };
 
   // Step 219: what stands on land never seen is not drawn, and spells, fires and animals only where the tribe sees now.
-  const veil = (): void => {
-    const magic = [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group];
+  const magic = [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group];
+  // Step 236: looked at before every frame, so a piece made during a match is never drawn unveiled (each is done once).
+  budget.register('Fog over spells', 0.1);
+  const veilMagic = (): void => {
     for (const o of magic) offDepth(o);
+    offDepth(stormView.group);
+    if (fogMap) for (const o of magic) hideInFog(o, fogMap.cube, 'live', true);
+  };
+  const veil = (): void => {
+    veilMagic();
     if (!fogMap) return;
     for (const v of [waterfallView, reedView, springView, hotView, desertMarks, jungleMarks, plainsMarks, mireMarks, ashVents, ashMarks, emberMarks, stoneMarks, shoreMarks, rocks, groveView, bonesView, archView, oldGiantView, blowholeView, needleView, headView, hallView])
       if (v) hideInFog(v.group, fogMap.cube, 'unknown');
     hideInFog(skyView.group, fogMap.cube, 'unknown');
     hideInFog(wildView.group, fogMap.cube, 'live');
-    for (const o of magic) hideInFog(o, fogMap.cube, 'live', true);
   };
   veil();
   await loading.stage('light');
@@ -3632,7 +3646,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
     if (framesDrawn === LOADED_FRAMES) spellView.prepared();
-    // (Things made since: a new spell's sheets, a grove.)
+    // (Things made since: a grove, a landmark.)
     if (framesDrawn % 90 === 0) veil();
     // Step 103: the first frames build what the warm-up left; then the loading screen goes.
     if (net) loadedOnline();
@@ -4281,6 +4295,7 @@ async function boot(): Promise<void> {
       shakeOff = shakeOff ? shakeOff.add(roll) : roll;
     }
     if (shakeOff) cam.camera.position.add(shakeOff);
+    budget.measure('Fog over spells', veilMagic);
     if (framesDrawn > LOADED_FRAMES) emptyMeshes.hide();
     // (Where everything stands is worked out once, not again for each pass: nothing moves while a frame is drawn.)
     scene.updateMatrixWorld();

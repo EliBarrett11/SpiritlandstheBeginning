@@ -163,6 +163,7 @@ describe('step 16b: the rival plays a whole match', () => {
     // map 14, whose villages lie apart by water, it keeps 15 warriors; Hard is far ahead there too).
     // Step 233 (weapons bring buildings down faster): map 1 still, at 22 minutes. Of maps 1, 2, 4-9, 11 and 12 Hard is ahead on
     // all 10 and wins outright on 7.
+    // Step 234 (Shades in disguise): map 1 still, at 20 minutes. Of maps 1, 2, 4-8 and 14 Hard is ahead on all 8, wins 5.
     const r = runDuel(1, 24000, [HARD, EASY]);
     const hard = r.sides[0];
     console.log(`seed 1: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
