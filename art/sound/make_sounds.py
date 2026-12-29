@@ -504,13 +504,29 @@ def call(r):
     return far(voices(r, (a, b), d, 180, 900) * env * 0.12 + rise * 0.25, r, 2.2, 3000, 0.45)
 
 
+def grains(r, d, per_s, lo, hi, fade=1.0):
+    """Earth and stones falling: many small dull knocks with no note in them, fewer and fewer."""
+    x = np.zeros(int(d * SR))
+    for _ in range(int(per_s * d)):
+        at, f = d * r.random() ** (1 + fade), np.exp(r.uniform(np.log(lo), np.log(hi)))
+        put(x, tick(r, f * 0.6, f * 1.9, r.uniform(0.006, 0.03), 0.16) * 1.6 + tick(r, lo * 2, hi * 3, 0.006, 0.16) * 0.4, min(at, d - 0.17), r.uniform(0.1, 1) ** 2)
+    return x
+
+
+def thud(r, f=60, k=0.12):
+    """A heavy blow on the ground: the air pushed out, with no note after it."""
+    t = secs(1.2)
+    n = len(t)
+    return np.sin(2 * np.pi * (f * t + 1.8 * (1 - np.exp(-t / 0.03)))) * np.exp(-t / k) + band(pink(r, n), 28, 260) * np.exp(-t / (1.4 * k)) * 1.5 + tick(r, 250, 1800, 0.012, 1.2) * 0.4
+
+
 def earth(r):
     d = 6.6
     t = secs(d)
     n = len(t)
     env = np.minimum(1, t / 0.5) * np.minimum(1, (d - t) / 1.8)
     shake = 0.55 + 0.45 * np.abs(slow(r, d, 0.09, -1, 1))[:n]
-    return far((band(pink(r, n), 24, 130) * 1.3 + band(pink(r, n), 120, 650) * 0.4) * env * shake + crumble(r, d, 22, 120, 900, 0.3) * 0.9, r, 1.5, 1500, 0.3, 0.4)
+    return far((band(pink(r, n), 24, 130) * 1.3 + band(pink(r, n), 120, 650) * 0.4) * env * shake + grains(r, d, 22, 120, 900, 0.3) * 0.9, r, 1.5, 1500, 0.3, 0.4)
 
 
 def settle(r):
@@ -518,7 +534,7 @@ def settle(r):
     k = r.uniform(0.95, 1.06)
     t = secs(2.2)
     sigh = band(pink(r, len(t)), 120, 900) * np.minimum(1, t / 0.12) * np.exp(-t / 0.55)
-    return far(add((ring(r, [38 * k, 57 * k, 88 * k], [0.55, 0.32, 0.14], 1.8), 0, 1.9), (band(pink(r, SR), 30, 220) * np.exp(-secs(1.0) / 0.16), 0, 1.2), (sigh, 0.05, 0.5), (crumble(r, 1.4, 14, 160, 900), 0.12, 0.35)), r, 1.8, 1400, 0.32)
+    return far(add((thud(r, 40 * k, 0.24), 0, 1.7), (band(pink(r, SR), 30, 220) * np.exp(-secs(1.0) / 0.16), 0, 1.2), (sigh, 0.05, 0.5), (grains(r, 1.4, 14, 160, 900), 0.12, 0.35)), r, 1.8, 1400, 0.32)
 
 
 def grind(r):
@@ -537,10 +553,10 @@ def grind(r):
     at = 0.9
     while at < d - 0.7:
         k = r.uniform(0.8, 1.25)
-        knocks.append((ring(r, [62 * k, 87 * k, 121 * k], [0.07, 0.04, 0.025], 0.6) + tick(r, 150, 1100, 0.03, 0.6), at, r.uniform(0.7, 1.25)))
+        knocks.append((thud(r, 60 * k, 0.06), at, r.uniform(0.7, 1.25)))
         knocks.append((tick(r, 250, 2200, 0.05), at, r.uniform(0.3, 0.6)))
         at += r.uniform(0.2, 0.42)
-    return far(add((drag * slip * env, 0, 1.1), (band(pink(r, n), 26, 110) * env, 0, 1.1), (groan * env, 0, 0.8), (crumble(r, d, 26, 200, 1500, 0.3) * env, 0, 0.6), *knocks), r, 1.4, 2000, 0.3, 0.3)
+    return far(add((drag * slip * env, 0, 1.1), (band(pink(r, n), 26, 110) * env, 0, 1.1), (groan * env, 0, 0.8), (grains(r, d, 26, 200, 1500, 0.3) * env, 0, 0.6), *knocks), r, 1.4, 2000, 0.3, 0.3)
 
 
 def slam(r):
@@ -550,7 +566,7 @@ def slam(r):
     n = len(t)
     drop = np.sin(2 * np.pi * (34 * k * t + 3.0 * (1 - np.exp(-t / 0.045)))) * np.exp(-t / 0.55)
     crack_ = band(white(r, n), 350, 3200) * np.exp(-t / 0.035)
-    return far(add((drop, 0, 1.9), (ring(r, [51 * k, 73 * k, 97 * k], [0.3, 0.14, 0.07], 2.0), 0, 1.2), (band(pink(r, n), 40, 500) * np.exp(-t / 0.2), 0, 1.4), (crack_, 0, 0.7), (crumble(r, 2.0, 30, 180, 1400), 0.1, 0.55)), r, 2.0, 1900, 0.35)
+    return far(add((drop, 0, 1.9), (thud(r, 50 * k, 0.2), 0, 1.2), (band(pink(r, n), 40, 500) * np.exp(-t / 0.2), 0, 1.4), (crack_, 0, 0.7), (grains(r, 2.0, 30, 180, 1400), 0.1, 0.55)), r, 2.0, 1900, 0.35)
 
 
 def wings(r):
@@ -580,8 +596,8 @@ def choir(r):
     high = voices(r, (69, 72), d, 300, 1200)[: len(t)] * np.minimum(1, np.maximum(0, t - 1.2) / 1.5) * np.minimum(1, (d - t) / 1.6)
     parts = [(hum, 0, 0.16), (high, 0, 0.05), (swish(r, 0.9, 200, 2600, 0.2, 1.5), 0, 0.5)]
     for i in range(4):
-        parts.append((drumhit(r, 52), 0.25 + i * 1.05, 0.55))
-        parts.append((drumhit(r, 47), 0.55 + i * 1.05, 0.34))
+        parts.append((skin(r, 50, 0.6), 0.25 + i * 1.05, 0.55))
+        parts.append((skin(r, 45, 0.6), 0.55 + i * 1.05, 0.34))
     return far(add(*parts), r, 3.4, 2600, 0.5)
 
 
@@ -872,7 +888,7 @@ def sting(r):
     flap = 0.55 + 0.45 * np.sin(2 * np.pi * 10.8 * t)
     giant = buzzing(r, d, 5, 58 * (1 + 0.12 * np.sin(np.pi * np.clip(t / 1.0, 0, 1)) + 0.9 * dive), 0.05, 50, 1300) * flap * np.minimum(1, t / 0.3) * (t < 1.24)
     many = buzzing(r, d, 14, 250 - 60 * after, 0.22, 200, 4500) * (t >= 1.24) * (1 - after) ** 1.5
-    blow = [(drumhit(r, 41), 1.22, 1.25), (tick(r, 60, 260, 0.09, 0.4), 1.235, 1.1), (swish(r, 0.7, 250, 3000, 0.12, 1.5), 1.2, 0.8)]
+    blow = [(thud(r, 41, 0.16), 1.22, 1.25), (tick(r, 60, 260, 0.09, 0.4), 1.235, 1.1), (swish(r, 0.7, 250, 3000, 0.12, 1.5), 1.2, 0.8)]
     return far(add((giant, 0, 0.75), (many, 0, 0.6), (swish(r, 0.3, 700, 4200, 0.8, 1.6), 0.97, 0.6), *blow), r, 2.2, 3000, 0.35)
 
 
@@ -891,7 +907,7 @@ def warbeat(r):
     out = np.clip((t - 1.0) / 0.9, 0, 1)
     fire_ = band(pink(r, len(t)), 90, 1100) * np.sin(np.pi * out) ** 0.7 * (0.7 + 0.3 * slow(r, d, 0.05, 0, 1)[: len(t)])
     cry = voices(r, (55, 62), d, 350, 1500)[: len(t)] * np.sin(np.pi * np.clip((t - 1.0) / 0.75, 0, 1)) ** 0.6
-    return far(add((skin(r, 47), 0.37, 1.25), (skin(r, 43), 0.67, 1.6), (crumble(r, 0.9, 26, 300, 2200), 0.72, 0.4), (swish(r, 0.3, 700, 3200, 0.7), 0.76, 0.25), (fire_, 0, 0.95), (cry, 0, 0.07), (swish(r, 0.9, 260, 3000, 0.4), 1.0, 0.8)), r, 2.0, 2800, 0.32)
+    return far(add((skin(r, 47), 0.37, 1.25), (skin(r, 43), 0.67, 1.6), (grains(r, 0.9, 26, 300, 2200), 0.72, 0.4), (swish(r, 0.3, 700, 3200, 0.7), 0.76, 0.25), (fire_, 0, 0.95), (cry, 0, 0.07), (swish(r, 0.9, 260, 3000, 0.4), 1.0, 0.8)), r, 2.0, 2800, 0.32)
 
 
 def warroar(r):
@@ -908,7 +924,7 @@ def warroar(r):
     beast = (band(beast, 45, 200) + band(beast, 320, 760) * 1.1 + band(beast, 900, 1700) * 0.55 + band(white(r, n), 300, 2600) * 0.7) * rough * env
     furnace = band(pink(r, n), 50, 900) * (np.exp(-(((t - 0.18) / 0.2) ** 2)) * 1.1 + 0.5 * env) * (0.75 + 0.25 * slow(r, d, 0.05, 0, 1)[:n])
     bits = [(tick(r, 1500, 7000, r.uniform(0.004, 0.02), 0.09), at, r.uniform(0.08, 0.3) * (1 - (at - 1.62) / 1.5)) for at in 1.62 + r.exponential(0.38, 60) if at < 2.95]
-    return far(add((skin(r, 38, 1.3), 0, 1.5), (furnace, 0, 1.2), (beast, 0, 0.62), (skin(r, 41), 1.61, 1.2), (tick(r, 500, 5000, 0.06, 0.5), 1.62, 0.8), (crumble(r, 1.3, 60, 500, 4000), 1.65, 0.5), *bits), r, 2.6, 2600, 0.38)
+    return far(add((skin(r, 38, 1.3), 0, 1.5), (furnace, 0, 1.2), (beast, 0, 0.62), (skin(r, 41), 1.61, 1.2), (tick(r, 500, 5000, 0.06, 0.5), 1.62, 0.8), (grains(r, 1.3, 60, 500, 4000), 1.65, 0.5), *bits), r, 2.6, 2600, 0.38)
 
 
 def wardrum(r):
@@ -943,7 +959,7 @@ def strike(r):
     t = secs(1.5)
     thud = np.sin(2 * np.pi * (52 * k * t + 1.8 * (1 - np.exp(-t / 0.03)))) * np.exp(-t / 0.2)
     light = band(white(r, len(t)), 2200, 7500) * np.exp(-t / 0.28) * (0.45 + 0.55 * slow(r, 1.5, 0.035, 0, 1)[: len(t)])
-    return far(add((thud, 0, 1.4), (tick(r, 700, 7000, 0.03), 0, 1.1), (band(pink(r, len(t)), 70, 800) * np.exp(-t / 0.13), 0, 1.2), (light, 0.012, 0.4), (swish(r, 0.6, 500, 4200, 0.15, 1.6), 0.02, 0.6), (crumble(r, 1.2, 24, 400, 2600), 0.05, 0.3)), r, 2.0, 4200, 0.4)
+    return far(add((thud, 0, 1.4), (tick(r, 700, 7000, 0.03), 0, 1.1), (band(pink(r, len(t)), 70, 800) * np.exp(-t / 0.13), 0, 1.2), (light, 0.012, 0.4), (swish(r, 0.6, 500, 4200, 0.15, 1.6), 0.02, 0.6), (grains(r, 1.2, 24, 400, 2600), 0.05, 0.3)), r, 2.0, 4200, 0.4)
 
 
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
