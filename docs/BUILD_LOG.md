@@ -14,7 +14,7 @@ Elliott: "Oh and idle units nearby the Shaman should worship in her direction, s
 - **Shades:** a disguised Shade kneels to the Shaman of the tribe it poses as, bowing as a Kin does, and raises no alarm. Nobody kneels towards a Shaman the player cannot see, so a rival's people don't give her place away.
 - Practice is not heard from a warrior who is kneeling.
 
-**Tests:** new `test/worship225.test.ts` (who worships, the order of the poses, up again in time, no leap between clips). The full tests: 1,368 of 1,368, before joining step 224; after it the types, this step's tests and those of the orders again. `tools/look-225.mjs` in the running game on the software GPU: 17 of 17 idle people round her knelt, facing her, and all 17 were up and walking for an order. The bows to the ground were checked only by the tests, not seen, as that machine is too slow. No speed run on the graphics card. The rules' mark for online play is unchanged by this step.
+**Tests:** new `test/worship225.test.ts` (who worships, the order of the poses, up again in time, no leap between clips). The full tests: 1,368 of 1,368, before joining step 224 (10a, 10b and 12a miss their 4 ms on this machine, up to about 9 ms, and were run with the 16 ms the publish uses; nothing in `src/sim` changed); after it the types, this step's tests and those of the orders again. `tools/look-225.mjs` in the running game on the software GPU: 17 of 17 idle people round her knelt, facing her, and all 17 were up and walking for an order. The bows to the ground were checked only by the tests, not seen, as that machine is too slow. No speed run on the graphics card. The rules' mark for online play is unchanged by this step.
 
 **Time report** (minutes, a rough guess)
 
