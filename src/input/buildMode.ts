@@ -18,7 +18,7 @@ import { budget } from '../ui/budget';
 import { boxTop, PICK_BOXES, pickBuilding, type PickItem } from './buildingPick';
 import {
   EVE_FIRE, EVE_HOME, EVE_INSIDE, EVE_NONE, EVE_SEAT, EVE_DANCE, JOB_BRING, JOB_FETCH, JOB_GROUND, JOB_HUNT, JOB_PILE, JOB_LEVEL, JOB_TREE, JOB_CUT, JOB_WAIT, JOB_WORK,
-  ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_WANDER, unitsFromCm, type Unit,
+  DO_PRAY, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_WANDER, unitsFromCm, type Unit,
   ORDER_ATTACK, ORDER_AMOVE, ORDER_GUARD, ORDER_STAY, ORDER_TRAIN, KIN, ALIVE, DRILL_PRACTICE, DRILL_SIT, isWarrior, ROLE_SHADE,
 } from '../sim/units';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
@@ -26,7 +26,7 @@ import type { GameCamera } from '../render/camera';
 import { hutFrame, type PlacementGhost } from '../render/hutGame';
 import type { KinView } from '../render/kin';
 import { R } from '../render/terrainMath';
-import { buildingMark, foreignMark, groveMark, heapMark, herdMark, treeMark, vesselMark } from '../ui/markInfo';
+import { buildingMark, foreignMark, groveMark, hallMark, headMark, heapMark, herdMark, treeMark, vesselMark } from '../ui/markInfo';
 import type { MarkSpec, MarkWant } from '../ui/marks';
 import { TRIBE_DYES } from '../render/buildings';
 import { readyVessels, yardInfo } from '../ui/yardInfo';
@@ -78,6 +78,7 @@ export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
   if (u.storm) return 'Driving people out of a home';
   // Step 11a: fights.
   if (u.listen) return 'Listening to a Truthsinger';
+  if (u.order === ORDER_ACT && u.act === DO_PRAY) return u.acting ? 'Praying' : 'Going to pray';
   if (u.fireB) return u.errand === ERRAND_STEAL ? (u.acting ? 'Stealing secrets · disguised' : 'Going to steal secrets · disguised') : u.errand === ERRAND_MARK ? 'Getting near enough to mark' : 'Setting a fire';
   if (u.lookout) return `${u.lookT < SCOUT.settleTicks ? 'Settling on lookout' : 'On lookout, hidden'}${u.disguisedAs >= 0 ? ' · disguised' : ''}`;
   if (u.order === ORDER_ATTACK && (u.foeU || u.foeB)) {
@@ -175,7 +176,10 @@ export class BuildInput {
   hitT = Infinity;
   hoverVessel = 0;
   canBoard = false;
-  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Climb in' | 'Go inside' | 'Guard this home' | 'Gather food' | 'Hunt' | 'Fetch' | 'Send goods here' = '';
+  /** Step 217: the ancient site that was clicked, and the one under the mouse: 'w' and a Watcher Head's id, 'hall', or ''. */
+  site = '';
+  hoverPlace = '';
+  hoverOrder: '' | 'Be blessed' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Climb in' | 'Go inside' | 'Guard this home' | 'Gather food' | 'Hunt' | 'Fetch' | 'Send goods here' = '';
   private readonly tag = document.createElement('div');
   private hoverTree = -1;
   private hoverGrove: Grove | null = null;
@@ -353,11 +357,19 @@ export class BuildInput {
     const b = this.hutAt(x, y);
     this.hutId = b ? b.id : -1;
     this.foeId = b ? -1 : (this.foeAt(x, y)?.id ?? -1);
+    this.site = b || this.foeId >= 0 ? '' : this.placeAt(x, y);
   }
 
   /** Step 212: no building is chosen (a canoe or balloon was clicked). */
   unpick(): void {
+    this.site = '';
     this.hutId = this.foeId = -1;
+  }
+
+  /** Step 217: the ancient site under a screen point that the player has found, with no building in front of it. */
+  placeAt(x: number, y: number): string {
+    const k = this.orders.hooks.headAt(x, y);
+    return k >= 0 ? `w${k}` : this.orders.hooks.hallAt(x, y) ? 'hall' : '';
   }
 
   /** Step 133: another tribe's standing building under a screen point, once the player has found it, or null. */
@@ -642,6 +654,7 @@ export class BuildInput {
     if (this.kin.selected.size || this.placing) this.foeId = -1;
     if (this.kin.selected.size) this.hutId = -1;
     if (this.hutId >= 0) this.foeId = -1;
+    if (this.kin.selected.size || this.placing || this.hutId >= 0 || this.foeId >= 0 || this.orders.vessel) this.site = '';
     if (this.placing) {
       this.ghost.update(this.world, pointer.x >= 0 ? this.cam.screenToGround(pointer.x, pointer.y) : null, this.check);
       const g = this.ghost.last;
@@ -690,6 +703,7 @@ export class BuildInput {
     this.hoverVessel = v && v.gone < 0 ? v.id : 0;
     this.canBoard = false;
     const b = on && !this.hoverVessel ? this.buildingAt(pointer.x, pointer.y) : null;
+    this.hoverPlace = on && !this.hoverVessel && !b ? this.placeAt(pointer.x, pointer.y) : '';
     const mine = !!b && U.villageOfSite(b) === PLAYER_VILLAGE;
     const kinSel = this.orders.own().some((id) => {
       const u = U.byId(id);
@@ -708,6 +722,8 @@ export class BuildInput {
       if (this.orders.warriors().length && U.guards(b.id) < U.capOf(b)) order = 'Guard this home';
       else if (kinSel && U.staying(b.id) < U.capOf(b)) order = 'Go inside';
     }
+    // Step 217: anyone prays at a Watcher Head; your Spiritcaller at the Hall.
+    if (this.hoverPlace) order = this.orders.siteOrder(this.hoverPlace);
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.heapAt(pointer.x, pointer.y)) order = 'Fetch';
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.groveAt(pointer.x, pointer.y)) order = 'Gather food';
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.herdAt(pointer.x, pointer.y)) order = 'Hunt';
@@ -741,7 +757,7 @@ export class BuildInput {
 
   /** What can be gathered under the mouse (looked for ten times a second, when no building is under it). */
   private look(pointer: { x: number; y: number }): void {
-    const quiet = pointer.x < 0 || this.placing || this.settings.open || this.orders.debug || !!this.orders.mode || !!this.hover || !!this.hoverVessel;
+    const quiet = pointer.x < 0 || this.placing || this.settings.open || this.orders.debug || !!this.orders.mode || !!this.hover || !!this.hoverVessel || !!this.hoverPlace;
     if (quiet) {
       this.hoverHeap = this.hoverGrove = this.hoverHerd = null;
       this.hoverTree = -1;
@@ -789,8 +805,16 @@ export class BuildInput {
         add(`v${s.id}`, at, (fly ? Math.max(0, s.altCm / 100 - g) + 12.6 : 4.2), fly ? 2.2 : 3.6, pinned, () => vesselMark(w, s, v, this.orders.movers().length > 0));
       };
       vessel(this.orders.vessel, true);
+      // Step 217: the ancient sites, as buildings: clicked, or under the mouse.
+      const site = (s: string, pinned: boolean): void => {
+        const h = s === 'hall' ? null : U.heads.list[Number(s.slice(1))], H = U.hall, seen = this.orders.hooks.seen;
+        if (h) add(s, p(h.p), 5.6, 3.9, pinned, () => headMark(w, v, h, seen(h.point)));
+        else if (H && s === 'hall') add(s, p(H.p), 6.6, 7.4, pinned, () => hallMark(w, v, H, seen(H.point)));
+      };
+      if (this.site) site(this.site, true);
       if (this.hoverVessel && !this.settings.open && !this.orders.mode) vessel(this.hoverVessel, false);
       else if (this.hover && !this.settings.open && !this.orders.mode) building(this.hover, false);
+      else if (this.hoverPlace && !this.settings.open && !this.orders.mode) site(this.hoverPlace, false);
       else if (this.hoverSite && U.sky) {
         const [title, ...rest] = this.hoverSite.split(/: | · /);
         add('sky', p(U.sky.p), 7, 5, false, () => ({ title, foot: rest.join('. ') }));
@@ -817,6 +841,7 @@ export class BuildInput {
     else if (id === 'train' || id === 'train5') this.train(id === 'train' ? 1 : 5);
     else if (id === 'repeat') this.repeat();
     else if (id === 'mana') this.lodgeMana();
+    else if (id.startsWith('head') || id === 'hall') this.orders.siteAct(this.site, id);
     else if (id.startsWith('pray')) this.onPray(Number(id.slice(4)));
     else if (id === 'make' || id === 'make3') this.makeVessels(id === 'make' ? 1 : 3);
     else if (id === 'show') this.showReady();

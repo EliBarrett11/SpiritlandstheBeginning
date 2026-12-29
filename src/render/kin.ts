@@ -15,6 +15,7 @@ import { ERRAND_FIRE } from '../sim/scouting';
 import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import { footShift, gaitOf, hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stride';
 import { poseCut } from './deadBlend';
+import { bowedHead, bowsLow, breakWorship, facesHer, followsTribe, KNEEL_S, kneels, leavesIn, mayWorship, newWorship, PRAY_S, stepWorship, WORSHIP_ALARM_M, WORSHIP_END_M, WORSHIP_M, worshipPose, type Worship } from './worship';
 import { BREATHLESS_S, GUARD_HOLD_S, GUARD_M, lookTurn, looksAbout, HUNGRY_KIN, newRest, restBlend, stepRest, type RestState } from './rest';
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
@@ -685,6 +686,15 @@ interface Person {
   lookT: number;
   /** Step 116: the new people's way of standing now, and the frame it was last drawn in. */
   rest: RestState;
+  /** Step 225: worshipping their Shaman; what the last look round said (she is near, still, an enemy near), when to look
+   *  again (s), where she stands; just risen (the kneel still fading out); the heading kept after it, and the rules' one then. */
+  wor: Worship;
+  worSee: { want: boolean; still: boolean; alarm: boolean };
+  worT: number;
+  worAt: THREE.Vector3;
+  worUp: boolean;
+  worHead: THREE.Vector3 | null;
+  worWas: THREE.Vector3;
   restSeen: number;
   /** Until when (s of this view's clock) a warrior keeps its guard up. */
   guardTo: number;
@@ -910,6 +920,8 @@ export class KinView {
   private readonly markerOpacity = uniform(0);
   private markerT = 9;
   private readonly people = new Map<number, Person>();
+  /** Step 225: the Shamans the player sees on their feet (main sets it each frame): the tribe, where, standing still. */
+  leaders: readonly { tribe: number; feet: THREE.Vector3; still: boolean }[] = [];
   /** Step 207: the Shamans (caller.ts draws them), as those they fight see them. */
   shamans: (Fighters & { struck(id: number, blow: string, away: THREE.Vector3): void }) | null = null;
   fighter(id: number): Fighter | null {
@@ -1192,7 +1204,7 @@ export class KinView {
   /** Step 9b: a birth: people standing near (within r m of a world point) sometimes wave (1 in 2). */
   waveNear(at: THREE.Vector3, r: number): void {
     for (const p of this.people.values()) {
-      if (p.ov || p.ust !== ALIVE || p.speed > 0.3 || p.feet.distanceToSquared(at) > r * r) continue;
+      if (p.ov || p.ust !== ALIVE || p.speed > 0.3 || kneels(p.wor) || p.feet.distanceToSquared(at) > r * r) continue;
       if (Math.random() < 0.5) p.ov = { name: 'wave', t: Math.random() * 0.4 };
     }
   }
@@ -1231,16 +1243,19 @@ export class KinView {
       this.takeRole(p, u);
       this.takeWar(p, u);
       p.running = u.running && !u.sneak;
-      if (u.speaking && !p.speaking) {
+      this.worship(p, u, tick, dt);
+      // (Step 225: someone kneeling to their Shaman has left the talk, as far as anyone sees.)
+      const devout = facesHer(p.wor);
+      if (u.speaking && !p.speaking && !devout) {
         p.turns++;
         // Step 7c: a turn sometimes opens with a gesture: pointing (1 in 4) or a burst of joy (1 in 12).
         const r = Math.random();
         if (!p.ov && p.ust === ALIVE) p.ov = r < 0.25 ? { name: 'point', t: 0 } : r < 0.33 ? { name: 'celebrate', t: 0 } : null;
       }
       // Joining a talk: a wave now and then (1 in 3).
-      if (u.group && !p.group && !p.ov && p.ust === ALIVE && Math.random() < 0.33) p.ov = { name: 'wave', t: 0 };
-      p.group = u.group;
-      p.speaking = u.speaking;
+      if (u.group && !p.group && !devout && !p.ov && p.ust === ALIVE && Math.random() < 0.33) p.ov = { name: 'wave', t: 0 };
+      p.group = devout ? 0 : u.group;
+      p.speaking = u.speaking && !devout;
       p.listenTo = u.listenTo;
       const veil = this.veiled.get(u.id);
       if (veil !== undefined) p.veilOwn = veil;
@@ -1259,6 +1274,10 @@ export class KinView {
         f.addScaledVector(p.dir, -f.dot(p.dir));
         if (f.lengthSq() > 1e-4) p.head.copy(f.normalize());
       }
+      if (facesHer(p.wor)) {
+        const f = this.worshipV.copy(p.worAt).addScaledVector(p.dir, -p.worAt.dot(p.dir));
+        if (f.lengthSq() > 1e-4) p.head.copy(f.normalize());
+      } else if (p.worHead) p.head.copy(p.worHead).addScaledVector(p.dir, -p.worHead.dot(p.dir)).normalize();
       // Step 58: turns ease in and out (about 0.2 s), so someone the rules turn round in one tick never snaps.
       if (p.ust === ALIVE) {
         const ph = this.easedHead.copy(prevHead).addScaledVector(p.dir, -prevHead.dot(p.dir));
@@ -1267,7 +1286,9 @@ export class KinView {
           const ang = Math.acos(Math.max(-1, Math.min(1, ph.dot(p.head))));
           if (ang > 1e-3) {
             const sgn = this.turnV.copy(ph).cross(p.head).dot(p.dir) >= 0 ? 1 : -1;
-            ph.applyAxisAngle(p.dir, sgn * ang * (1 - Math.exp(-dt * TURN_EASE)));
+            const step = ang * (1 - Math.exp(-dt * TURN_EASE));
+            // (Step 225: on their knees they come round slowly.)
+            ph.applyAxisAngle(p.dir, sgn * (kneels(p.wor) ? Math.min(step, dt * 0.7) : step));
             p.head.copy(ph);
           }
         }
@@ -1616,7 +1637,7 @@ export class KinView {
     return {
       id, look, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(), camM: 0,
       groundM: 0, speed: 0, turnRate: 0, carrying: false, running: false, runW: 0, group: 0, speaking: false, listenTo: 0,
-      standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, guardTo: 0, foughtTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, ranS: 0, slope: { x: 0, z: 0, drop: 0 },
+      standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, wor: newWorship(), worSee: { want: false, still: false, alarm: false }, worT: Math.random() * 0.5, worAt: d.clone(), worUp: false, worHead: null, worWas: h.clone(), guardTo: 0, foughtTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, ranS: 0, slope: { x: 0, z: 0, drop: 0 },
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, hungry: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
@@ -1750,7 +1771,7 @@ export class KinView {
     };
     // Standing: talking (the speaker's clip changes with each turn), listening, or idle; a change fades over 0.6 s.
     const actName = this.actClip(p, dt);
-    const want = actName ?? p.stance ?? (p.group
+    const want = actName ?? (kneels(p.wor) ? 'kneel' : p.stance) ?? (p.group
       ? p.speaking
         ? ['talk-a', 'talk-b', 'talk-c'][p.turns % 3]
         : ['listen-a', 'listen-b', 'listen-c'][(p.look.manner + p.group) % 3]
@@ -1955,7 +1976,7 @@ export class KinView {
     if (u.swing !== p.swingTick) {
       p.swingTick = u.swing;
       // Step 119: warriors standing about don't strike at the air (Elliott: it looked strange); at a training post they do.
-      if (u.swing >= 0 && p.ust === ALIVE && !this.idlePractice(u)) {
+      if (u.swing >= 0 && p.ust === ALIVE && !this.idlePractice(u) && !(kneels(p.wor) && !u.foeU && !u.foeB)) {
         // Step 10b: an Emberthrower at a dummy throws a fireball at it; practising, it swipes a flare.
         const t0 = Math.max(0, (tick - u.swing + alpha) * 0.1);
         // Step 11a: real fights: the Emberthrower's twin-fireball push, the Shieldbearer's sword, a shove (Kin and
@@ -3165,6 +3186,11 @@ export class KinView {
       if (p.sitT < 0) return { clip: 'idle', t: 0, hold: false, rest: true };
       return p.sitT < NOMAD_DOWN_S ? { clip: 'nomad-down', t: p.sitT, hold: true } : { clip: 'nomad-sit', t: p.sitT - NOMAD_DOWN_S, hold: false };
     }
+    if (clip === 'kneel' && !ovSide) {
+      if (kneels(p.wor)) return worshipPose(p.wor, p.idleT * p.rate + p.loopOff);
+      // (Just risen: the end of it, while the way they stand fades in.)
+      if (p.worUp && p.standName !== 'kneel') return { clip: p.wor.low ? 'pray-up' : 'rise', t: p.wor.low ? PRAY_S : KNEEL_S, hold: true };
+    }
     if (!clip) return null;
     // Step 117: everyone has their own walk and run, each kind of warrior its own.
     if (!ovSide) clip = gaitOf(p.drawRole, p.id, p.inFight ? fightGait(p.drawRole, clip) : clip);
@@ -3268,7 +3294,7 @@ export class KinView {
     if (sw) {
       p.deadT = 0;
       // (Up from the ground and off at once: a longer way than most.)
-      p.deadDur = p.ust !== ALIVE ? 0.2 : p.inFight ? 0.18 : L!.a === 'nomad-sit' ? 0.55 : 0.3;
+      p.deadDur = p.ust !== ALIVE ? 0.2 : p.inFight ? 0.18 : L!.a === 'nomad-sit' ? 0.55 : /^(kneel|pray)/.test(L!.a) ? 0.45 : 0.3;
     } else p.deadT += dt;
     p.lastPose = { a: pose.a.clip, at: pose.a.t, ah: pose.a.hold, b: pose.b.clip, bt: pose.b.t, bh: pose.b.hold, w: pose.w, frame: this.frameNo };
     return sw;
@@ -3447,7 +3473,10 @@ export class KinView {
       const e = this.nearest(p, GUARD_M, (o) => this.foes(p, o));
       if (e) p.guardTo = this.lookClock + GUARD_HOLD_S;
     }
-    if (alive && d < 45 && looksAbout(clip)) {
+    if (alive && kneels(p.wor)) {
+      // Step 225: a warrior's head bowed; a Kin's eyes on her.
+      if (d < 45 && p.wor.phase === 'hold') to = [-clipYaw, bowedHead(p.wor, bowsLow(p.drawRole)) - (bowsLow(p.drawRole) ? clipPitch : 0)];
+    } else if (alive && d < 45 && looksAbout(clip)) {
       p.eyeT -= dt;
       if (p.eyeT <= 0) this.pickLook(p);
       const o = p.eyeOn >= 0 ? this.people.get(p.eyeOn) : undefined;
@@ -3463,6 +3492,58 @@ export class KinView {
     l.y += ((to ? to[1] : 0) + nod - l.y) * (nod ? Math.min(1, k * 2.5) : k);
     // The head tips a little into its turn.
     l.z += ((to ? -to[0] * 0.08 : 0) - l.z) * k;
+  }
+
+  /**
+   * Step 225: someone with nothing to do near their own Shaman kneels to her (worship.ts). Twice a second they look
+   * whether she is near and whether all is quiet, only from what the player sees: nobody kneels towards a Shaman
+   * hidden from the player, and a Shade nobody has seen through raises no alarm and worships as the Kin it looks like.
+   */
+  private worship(p: Person, u: Unit, tick: number, dt: number): void {
+    const s = p.wor, was = kneels(s);
+    if (p.worUp && p.swapT >= 0.6) p.worUp = false;
+    if (p.worHead && (u.walking || p.inFight || p.speed > 0.3 || p.act || p.faceTo || p.h1.dot(p.worWas) < 0.999)) p.worHead = null;
+    if (!this.leaders.length && s.phase === 'off') return;
+    if (!mayWorship(u, tick) || p.inFight || p.act || !this.isNew(p) || this.hidden.has(p.id)) {
+      if (s.phase !== 'off') breakWorship(s);
+      p.worSee.want = false;
+      return;
+    }
+    p.worT -= dt;
+    const see = p.worSee;
+    if (p.worT <= 0) {
+      p.worT = 0.4 + Math.random() * 0.2;
+      const tribe = (followsTribe(u) + p.tribeShift) % 4, r = facesHer(s) ? WORSHIP_END_M : WORSHIP_M;
+      const her = this.leaders.find((l) => l.tribe === tribe && l.feet.distanceToSquared(p.feet) < r * r);
+      see.alarm = !!her && this.alarmed(p, tribe);
+      see.want = !!her && !see.alarm;
+      see.still = !!her && her.still;
+      if (her) p.worAt.copy(her.feet).sub(p.feet);
+    }
+    if (s.phase === 'off' && (p.speed > 0.15 || p.ov)) return;
+    const f = this.worshipV.copy(p.worAt).addScaledVector(p.dir, -p.worAt.dot(p.dir)).normalize();
+    stepWorship(s, {
+      want: see.want, still: see.still, alarm: see.alarm, bows: bowsLow(p.drawRole), down: p.stance === 'kneel',
+      off: Math.acos(Math.max(-1, Math.min(1, f.dot(p.head)))), leaves: leavesIn(u),
+    }, dt * p.rate, Math.random);
+    if (was && s.phase === 'off') {
+      // Risen: they go on facing her until something else turns them.
+      p.worUp = true;
+      p.worHead = p.head.clone();
+      p.worWas.copy(p.h1);
+    }
+  }
+  private readonly worshipV = new THREE.Vector3();
+
+  /** Step 225: how someone worships now ('off' when they don't); whether they are on their knees. */
+  worshipOf(id: number): string { return this.people.get(id)?.wor.phase ?? 'off'; }
+  readonly kneeling = (id: number): boolean => { const p = this.people.get(id); return !!p && kneels(p.wor); };
+
+  /** Step 225: whether the player sees an enemy of this tribe near someone. */
+  private alarmed(p: Person, tribe: number): boolean {
+    const r = WORSHIP_ALARM_M * WORSHIP_ALARM_M;
+    return this.leaders.some((l) => l.tribe !== tribe && l.feet.distanceToSquared(p.feet) < r) ||
+      this.nearest(p, WORSHIP_ALARM_M, (o) => o.drawTribe !== tribe && o.drawRole !== ROLE_WANDERER && !(o.disguisedAs >= 0 && o.disguisedAs === tribe)) !== null;
   }
 
   /** Enemies as the player sees them (not Wanderers; a disguise is believed). */

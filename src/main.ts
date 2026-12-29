@@ -509,6 +509,8 @@ async function boot(): Promise<void> {
   budget.register('Sky Stone', 0.15);
   const headView = new WatcherHeadView(world.units.heads, textures, (a, b, c) => heightField.groundDir(a, b, c), (s) => (HEAD_SPELLS[s] ? { d: spellGlyph(HEAD_SPELLS[s].name), name: HEAD_SPELLS[s].name } : null));
   scene.add(headView.group);
+  // Step 219: a Watcher Head out of sight stays as it was last seen.
+  if (fogOn) headView.sees = (point) => world.vision.sees(PLAYER_VILLAGE % 4, point);
   // Step 64f: giant beast bones (look only): one static mesh, built once; no per-frame work.
   const bonesView = new BeastBonesView(world.bones, (a, b, c) => heightField.groundDir(a, b, c));
   scene.add(bonesView.group);
@@ -1027,6 +1029,17 @@ async function boot(): Promise<void> {
   const found = (o: { readonly point: number } | null | undefined): boolean => !!o && (!fogMap || world.vision.knows(playerTribe, o.point));
   /** Step 219: what is lit, burns or moves shows only where the tribe sees now. */
   const inSight = (o: { x: number; y: number; z: number }): boolean => !fogMap || fogMap.at(o.x, o.y, o.z) > 0.9;
+  const inFront = (x: number, y: number, t: number): boolean => {
+    if (build.buildingAt(x, y) && build.hitT < t) return false;
+    const g = cam.screenToGround(x, y);
+    return !g || g.distanceTo(cam.camera.position) > t - 4;
+  };
+  /** Step 217: those of these people who stand in front of the Watcher Head under a screen point (all of them, with none there). */
+  const beforeHead = <T extends { id: number }>(pts: T[], x: number, y: number): T[] => {
+    const t = build.hoverPlace.startsWith('w') ? headView.stoneAt(x, y, cam.camera) : null;
+    if (t === null) return pts;
+    return pts.filter((p) => { const u = world.units.byId(p.id); return !u || foodSigns.foot(u.p).distanceTo(cam.camera.position) < t; });
+  };
   orders.hooks = {
     hut: () => (build.placing && build.placeType === HUT ? build.stop() : build.startHut()),
     lodge: (t: number) => (build.placing && build.placeType === t ? build.stop() : build.startHut(t)),
@@ -1064,7 +1077,7 @@ async function boot(): Promise<void> {
     treeKnown: (k: number) => !lastSeen?.unknownTree[k],
     explored: (point: number) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, point),
     seen: (point: number) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, point),
-    hoverOwn: () => build.hoverVessel > 0 || (!!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinMade(build.hover)),
+    hoverOwn: () => build.hoverVessel > 0 || !!build.hoverPlace || (!!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinMade(build.hover)),
     // Step 11a.
     anyBuildingAt: (x: number, y: number) => build.buildingAt(x, y),
     points: () => [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)],
@@ -1081,12 +1094,15 @@ async function boot(): Promise<void> {
       return g && g.distanceTo(cam.camera.position) < hit.t - 3 ? 0 : hit.id;
     },
     yardAt: (x: number, y: number) => build.yardAt(x, y),
-    // (Step 219: only those that have been found.)
+    // Step 217: once the player has found them, with no building or hill in front.
     headAt: (x: number, y: number) => {
-      const h = headView.headAt(x, y, cam.camera);
-      return h >= 0 && found(world.units.heads.list[h]) ? h : -1;
+      const hit = headView.headAt(x, y, cam.camera);
+      return hit && found(world.units.heads.list[hit.id]) && inFront(x, y, hit.t) ? hit.id : -1;
     },
-    hallAt: (x: number, y: number) => !!hallView?.hallAt(x, y, cam.camera) && found(world.units.hall),
+    hallAt: (x: number, y: number) => {
+      const H = world.units.hall, t = hallView.hallAt(x, y, cam.camera);
+      return t !== null && found(H) && inFront(x, y, t);
+    },
     skyAt: (x: number, y: number) => !!skyView?.stoneAt(x, y, cam.camera) && found(world.units.sky),
   };
   // Step 194: what floats over the world: words over what the mouse rests on, food and wood over every Storehouse.
@@ -1103,6 +1119,7 @@ async function boot(): Promise<void> {
   };
   const updateMarks = (dt: number): void => {
     marks.update(build.wants, dt, cam.camera);
+    headView.told = (id) => marks.shows(`w${id}`);
     signs.length = 0;
     const F = world.units.food;
     for (const st of world.units.stores[PLAYER_VILLAGE] ?? []) {
@@ -1150,8 +1167,7 @@ async function boot(): Promise<void> {
       const x = pointer.x, y = pointer.y;
       let bd = Infinity;
       for (const [list, caller] of [[kin.screenPositions(cam.camera, innerWidth, innerHeight), false], [callers.screenPositions(cam.camera, innerWidth, innerHeight), true]] as const)
-        for (const p of list) {
-          if (!onBody(p, x, y)) continue;
+        for (const p of beforeHead(list.filter((q) => onBody(q, x, y)), x, y)) {
           const d = (p.x - x) ** 2 + (p.y - y) ** 2;
           if (d < bd) { bd = d; unitId = p.id; isCaller = caller; }
         }
@@ -1187,6 +1203,8 @@ async function boot(): Promise<void> {
       const t = treeTarget(trees, T.tree);
       if (t && treeAtM.setFromMatrixPosition(t.m).distanceTo(cam.camera.position) < TREE_LINE_M) shape = t;
     }
+    // Step 217: a Watcher Head or the Hall.
+    if (!shape && unitId < 0 && build.hoverPlace) shape = build.hoverPlace === 'hall' ? hallView.target() : headView.target(Number(build.hoverPlace.slice(1)));
     if (!shape && T?.heap) shape = logsTarget(T.heap, world.woods.ground, (x, y, z) => heightField.groundDir(x, y, z));
     hoverShape.show(shape);
     heapView.hover(T?.heap?.id ?? -1);
@@ -1697,6 +1715,7 @@ async function boot(): Promise<void> {
     (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2,
     (b) => alerts.tellsOf(b),
     (word, her) => sound.word(word, reach('call', ...hearing.where({ x: her.p[0], y: her.p[1], z: her.p[2] }, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude), her.village, her.village === PLAYER_VILLAGE));
+  happenings.kneeling = kin.kneeling;
   // Step 214: your people answer when you choose them or give them an order (only you hear it, and only your own speak).
   const answers = new Answers();
   const answer = (ids: Iterable<number>, said: Said): void => {
@@ -1716,6 +1735,8 @@ async function boot(): Promise<void> {
     const s = orderSound(cmd.kind);
     if (s && (!orderHeard || ORDER_SOUNDS.indexOf(s) < ORDER_SOUNDS.indexOf(orderHeard))) orderHeard = s;
   });
+  // Step 224: people sent off: the banners' next click starts afresh.
+  handGave.push((cmd) => { if ('ids' in cmd || cmd.kind === 'setFire') orders.ordered(); });
   // Step 215: what can't be done, and a spell that has its first charge again.
   orders.refused = () => sound.effect('nope');
   let chargedWas: number[] | null = null;
@@ -1884,7 +1905,8 @@ async function boot(): Promise<void> {
         build.unpick();
         return;
       }
-      orders.select(pts, x0, y0, x1, y1, e.shiftKey, !!over, e.ctrlKey);
+      // (Step 217: and over a Watcher Head or the Hall.)
+      orders.select(click ? beforeHead(pts, e.clientX, e.clientY) : pts, x0, y0, x1, y1, e.shiftKey, !!over || (click && !!build.placeAt(e.clientX, e.clientY)), e.ctrlKey);
       // Step 9b: a click on no Kin selects the Hut under it (or nothing).
       if (click && !kin.selected.size) build.clickEmpty(e.clientX, e.clientY);
     }
@@ -2578,6 +2600,8 @@ async function boot(): Promise<void> {
       taskRun: (ids?: number[]) => world.issue({ kind: 'taskRun', ids: ids ?? [...kin.selected] }),
       lifeShares: () => world.units.lifeShares(),
       person: (id: number) => kin.personAt(id),
+      /** Step 225, tools: how someone worships their Shaman now. */
+      worship: (id: number) => kin.worshipOf(id),
       /** Step 13a: the new people this frame (crowd, near, props, draws, triangles). */
       people: () => ({ ...people.stats }),
       issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
@@ -3643,6 +3667,7 @@ async function boot(): Promise<void> {
       kin.sunDir.copy(sunV);
       for (const v of world.units.food.eaters) kin.hungry[v] = world.units.food.fed[v] === FED_HUNGRY;
       kin.struck = world.units.struck;
+      kin.leaders = callers.leaders(callerUnits);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       budget.measure('Units through cover', () => {
         seeThrough.begin(cam.camera.position);

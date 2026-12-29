@@ -1711,13 +1711,14 @@ export class Units {
   }
 
   /**
-   * Kin kneel and pray round a Watcher Head (refused while it sleeps): places in rings round it about 1.1 m apart,
-   * facing it; the nearest Kin to the nearest place.
+   * People kneel and pray round a Watcher Head (refused while it sleeps): places in rings round it about 1.1 m apart,
+   * facing it; the nearest to the nearest place. Step 217 (Elliott): anyone of a tribe's, not only Kin: warriors and the
+   * Spiritcaller pray as well as they do.
    */
   private worship(ids: readonly number[], headId: number): void {
     const h = this.heads.list[headId];
     if (!h || !this.heads.awake(h)) return;
-    const list = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && !isWarrior(u) && u.role === ROLE_KIN && !u.vessel);
+    const list = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.role !== ROLE_WANDERER && !u.phantomT && !u.vessel && !this.casting(u));
     if (!list.length) return;
     const actId = HEAD_RULES.idBase + h.id, g = this.graph;
     const c: V = [h.p[0], h.p[1], h.p[2]];
@@ -1748,6 +1749,12 @@ export class Units {
       for (let k = 0; k < slots.length; k++) if (free[k] && (best < 0 || dist2(u.p, slots[k]) < dist2(u.p, slots[best]))) best = k;
       if (best < 0) break;
       free[best] = false;
+      if (this.armedUnit(u)) {
+        if (u.order === ORDER_CAST) this.endCast(u);
+        this.leaveWar(u);
+        this.setPost(u, slots[best]);
+        u.walking = false;
+      }
       this.clearWork(u, true);
       this.leaveLife(u);
       this.stopAct(u);
@@ -2153,8 +2160,28 @@ export class Units {
     for (const gft of gifts) this.spells.gift(gft.village, gft.spell);
     for (const id of slept) {
       const actId = HEAD_RULES.idBase + id;
-      for (const u of this.list) if (u.order === ORDER_ACT && u.act === DO_PRAY && u.actId === actId && u.state === ALIVE) this.goLife(u);
+      for (const u of this.list) if (u.order === ORDER_ACT && u.act === DO_PRAY && u.actId === actId && u.state === ALIVE) {
+        if (this.armedUnit(u)) this.endPrayer(u);
+        else this.goLife(u);
+      }
     }
+  }
+
+  /** Step 217: a warrior or a Spiritcaller gets up from a Watcher Head and stands there, ready (or on its next order). */
+  private endPrayer(u: Unit): void {
+    this.unwait(u);
+    u.path = null;
+    this.stopAct(u);
+    u.order = ORDER_NONE;
+    u.running = false;
+    this.setTarget(u, u.p);
+    this.setPost(u, u.p);
+    this.nextOrder(u);
+  }
+
+  /** Step 217: the Watcher Head a warrior kneels at (its actId), or 0. */
+  private kneelsAtHead(u: Unit): number {
+    return u.order === ORDER_ACT && u.act === DO_PRAY && u.acting && isWarrior(u) && u.actId >= HEAD_RULES.idBase && u.actId < HALL_RULES.actId ? u.actId : 0;
   }
 
   /** Step 186 (Elliott): a Spiritcaller whose cast has begun (its charge spent). Until the spell is away she stands fast,
@@ -11419,6 +11446,8 @@ export class Units {
     if (!len(dir)) dir = [-u.h[0], -u.h[1], -u.h[2]];
     this.clearWork(u, true);
     this.leaveLife(u);
+    // Step 217: thrown from its prayers: a warrior or a Spiritcaller gets up with nothing to do.
+    if (u.order === ORDER_ACT && u.act === DO_PRAY && this.armedUnit(u)) u.order = ORDER_NONE;
     this.stopAct(u);
     if (u.chant && u.role === ROLE_SINGER) this.stopChant(u);
     const keep = { foeU: u.foeU, foeB: u.foeB, auto: u.auto, resume: u.resume, order: u.order };
@@ -12843,6 +12872,22 @@ export class Units {
         // (near the spot), on attack-move. Not while casting, chanting by order, or disguised.
         // Under a Mist Veil they wait unseen until ordered (attacking ends the veil); step 159: attack-moving is such an order.
         if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) || u.lookout || (u.veilT > T && u.order !== ORDER_AMOVE) || this.swaying(u)) continue;
+        // Step 217: back to its prayers once no enemy is near.
+        const next = u.order === ORDER_NONE && isWarrior(u) ? u.queue[0] : undefined;
+        if (next?.kind === 'order' && next.cmd.kind === 'worship' && !this.nearestEnemy(u, u.p, scanR)) {
+          this.nextOrder(u);
+          continue;
+        }
+        // Step 217: a warrior at prayer gets up to meet an enemy, and kneels again once that is done.
+        const head = this.kneelsAtHead(u);
+        if (head) {
+          const near = this.nearestEnemy(u, u.p, scanR);
+          if (!near || this.unseen(u, near)) continue;
+          this.stopAct(u);
+          u.order = ORDER_NONE;
+          this.setPost(u, u.p);
+          u.queue.unshift({ kind: 'order', cmd: { kind: 'worship', ids: [u.id], head: head - HEAD_RULES.idBase } });
+        }
         const o = u.order;
         if (o !== ORDER_NONE && o !== ORDER_GUARD && o !== ORDER_AMOVE) continue;
         if (u.role === ROLE_SINGER) {

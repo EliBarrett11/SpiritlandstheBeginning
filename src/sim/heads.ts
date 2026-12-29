@@ -3,7 +3,8 @@
  *
  *  - Huge weathered stone faces, half sunk in the ground, one half-way between every pair of village sites (so every
  *    tribe has the same number near it and the same number to fight over). Each shows a spell above it.
- *  - Kin kneel round a head and pray (the pray clip). The more Kin (up to capKin), the faster it fills. The time a spell
+ *  - Kin kneel round a head and pray (the pray clip); since step 217 anyone of the tribe's can, and counts as one Kin.
+ *    The more (up to capKin), the faster it fills. The time a spell
  *    takes depends on the mana it is worth: with 5 Kin about 22 s for Spirit Bolt, 55 s for Sky Spear.
  *  - While Kin of two tribes pray at the same head, it fills for no one (each tribe keeps what it had).
  *  - When a tribe's prayer fills, it gets ONE charge of that spell (step 208: of a great spell only a quarter of its mana), and the head shows the next. After 3 spells
@@ -68,6 +69,11 @@ export interface HeadGift {
   readonly village: number;
   readonly spell: number;
   readonly tick: number;
+}
+
+/** Step 217: seconds `n` people still need to fill what is left of a prayer. */
+export function prayerSeconds(need: number, got: number, n: number): number {
+  return Math.ceil(Math.max(0, need - got) / (Math.max(1, Math.min(HEAD_RULES.capKin, n)) * 10));
 }
 
 /** Prayer a spell needs (Kin-ticks). */

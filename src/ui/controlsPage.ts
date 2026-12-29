@@ -30,6 +30,8 @@ export const CONTROLS: readonly Group[] = [
     ['F1 or .', 'Add the nearest idle Kin (press again for one more)'],
     ['Shift + F1 or .', 'Every idle Kin in view'],
     ['Click a unit banner', 'The nearest idle one of that kind; each click adds one more; Shift + click: all of them'],
+    ['Right-click a unit banner', 'The nearest one of that kind, idle or busy; again adds one more; Shift: all of them'],
+    ['Idle only, Idle or busy', 'The stones by the banners: whom a plain click on a banner chooses'],
     ['Click the Spiritcaller banner', 'Choose her; click again: the camera flies to her (also F4)'],
     ['F2', 'All your warriors'],
     [',', 'Your idle warriors'],
@@ -88,6 +90,11 @@ export const CONTROLS: readonly Group[] = [
     ['Right-click a Hut', 'The selected warriors live there and guard it; Kin go inside and stay there'],
     ['Right-click an enemy Hut', 'The selected warriors go in and drive its people out, then tear it down'],
     ['Click a Hut', 'Who lives there, the next child and how it grows; click a figure to go to that person'],
+  ]],
+  ['Ancient sites', [
+    ['Right-click a Watcher Head', 'Anyone chosen prays there for the spell it shows; more people, sooner (up to ten)'],
+    ['Right-click the Hall', 'Your Spiritcaller is blessed at its altar, once a match'],
+    ['Click either', 'How it is doing floats over it, with what it can do'],
   ]],
   ['Lodges', [
     ['T', 'Train one more'],

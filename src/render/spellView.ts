@@ -38,6 +38,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
+import { HALL_RULES } from '../sim/hall';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_WANDERER, ROLE_EMBER, Units, type Unit } from '../sim/units';
 import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_DRAKE, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
@@ -1047,7 +1048,7 @@ export class SpellView {
     const fx = this.d.callers.fx;
     const totems = new Map<number, THREE.Vector3 | null>();
     for (const u of W.units.list) {
-      if (u.type !== KIN || u.order !== ORDER_ACT || u.act !== DO_PRAY || !u.acting) continue;
+      if (u.order !== ORDER_ACT || u.act !== DO_PRAY || !u.acting || (u.type !== KIN && u.actId >= HALL_RULES.actId)) continue;
       if (Math.random() > 0.08) continue;
       // Step 62: Kin praying at a Watcher Head send their motes to its eyes.
       const head = u.actId >= HEAD_RULES.idBase ? W.units.heads.byActId(u.actId) : undefined;

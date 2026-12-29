@@ -4,6 +4,7 @@ import {
 } from 'three/tsl';
 import { BOULDER_LAYER } from './groundRules';
 import { R, valueNoise } from './terrainMath';
+import type { HoverTarget } from './hoverShape';
 import type { TerrainTextures } from './terrainTextures';
 import { TRIBE_COLOURS } from './standins';
 import { HEAD_RULES, prayerNeed, type Heads, type WatcherHead } from '../sim/heads';
@@ -20,8 +21,8 @@ type N = any;
  *    the up-facing parts and lichen spots; carved lines darker. One geometry for all heads; each its own small material
  *    for its eye glow.
  *  - Its eyes glow spirit blue while awake, brighter as a prayer fills; dark while it sleeps.
- *  - Over it floats the spell it offers (the spell bar's glyph on a dark disc, three pips: spells left before it
- *    sleeps). Hidden while it sleeps.
+ *  - Over it floats the spell it offers (step 217: the glyph in a notched ring, three diamonds: spells left before it
+ *    sleeps). Hidden while it sleeps, and while the words over it (marks.ts) are up.
  *  - Round its foot, a ring of the praying tribe's colour fills with the prayer; grey while two tribes pray at once.
  *  - A spell given: a column of light and the eyes flare for 2 s.
  */
@@ -29,6 +30,8 @@ type N = any;
 export type GlyphOf = (spell: number) => { d: string; name: string } | null;
 
 const SCALE = 1.25;
+/** Step 217: a click counts anywhere from its ring of light up to the spell over it, and within this many px of it from far off. */
+const PICK_R = 3.5, PICK_PX = 24;
 /** Radii (m) of the head before scale, and how far its middle stands above the ground (m, before scale). */
 const RX = 1.45, RY = 2.5, RZ = 1.7, LIFT = 1.55;
 const RING_R = 3.35;
@@ -166,7 +169,10 @@ export function noise3(p: N): N {
   return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
 }
 
+interface HeadLook { awake: boolean; spell: number; done: number; tribes: number; owner: number; frac: number }
+
 interface HeadView {
+  last?: HeadLook;
   readonly h: WatcherHead;
   readonly group: THREE.Group;
   readonly uGlow: N;
@@ -210,8 +216,9 @@ export class WatcherHeadView {
     const ringBackGeo = ringGeometry(1, new THREE.Color(1, 1, 1));
     const beamGeo = new THREE.CylinderGeometry(0.9, 1.8, 40, 32, 1, true);
     beamGeo.translate(0, 20, 0);
-    const pickGeo = new THREE.CylinderGeometry(RX * SCALE * 1.05, RX * SCALE * 1.1, (RY + LIFT) * SCALE, 12);
-    pickGeo.translate(0, ((RY + LIFT) * SCALE) / 2, 0);
+    const top = (RY + LIFT) * SCALE + 3.4;
+    const pickGeo = new THREE.CylinderGeometry(1.9, PICK_R, top, 16);
+    pickGeo.translate(0, top / 2 + 0.3, 0);
     const pickMat = new THREE.MeshBasicMaterial({ visible: false });
     for (const h of heads.list) {
       const g = new THREE.Group();
@@ -273,16 +280,58 @@ export class WatcherHeadView {
     }
   }
 
-  /** The head under a screen point (its id), or -1. */
-  headAt(x: number, y: number, camera: THREE.Camera): number {
+  /** Step 217: whether the words over a head are up (its floating spell gives way to them). */
+  told: (id: number) => boolean = () => false;
+  private readonly at = new THREE.Vector3();
+
+  /** Step 217: a head's own shape, for the line round it. */
+  target(id: number): HoverTarget | null {
+    const stone = this.views[id]?.group.children[0] as THREE.Mesh | undefined;
+    return stone ? { key: `w${id}`, m: stone.matrixWorld, balls: () => [], trunk: () => stone.geometry.clone() } : null;
+  }
+
+  /** How far off the stone itself is under a screen point, or null: whoever kneels behind it is not what was clicked. */
+  stoneAt(x: number, y: number, camera: THREE.Camera): number | null {
+    const hit = this.headAt(x, y, camera), stone = hit && (this.views[hit.id].group.children[0] as THREE.Mesh);
+    return stone ? (this.ray.intersectObject(stone, false)[0]?.distance ?? null) : null;
+  }
+
+  /** The head under a screen point (its id, and how far off it is), or null. */
+  headAt(x: number, y: number, camera: THREE.Camera): { id: number; t: number } | null {
     this.ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
     const hit = this.ray.intersectObjects(this.views.map((v) => v.pick), false)[0];
-    return hit ? (hit.object.userData.head as number) : -1;
+    if (hit) return { id: hit.object.userData.head as number, t: hit.distance };
+    let best: { id: number; t: number } | null = null, bd = PICK_PX * PICK_PX;
+    for (const v of this.views) {
+      const p = this.at.set(0, 3, 0).applyMatrix4(v.group.matrixWorld), t = p.distanceTo(camera.position);
+      p.project(camera);
+      const d = (((p.x + 1) / 2) * innerWidth - x) ** 2 + (((1 - p.y) / 2) * innerHeight - y) ** 2;
+      if (p.z < 1 && d < bd) { bd = d; best = { id: v.h.id, t }; }
+    }
+    return best;
   }
 
   /** Sphere position of a head (for the minimap and camera). */
   headPos(id: number): readonly number[] | null {
     return this.heads.list[id]?.p ?? null;
+  }
+
+  /** Step 219: whether the player sees a point now. */
+  sees: (point: number) => boolean = () => true;
+
+  /** What shows of a head now: awake, its spell, spells given since it woke, and the prayer. */
+  private stateOf(h: WatcherHead): HeadLook {
+    const H = this.heads;
+    const awake = H.awake(h);
+    const spell = H.showing(h);
+    // Prayer: the praying tribe's share of what this spell needs.
+    let who = -1, tribes = 0;
+    for (let t = 0; t < h.praying.length; t++) if (h.praying[t] > 0) { who = t; tribes++; }
+    let lead = -1, best = 0;
+    for (let t = 0; t < h.progress.length; t++) if (h.progress[t] > best) { best = h.progress[t]; lead = t; }
+    const owner = who >= 0 ? who : lead;
+    const frac = awake && spell >= 0 && owner >= 0 ? Math.min(1, h.progress[owner] / prayerNeed(spell)) : 0;
+    return { awake, spell, done: h.done, tribes, owner, frac };
   }
 
   update(now: number, dt: number): void {
@@ -295,32 +344,28 @@ export class WatcherHeadView {
     if (G.length !== this.lastGifts) {
       for (let k = Math.max(0, G.length - (G.length - this.lastGifts)); k < G.length; k++) {
         const v = this.views[G[k].head];
-        if (v) v.flare = 2.2;
+        if (v && this.sees(v.h.point)) v.flare = 2.2;
       }
       this.lastGifts = G.length;
     }
     for (const v of this.views) {
-      const H = this.heads, h = v.h;
-      const awake = H.awake(h);
-      const spell = H.showing(h);
-      // Prayer: the praying tribe's share of what this spell needs.
-      let who = -1, tribes = 0;
-      for (let t = 0; t < h.praying.length; t++) if (h.praying[t] > 0) { who = t; tribes++; }
-      let lead = -1, best = 0;
-      for (let t = 0; t < h.progress.length; t++) if (h.progress[t] > best) { best = h.progress[t]; lead = t; }
-      const owner = who >= 0 ? who : lead;
-      const frac = awake && spell >= 0 && owner >= 0 ? Math.min(1, h.progress[owner] / prayerNeed(spell)) : 0;
+      const h = v.h;
+      // Step 219: out of sight it stays as the player last saw it.
+      if (!v.last || this.sees(h.point)) v.last = this.stateOf(h);
+      const { awake, spell, done, tribes, owner, frac } = v.last;
       // Eyes: dark asleep, a faint glow awake, brighter as the prayer fills, a flare on a gift.
       const want = (awake ? 0.5 + frac * 2.5 + (tribes ? 0.4 + 0.25 * Math.sin(now * 3.1 + h.id) : 0) : 0.02) + v.flare * 4;
       v.glow += (want - v.glow) * Math.min(1, dt * 3);
       v.uGlow.value = v.glow;
       // The sign: the spell's glyph and the pips left.
-      v.sign.visible = awake;
+      v.shown += ((awake && !this.told(h.id) ? 1 : 0) - v.shown) * Math.min(1, dt * 6);
+      v.uSign.value = v.shown;
+      v.sign.visible = v.shown > 0.02;
       if (awake) {
-        const key = `${spell}:${h.done}`;
+        const key = `${spell}:${done}`;
         if (key !== v.signKey) {
           v.signKey = key;
-          this.drawSign(v, spell, HEAD_RULES.perWake - h.done);
+          this.drawSign(v, spell, HEAD_RULES.perWake - done);
         }
         v.sign.position.y = (RY + LIFT) * SCALE + 2.2 + Math.sin(now * 1.3 + h.id) * 0.15;
       }
@@ -350,40 +395,50 @@ export class WatcherHeadView {
     const c = v.signCanvas, x = c.getContext('2d')!;
     const S = c.width;
     x.clearRect(0, 0, S, S);
-    const cx = S / 2, cy = S / 2 - 10, r = 62;
-    // A soft spirit halo, a dark stone disc, a pale ring.
-    const halo = x.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.45);
-    halo.addColorStop(0, 'rgba(90,220,255,0.45)');
-    halo.addColorStop(1, 'rgba(90,220,255,0)');
-    x.fillStyle = halo;
+    const cx = S / 2, cy = S / 2 - 12, r = 66;
+    // Step 217: as the words that float over buildings (marks.ts): no disc behind it, a soft dark breath so it reads on
+    // sand and snow, a notched ring, and diamonds for the spells left before it sleeps.
+    const veil = x.createRadialGradient(cx, cy, 8, cx, cy, r * 1.3);
+    veil.addColorStop(0, 'rgba(18,9,4,0.6)');
+    veil.addColorStop(0.6, 'rgba(18,9,4,0.34)');
+    veil.addColorStop(1, 'rgba(18,9,4,0)');
+    x.fillStyle = veil;
     x.fillRect(0, 0, S, S);
+    x.shadowColor = 'rgba(16,8,3,0.95)';
+    x.shadowBlur = 5;
+    x.strokeStyle = 'rgba(248,235,205,0.9)';
+    x.lineWidth = 4;
+    x.setLineDash([(2 * Math.PI * r) / 40 * 0.64, (2 * Math.PI * r) / 40 * 0.36]);
     x.beginPath();
     x.arc(cx, cy, r, 0, Math.PI * 2);
-    x.fillStyle = 'rgba(20,24,26,0.82)';
-    x.fill();
-    x.lineWidth = 4;
-    x.strokeStyle = 'rgba(200,240,255,0.9)';
     x.stroke();
+    x.setLineDash([]);
     const g = this.glyph(spell);
     if (g) {
       x.save();
       x.translate(cx - 44, cy - 44);
       x.scale(2.2, 2.2);
-      x.lineCap = 'round';
-      x.lineJoin = 'round';
-      x.strokeStyle = 'rgba(160,240,255,1)';
-      x.lineWidth = 2.6;
-      x.shadowColor = 'rgba(90,220,255,1)';
-      x.shadowBlur = 6;
-      x.stroke(new Path2D(g.d));
+      x.lineCap = x.lineJoin = 'round';
+      const path = new Path2D(g.d);
+      x.lineWidth = 5;
+      x.strokeStyle = 'rgba(16,8,3,0.7)';
+      x.stroke(path);
+      x.lineWidth = 2.7;
+      x.strokeStyle = '#8ff4dc';
+      x.shadowColor = 'rgba(110,240,215,0.9)';
+      x.stroke(path);
       x.restore();
     }
-    // Pips: spells left before it sleeps.
     for (let k = 0; k < HEAD_RULES.perWake; k++) {
-      x.beginPath();
-      x.arc(cx + (k - 1) * 22, S - 14, 6.5, 0, Math.PI * 2);
-      x.fillStyle = k < left ? 'rgba(160,240,255,1)' : 'rgba(60,70,74,0.8)';
-      x.fill();
+      x.save();
+      x.translate(cx + (k - 1) * 25, S - 15);
+      x.rotate(Math.PI / 4);
+      x.fillStyle = k < left ? '#ffd27a' : 'rgba(16,8,3,0.6)';
+      x.fillRect(-6.5, -6.5, 13, 13);
+      x.lineWidth = 1.5;
+      x.strokeStyle = k < left ? '#fff0c8' : 'rgba(248,235,205,0.65)';
+      x.strokeRect(-6.5, -6.5, 13, 13);
+      x.restore();
     }
     v.signTex.needsUpdate = true;
   }
