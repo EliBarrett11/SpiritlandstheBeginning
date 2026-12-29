@@ -15,23 +15,23 @@ export const BLOWS: Readonly<Record<number, readonly (readonly [PeopleClip, numb
   [ROLE_EMBER]: [['ember-hurl', 3], ['ember-over', 2], ['ember-sweep', 2]],
   [ROLE_SINGER]: [['truth-rap', 3], ['truth-drum', 2.5], ['truth-over', 2]],
 };
-/** Step 198: the Emberthrower's at one within arm's reach: burning hands, no fireball (the rules' weak swipe). */
+/** Step 207: the Emberthrower's at one within arm's reach: burning hands, no fireball (the rules' weak swipe). */
 export const CLOSE_BLOWS: Readonly<Record<number, readonly (readonly [PeopleClip, number])[]>> = {
   [ROLE_EMBER]: [['ember-slap', 3], ['ember-palm', 2.5], ['ember-scoop', 2]],
 };
-/** Step 198: at an enemy lying on the ground (who else has none strikes as ever). */
+/** Step 207: at an enemy lying on the ground (who else has none strikes as ever). */
 export const GROUND_BLOWS: Readonly<Record<number, readonly (readonly [PeopleClip, number])[]>> = {
   [ROLE_KIN]: [['kin-stomp', 3], ['kin-pound', 2]],
   [ROLE_SHIELD]: [['shield-chop', 3], ['shield-spike', 2.5]],
   [ROLE_SHADE]: [['shade-pin', 3], ['shade-rake', 2.5]],
 };
-/** Step 198: at one just getting up: low, or down on them. */
+/** Step 207: at one just getting up: low, or down on them. */
 const RISING_BLOWS: Readonly<Record<number, readonly (readonly [PeopleClip, number])[]>> = {
   [ROLE_KIN]: [['kin-kick', 3], ['kin-smash', 2]], [ROLE_SHIELD]: [['shield-cut', 3], ['shield-chop', 2]],
   [ROLE_SHADE]: [['shade-leap', 3], ['shade-rake', 2]],
 };
 /**
- * Step 198: where each of the Kin's, the Shieldbearer's and the Shade's blows meets the other's body, so that it touches and does not fall short: how far in
+ * Step 207: where each of the Kin's, the Shieldbearer's and the Shade's blows meets the other's body, so that it touches and does not fall short: how far in
  * front of the striker's feet the fist or foot is as it lands (m, the man's size), the bone it goes for, and how far in
  * front of that bone the body's surface is (m). `ground`: one on the ground.
  */
@@ -56,16 +56,16 @@ export const STRIKES: Readonly<Partial<Record<PeopleClip, { reach: number; at: '
 /** The Shaman's (she steps by her own rule, callerFight.ts): only what they go for. */
 Object.assign(STRIKES, { 'spirit-smash': { reach: 1.85, at: 'head', skin: 0 }, 'spirit-sweep': { reach: 1.85, at: 'spine_04', skin: 0.1 },
   'spirit-thrust': { reach: 2.1, at: 'spine_04', skin: 0.14 }, 'spirit-kick': { reach: 1.24, at: 'spine_04', skin: 0.12 }, 'spirit-fell': { reach: 1.95, at: 'spine_04', skin: 0, ground: true } });
-/** Step 198: blows at a Shade, which fights so crouched that they would pass over it. */
+/** Step 207: blows at a Shade, which fights so crouched that they would pass over it. */
 const LOWER: ReadonlySet<PeopleClip> = new Set<PeopleClip>(['kin-hook', 'kin-combo', 'kin-upper', 'shield-sweep', 'shield-stab', 'shield-bash', 'shade-slash', 'shade-gut', 'truth-rap', 'truth-drum', 'ember-slap', 'ember-palm', 'ember-scoop']);
 export const lowBlow = (blow: PeopleClip, foe: number | undefined): PeopleClip =>
   foe === ROLE_SHADE && LOWER.has(blow) ? `${blow}-low` as PeopleClip : blow;
-/** Step 198: how far in front of a Shieldbearer's body its shield keeps each of these blows (m, from the bone it goes for). */
+/** Step 207: how far in front of a Shieldbearer's body its shield keeps each of these blows (m, from the bone it goes for). */
 export const SHIELD_FRONT: Readonly<Partial<Record<PeopleClip, number>>> = { 'kin-kick': 0.42, push: 0.36, 'kin-upper': 0.3, 'kin-hook': 0.18, 'kin-combo': 0.18,
   'shield-cut': 0.52, 'shield-sweep': 0.46, 'shield-stab': 0.42, 'shield-bash': 0.44,
   'shade-slash': 0.46, 'shade-gut': 0.4, 'shade-leap': 0.36,
   'ember-slap': 0.18, 'ember-palm': 0.4, 'ember-scoop': 0.3, 'truth-rap': 0.18, 'truth-drum': 0.42, 'truth-over': 0.3 };
-/** Step 198: what a blow does to the Kin, the Shieldbearer or the Shade it lands on (any other blow: from the side). */
+/** Step 207: what a blow does to the Kin, the Shieldbearer or the Shade it lands on (any other blow: from the side). */
 export const hurtBy = (blow: string, role = ROLE_KIN): PeopleClip =>
   blow.endsWith('-low') ? hurtBy(blow.slice(0, -4), role) :
   role === ROLE_EMBER ? (/kick|stab|sweep|gut|drum|slash|palm|thrust/.test(blow) ? 'ember-hurt-low' : /smash|leap|shield-cut|truth-over/.test(blow) ? 'ember-hurt-down' : 'ember-hurt-high') :

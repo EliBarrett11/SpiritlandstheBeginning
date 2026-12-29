@@ -154,7 +154,7 @@ export class CombatFx {
   }
 
   /**
-   * Step 198: who a ball is about to strike, so that it bursts on their shield or chest and not through them (kin.ts):
+   * Step 207: who a ball is about to strike, so that it bursts on their shield or chest and not through them (kin.ts):
    * the place on them (out) and how surely (0..1); told as it is about to land, and when it has.
    */
   body: { at(z: THREE.Vector3, from: THREE.Vector3, tribe: number, out: THREE.Vector3): { id: number; sure: number }; coming(id: number, from: THREE.Vector3): void; hit(id: number, from: THREE.Vector3): void } | null = null;

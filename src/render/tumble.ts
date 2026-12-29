@@ -88,7 +88,7 @@ export interface Tumble {
   topple: { x: number; z: number; hold: number } | null;
   /** Hip to ankle at the start (left, right). */
   leg: [number, number];
-  /** Step 198: how far knees and feet may part (m; nobody lands in the splits, and a robe holds the legs closer), and how far apart they began. */
+  /** Step 207: how far knees and feet may part (m; nobody lands in the splits, and a robe holds the legs closer), and how far apart they began. */
   part: readonly [number, number];
   part0: readonly [number, number];
 }
@@ -397,7 +397,7 @@ export function tumbleYaw(r: Tumble): number {
 export const tumblePoints = (r: Tumble): A => r.x;
 /** The upward speed (m/s) that brings the hips (h m up) to the ground after t seconds. */
 export const upFor = (t: number, h = 0.85): number => (GRAVITY * t) / 2 - h / t;
-/** Step 198: struck where they lie: the trunk is knocked that way (m/s, the body's space), the limbs after it. */
+/** Step 207: struck where they lie: the trunk is knocked that way (m/s, the body's space), the limbs after it. */
 export function nudgeTumble(r: Tumble, v: readonly number[]): void {
   for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) r.px[i * 3 + k] -= v[k] * (LIGHT[i] < 0.7 ? 1 : 0.35) * TUMBLE_STEP;
   r.still = 0;

@@ -1127,7 +1127,7 @@ function makeBasket(): THREE.Group {
   return g;
 }
 function makeDrum(): { frame: THREE.Group; face: THREE.BufferGeometry } {
-  // Step 198: its back lies on the forearm (at 0.06 it hung 8 cm clear of the arm).
+  // Step 207: its back lies on the forearm (at 0.06 it hung 8 cm clear of the arm).
   const g = new THREE.Group(), R = 0.2, Dp = 0.075, off = 0.018;
   const wood = C(0.32, 0.2, 0.11), back = C(0.55, 0.45, 0.33);
   const hoop = new THREE.Mesh(new THREE.CylinderGeometry(R, R, Dp, 40, 1, true), wood); hoop.rotation.x = Math.PI / 2; hoop.position.z = off; g.add(hoop);
@@ -1649,7 +1649,7 @@ export interface PeopleItem {
   drop?: number;
   /** Step 150: the ragdoll's pose drawn in place of the clips (what is held goes with it). */
   body?: Float32Array;
-  /** Step 198: thrown down or getting up in a fight: a Shade keeps its dagger in hand. */
+  /** Step 207: thrown down or getting up in a fight: a Shade keeps its dagger in hand. */
   blade?: boolean;
   carry: boolean;
   /** Step 144: what it carries, picks up or puts down is a basket of food, not a log. */
@@ -2215,7 +2215,7 @@ export class PeopleView {
     return out.compose(this.bpA, this.bqA, this.bs);
   }
   /**
-   * Step 198: posed(), and then the same fade from the last move that the bone pass gives the body (Step 58), so what is
+   * Step 207: posed(), and then the same fade from the last move that the bone pass gives the body (Step 58), so what is
    * held stays in the hand: at the start of a blow the sword used to jump ahead of it.
    */
   private inHand(it: PeopleItem, name: string, out: THREE.Matrix4): THREE.Matrix4 | null {

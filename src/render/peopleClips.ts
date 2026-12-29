@@ -50,7 +50,7 @@ export const PEOPLE_CLIPS = [
   'kin-guard', 'kin-hook', 'kin-smash', 'kin-kick', 'kin-step', 'shield-guard', 'shield-cut', 'shield-sweep', 'shield-stab', 'shield-bash', 'shield-step',
   'shade-guard', 'shade-leap', 'shade-slash', 'shade-gut', 'shade-step', 'ember-guard', 'ember-hurl', 'ember-over', 'ember-sweep', 'ember-step',
   'truth-guard', 'truth-rap', 'truth-drum', 'truth-call', 'truth-step', 'truth-over', 'truth-rap-low', 'truth-drum-low', 'truth-hurt-high', 'truth-hurt-low', 'truth-hurt-down', 'ember-slap', 'ember-palm', 'ember-scoop', 'ember-slap-low', 'ember-palm-low', 'ember-scoop-low', 'ember-hurt-high', 'ember-hurt-low', 'ember-hurt-down',
-  // Step 198 (tools/brawl.mjs): the Kin's left and right, uppercut and blows at one on the ground; and what each blow does to them.
+  // Step 207 (tools/brawl.mjs): the Kin's left and right, uppercut and blows at one on the ground; and what each blow does to them.
   'kin-combo', 'kin-upper', 'kin-stomp', 'kin-pound', 'kin-hurt-side', 'kin-hurt-face', 'kin-hurt-down', 'kin-hurt-gut',
   // And the Shieldbearer against them: its blows at one on the ground, what its blade does to a Kin, what a Kin's blows do to it.
   'shield-fire', 'shield-chop', 'shield-spike', 'shield-hurt-high', 'shield-hurt-side', 'shield-hurt-low', 'shield-hurt-down', 'shade-pin', 'shade-rake', 'shade-hurt-high', 'shade-hurt-low', 'shade-hurt-down', 'kin-hurt-lift', 'kin-hurt-cut', 'kin-hurt-sweep', 'kin-hurt-stab',

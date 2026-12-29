@@ -1,5 +1,5 @@
 /**
- * Step 198 (Elliott: each fight as good as it can look): the Shaman's own fighting. The rules always gave her a blow with her
+ * Step 207 (Elliott: each fight as good as it can look): the Shaman's own fighting. The rules always gave her a blow with her
  * staff; here it is drawn: her guard, three blows and one for a foe on the ground, her steps into them so that the staff meets
  * the body it is meant for, and what the others' blows do to her. Looks only: the rules decide when she swings and what it does.
  */

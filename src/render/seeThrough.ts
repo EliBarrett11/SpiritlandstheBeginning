@@ -21,7 +21,7 @@ const HALF_W = 0.75;
 const TALL = 2.15;
 
 /**
- * Step 198: who among a crowd is covered by someone else in it. For each person (x, y, z, size), how much of their line
+ * Step 207: who among a crowd is covered by someone else in it. For each person (x, y, z, size), how much of their line
  * is left: 0 where another stands well in front of them on the screen, 1 where nobody does, between the two at the edge.
  * Without this a battle seen from the side was scribbled over with the lines of everyone behind the front rank.
  */

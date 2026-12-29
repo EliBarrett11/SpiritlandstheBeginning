@@ -54,11 +54,11 @@ const COLS: Record<FxKind, number> = {
   // Step 25b: hit feedback (dark blood flecks, no gore; pale stone and wood chips off a blocked blow).
   blood: 0x4a0b08,
   spark: 0xd9ccb0,
-  // Step 198: one won over by a Truthsinger: golden motes rising round them.
+  // Step 207: one won over by a Truthsinger: golden motes rising round them.
   spirit: 0xff9e1c,
-  // Step 198: dust beaten out of hide and hair by a blow: a quick spray of specks that falls, no floating lumps.
+  // Step 207: dust beaten out of hide and hair by a blow: a quick spray of specks that falls, no floating lumps.
   grit: 0xb09c82,
-  // Step 198: glowing cinders off an Emberthrower's burning hand as it lands.
+  // Step 207: glowing cinders off an Emberthrower's burning hand as it lands.
   cinder: 0xff6a12,
 };
 

@@ -1,4 +1,4 @@
-// Step 198: the Shaman's staff in a fight (looks only; the rules are the same as ever).
+// Step 207: the Shaman's staff in a fight (looks only; the rules are the same as ever).
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
@@ -9,7 +9,7 @@ import { COMBAT } from '../src/sim/economy';
 import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../src/sim/units';
 
 const foe = (pose: Fighter['pose']): Fighter => ({ id: 2, dir: new THREE.Vector3(), feet: new THREE.Vector3(), head: new THREE.Vector3(), blow: '', pose, tall: false } as unknown as Fighter);
-describe('Step 198: the Shaman fights with her staff', () => {
+describe('Step 207: the Shaman fights with her staff', () => {
   it('draws every swing, never the same blow twice running, and strikes down at one on the ground', () => {
     const f = newCallerFight();
     let last = '';
@@ -57,7 +57,7 @@ it('comes down to a crouching Shade', () => {
   expect(f.as).toMatch(/-low$/);
   expect(struckStaff(f, 'shade-gut')).toBe(false);
 });
-describe.skipIf(!F?.clips['spirit-smash'])('Step 198: her clips', () => {
+describe.skipIf(!F?.clips['spirit-smash'])('Step 207: her clips', () => {
   it('land with the damage and are over before her next swing', () => {
     for (const c of ['spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-kick', 'spirit-fell', 'spirit-smash-low', 'spirit-sweep-low', 'spirit-thrust-low'] as const) {
       expect(WOMAN_ONLY_CLIPS.has(c)).toBe(true);

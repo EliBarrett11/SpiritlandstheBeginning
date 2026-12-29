@@ -1,4 +1,4 @@
-// Step 198: Kin against Kin: every blow meets the body and is answered; what is drawn of it changes no rule.
+// Step 207: Kin against Kin: every blow meets the body and is answered; what is drawn of it changes no rule.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BLOWS, CLOSE_BLOWS, GROUND_BLOWS, STRIKES, blowOf, hurtBy, lowBlow } from '../src/render/brawl';
@@ -7,7 +7,7 @@ import { COMBAT } from '../src/sim/economy';
 import { World } from '../src/sim/world';
 import { FLYING, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../src/sim/units';
 
-describe('Step 198: the blows of the Kin', () => {
+describe('Step 207: the blows of the Kin', () => {
   it('each one knows where it meets the other, and what it does to them', () => {
     for (const [c] of [ROLE_KIN, ROLE_SHIELD, ROLE_SHADE, ROLE_SINGER].flatMap((r) => [...BLOWS[r], ...(GROUND_BLOWS[r] ?? [])])) {
       expect(STRIKES[c], c).toBeDefined();
@@ -83,7 +83,7 @@ describe('Step 198: the blows of the Kin', () => {
 
 const load = (who: string): ClipsFile | null => (existsSync(`public/people/${who}_clips.json`) ? JSON.parse(readFileSync(`public/people/${who}_clips.json`, 'utf8')) : null);
 const files = [load('man'), load('woman')];
-describe.skipIf(!files[0]?.clips['kin-combo'] || !files[1]?.clips['kin-combo'])('Step 198: the clips', () => {
+describe.skipIf(!files[0]?.clips['kin-combo'] || !files[1]?.clips['kin-combo'])('Step 207: the clips', () => {
   it('new blows land with the damage; every reaction is quick and ends back on guard', () => {
     for (const F of files) {
       for (const c of ['ember-slap', 'ember-palm', 'ember-scoop', 'ember-slap-low', 'ember-palm-low', 'ember-scoop-low', 'truth-over', 'truth-rap-low', 'truth-drum-low', 'kin-combo', 'kin-upper', 'kin-hook-low', 'kin-combo-low', 'kin-upper-low', 'shield-sweep-low', 'shield-stab-low', 'shield-bash-low', 'shade-slash-low', 'shade-gut-low', 'kin-stomp', 'kin-pound', 'shield-chop', 'shield-spike', 'shade-pin', 'shade-rake']) expect(F!.clips[c].prop!.hit! / F!.clips[c].fps, c).toBeCloseTo(COMBAT.meleeLand * 0.1, 5);

@@ -25,7 +25,7 @@ interface Bit {
   c1: THREE.Color;
   up: number;
   drag: number;
-  /** Step 198: a fire's smoke: broken at the edges and thinning out as it rises (its own pattern, 0 to 1). Others: a soft disc. */
+  /** Step 207: a fire's smoke: broken at the edges and thinning out as it rises (its own pattern, 0 to 1). Others: a soft disc. */
   wisp?: number;
 }
 
@@ -122,7 +122,7 @@ class Particles {
 }
 
 /**
- * Step 198: fires burning close together share their light. One lights a fight as it always did; five or six in one
+ * Step 207: fires burning close together share their light. One lights a fight as it always did; five or six in one
  * battle no longer add up until everyone there is plain orange. From: the first of the list that belongs to this.
  */
 export function shareLight(out: FireSource[], from: number): void {

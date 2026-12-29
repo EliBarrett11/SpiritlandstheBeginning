@@ -52,7 +52,7 @@ describe('step 150: ragdolls', () => {
     if (where === 'flat') expect(r.still).toBeGreaterThan(0.5);
   });
 
-  it('step 198: nobody lands in the splits, and a robe holds the legs closer', () => {
+  it('step 207: nobody lands in the splits, and a robe holds the legs closer', () => {
     for (const [name, vel, tip, spin] of throws) for (let k = 0; k < 6; k++) for (const robe of [false, true]) {
       const r = startTumble(rig, stand, vel, tip, spin, (i) => Math.sin(i * 7.3 + k * 2.1), robe), out = new Float32Array(stand.length);
       for (let f = 0; f < 300; f++) stepTumble(r, () => 0, null, 0);

@@ -314,7 +314,7 @@ interface Caller {
   cutT: number;
   /** Her weight (stride.ts), the slope under her, where her head turns (and toward what, until when), the staff at the last cut. */
   body: Lean; speedWas: number; slope: { x: number; z: number; drop: number }; look3: { x: number; y: number; z: number };
-  /** Step 198: how she fights now (callerFight.ts), and how long the last cut's fade lasts (s). */
+  /** Step 207: how she fights now (callerFight.ts), and how long the last cut's fade lasts (s). */
   fight: CallerFight; cutS: number;
   fadeS: number; staffWas: THREE.Matrix4 | null; staffAt: THREE.Matrix4 | null; aura: number;
 }
@@ -386,7 +386,7 @@ class SpiritFx {
 export interface CallerStats { callers: number; drawn: number; far: number; poseMs: number; lightMs: number; particles: number; lightsOn: number; triangles: number }
 
 export class CallerView implements Fighters {
-  /** Step 198: everyone she may fight (kin.ts), as last drawn. */
+  /** Step 207: everyone she may fight (kin.ts), as last drawn. */
   foes: Fighters | null = null;
   /** Tools (Fight Viewer): one of her clips held at a time (s). */
   held: { id: number; clip: PeopleClip; t: number } | null = null;
@@ -755,7 +755,7 @@ export class CallerView implements Fighters {
     } else c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z));
   }
 
-  // ---------------------------------------------------------------- step 198: her fights
+  // ---------------------------------------------------------------- step 207: her fights
   private foe(id: number): Fighter | null { return id ? this.foes?.fighter(id) ?? this.fighter(id) : null; }
   fighter(id: number): Fighter | null {
     const c = this.callers.get(id);

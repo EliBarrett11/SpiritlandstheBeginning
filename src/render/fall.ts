@@ -65,7 +65,7 @@ export interface FallStart {
   speed: number;
   /** How far over the ground they are thrown from (a tower, a balloon), m. */
   high: number;
-  /** Step 198: in a long robe, which holds the legs together. */
+  /** Step 207: in a long robe, which holds the legs together. */
   robe?: boolean;
   /** -1..1 for each k. */
   rnd: (k: number) => number;
@@ -189,7 +189,7 @@ export function drawFall(f: Fall, a: PeopleAssets, sex: Sex, q: THREE.Quaternion
     up[o + 4] += dx;
     up[o + 6] += dz;
   }
-  // Step 198: in a fight they come up into their guard, not to a stand with the arms hanging.
+  // Step 207: in a fight they come up into their guard, not to a stand with the arms hanging.
   let to = up;
   const gw = Math.min(1, Math.max(0, f.riseT / RISE_S - 0.62) / 0.36);
   if (gw > 0 && guard && S.start[guard] !== undefined) {

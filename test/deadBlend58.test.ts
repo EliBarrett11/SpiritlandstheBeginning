@@ -25,7 +25,7 @@ describe('step 58: dead blending spots cuts, not cross-fades', () => {
   });
 });
 
-describe('Step 198: what is held fades with the hand', () => {
+describe('Step 207: what is held fades with the hand', () => {
   const pose = (turn: number, x: number): Float64Array => Float64Array.of(0, Math.sin(turn / 2), 0, Math.cos(turn / 2), x, 1, 0);
   const DT = 1 / 60, DUR = 0.18;
   it('starts where it was, never jumps, and ends in the new move', () => {

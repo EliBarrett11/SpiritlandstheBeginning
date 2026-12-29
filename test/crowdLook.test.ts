@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { clearOfOthers } from '../src/render/seeThrough';
 import { shareLight } from '../src/render/fire';
 
-/** Step 198: a battle's crowd: nobody is outlined through the others, and many fires do not turn all of them orange. */
+/** Step 207: a battle's crowd: nobody is outlined through the others, and many fires do not turn all of them orange. */
 describe('a crowd in a battle', () => {
   const R = 3000, eye = { x: -12, y: R + 5, z: 0 }, out = new Float32Array(8);
   const at = (...p: [number, number][]): Float32Array => new Float32Array(p.flatMap(([x, z]) => [x, R, z, 1]));

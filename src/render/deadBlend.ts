@@ -62,7 +62,7 @@ function nlerpInto(a: Float64Array, b: Float64Array, w: number): void {
 }
 
 /**
- * Step 198: one bone's dead blending on the processor, the same maths as the bone pass (boneCompute, people.ts), so that
+ * Step 207: one bone's dead blending on the processor, the same maths as the bone pass (boneCompute, people.ts), so that
  * a sword or shield stays in the hand while the body fades from one move into the next. A pose is (turn x y z w, place x y z).
  */
 export class BoneFade {
