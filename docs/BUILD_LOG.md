@@ -4,6 +4,27 @@ Newest entry at the top.
 
 ---
 
+## Step 210: the Wanderers, and their camps (2026-12-29)
+
+Elliott: "bring them up to the same quality as the other unit updates we did. They should look clearly like neutral grey nomadic people, not belonging to any tribe." On the pictures: "They look great, happy to push to live." Only looks: no rule changes.
+
+- **Clothes** (men and women, outfit `nomad`): ragged pelts in ash and smoke greys, fur collar, long cloak that sways, bedroll, cord belt, pouch, tooth necklace, bound wrists; grey hair, dusty skin, a tall gnarled staff. No tribe's colour or sign. No new art: older pelts turned grey.
+- **Movement:** own walks, run and rests with the staff; they lay it down and sit cross-legged at the fire.
+- **Camps** (`src/render/nomads.ts`): a small fire, a thin trail of smoke, a hide windbreak, beds and a bundle where a band rests. Nothing is laid on ground steeper than about 27 degrees.
+- **Faults found on the way, both also in the live game:** a match's first Wanderers never sat down (`takeRole` in `kin.ts` wiped their seat); Wanderers behind cover were outlined in the player's colour (now grey).
+
+**Speed**, Ultra, 2576 x 1317, two runs each against the live game: one camp 60 and 60 fps (live 60 and 60); 100 Wanderers close up 60 and 60 (live 60 and 60; graphics card 9.0 ms, live 9.2 to 9.4); about 200 v 200 without Wanderers 55.9 and 51.8 (live 56.2 and 54.9; graphics card equal), within the spread between runs.
+
+**Shaders:** `check:shaders` accepts all, ground 16 textures. **Site:** 965 MB of 1000 (about 20 MB of it is this step's).
+
+**Pictures:** `docs/shots/step-210/`.
+
+**Tests:** TESTS_HERE
+
+TIME_HERE
+
+---
+
 ## Step 208: mana is earned by prayer, and great spells take their time (2026-12-29)
 
 Elliott: "I am able to cast even the largest spells very frequently and very early", and approved the plan below, without the ritual ("it adds unnecessary complexity"). **Ends older saved matches.**
