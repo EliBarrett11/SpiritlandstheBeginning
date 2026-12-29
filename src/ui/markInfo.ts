@@ -4,7 +4,7 @@
  * is damaged or burning (Elliott 2026-12-27). Reads the rules, changes nothing.
  */
 import type { World } from '../sim';
-import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
+import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, DESTROYED, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { BUILD, FOOD, HERD, WAR } from '../sim/economy';
 import { CARRY_FOOD, CARRY_WOOD, FED_HUNGRY, FED_WELL, type Grove, type Heap } from '../sim/food';
 import { Herds, type Herd } from '../sim/herds';
@@ -14,6 +14,7 @@ import { T_FALLEN } from '../sim/wood';
 import { ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
 import { buildingInfo, unitInfo } from './inspect';
 import type { MarkAction, MarkSpec } from './marks';
+import { tradeText, type TradeWatch } from './tradeWatch';
 import { yardInfo } from './yardInfo';
 import { boarding } from '../input/vesselPick';
 import { BALLOON, VESSEL, VESSEL_NAMES, type Vessel } from '../sim/vessels';
@@ -71,10 +72,10 @@ function hutMark(w: World, b: Building): MarkSpec {
     foot = work.text;
     tone = b.fire > 0 || work.short ? 'bad' : 'warn';
   } else if (!ate) {
-    foot = !lit ? 'It needs food and a spirit fire' : U.homeStoreNear(b, v) ? 'Its Storehouse has no food' : 'It needs a Storehouse with food';
+    foot = !lit ? 'It needs food and a spirit fire' : U.homeStoreNear(b, v) ? 'Its Storehouse has no food' : `It needs a Storehouse within ${BUILD.homeReachCm / 100} m`;
     tone = 'bad';
   } else if (!lit) {
-    foot = U.homeFire(b, v) ? 'Its fire is out until your Spiritcaller returns' : 'It needs a Campfire near it';
+    foot = U.homeFire(b, v) ? 'Its fire is out until your Spiritcaller returns' : `Children come at half speed: it needs a Campfire within ${BUILD.homeReachCm / 100} m`;
     tone = 'warn';
   } else if (raises) foot = well ? 'Raising a child, faster for being well fed' : 'Raising a child';
   else if (free && U.population[v] >= U.popCap) foot = 'The tribe is as large as it can be';
@@ -102,6 +103,22 @@ function hutMark(w: World, b: Building): MarkSpec {
 }
 
 /** Step 201: how many of a tribe's homes a building at a place would serve, or serves (Storehouse, Campfire, Spirit Circle). */
+/** Step 216 (Elliott): which of a tribe's homes have no spirit fire in reach, and which no Storehouse (once the tribe needs
+ *  food, or soon will). A fire that is only out, or a Storehouse only empty, is no lack: both stand there. */
+export function homesLacking(w: World, v: number): { fire: Building[]; store: Building[] } {
+  const U = w.units, homes = w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v);
+  const eats = U.food.on && U.food.eaters.includes(v) && U.population[v] >= U.selfFed() - FOOD.soonPeople;
+  return { fire: homes.filter((h) => !U.homeFire(h, v)), store: eats ? homes.filter((h) => !U.homeStoreNear(h, v)) : [] };
+}
+
+/** Step 216: what a home built at a place would lack: '' if nothing. */
+export function lackingAt(w: World, v: number, p: readonly number[]): string {
+  const U = w.units, r = unitsFromCm(BUILD.homeReachCm) ** 2;
+  const near = (t: (b: Building) => boolean): boolean => w.buildings.list.some((b) => t(b) && b.state !== DESTROYED && U.villageOfSite(b) === v && U.info(b).c.reduce((n, x, k) => n + (x - p[k]) ** 2, 0) <= r);
+  const fire = near((b) => b.type === CAMPFIRE || b.type === CIRCLE), store = !U.food.on || near((b) => b.type === STOREHOUSE);
+  return fire && store ? '' : `no ${[fire ? '' : 'spirit fire', store ? '' : 'Storehouse'].filter(Boolean).join(' or ')} within ${BUILD.homeReachCm / 100} m`;
+}
+
 export function homesInReach(w: World, v: number, p: readonly number[]): number {
   const U = w.units, r = unitsFromCm(BUILD.homeReachCm) ** 2;
   return w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v && U.info(h).c.reduce((n, x, k) => n + (x - p[k]) ** 2, 0) <= r).length;
@@ -137,12 +154,15 @@ function lodgeMark(w: World, b: Building): MarkSpec {
   };
 }
 
-function storeMark(w: World, b: Building): MarkSpec {
+function storeMark(w: World, b: Building, trade?: TradeWatch): MarkSpec {
   const U = w.units, v = U.villageOfSite(b), food = U.food.stored(b.id), wood = w.woods.pile.get(b.id) ?? 0, work = workLine(w, b);
   const near = U.grovesNear(b), ids = new Set(near.map((g) => g.id));
   const hands = U.list.filter((u) => u.village === v && u.grove > 0 && ids.has(u.grove)).length;
   const r = U.food.routes.get(b.id), stores = U.stores[v] ?? [], to = r && stores.find((s) => s.id === r.to);
   let foot = work.text;
+  // Step 216: what goes out, or else what comes in.
+  const comes = [...U.food.routes.values()].find((q) => q.to === b.id && q.village === v), way = r ?? comes, t = way && trade?.trade(w, way);
+  if (!foot && way && t) foot = t.raided ? 'Its carriers are under attack' : `${r ? 'Sends' : 'Receives'} ${tradeText(way, t)}, by ${some(t.carriers, 'carrier')}`;
   if (!foot && r) foot = `${U.carriersOn(r)} ${r.auto ? 'Kin carry' : 'carry'} ${r.what === (CARRY_FOOD | CARRY_WOOD) ? 'food and wood' : r.what === CARRY_FOOD ? 'food' : 'wood'} to ${r.auto ? 'where it is needed' : 'another Storehouse'}`;
   if (!foot && U.food.on) {
     const eat = U.mouths(v), lasts = Math.trunc(U.foodLasts(v) / 600);
@@ -163,7 +183,7 @@ function storeMark(w: World, b: Building): MarkSpec {
     ring: { icon: ICON_FOOD, v: String(food), part: (food * 100) / FOOD.storeMax, tint: 'food' },
     right: { icon: ICON_WOOD, v: String(wood), l: 'wood' },
     sub: stores.length > 1 && !r ? 'Click it, then right-click another Storehouse to send goods there' : undefined,
-    foot, tone: work.text ? (work.short ? 'bad' : 'warn') : U.food.on && U.food.fed[v] === FED_HUNGRY ? 'bad' : undefined, actions: route,
+    foot, tone: work.text ? (work.short ? 'bad' : 'warn') : t?.raided ? 'bad' : U.food.on && U.food.fed[v] === FED_HUNGRY ? 'bad' : undefined, actions: route,
   };
 }
 
@@ -229,12 +249,12 @@ const PRAY_ACTIONS: MarkAction[] = [
 ];
 
 /** What floats over a building of the player's own. */
-export function buildingMark(w: World, b: Building, dye: string): MarkSpec {
+export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWatch): MarkSpec {
   const U = w.units;
   if (isKinMade(b) && U.siteOpen(b)) return siteMark(w, b);
   if (b.type === HUT && U.capOf(b)) return hutMark(w, b);
   if (isLodge(b.type)) return lodgeMark(w, b);
-  if (b.type === STOREHOUSE) return storeMark(w, b);
+  if (b.type === STOREHOUSE) return storeMark(w, b, trade);
   if (isYard(b.type)) return yardMark(w, b, dye);
   const work = workLine(w, b);
   const spec: MarkSpec = { title: BUILDING_TYPE_NAMES[b.type] ?? 'Building', foot: work.text, tone: work.text ? (work.short ? 'bad' : 'warn') : undefined };

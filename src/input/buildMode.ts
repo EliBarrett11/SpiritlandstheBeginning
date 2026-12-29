@@ -4,7 +4,7 @@ import { ERRAND_MARK, ERRAND_STEAL, SCOUT } from '../sim/scouting';
 import { STOREHOUSE, BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER, maxBuildersOf, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
 import { BALLOON, VESSEL } from '../sim/vessels';
 import { boarding } from './vesselPick';
-import { COMBAT, FOOD } from '../sim/economy';
+import { BUILD, COMBAT, FOOD } from '../sim/economy';
 import type { Herd } from '../sim/herds';
 import { CARRY_FOOD, CARRY_WOOD, HEAP_ID, HERD_ID, ROUTE_ID, type Grove, type Heap } from '../sim/food';
 import { GROVE_LOOKS } from '../render/groveView';
@@ -26,6 +26,7 @@ import type { GameCamera } from '../render/camera';
 import { hutFrame, type PlacementGhost } from '../render/hutGame';
 import type { KinView } from '../render/kin';
 import { R } from '../render/terrainMath';
+import type { TradeWatch } from '../ui/tradeWatch';
 import { buildingMark, foreignMark, groveMark, heapMark, herdMark, treeMark, vesselMark } from '../ui/markInfo';
 import type { MarkSpec, MarkWant } from '../ui/marks';
 import { TRIBE_DYES } from '../render/buildings';
@@ -771,7 +772,7 @@ export class BuildInput {
       const own = U.villageOfSite(b) === v;
       if (!own && !this.known(b)) return;
       const d = hutFrame(b).dir, box = PICK_BOXES[b.type];
-      add(`b${b.id}`, this._g.set(d[0], d[1], d[2]), box ? boxTop(box, b.progress) + 0.3 : 5, box ? Math.max(box.hx, box.hz) + 0.6 : 4, pinned, () => (own ? buildingMark(w, b, dye) : foreignMark(w, b, this.seen(b), pinned)));
+      add(`b${b.id}`, this._g.set(d[0], d[1], d[2]), box ? boxTop(box, b.progress) + 0.3 : 5, box ? Math.max(box.hx, box.hz) + 0.6 : 4, pinned, () => (own ? buildingMark(w, b, dye, this.trade) : foreignMark(w, b, this.seen(b), pinned)));
     };
     if (!this.placing && !this.orders.debug) {
       const id = this.hutId >= 0 ? this.hutId : this.foeId, picked = id >= 0 ? U.building(id) : undefined;
@@ -803,6 +804,9 @@ export class BuildInput {
     this.wants = next;
   }
 
+  /** Step 216: what the trade routes carry (set by main). */
+  trade?: TradeWatch;
+
   /** Step 208: more or fewer Kin at prayer (set by main: the spells' input does it). */
   onPray: (by: number) => void = () => {};
 
@@ -825,13 +829,13 @@ export class BuildInput {
     const g = this.reach;
     if (!g) return;
     let at: { face: number; i: number; j: number } | null = null;
-    const store = this.placing && this.placeType === STOREHOUSE;
-    if (this.placing) at = (this.placeType === TOWER || store) && this.ghost.last ? this.ghost.last : null;
+    const store = this.placing && this.placeType === STOREHOUSE, fire = this.placing && (this.placeType === CAMPFIRE || this.placeType === CIRCLE);
+    if (this.placing) at = (this.placeType === TOWER || store || fire) && this.ghost.last ? this.ghost.last : null;
     else {
       const b = selected ?? this.hover;
       if (b && b.type === TOWER && b.state !== DESTROYED && this.world.units.villageOfSite(b) === PLAYER_VILLAGE) at = b;
     }
-    const key = at ? `${store}:${at.face}:${at.i}:${at.j}:${this.world.terrain.version}` : '';
+    const key = at ? `${store}:${fire}:${at.face}:${at.i}:${at.j}:${this.world.terrain.version}` : '';
     if (key === this.reachKey) return;
     this.reachKey = key;
     if (!at) {
@@ -840,8 +844,14 @@ export class BuildInput {
     }
     const G = this.world.units.graph, p = G.idOf[at.face][pointIndex(at.i, at.j)];
     const c = this._g.set(G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]).normalize().multiplyScalar(R).clone();
-    const fire = (COMBAT.fireRangeCm * LAND.perchRangePct) / 10000;
+    const throws = (COMBAT.fireRangeCm * LAND.perchRangePct) / 10000;
     g.begin();
+    if (store || fire) {
+      // Step 216: the homes it feeds or lights.
+      const home = BUILD.homeReachCm / 100;
+      g.ring(c, home - 0.25, home + 0.25, REACH_SIGHT, 0.8, 0.8, 200);
+      if (fire) return g.end();
+    }
     if (store) {
       // Step 194: how far its Kin gather food by themselves.
       const far = FOOD.autoCm / 100;
@@ -850,8 +860,8 @@ export class BuildInput {
       g.end();
       return;
     }
-    g.ring(c, fire - 0.22, fire + 0.22, REACH_FIRE, 0.75, 0.75, 120);
-    g.ring(c, fire - 3, fire - 0.22, REACH_FIRE, 0, 0.14, 120);
+    g.ring(c, throws - 0.22, throws + 0.22, REACH_FIRE, 0.75, 0.75, 120);
+    g.ring(c, throws - 3, throws - 0.22, REACH_FIRE, 0, 0.14, 120);
     g.ring(c, VISION.towerM - 0.18, VISION.towerM + 0.18, REACH_SIGHT, 0.5, 0.5, 160);
     g.end();
   }

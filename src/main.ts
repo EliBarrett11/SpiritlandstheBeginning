@@ -82,7 +82,9 @@ import { wearTribe } from './ui/banners';
 import { applyFit } from './ui/fit';
 import { foodLow } from './ui/hud';
 import { dayText, MapPanel } from './ui/mapPanel';
-import { homesInReach, homesState, personMark } from './ui/markInfo';
+import { homesInReach, homesLacking, homesState, lackingAt, personMark } from './ui/markInfo';
+import { TradeWatch } from './ui/tradeWatch';
+import { ICON_FIRE, ICON_STORE } from './ui/icons';
 import { StockSigns, WorldMarks, type MarkWant, type StockSign } from './ui/marks';
 import { loading } from './ui/loading';
 import { clockOf, MatchScreens } from './ui/matchScreens';
@@ -996,6 +998,11 @@ async function boot(): Promise<void> {
       const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, n = homesInReach(world, PLAYER_VILLAGE, [G.pos[k], G.pos[k + 1], G.pos[k + 2]]);
       homes = ` · ${n || 'no'} ${n === 1 ? 'home' : 'homes'} in reach`;
     }
+    // Step 216: what a home here would lack.
+    if (build.placing && g && g.result === 'ok' && t === HUT) {
+      const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, no = lackingAt(world, PLAYER_VILLAGE, [G.pos[k], G.pos[k + 1], G.pos[k + 2]]);
+      if (no) homes = ` · ${no}`;
+    }
     if (!sources) return homes;
     const n = sources.filter((q) => q.near).length;
     return ` · ${n ? `${n} food ${n === 1 ? 'source' : 'sources'} in reach` : 'no food in reach'}${homes}`;
@@ -1072,6 +1079,9 @@ async function boot(): Promise<void> {
   const marks = new WorldMarks((_key, id) => build.act(id));
   const stock = new StockSigns();
   const signs: StockSign[] = [];
+  // Step 216: what the trade routes carry, and which homes lack a fire or a Storehouse (looked at twice a second).
+  const trade = (build.trade = new TradeWatch());
+  let needs: { id: string; dir: readonly number[]; icons: string[]; note: string }[] = [], needsAt = -1e9;
   const signAt = new Map<string, THREE.Vector3>();
   const signPos = (id: string, p: readonly number[], up: number): THREE.Vector3 => {
     const v = signAt.get(id) ?? new THREE.Vector3();
@@ -1088,6 +1098,23 @@ async function boot(): Promise<void> {
       if (!b) continue;
       signs.push({ id: `s${st.id}`, at: signPos(`s${st.id}`, hutFrame(b).dir, st.food ? 5.4 : 2.4), food: st.food && F.on ? F.stored(st.id) : null, wood: world.woods.pile.get(st.id) ?? 0, off: marks.shows(`b${st.id}`) });
     }
+    trade.update(world, PLAYER_VILLAGE);
+    for (const r of F.routes.values()) {
+      if (r.village !== PLAYER_VILLAGE) continue;
+      const S = world.units.stores[r.village] ?? [], a = S.find((s) => s.id === r.from)?.drop, b = S.find((s) => s.id === r.to)?.drop, t = trade.trade(world, r);
+      if (!a || !b || (!t.food && !t.wood && !t.raided)) continue;
+      signs.push({ id: `t${r.from}`, at: signPos(`t${r.from}`, [a[0] + b[0], a[1] + b[1], a[2] + b[2]], 3), food: t.food || null, wood: t.wood || null, off: false, kind: t.raided ? 'raid' : 'trade', note: t.raided ? 'under attack' : 'a minute' });
+    }
+    const nowS = performance.now() / 1000;
+    if (nowS - needsAt > 0.5) {
+      needsAt = nowS;
+      const lack = homesLacking(world, PLAYER_VILLAGE);
+      needs = [...new Set([...lack.fire, ...lack.store])].map((b) => {
+        const f = lack.fire.includes(b), s = lack.store.includes(b);
+        return { id: `b${b.id}`, dir: hutFrame(b).dir, icons: [...(f ? [ICON_FIRE] : []), ...(s ? [ICON_STORE] : [])], note: f && s ? 'No fire or Storehouse' : f ? 'No fire' : 'No Storehouse' };
+      });
+    }
+    for (const q of needs) signs.push({ id: `n${q.id}`, at: signPos(`n${q.id}`, q.dir, 5), food: null, wood: null, off: marks.shows(q.id), kind: 'need', icons: q.icons, note: q.note });
     for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: q.herd ? null : q.food, wood: null, off: false, kind: q.near ? 'near' : 'far', note: q.herd ? 'Herd' : undefined });
     stock.update(signs, cam.camera);
   };
