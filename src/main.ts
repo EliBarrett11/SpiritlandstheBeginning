@@ -897,13 +897,9 @@ async function boot(): Promise<void> {
   document.body.appendChild(debugLabel);
   applyFit();
   wearTribe(PLAYER_VILLAGE % 4);
-  // Step 213: the player's own orders are heard, by kind (the mouse and keys give theirs through this).
-  const byHand: World = Object.create(world, { issue: { value: (cmd: Command) => {
-    const s = orderSound(cmd.kind);
-    if (s && (!orderHeard || ORDER_SOUNDS.indexOf(s) < ORDER_SOUNDS.indexOf(orderHeard))) orderHeard = s;
-    return world.issue(cmd);
-  } } });
-  let orderHeard: OrderSound | null = null;
+  // Step 213: told of every order the player gives with the mouse or keys (never a rival's or another player's): push a listener.
+  const handGave: ((cmd: Command) => void)[] = [];
+  const byHand: World = Object.create(world, { issue: { value: (cmd: Command) => { for (const f of handGave) f(cmd); return world.issue(cmd); } } });
   const orders = new OrderInput(byHand, kin, cam, trees, orderMarkers, renderer.domElement, params.get('debug') === '1' || viewMode || unitView, (on) => {
     debugLabel.style.display = on ? '' : 'none';
   });
@@ -1680,7 +1676,12 @@ async function boot(): Promise<void> {
     (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2,
     (b) => alerts.tellsOf(b));
   const heardAt = new THREE.Vector3();
-  let pickedWas = new Set<number>(), placedWas = -1;
+  let pickedWas = new Set<number>(), placedWas = -1, orderHeard: OrderSound | null = null;
+  // (One click can give several orders: the most telling one is heard.)
+  handGave.push((cmd) => {
+    const s = orderSound(cmd.kind);
+    if (s && (!orderHeard || ORDER_SOUNDS.indexOf(s) < ORDER_SOUNDS.indexOf(orderHeard))) orderHeard = s;
+  });
   const tellEffects = (): void => {
     if (loading.shown || net?.replaying) return;
     happenings.update();
