@@ -122,7 +122,7 @@ def fall(r):
 
 
 def rain(r):
-    """Step 216 (Elliott: "softer and better quality"): a soft curtain far off, a patter close by, and now and then a fat
+    """Step 223 (Elliott: "softer and better quality"): a soft curtain far off, a patter close by, and now and then a fat
     drop from a leaf or on a hide. It was a bright hiss with hundreds of tiny tones in it, like frying; no tones now.
     """
     n = len(secs(BED_S))

@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 216: softer rain (2026-12-29)
+## Step 223: softer rain (2026-12-29)
 
 Elliott, after playing v215: "The rain sound needs to be softer and better quality." The old rain was a bright hiss with about 300 tiny tones in it every second, which fizzed like something frying.
 
@@ -13,7 +13,7 @@ Elliott, after playing v215: "The rain sound needs to be softer and better quali
 
 Elliott heard the old beside the new on the sound page and said yes to going live.
 
-**Tests:** TESTLINE
+**Tests:** types and `test/sound197.test.ts`. The full tests were left to the publish, and `check:sound` was not run, because Elliott was playing on this PC. (Merged ahead of the steps numbered before it.)
 
 **Time report** (minutes, a rough guess)
 
