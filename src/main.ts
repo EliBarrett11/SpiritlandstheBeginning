@@ -2352,6 +2352,8 @@ async function boot(): Promise<void> {
     },
     screenToGround: (x: number, y: number) => cam.screenToGround(x, y)?.toArray() ?? null,
     camera: () => ({ altitude: cam.rig.altitude, tilt: cam.rig.tiltDeg, eye: cam.rig.eye.toArray(), clearance: cam.rig.eyeClearance() }),
+    /** Where a point (unit direction, metres from the planet's middle) stands on the screen, in page pixels. */
+    toScreen: (d: number[], m: number) => { const q = new THREE.Vector3(d[0], d[1], d[2]).multiplyScalar(m).project(cam.camera); return [((q.x + 1) / 2) * innerWidth, ((1 - q.y) / 2) * innerHeight]; },
     setOverlay: (v: boolean) => overlay.setVisible(v),
     startRecording: () => stats.startRecording(),
     stopRecording: () => stats.stopRecording(),

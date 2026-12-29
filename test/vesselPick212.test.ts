@@ -1,3 +1,4 @@
+import { onBody } from '../src/input/orders';
 /** Step 212 (Elliott): canoes and balloons can be clicked anywhere on them, and it is known what the selected people can do with one. */
 import { describe, expect, it } from 'vitest';
 import { boarding, pickVessel, type VesselItem } from '../src/input/vesselPick';
@@ -45,5 +46,13 @@ describe('step 212: picking canoes and balloons', () => {
     expect(vesselMark(w, v, 0, false).pips?.l).toBe('2 of 2 seats taken');
     v.grounded = false;
     expect(boarding(VS, v, 0)).toBe('away');
+  });
+});
+
+describe('step 212: a click on a person', () => {
+  it('is on the body, and never on someone beside the camera who comes out millions of pixels tall', () => {
+    expect(onBody({ x: 640, y: 345, ph: 25 }, 640, 351)).toBe(true);
+    expect(onBody({ x: 660, y: 345, ph: 25 }, 640, 351)).toBe(false);
+    expect(onBody({ x: 22182, y: 1064599, ph: 3126074 }, 640, 351)).toBe(false);
   });
 });

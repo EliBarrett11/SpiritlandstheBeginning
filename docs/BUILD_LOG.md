@@ -15,9 +15,11 @@ Elliott's five points from play-testing. **Ends older saved matches.**
 - **Fireballs fly between ground and balloon.** They start at the thrower's hand up in the basket, end on the balloon or on the ground, aim ahead of a moving balloon and take as long as the real distance needs. They used to be drawn along the ground.
 - **A fireball throws a Spiritcaller out of a balloon** at once, and she falls the 24 m as a ragdoll. This holds in the middle of a cast too: it is the one exception to "only an enemy spell breaks her cast" (step 186), and the charge is lost.
 
-**Tests:** new `test/vessels212.test.ts` and `test/vesselPick212.test.ts`. TESTLINE
+**Tests:** new `test/vessels212.test.ts` and `test/vesselPick212.test.ts`. The first part of `npm test` passed on this step joined with 209 and 211, 1,317 of 1,317; after step 210 was merged in, the tests that touch its files passed again (125). The speed tests of 10a, 10b and 12a were not run: they miss their 4 ms on the cloud machine, as in earlier steps.
 
-**Tool:** `tools/yard-probe.ts` plays rival matches and orders one vehicle at a time: before, 5 of 22, 7 of 17 and 5 of 20 were made on maps 1 to 3 (a little undercounted); PROBELINE
+**Looked at** on the software GPU (`tools/look-212.mjs`): a balloon and a canoe hovered and clicked, an empty enemy balloon taken by two Kin, and a fireball on its way up to a balloon. That showed an older fault, now fixed: someone just beside the camera, off the screen, counted as being under every click, so a click could miss what was under the mouse.
+
+**Tool:** `tools/yard-probe.ts` plays rival matches and orders one vehicle at a time: before, 5 of 22, 7 of 17 and 5 of 20 were made on maps 1 to 3 (a little undercounted); now 21 of 23 on maps 1 and 2, the last of each still being made when the run ended.
 
 **Not measured:** speed on a real graphics card. The rings are a new small part in F3 ("Vessel rings", target 0.05 ms).
 
@@ -25,7 +27,11 @@ Elliott's five points from play-testing. **Ends older saved matches.**
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
-| TIMELINE |
+| 10 | 20 | 25 | 25 | 10 | about 90 |
+
+Slowest: the full test run (10 minutes) and the software GPU, 80 seconds to open the game each time.
+
+
 ---
 
 ## Step 211: the Shaman never moves on her own (2026-12-29)

@@ -41,7 +41,8 @@ export function setPlayerVillage(v: number): void {
  */
 /** 13a-fix: whether a screen point is on a unit's body (p at its middle, ph its height in px; a few px of slack). */
 export function onBody(p: { x: number; y: number; ph?: number }, x: number, y: number): boolean {
-  const h = p.ph ?? 40;
+  // (Step 212: someone just beside the camera, off the screen, comes out millions of pixels tall: every click was on them.)
+  const h = Math.min(p.ph ?? 40, 2000);
   return Math.abs(x - p.x) <= Math.max(7, h * 0.28) && Math.abs(y - p.y) <= h * 0.55 + 4;
 }
 
