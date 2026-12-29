@@ -122,13 +122,32 @@ def fall(r):
 
 
 def rain(r):
+    """Step 216 (Elliott: "softer and better quality"): a soft curtain far off, a patter close by, and now and then a fat
+    drop from a leaf or on a hide. It was a bright hiss with hundreds of tiny tones in it, like frying; no tones now.
+    """
     n = len(secs(BED_S))
-    x = band(white(r, n), 900, 8000) * slow(r, BED_S, 3, 0.8, 1) * 0.35
-    for lo, hi, per_s, size in ((1800, 5200, 260, 0.5), (700, 1800, 45, 0.8)):  # drops on leaves, and on hides and wood
-        for _ in range(int(per_s * BED_S)):
-            t = secs(r.uniform(0.004, 0.016))
-            put(x, np.sin(2 * np.pi * r.uniform(lo, hi) * t) * np.exp(-t * 5 / t[-1]), r.uniform(0, BED_S - 0.1), r.uniform(0.2, 1) ** 2 * size)
-    return x
+    # The curtain: dark noise that breathes, the treble of it only a haze.
+    x = band(pink(r, n), 180, 1500, 1) * slow(r, BED_S, 2.5, 0.82, 1)[:n] * 0.55 + band(white(r, n), 1500, 4200, 1) * slow(r, BED_S, 1.7, 0.7, 1)[:n] * 0.07
+
+    def patter(lo, hi, k, per_s, size, kinds=14):
+        """Drops of many kinds, each a breath of noise with a soft edge, falling at random."""
+        y = np.zeros(n)
+        for _ in range(kinds):
+            f = np.exp(r.uniform(np.log(lo), np.log(hi)))
+            t = secs(0.12)
+            drop = band(white(r, len(t) + 2000), f * 0.6, f * 1.6)[2000:] * np.minimum(1, t / 0.0025) * np.exp(-t / (k * r.uniform(0.6, 1.5)))
+            drop /= np.sqrt((drop ** 2).sum())
+            at = np.zeros(n)
+            m = int(per_s * BED_S / kinds)
+            at[r.integers(0, n, m)] = np.minimum(4, r.lognormal(-0.6, 0.75, m))  # (most are faint)
+            y += fftconvolve(at, drop)[:n]
+        return y * size
+
+    x += patter(900, 2800, 0.006, 420, 1.5) + patter(380, 1000, 0.011, 70, 2.6) + patter(170, 380, 0.02, 5, 4.5)
+    # (The air rounds it off.)
+    room = band(white(r, int(0.35 * SR)), 150, 2600) * np.exp(-secs(0.35) / 0.07)
+    room /= np.sqrt((room ** 2).sum())
+    return band(x + fftconvolve(x, room)[:n] * 0.45, 0, 5200, 1)
 
 
 def fire(r):
