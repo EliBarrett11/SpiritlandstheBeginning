@@ -4,7 +4,7 @@
  * weapons hang and takes up its guard when an enemy is near. Also where people look. Pure maths (no three.js), shared
  * by the renderer and the tests; the clips come from the people repo (tools/idles.mjs).
  */
-import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../sim/units';
+import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import type { PeopleClip } from './peopleClips';
 
 /** Step 145: stands as a role of its own: a Kin of a hungry tribe. */
@@ -16,11 +16,13 @@ export const RESTS: Readonly<Record<number, readonly (readonly [PeopleClip, numb
   [ROLE_EMBER]: [['ember-rest', 3], ['ember-play', 1.4]],
   [ROLE_SINGER]: [['truth-rest', 2], ['truth-tap', 1.4]],
   [ROLE_SHADE]: [['shade-rest', 3], ['shade-watch', 1.4], ['rest-fold', 0.8]],
+  // The Wanderers: at rest with the staff, leaning on it, looking out over the land.
+  [ROLE_WANDERER]: [['nomad-rest', 3], ['nomad-lean', 2.4], ['nomad-look', 1.2]],
   // Step 145: a hungry Kin: arms held over the belly, bent and tired.
   [HUNGRY_KIN]: [['rest-fold', 3], ['rest-breath', 2.4], ['idle', 0.8]],
 };
 /** Moves, not postures: played once, never twice running. */
-const ONCE: ReadonlySet<string> = new Set(['rest-stretch', 'rest-dust', 'rest-look', 'shield-check', 'ember-play', 'shade-watch']);
+const ONCE: ReadonlySet<string> = new Set(['rest-stretch', 'rest-dust', 'rest-look', 'shield-check', 'ember-play', 'shade-watch', 'nomad-look']);
 /** The change from one way of standing to the next (s), and into a guard (quicker). */
 export const REST_FADE = 0.9, GUARD_FADE = 0.45;
 /** An enemy this near (m) puts an idle warrior on its guard, for this long (s) after it is gone. */
@@ -134,5 +136,5 @@ export function lookTurn(x: number, y: number, z: number, clipYaw: number, clipP
 
 /** Clips under which the head is free to look about (work, worship, falls and blows keep their own). */
 export const looksAbout = (clip: string): boolean =>
-  clip === 'idle' || clip.startsWith('rest-') || clip.endsWith('-rest') || clip.endsWith('-stand') || clip.endsWith('-guard') || clip.endsWith('-step') || clip === 'shield-check' || clip === 'shade-watch' || clip === 'truth-tap' ||
+  clip === 'idle' || clip.startsWith('rest-') || clip.endsWith('-rest') || clip.endsWith('-stand') || clip.endsWith('-guard') || clip.endsWith('-step') || clip === 'shield-check' || clip === 'shade-watch' || clip === 'nomad-lean' || clip === 'nomad-stroll' || clip === 'nomad-trudge' || clip === 'truth-tap' ||
   clip.startsWith('talk') || clip.startsWith('listen') || /^(walk|brisk|run|carry)/.test(clip) || clip.endsWith('-walk') || clip.endsWith('-run') || clip === 'kneel-hold';

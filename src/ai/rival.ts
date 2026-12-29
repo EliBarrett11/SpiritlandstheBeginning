@@ -31,11 +31,14 @@ import { GATHER_ENOUGH, GATHER_PLENTY, HEAP_ID, type Grove } from '../sim/food';
 import { GRID_N } from '../sim/planetConstants';
 import { SKY_RULES } from '../sim/skystone';
 import { ALIVE, CALLER, DO_CHOP, DO_PRAY, EVE_INSIDE, inFight, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
+import { WILD } from '../sim/wild';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
   SPELL_DRAKE, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
+  isGreat,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
+import { CLOCK, inWindow } from '../sim/dayClock';
 import { NIGHT } from '../sim/night';
 import { SECRET_ARMY, SECRET_SPELLS, SECRET_STORES } from '../sim/scouting';
 import { Spies } from './spies';
@@ -55,6 +58,7 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  * The tuning per difficulty. Times in ticks (10 a second).
  * freeHomes: it builds another home while fewer places than this are free (step 196);
  * woodPct: the share of its free workers that stock wood, so the Huts can grow (step 130).
+ * prayers: how many of its people it keeps at prayer (per cent, step 208);
  * towers: Watch Towers it builds (each opens land for an outpost); forward: it builds a forward base toward its foe;
  * charging: how many spells it charges at once; spells: the spells it knows how to use (its book); careful: per cent
  * of her health below which the Spiritcaller is pulled back; outnumbered: a wave falls back when the enemies round it
@@ -71,18 +75,18 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  */
 export const RIVAL = [
   {
-    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 12, freeHomes: 3, armyPct: 25, armyMax: 20, woodPct: 10, prayers: 2, heads: 4, sky: 0, crewAfter: 3000, sitePct: 0,
+    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 12, freeHomes: 3, armyPct: 25, armyMax: 20, woodPct: 10, prayers: 5, heads: 4, sky: 0, crewAfter: 3000, sitePct: 0,
     shades: 0, shadeAt: 0, lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, nightRaids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storeAt: 34, stores: 1, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
-    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 24, freeHomes: 6, armyPct: 35, armyMax: 40, woodPct: 45, prayers: 3, heads: 5, sky: 8, crewAfter: 3000, sitePct: 25,
-    shades: 2, shadeAt: 34, lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, nightRaids: true, charging: 3, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
+    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 24, freeHomes: 6, armyPct: 35, armyMax: 40, woodPct: 45, prayers: 9, heads: 5, sky: 8, crewAfter: 3000, sitePct: 25,
+    shades: 2, shadeAt: 34, lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, nightRaids: true, charging: 2, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP, SPELL_VEIL, SPELL_BRIDGE],
   },
   {
-    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 32, freeHomes: 9, armyPct: 45, armyMax: 60, woodPct: 80, prayers: 4, heads: 6, sky: 10, crewAfter: 3000, sitePct: 25,
-    shades: 3, shadeAt: 28, lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, nightRaids: true, charging: 4, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
+    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 32, freeHomes: 9, armyPct: 45, armyMax: 60, woodPct: 80, prayers: 12, heads: 6, sky: 10, crewAfter: 3000, sitePct: 25,
+    shades: 3, shadeAt: 28, lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, nightRaids: true, charging: 3, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_DRAKE, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
@@ -175,6 +179,8 @@ const NOTICE = [70, 25, 0];
 const KNOWN_TICKS = 6000;
 /** Its army counts as far the stronger from this many per cent of what it last saw of its foe's: it then waits for nothing. */
 const STRONG_PCT = 200;
+/** Step 208: with fewer people than this it keeps only half its share of them at prayer. */
+const PRAY_FULL = 26;
 /** Kin always kept working (not sent to train). */
 const KEEP_KIN = 6;
 /** Step 62: Watcher Heads further than this from home (cm) are left alone. */
@@ -183,6 +189,8 @@ const HEAD_REACH_CM = 25000;
 const MEMORY_TICKS = 3000;
 /** The spells charged are looked at again this often (ticks, 30 s). */
 const CHARGE_EVERY = 300;
+/** Step 208: from this minute on it saves up for a great spell. */
+const SAVE_FROM = 8;
 /** Step 158: how far ahead it reads the sky (ticks: a minute). */
 const STORM_AHEAD = 600;
 /** Terrain types P11: when it sends Kin to a far grove for wood (fetchWood). */
@@ -240,10 +248,14 @@ const DUSK_SPARE = 300;
 const MARCH_DETOUR_PCT = 130;
 /** A wave out longer than this (ticks, 8 min) comes home. */
 const WAVE_TICKS = 4800;
-/** Step 80: wild men it saw are remembered this long (ticks); it fetches those within WILD_TRIP_CM of home, walking
+/** Step 80: wild men it saw (or whose camp's smoke: step 209) are remembered this long (ticks); it fetches those within WILD_TRIP_CM of home, walking
  * her to within WILD_CLOSE_CM of them (her own eyes must see them to cast). */
 const WILD_MEMORY_TICKS = 1800;
-const WILD_TRIP_CM = 12000;
+const WILD_TRIP_CM = 13500;
+/** ... and as far as this for a large band. */
+const WILD_FAR_CM = 19000;
+/** Step 209: until this minute people called in count for more than anything else it could charge. */
+const WILD_EARLY_MIN = 12;
 const WILD_CLOSE_CM = 2000;
 
 type V = readonly [number, number, number] | readonly number[];
@@ -445,6 +457,7 @@ export class Rival {
     }
     const busy = this.guardCaller(mine);
     if (!busy && !this.bridge(mine)) {
+      this.bringHome(mine);
       this.cast(mine);
       this.fetchWild(mine);
     }
@@ -884,13 +897,15 @@ export class Rival {
   }
 
   // ---------------------------------------------------------------- 1. prayers and charging
-  private pray(m: { kin: Unit[] }): void {
-    const praying = m.kin.filter((u) => u.order === ORDER_ACT && u.act === DO_PRAY && u.actId < HEAD_RULES.idBase).length;
-    const want = Math.min(this.tune.prayers, Math.max(0, m.kin.length - KEEP_KIN));
-    if (praying >= want) return;
-    const idle = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => a.id - b.id);
-    const ids = idle.slice(0, want - praying).map((u) => u.id);
-    if (ids.length) this.world.issue({ kind: 'pray', ids });
+  private pray(m: { kin: Unit[]; warriors: Unit[] }): void {
+    // Step 208: a share of its people (never over a third of its Kin), kept at prayer by the rules (Units.prayers), as a player sets it.
+    const now = this.world.units.prayers[this.village] ?? 0;
+    // (Half as many while the tribe is small: hands build it up first.)
+    const all = m.kin.length + m.warriors.length, share = all < PRAY_FULL ? this.tune.prayers >> 1 : this.tune.prayers;
+    const want = Math.max(1, Math.min(Math.trunc((all * share + 50) / 100), Math.trunc(m.kin.length / 3), m.kin.length - KEEP_KIN));
+    // (Not for every child born or Kin lost: one more or fewer waits.)
+    if (want === now || (Math.abs(want - now) === 1 && this.world.tick % 600 >= this.tune.thinkTicks)) return;
+    this.world.issue({ kind: 'prayers', village: this.village, count: want });
   }
 
   /**
@@ -917,8 +932,9 @@ export class Rival {
     const loves = this.plan?.loves ?? [];
     const worth = (s: number): number => {
       // (What its plan loves, it charges sooner and before the rest.)
-      const v = loved(s), pct = chargePct(s, sky);
-      return !v || pct === 100 ? v : pct > 100 ? v + 25 : Math.trunc((v * pct) / 100);
+      // Step 208: a great spell takes long, so one well on its way is seen through.
+      const v = loved(s), pct = chargePct(s, sky), under = v && isGreat(s) ? 10 + Math.trunc((T.stored[s] * 40) / (SPELLS[s].cost * 1000)) : 0;
+      return !v || pct === 100 ? v + under : (pct > 100 ? v + 25 : Math.trunc((v * pct) / 100)) + under;
     };
     const loved = (s: number): number => {
       const k = loves.indexOf(s), v = plain(s, k < 0 ? clock : clock + 5);
@@ -930,15 +946,15 @@ export class Rival {
         case SPELL_BOLT: return minutes < 8 ? 60 : 30;
         case SPELL_SWARM: return 10; // step 61: no damage now (it scatters); charged only when little else is worth it
         case SPELL_MIRE: return 50 + Math.min(40, foeArmy * 4);
-        case SPELL_QUAKE: return minutes >= 6 ? 50 : 10;
+        case SPELL_QUAKE: return minutes >= 5 ? 50 : 10;
         case SPELL_FEVER: return army >= 6 ? 45 + army : 5;
         case SPELL_MEND: return army >= 6 ? 35 : 10;
         case SPELL_SPEAR: return foeCaller ? 60 : 25;
-        case SPELL_CALL: return wanderers ? 55 : 0;
+        case SPELL_CALL: return !wanderers ? 0 : minutes < WILD_EARLY_MIN ? 75 : 55;
         case SPELL_HOWL: return foeArmy >= 6 ? 40 : 15;
         case SPELL_WIND: return minutes >= 10 ? 38 : 12;
         case SPELL_STEP: return deaths ? 30 + deaths * 10 : 15;
-        case SPELL_EMBERS: return minutes >= 15 ? 50 : 5;
+        case SPELL_EMBERS: return minutes >= 7 ? 50 : 5;
         case SPELL_STAR: return minutes >= 18 ? 48 : 0;
         // Step 154: a big spell its foe holds ready (a stolen secret): a ward against it.
         case SPELL_WARD: return threat ? 55 : foeArmy >= 8 ? 30 : 5;
@@ -947,23 +963,27 @@ export class Rival {
         case SPELL_HOST: return foeArmy >= 6 && minutes >= 10 ? 32 : 0;
         case SPELL_SICK: return foeArmy >= 8 ? 36 : 10;
         case SPELL_TRANCE: return foeArmy >= 6 ? 34 : 0;
-        case SPELL_DRAKE: return minutes >= 20 ? 45 : 0;
+        case SPELL_DRAKE: return minutes >= 12 ? 45 : 0;
         case SPELL_HUSH: return foeCaller && minutes >= 10 ? 28 : 0;
         case SPELL_SWIFT: return army >= 10 ? 20 : 0;
-        case SPELL_MOUNTAIN: return minutes >= 25 ? 46 : 0;
+        case SPELL_MOUNTAIN: return minutes >= 12 ? 46 : 0;
         case SPELL_HUNGER: return minutes >= 20 ? 20 : 0;
         // Step 167: the end of it all, once it is clearly the stronger.
-        case SPELL_GATHER: return minutes >= 25 && army >= 12 && army * 10 > foeArmy * 14 ? 44 : 0;
+        case SPELL_GATHER: return minutes >= 18 && army >= 12 && army * 10 > foeArmy * 14 ? 44 : 0;
         default: return 0;
       }
     };
-    // A spell that is full gives way to one that is not; ties by the book's order.
+    // A spell that is full (step 208: a great one, once one is ready) gives way to one that is not; ties by the book's order.
     const ranked = [...this.tune.spells]
       .filter((s) => SPELLS[s].ready && LIVE_SPELLS.includes(s))
-      .map((s) => ({ s, v: T.charges[s] >= SPELLS[s].max ? -1 : worth(s) }))
+      .map((s) => ({ s, v: T.charges[s] >= (isGreat(s) ? 1 : SPELLS[s].max) ? -1 : worth(s) }))
       .filter((x) => x.v > 0)
       .sort((a, b) => b.v - a.v || a.s - b.s);
-    const want = new Set(ranked.slice(0, this.tune.charging).map((x) => x.s));
+    // Step 208: one great spell at a time, the best: shared out between several none would ever be ready. And
+    // from minute SAVE_FROM on only one lesser spell beside it, so that it gets there.
+    const great = clock >= SAVE_FROM ? ranked.find((x) => isGreat(x.s))?.s : undefined;
+    const small = ranked.filter((x) => !isGreat(x.s)).slice(0, great === undefined ? this.tune.charging : 1);
+    const want = new Set([...small.map((x) => x.s), ...(great === undefined ? [] : [great])]);
     for (const s of this.tune.spells) {
       const on = want.has(s);
       if (T.on[s] === on) continue;
@@ -985,7 +1005,9 @@ export class Rival {
     const v = this.village;
     // Step 196: everyone needs a home, and children come only to free places; homes going up count as built.
     const coming = own.filter((b) => b.type === HUT && b.progress < PROGRESS_FULL && b.fromSize < 0).length * BUILD.houses[0];
-    const free = U.housing[v] - U.population[v] + coming, capped = U.housing[v] + coming >= U.popCap;
+    // (Step 209: and early on, for the Wanderers it means to call.)
+    const called = this.world.tick < WILD_EARLY_MIN * 600 && this.wildMem.size ? WILD.homeSize : 0;
+    const free = U.housing[v] - U.population[v] + coming - called, capped = U.housing[v] + coming >= U.popCap;
     const full = free < (this.tune.freeHomes + 1) >> 1 && !capped;
     // Step 130: Huts ready to grow want the wood before another small one (a grown Hut brings more people).
     const ripe = own.filter((b) => U.canGrow(b) && b.growT >= BUILD.growTicks[b.size] * 100).length >= 2;
@@ -2194,6 +2216,20 @@ export class Rival {
     return false;
   }
 
+  /** Step 211: a Spiritcaller no longer walks home by herself at nightfall, so a rival calls hers in: at night, idle, far
+   * out and with no wave to follow. */
+  private bringHome(m: { caller: Unit | null }): void {
+    const c = m.caller, w = this.world;
+    if (!c || c.order !== ORDER_NONE || c.vessel || c.board || c.onTower || this.onWave.size || this.flying.size) return;
+    if (!inWindow(w.clock.s, CLOCK.dusk, CLOCK.dawn)) return;
+    const home = w.units.villagePos(this.village);
+    if (d2(c.p, home) < r2(HOME_CM)) return;
+    // (Not from a camp she has just walked out to, with the Call of Kin ready: she calls them first.)
+    const T = w.units.spells.tribes[this.village];
+    if (T && T.charges[SPELL_CALL] > 0 && [...this.wildMem.values()].some((x) => d2(x.p, c.p) <= r2(WILD_CLOSE_CM + 300))) return;
+    w.issue({ kind: 'moveUnits', ids: [c.id], target: [home[0], home[1], home[2]] });
+  }
+
   /** A point `cm` from `from` toward `to` (or `to` if nearer). */
   private waypointFrom(from: V, to: V, cm: number): [number, number, number] {
     const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
@@ -2263,6 +2299,8 @@ export class Rival {
 
   private fetchWild(m: { caller: Unit | null }): void {
     const w = this.world, c = m.caller;
+    // Step 209: the smoke of camps far off tells it where they are, as it tells a player.
+    if (c) for (const b of w.wild.smokeFrom(c.p)) for (const id of b.ids) this.wildMem.set(id, { p: [b.camp[0], b.camp[1], b.camp[2]], at: w.tick });
     for (const u of this.wanderersSeen(null, 0)) this.wildMem.set(u.id, { p: [u.p[0], u.p[1], u.p[2]], at: w.tick });
     for (const [id, x] of this.wildMem) {
       const u = w.units.byId(id);
@@ -2270,11 +2308,15 @@ export class Rival {
     }
     if (!c || c.order === ORDER_CAST || c.vessel || c.board || this.onWave.size) return;
     const T = w.units.spells.tribes[this.village];
-    if (!T || T.charges[SPELL_CALL] <= 0 || !this.tune.spells.includes(SPELL_CALL)) return;
+    // (Easy never charges Call of Kin, but uses the one it starts with.)
+    if (!T || T.charges[SPELL_CALL] <= 0) return;
     const home = w.units.villagePos(this.village);
     let best: [number, number, number] | null = null, bestD = 0;
-    for (const x of this.wildMem.values()) {
-      if (d2(x.p, home) > r2(WILD_TRIP_CM)) continue;
+    const known = [...this.wildMem.values()];
+    for (const x of known) {
+      const far = d2(x.p, home);
+      if (far > r2(WILD_FAR_CM)) continue;
+      if (far > r2(WILD_TRIP_CM) && known.filter((o) => d2(o.p, x.p) <= r2(LAND.call.radiusCm)).length < WILD.midMin) continue;
       const d = d2(x.p, c.p);
       if (!best || d < bestD) { best = x.p; bestD = d; }
     }
@@ -2430,7 +2472,7 @@ export class Rival {
       }
     }
     // Call of Kin: Wanderers in reach join the tribe.
-    if (have(SPELL_CALL)) {
+    if (T.charges[SPELL_CALL] > 0) {
       let best: CastPlan | null = null;
       for (const u of this.wanderersSeen(c.p, reach(SPELL_CALL))) {
         const n = this.wanderersSeen(u.p, LAND.call.radiusCm).length;

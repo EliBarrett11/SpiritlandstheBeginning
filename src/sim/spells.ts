@@ -2,9 +2,11 @@
  * Step 12a: mana, charging and the four land spells (Land Bridge, Level Ground, Sea's Hunger, Fire Mountain), with the
  * Fire Mountain's lava. Pure rules: integers only, no float trig or square roots, seeded nothing (no randomness at all).
  *
- * Mana (step 135): every person makes some, by what they are and what they are doing (MANA). It is spent as it comes:
- * half on the spells switched on for charging, half on the lodges training, equal shares on each side; a full spell
- * takes no more. With nothing to spend it on it is lost. Spending a charge casts once.
+ * Mana (step 208): everyone adds to a tribe's spirit by what they are doing (MANA), Kin at prayer by far the most, and
+ * mana grows with its square root: four times the people make twice the mana. It is spent as it comes (step 135): half
+ * on the spells switched on for charging, half on the lodges training, equal shares on each side. Each spell has a top
+ * charging speed (SpellInfo.pace), so a great spell takes its time whatever is put into it; what it can't take goes to
+ * the others, and what nothing can take is lost. Spending a charge casts once.
  *
  * A land spell is a set of grid points, each with a start height, an end height, a delay and a duration: the heights
  * move a little every tick (smoothstep), so the drawn ground morphs instead of popping. Everything that depends on
@@ -78,6 +80,8 @@ export const SPELL_PAGES = ['Shape the land', "Earth's wrath", 'Strike', 'Curse'
 export interface SpellInfo {
   readonly name: string;
   readonly cost: number;
+  /** Step 208: its top charging speed: the fewest seconds a charge takes, however much mana there is. */
+  readonly pace: number;
   readonly max: number;
   readonly rangeCm: number;
   readonly castTicks: number;
@@ -89,75 +93,75 @@ export interface SpellInfo {
   readonly effect: string;
 }
 export const SPELLS: readonly SpellInfo[] = [
-  { name: 'Rising Path', cost: 360, max: 4, rangeCm: 6000, castTicks: 15, big: false, page: 0, ready: true, icon: 0, mark: '',
+  { name: 'Rising Path', cost: 360, pace: 60, max: 4, rangeCm: 6000, castTicks: 15, big: false, page: 0, ready: true, icon: 0, mark: '',
     effect: 'Raises a walkable path about 5 m wide from her feet to the target, up to 60 m: a smooth ramp up or down between the two, standing just above the water where it crosses the sea, its sides banked into the land. Joins islands; anyone can walk it, enemies too.' },
-  { name: 'Level Ground', cost: 240, max: 4, rangeCm: 2500, castTicks: 12, big: false, page: 0, ready: true, icon: 1, mark: '',
+  { name: 'Level Ground', cost: 240, pace: 45, max: 4, rangeCm: 2500, castTicks: 12, big: false, page: 0, ready: true, icon: 1, mark: '',
     effect: 'The ground 16 m across flows gently to its average height over 4 s, its edge blending into the land: good building land. People, trees and buildings ride with it unharmed (a building tilted on the way takes a little damage). It smooths Earthshake scars too, but never its deep rifts.' },
-  { name: "Sea's Hunger", cost: 1050, max: 2, rangeCm: 2500, castTicks: 14, big: true, page: 0, ready: true, icon: 2, mark: '',
+  { name: "Sea's Hunger", cost: 1600, pace: 180, max: 2, rangeCm: 2500, castTicks: 14, big: true, page: 0, ready: true, icon: 2, mark: '',
     effect: 'The land 20 m across tears at its rim and sinks under the sea over about 4 s, from the middle out: deep water in the middle, a shallow wading rim, a beach at the edge; inland it leaves a lake. Buildings on it sink and are wrecked, trees topple in, and anyone left in the deep water drowns. For good; friend or foe.' },
-  { name: 'Fire Mountain', cost: 3000, max: 1, rangeCm: 3000, castTicks: 25, big: true, page: 1, ready: true, icon: 3, mark: '',
+  { name: 'Fire Mountain', cost: 10000, pace: 600, max: 1, rangeCm: 3000, castTicks: 25, big: true, page: 1, ready: true, icon: 3, mark: '',
     effect: 'The ground bucks (people near stumble and slow), then heaves up into a volcano 40 m across, flinging and badly hurting everyone on it and wrecking its buildings. It erupts for 20 s: lava pours down every side, killing anyone it touches and burning what it reaches, and lava bombs crash down far around, some of them right on your enemies. It cools to black rock.' },
-  { name: 'Earthshake', cost: 1200, max: 2, rangeCm: 3000, castTicks: 15, big: true, page: 1, ready: true, icon: 7, mark: '',
+  { name: 'Earthshake', cost: 3000, pace: 300, max: 2, rangeCm: 3000, castTicks: 15, big: true, page: 1, ready: true, icon: 7, mark: '',
     effect: 'The ground quakes for 8 s, 20 m across: people are thrown off their feet again and again and drop what they carry, those at the middle are hurt, buildings take heavy damage and trees topple. Deep jagged rifts tear open at the middle and split any building there for good; the land is left rough and broken.' },
-  { name: 'Sinking Mire', cost: 750, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 1, ready: true, icon: 8, mark: '',
+  { name: 'Sinking Mire', cost: 1000, pace: 120, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 1, ready: true, icon: 8, mark: '',
     effect: 'A patch of sucking mud about 14 m across, for 3 minutes. Anyone who steps on it is swallowed, and that bit of mud is spent. Friend or foe.' },
-  { name: 'Spirit Bolt', cost: 180, max: 4, rangeCm: 2800, castTicks: 2, big: false, page: 2, ready: true, icon: 4, mark: '',
+  { name: 'Spirit Bolt', cost: 180, pace: 30, max: 4, rangeCm: 2800, castTicks: 2, big: false, page: 2, ready: true, icon: 4, mark: '',
     effect: 'Three bolts of spirit fire leap from her hand, weave round each other and crash down together: a Kin hit square dies, everyone near is flung high through the air (a Kin up to 12 m, a Shieldbearer about 7), buildings are scorched.' },
-  { name: 'Stinging Swarm', cost: 480, max: 3, rangeCm: 2500, castTicks: 16, big: false, page: 3, ready: true, icon: 5, mark: '',
+  { name: 'Stinging Swarm', cost: 700, pace: 90, max: 3, rangeCm: 2500, castTicks: 16, big: false, page: 3, ready: true, icon: 5, mark: '',
     effect: 'A swarm of stinging insects 9 m across flies about for 25 s, darting after crowds of your enemies (never more than 25 m from where it landed). Every enemy it passes through drops what they are doing and runs off in a panic, each a random way, for 6 s: large groups scatter in all directions. No damage; buildings are untouched and your own tribe is never touched.' },
-  { name: 'Whirlwind', cost: 960, max: 2, rangeCm: 3000, castTicks: 12, big: true, page: 2, ready: true, icon: 6, mark: '',
+  { name: 'Whirlwind', cost: 1200, pace: 150, max: 2, rangeCm: 3000, castTicks: 12, big: true, page: 2, ready: true, icon: 6, mark: '',
     effect: 'A tornado forms at the target and wanders on the way it was cast for 16 s (about 48 m), weakening as it goes: people near it are drawn in, anyone it reaches is lifted and flung 8 to 15 m (a Kin usually dies, a Shieldbearer is badly hurt; deep water drowns, cliffs hurt more), trees are torn out and buildings it passes are wrecked. Friendly fire is on.' },
-  { name: 'Wall of Earth', cost: 450, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 0, ready: true, icon: -1, mark: '▬',
+  { name: 'Wall of Earth', cost: 600, pace: 90, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 0, ready: true, icon: -1, mark: '▬',
     effect: 'A wall of earth about 20 m long and 3 m tall rises across the line from her to the target. No one can cross it; it sinks back after 60 s.' },
-  { name: 'Rushing Tide', cost: 900, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: -1, mark: '≈',
+  { name: 'Rushing Tide', cost: 1300, pace: 150, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: -1, mark: '≈',
     effect: 'A wave bursts out from the target and throws people back, then shallow water stands on the low ground about 16 m across for 45 s: people wade at half speed and stop working, and buildings in it are slowly damaged.' },
-  { name: 'Wildwood', cost: 600, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: -1, mark: '♣',
+  { name: 'Wildwood', cost: 800, pace: 120, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: -1, mark: '♣',
     effect: 'Dense young forest springs up about 15 m across: it blocks building plots and walking until it is felled (and it is wood).' },
-  { name: 'Falling Star', cost: 1800, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 1, ready: true, icon: -1, mark: '✶',
+  { name: 'Falling Star', cost: 4000, pace: 330, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 1, ready: true, icon: -1, mark: '✶',
     effect: 'A burning rock falls from the sky 2 s after the cast: a crater about 12 m across, buildings in it wrecked and those near badly damaged, people thrown and killed near the middle.' },
-  { name: 'War Fever', cost: 600, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '⚔',
+  { name: 'War Fever', cost: 800, pace: 100, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '⚔',
     effect: 'A war cry rolls out over 16 m: your people in it hit 50% harder and 30% faster for 30 s, and no enemy Truthsinger can sway them.' },
-  { name: 'Spirit Ward', cost: 750, max: 2, rangeCm: 2500, castTicks: 9, big: false, page: 5, ready: true, icon: -1, mark: '◯',
+  { name: 'Spirit Ward', cost: 1000, pace: 120, max: 2, rangeCm: 2500, castTicks: 9, big: false, page: 5, ready: true, icon: -1, mark: '◯',
     effect: 'Up to 10 of your people within 5 m of the target (not the Spiritcaller) are warded for 30 s: half damage from weapons and fireballs, no spell can throw them, and enemy chants cannot sway them.' },
-  { name: 'Mist Veil', cost: 450, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '☁',
+  { name: 'Mist Veil', cost: 600, pace: 75, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '☁',
     effect: 'Mist rolls out over 12 m and closes round your people in it (not the Spiritcaller): enemies cannot see or attack them for 30 s, or until they attack or set a fire. Move them and they slip past unseen; attack-move and they strike from hiding. Spells still hit them, and an enemy Truthsinger senses them close by.' },
-  { name: 'Swift Wind', cost: 360, max: 3, rangeCm: 2500, castTicks: 10, big: false, page: 5, ready: true, icon: -1, mark: '»',
+  { name: 'Swift Wind', cost: 450, pace: 60, max: 3, rangeCm: 2500, castTicks: 10, big: false, page: 5, ready: true, icon: -1, mark: '»',
     effect: 'Your people within 8 m of the target move 60% faster for 30 s.' },
-  { name: 'Mending Rain', cost: 600, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '✚',
+  { name: 'Mending Rain', cost: 800, pace: 100, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '✚',
     effect: 'A soft rain 20 m across for 5 s: your people in it heal to full.' },
-  { name: 'Spirit Haven', cost: 900, max: 1, rangeCm: 2500, castTicks: 30, big: true, page: 5, ready: true, icon: -1, mark: '⌂',
+  { name: 'Spirit Haven', cost: 1300, pace: 150, max: 1, rangeCm: 2500, castTicks: 30, big: true, page: 5, ready: true, icon: -1, mark: '⌂',
     effect: 'A zone 15 m across for 45 s where your people and buildings take half damage.' },
-  { name: 'Hush', cost: 900, max: 1, rangeCm: 3000, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '∅',
+  { name: 'Hush', cost: 1300, pace: 150, max: 1, rangeCm: 3000, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '∅',
     effect: 'For 30 s no enemy Spiritcaller can cast while standing inside a circle 15 m across.' },
-  { name: 'Sky Spear', cost: 750, max: 3, rangeCm: 3000, castTicks: 6, big: false, page: 2, ready: true, icon: -1, mark: 'ϟ',
+  { name: 'Sky Spear', cost: 900, pace: 120, max: 3, rangeCm: 3000, castTicks: 6, big: false, page: 2, ready: true, icon: -1, mark: 'ϟ',
     effect: 'Lightning from a storm knot she calls down strikes the person nearest the target (killing anyone but a Spiritcaller, who is left close to dead) and jumps on to up to three people near, hurting and stunning them; with no one there it badly damages and burns a building, or sets a tree alight.' },
-  { name: 'Ember Rain', cost: 1500, max: 1, rangeCm: 3000, castTicks: 10, big: true, page: 2, ready: true, icon: -1, mark: '☄',
+  { name: 'Ember Rain', cost: 3200, pace: 300, max: 1, rangeCm: 3000, castTicks: 10, big: true, page: 2, ready: true, icon: -1, mark: '☄',
     effect: 'Fire rains on a circle 24 m across (three Huts close together) for 9 s: everyone in it catches fire and runs in a blind panic, still burning for 2 or 3 s after they get out (a Kin dies in about 3 s, a Shieldbearer in about 6); big clumps of fire blast people off their feet; buildings and trees in it burn.' },
-  { name: 'Wasting Fever', cost: 900, max: 2, rangeCm: 2500, castTicks: 18, big: false, page: 3, ready: true, icon: -1, mark: '☣',
+  { name: 'Wasting Fever', cost: 1200, pace: 140, max: 2, rangeCm: 2500, castTicks: 18, big: false, page: 3, ready: true, icon: -1, mark: '☣',
     effect: 'She blows a sickly cloud 10 m across onto the target; it hangs there 5 s. Anyone caught falls sick for about 40 s (never your own tribe): they cough, walk slower, lose health (the weakest Kin can die) and cannot work or train. It spreads to their people standing close, weaker with each catch, so it fades out. A Campfire or praying at the Spirit Circle speeds recovery, and the recovered cannot catch it again for a while.' },
-  { name: 'Dread Howl', cost: 750, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☠',
+  { name: 'Dread Howl', cost: 1000, pace: 120, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☠',
     effect: 'Enemies within 10 m panic and run for 12 s, dropping what they were doing; each can pass the panic once to one of their own beside them.' },
-  { name: 'Call of Kin', cost: 450, max: 3, rangeCm: 6000, castTicks: 12, big: false, page: 4, ready: true, icon: -1, mark: '☼',
+  { name: 'Call of Kin', cost: 450, pace: 60, max: 3, rangeCm: 6000, castTicks: 12, big: false, page: 4, ready: true, icon: -1, mark: '☼',
     effect: 'A slow golden spirit orb drifts out to the target, up to 60 m away, and blooms into a wave of light 20 m across: every grey Wanderer it touches kneels, takes your colours, bows and walks to her side. Only Wanderers: it never touches enemy people or buildings.' },
-  { name: 'Trance Song', cost: 1050, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 4, ready: true, icon: -1, mark: '♫',
+  { name: 'Trance Song', cost: 1600, pace: 180, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 4, ready: true, icon: -1, mark: '♫',
     effect: 'A song rolls out over 12 m: every enemy in it (never a Spiritcaller) sways, takes your colours and turns on their own side for 30 s, then goes back. They choose whom to fight: neither you nor their own tribe can order them.' },
-  { name: 'Mirror Spirit', cost: 450, max: 2, rangeCm: 2500, castTicks: 10, big: false, page: 4, ready: true, icon: -1, mark: '⚇',
+  { name: 'Mirror Spirit', cost: 600, pace: 75, max: 2, rangeCm: 2500, castTicks: 10, big: false, page: 4, ready: true, icon: -1, mark: '⚇',
     effect: 'A phantom copy of your Spiritcaller appears at the target for 40 s. Send it where you like; enemies take it for her; one hit and it is gone. It cannot cast.' },
-  { name: 'Soul Bind', cost: 1200, max: 1, rangeCm: 2000, castTicks: 30, big: true, page: 4, ready: true, icon: -1, mark: '∞',
+  { name: 'Soul Bind', cost: 2000, pace: 210, max: 1, rangeCm: 2000, castTicks: 30, big: true, page: 4, ready: true, icon: -1, mark: '∞',
     effect: 'The enemy person nearest the target (within 4 m, never a Spiritcaller) joins your tribe for good.' },
-  { name: 'Shadow Host', cost: 1200, max: 1, rangeCm: 2500, castTicks: 30, big: true, page: 4, ready: true, icon: -1, mark: '♞',
+  { name: 'Shadow Host', cost: 2000, pace: 210, max: 1, rangeCm: 2500, castTicks: 30, big: true, page: 4, ready: true, icon: -1, mark: '♞',
     effect: 'Eight shadow warriors (5 Shieldbearers, 3 Emberthrowers) rise from the ground at the target for 40 s under your orders. Enemies see real warriors and fight them, but they do no harm: one hit and each is smoke.' },
-  { name: 'Spirit Step', cost: 900, max: 2, rangeCm: 8000, castTicks: 20, big: false, page: 6, ready: true, icon: -1, mark: '⇝',
+  { name: 'Spirit Step', cost: 1200, pace: 140, max: 2, rangeCm: 8000, castTicks: 20, big: false, page: 6, ready: true, icon: -1, mark: '⇝',
     effect: 'She and your people within 6 m of her turn to light and appear at the target, up to 80 m away: over water, over cliffs, out of a lost fight.' },
-  { name: 'Spirit Gate', cost: 1050, max: 1, rangeCm: 6000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '◎',
+  { name: 'Spirit Gate', cost: 1600, pace: 180, max: 1, rangeCm: 6000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '◎',
     effect: 'Two linked rings for 60 s, one at her feet and one at the target (up to 60 m): any of yours who steps into one comes out of the other.' },
-  { name: 'Feather Walk', cost: 600, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 6, ready: true, icon: -1, mark: '❦',
+  { name: 'Feather Walk', cost: 800, pace: 100, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 6, ready: true, icon: -1, mark: '❦',
     effect: 'Your people within 8 m of the target float just above the ground for 30 s: they walk straight over water and cliffs. Over deep water when it ends, they drown.' },
-  { name: 'Night Drake', cost: 2400, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '🜲',
+  { name: 'Night Drake', cost: 6500, pace: 480, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '🜲',
     effect: 'A great dragon of shadow comes out of the sky and hunts enemy people all round the planet for 3 and a half minutes. It snatches them up and eats them, or breathes fire along the ground over a group (your own people burn too). They run, but it is faster. It never eats a Spiritcaller, and people indoors, on a Watch Tower or under a Mist Veil are safe from its jaws. About 40 fireballs or 4 Sky Spears bring it down.' },
-  { name: 'Last Gathering', cost: 6000, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '⨀',
+  { name: 'Last Gathering', cost: 20000, pace: 1200, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '⨀',
     effect: "Everyone of every tribe is torn away into a ring of standing stones between the villages, and nobody leaves it. The last tribe standing wins the match." },
-  { name: 'Swallowed Sun', cost: 4500, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '◐',
+  { name: 'Swallowed Sun', cost: 14000, pace: 900, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '◐',
     effect: 'The sun goes dark for 60 s: every other tribe sees half as far and earns half the mana.' },
 ];
 export const SPELL_NAMES: readonly string[] = SPELLS.map((s) => s.name);
@@ -192,26 +196,45 @@ export const MAGIC = {
 } as const;
 
 /**
- * Step 135 (Elliott): mana comes from the people, each by what they are and what they are doing (milli-mana a MINUTE,
- * the genre's documented figures): a Kin at work or resting in its Hut makes nearly four times as much as an idle one.
- * What it makes is spent as it comes: half on the spells charging, half on the lodges training (all of it on one when
- * the other has nothing to do), each half shared equally. With nothing charging or training it is lost.
+ * Step 208 (Elliott: "the most destructive spells ... feel properly earned"): a tribe's spirit is the sum of what its people
+ * give (hundredths; a Kin living an ordinary day gives 100, one at prayer many times that), and its mana a minute is
+ * the Spiritcaller's own plus rootMilli times the spirit's square root. So prayer makes most of it, and four times the
+ * people make twice the mana.
  */
 export const MANA = {
-  callerMilli: 66_600,
-  /** A Kin at work (chopping, building, hauling, crafting, praying, dancing) or resting in a Hut (within its beds). */
-  busyMilli: 34_600,
+  /** The Spiritcaller's own (milli-mana a minute), while she lives. */
+  callerMilli: 80_000,
+  /** Milli-mana a minute for each whole step of the root of spirit (100 Kin living an ordinary day: ten steps). */
+  rootMilli: 54_000,
+  /** A Kin at prayer at a Spirit Circle or a Campfire. */
+  pray: 2000,
+  /** A Kin with a home, at work or resting; one with no home gives half (at prayer too). */
+  busy: 100,
   /** A warrior on the move. */
-  warMoveMilli: 11_300,
+  warMove: 35,
   /** Anyone idle: a Kin with nothing to do, a warrior standing. */
-  idleMilli: 9_100,
-  /** What a tribe starts with, once: it goes to the first spell or lodge that asks for mana. */
+  idle: 25,
+  /** What a tribe starts with, once: it goes to the first spells or lodges that ask for mana, as fast as they can take it. */
   startMilli: 300_000,
+  /** How many Kin each tribe keeps at prayer when a match begins (Units.prayers: the player sets it). */
+  startPrayers: 2,
+  /** With no more Kin than this nobody is called to prayer. */
+  leaveKin: 6,
 } as const;
+
+/** Step 208: the great spells: a Watcher Head gives greatPct per cent of one's mana, not a charge of it. */
+export const isGreat = (s: number): boolean => SPELLS[s].cost >= GREAT_COST;
+const GREAT_COST = 3000;
+export const GREAT_PCT = 25;
+/** The mana a Watcher Head's gift of a spell is worth. */
+export const giftMana = (s: number): number => (isGreat(s) ? Math.trunc((SPELLS[s].cost * GREAT_PCT) / 100) : SPELLS[s].cost);
 
 /** Step 135: who makes a tribe's mana (counted once a second). */
 export interface ManaCounts {
   caller: number;
+  /** Step 208: Kin kneeling at a Spirit Circle or Campfire, and per cent more (or, homeless, less) they give for their homes, summed. */
+  praying: number;
+  prayBonus: number;
   /** Kin at work, resting in Huts, and neither. */
   working: number;
   resting: number;
@@ -423,9 +446,13 @@ export interface TribeMagic {
   /** Step 158: how fast each spell charges under the sky over her (per cent; 100 as ever), and that sky (SKY_ bits). */
   rate: readonly number[];
   sky: number;
-  /** Spells charging and lodges training in the last tick (each side's share: Spells.shares). */
+  /** Spells charging and lodges training in the last tick. */
   charging: number;
   training: number;
+  /** Step 208, for the interface: what each spell, and the lodges together, took in the last tick (milli-mana), and what nothing could take. */
+  readonly gain: number[];
+  lodgeGain: number;
+  lost: number;
   /** Spell Test Range: casts spend nothing. */
   unlimited: boolean;
 }
@@ -676,19 +703,19 @@ export class Spells {
     this.floodTop = new Int32Array(n);
     const zeros = (): number[] => Array.from({ length: SPELL_COUNT }, () => 0);
     for (let v = 0; v < villages; v++)
-      this.tribes.push({ start: MANA.startMilli, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, from: { caller: 0, working: 0, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 }, rate: chargeRates(0), sky: 0, charging: 0, training: 0, unlimited: false });
+      this.tribes.push({ start: MANA.startMilli, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, from: { caller: 0, praying: 0, prayBonus: 0, working: 0, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 }, rate: chargeRates(0), sky: 0, charging: 0, training: 0, gain: zeros(), lodgeGain: 0, lost: 0, unlimited: false });
   }
 
   // ---------------------------------------------------------------- mana and charging
-  /** Step 135: what a tribe's people make (milli-mana a minute). */
-  static income(c: ManaCounts): number {
-    return MANA.callerMilli * c.caller + MANA.busyMilli * (c.working + c.resting) + MANA.warMoveMilli * c.warMoving + MANA.idleMilli * (c.idle + c.warIdle) + (MANA.busyMilli >> 1) * c.homeless + Math.trunc((MANA.busyMilli * c.homeBonus) / 100);
+  /** Step 208: a tribe's spirit (hundredths): what its people give, by what they are doing. */
+  static spirit(c: ManaCounts): number {
+    return MANA.pray * c.praying + Math.trunc((MANA.pray * c.prayBonus) / 100) + MANA.busy * (c.working + c.resting) + (MANA.busy >> 1) * c.homeless
+      + Math.trunc((MANA.busy * c.homeBonus) / 100) + MANA.warMove * c.warMoving + MANA.idle * (c.idle + c.warIdle);
   }
 
-  /** Step 135: what each spell charging and each lodge training gets now (milli-mana a minute). */
-  static shares(T: TribeMagic): { spell: number; lodge: number } {
-    const both = T.charging > 0 && T.training > 0 ? 2 : 1;
-    return { spell: T.charging ? T.income / both / T.charging : 0, lodge: T.training ? T.income / both / T.training : 0 };
+  /** What a tribe makes (milli-mana a minute): the Spiritcaller's own and the root of its spirit. */
+  static income(c: ManaCounts): number {
+    return MANA.callerMilli * c.caller + Math.trunc((MANA.rootMilli * isqrt(Spells.spirit(c) * 10_000)) / 1000);
   }
 
   /** Switches a spell's charging on or off (what it has gathered so far stays). */
@@ -735,10 +762,14 @@ export class Spells {
     if (T.charging !== charging.length || T.training !== lodges.length) this.version++;
     T.charging = charging.length;
     T.training = lodges.length;
+    T.gain.fill(0);
+    T.lodgeGain = 0;
+    T.lost = g;
     if (!charging.length && !lodges.length) return;
     // (Step 158: a spell the sky helps makes more of each share, one it hinders less.)
     const left = charging.map((s) => (SPELLS[s].max - T.charges[s]) * SPELLS[s].cost * 1000 - T.stored[s]);
-    const spellWants = left.map((n, k) => (T.rate[charging[k]] === 100 ? n : Math.trunc((n * 100 + T.rate[charging[k]] - 1) / T.rate[charging[k]])));
+    // Step 208: none takes more in a tick than its top charging speed (before the sky's help, which quickens that too).
+    const spellWants = left.map((n, k) => Math.min(Spells.most(charging[k]), T.rate[charging[k]] === 100 ? n : Math.trunc((n * 100 + T.rate[charging[k]] - 1) / T.rate[charging[k]])));
     const lodgeWants = lodges.map((l) => Math.max(0, Math.min(l.need, l.most)));
     const sum = (a: readonly number[]): number => a.reduce((x, y) => x + y, 0);
     const all = g + T.start;
@@ -746,7 +777,8 @@ export class Spells {
     const [toSpells, toLodges] = shareOut(all, [sum(spellWants), sum(lodgeWants)]);
     shareOut(toSpells, spellWants).forEach((m, k) => {
       const s = charging[k], cost = SPELLS[s].cost * 1000;
-      T.stored[s] += Math.min(left[k], Math.trunc((m * T.rate[s]) / 100));
+      T.gain[s] = Math.min(left[k], Math.trunc((m * T.rate[s]) / 100));
+      T.stored[s] += T.gain[s];
       while (T.stored[s] >= cost && T.charges[s] < SPELLS[s].max) {
         T.stored[s] -= cost;
         T.charges[s]++;
@@ -754,7 +786,15 @@ export class Spells {
       }
     });
     shareOut(toLodges, lodgeWants).forEach((m, k) => lodges[k].give(m));
-    T.start = Math.min(T.start, all - toSpells - toLodges);
+    T.lodgeGain = toLodges;
+    const over = all - toSpells - toLodges;
+    T.lost = Math.max(0, over - T.start);
+    T.start = Math.min(T.start, over);
+  }
+
+  /** Step 208: the most mana a spell can take in a tick (milli-mana). */
+  static most(s: number): number {
+    return Math.ceil((SPELLS[s].cost * 100) / SPELLS[s].pace);
   }
 
   /** Spends a charge; false if there is none (or the spell is not in the book yet). Unlimited: never runs out. */
@@ -791,11 +831,20 @@ export class Spells {
     return got;
   }
 
-  /** Step 62: a Watcher Head gives a tribe one charge of a spell (on top of what it has, even past its most). */
+  /** Step 62: a Watcher Head gives a tribe one charge of a spell (on top of what it has, even past its most). Step 208: of a
+   *  great spell only a part of its mana (while one is held ready, up to the last of the next). */
   gift(v: number, spell: number): void {
     const T = this.tribes[v];
     if (!T || !SPELLS[spell]) return;
-    T.charges[spell]++;
+    if (isGreat(spell)) {
+      const cost = SPELLS[spell].cost * 1000;
+      T.stored[spell] += giftMana(spell) * 1000;
+      if (T.stored[spell] >= cost && T.charges[spell] < SPELLS[spell].max) {
+        T.stored[spell] -= cost;
+        T.charges[spell]++;
+      }
+      T.stored[spell] = Math.min(T.stored[spell], cost - 1);
+    } else T.charges[spell]++;
     this.version++;
   }
 

@@ -7,7 +7,7 @@ import { World } from '../src/sim/world';
 import { isqrt, pointIndex } from '../src/sim/cube';
 import { ALIVE, DO_PRAY, ORDER_ACT, ROLE_KIN, unitsFromCm, type Unit } from '../src/sim/units';
 import { HEAD_RULES, prayerNeed } from '../src/sim/heads';
-import { LIVE_SPELLS, SPELL_BOLT, SPELL_MOUNTAIN } from '../src/sim/spells';
+import { giftMana, isGreat, LIVE_SPELLS, SPELL_BOLT, SPELL_MOUNTAIN } from '../src/sim/spells';
 
 type V = [number, number, number];
 const dist = (a: readonly number[], b: readonly number[]): number => isqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
@@ -40,10 +40,10 @@ describe('step 62: Watcher Heads', () => {
     }
   });
 
-  it('needs more prayer for stronger spells (5 Kin: ~20 s Spirit Bolt, 90 s Fire Mountain)', () => {
-    expect(prayerNeed(SPELL_BOLT) / (HEAD_RULES.refKin * 10)).toBeGreaterThanOrEqual(19);
-    expect(prayerNeed(SPELL_BOLT) / (HEAD_RULES.refKin * 10)).toBeLessThanOrEqual(21);
-    expect(prayerNeed(SPELL_MOUNTAIN) / (HEAD_RULES.refKin * 10)).toBe(90);
+  it('needs more prayer for what is worth more (5 Kin: ~22 s Spirit Bolt, 115 s a quarter of a Fire Mountain)', () => {
+    expect(prayerNeed(SPELL_BOLT) / (HEAD_RULES.refKin * 10)).toBeGreaterThanOrEqual(21);
+    expect(prayerNeed(SPELL_BOLT) / (HEAD_RULES.refKin * 10)).toBeLessThanOrEqual(23);
+    expect(prayerNeed(SPELL_MOUNTAIN) / (HEAD_RULES.refKin * 10)).toBe(115);
   });
 
   it('gives one charge per prayer, 3 spells, then sleeps 8 minutes and wakes with new ones', () => {
@@ -57,7 +57,7 @@ describe('step 62: Watcher Heads', () => {
     let t = 0;
     while (w.units.heads.awake(h) && t++ < 3000) w.step();
     expect(w.units.heads.awake(h)).toBe(false);
-    first.forEach((s, k) => expect(T.charges[s]).toBe(before[k] + 1));
+    first.forEach((s, k) => (isGreat(s) ? expect(T.stored[s]).toBe(giftMana(s) * 1000) : expect(T.charges[s]).toBe(before[k] + 1)));
     // The three took about their prayer time with 8 Kin (plus the walk and kneel).
     const need = first.reduce((n, s) => n + prayerNeed(s), 0) / 8;
     expect(t).toBeGreaterThan(need);

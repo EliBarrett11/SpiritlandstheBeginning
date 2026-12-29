@@ -63,7 +63,7 @@ import { HERD_GRAZE, Herds, type Herd } from './herds';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, smooth1000, Spells, type ManaCounts, type ManaTaker } from './spells';
+import { isLandSpell, LAND, MAGIC, MANA, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, smooth1000, Spells, type ManaCounts, type ManaTaker } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT, STOREHOUSE } from './buildings';
 import { ERRAND_FIRE, ERRAND_MARK, ERRAND_STEAL, SCOUT, secretOf, type Mark, type Secret } from './scouting';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
@@ -102,6 +102,10 @@ export const ROLE_EMBER = 2;
 export const ROLE_SINGER = 3;
 export const ROLE_SHADE = 4;
 export const ROLE_WANDERER = 5;
+/** Step 209: nobody of a wild band stands or sits this near the middle of its camp (cm): the fire's place. */
+export const WILD_FIRE_CM = 130;
+/** Step 209: the steepest ground a camp may lie on, between any of the grid's points round it (cm a metre: 20 degrees). */
+export const WILD_STEEP_CM = 36;
 export const ROLE_NAMES = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade', 'Wanderer'] as const;
 
 /** What a unit's body is doing (the renderer picks clips from this, the speed and `carrying`). */
@@ -486,8 +490,10 @@ type UnitOrder =
   /** Step 10b, debug: a practice dummy at a point (DUMMY_*); every dummy removed. */
   | { readonly kind: 'placeDummy'; readonly target: readonly [number, number, number]; readonly dummy: number }
   | { readonly kind: 'clearDummies' }
-  /** Step 12a: Kin kneel and pray at their village's Spirit Circle (until another order). */
-  | { readonly kind: 'pray'; readonly ids: readonly number[] }
+  /** Step 12a: Kin kneel and pray at their village's Spirit Circle, or (step 208) at a Campfire of theirs (until another order). */
+  | { readonly kind: 'pray'; readonly ids: readonly number[]; readonly at?: number }
+  /** Step 208: how many Kin a village keeps at prayer by itself. */
+  | { readonly kind: 'prayers'; readonly village: number; readonly count: number }
   /** Step 62: Kin kneel and pray at a Watcher Head (by its id; refused while it sleeps). */
   | { readonly kind: 'worship'; readonly ids: readonly number[]; readonly head: number }
   /** Step 64: a Spiritcaller goes to the Hall of the First Ones and kneels at its altar (refused once her tribe was blessed). */
@@ -536,7 +542,7 @@ type UnitOrder =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'prayers', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** What a village's (or a selection's) Kin are doing, for the interface. */
 export interface WorkCounts { chopping: number; gathering: number; carrying: number; moving: number; idle: number; building: number; training: number; total: number }
@@ -1245,8 +1251,6 @@ export class Units {
   private readonly cell: number;
   /** Step 8: per village, its Campfire's places (seats, talk rings, dance ground, the watch) and its Huts' doors. */
   readonly fires: (FirePlace | null)[] = [];
-  /** Step 8: per village, its Spirit Circle's middle (where the Spiritcaller stands late at night), or null. */
-  private readonly circles: (V | null)[] = [];
   // ---- village life (step 7b2)
   /** Per point: the village whose friendly area it is in, or -1. */
   readonly safe: Int8Array;
@@ -1266,6 +1270,8 @@ export class Units {
   /** Step 102, per village: the share (per cent) of its working Kin that stock the woodpile, and the Kin that stay idle. */
   readonly woodPct: number[] = [];
   readonly keepFree: number[] = [];
+  /** Step 208: how many Kin each village keeps at prayer (0: only those told to). */
+  readonly prayers: number[] = [];
   /** Step 102, per village: enemies its people killed (for the end screen). */
   readonly kills: number[] = [];
   /** Step 102, per village: logs its Kin cut, and spells its Spiritcaller cast. */
@@ -1438,6 +1444,7 @@ export class Units {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
       this.woodPct.push(0);
       this.keepFree.push(0);
+      this.prayers.push(0);
       this.foodPlan.push(GATHER_ENOUGH);
       this.kills.push(0);
       this.logsCut.push(0);
@@ -1477,7 +1484,7 @@ export class Units {
 
   /** Step 135: who makes a village's mana, by what they are doing (never a phantom or a Wanderer). */
   manaCounts(v: number): ManaCounts {
-    const c: ManaCounts = { caller: 0, working: 0, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 };
+    const c: ManaCounts = { caller: 0, praying: 0, prayBonus: 0, working: 0, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 };
     for (const u of this.list) {
       if (u.village !== v || u.state !== ALIVE || u.phantomT || u.role === ROLE_WANDERER) continue;
       if (u.type === CALLER) c.caller++;
@@ -1485,6 +1492,10 @@ export class Units {
       else if (isWarrior(u)) {
         if (u.walking) c.warMoving++;
         else c.warIdle++;
+      } else if (this.prayingAt(u) && u.acting) {
+        // Step 208: at prayer (once it kneels).
+        c.praying++;
+        c.prayBonus += u.homeId ? this.homeBonus(u) : -50;
       } else if (this.atWork(u)) {
         // Step 196: someone with no home makes half as much. Step 201: a bigger home adds to it.
         if (u.homeId) {
@@ -1506,7 +1517,7 @@ export class Units {
     return b ? BUILD.homeManaPct[Units.livedSize(b)] : 0;
   }
 
-  /** Step 135: a Kin on a job: chopping, building, hauling, crafting a vessel, praying, cracking the Sky Stone, dancing. */
+  /** Step 135: a Kin on a job: chopping, building, hauling, crafting a vessel, at a Watcher Head, cracking the Sky Stone, dancing. */
   private atWork(u: Unit): boolean {
     if (u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || u.order === ORDER_GATHER || u.craft) return true;
     if (u.order === ORDER_ACT) return u.act !== DO_FIGHT && u.act !== DO_FLEE;
@@ -1546,11 +1557,53 @@ export class Units {
     return undefined;
   }
 
+  /** Step 208: the Spirit Circle or Campfire a Kin prays at or is on its way to for that (its id), or 0. */
+  prayingAt(u: Unit): number {
+    return u.type === KIN && u.order === ORDER_ACT && u.act === DO_PRAY && u.actId > 0 && u.actId < HEAD_RULES.idBase ? u.actId : 0;
+  }
+
+  /** Step 208: a village's Kin at prayer, or on their way there. */
+  prayersOf(v: number): Unit[] {
+    return this.list.filter((u) => u.village === v && u.state === ALIVE && this.prayingAt(u) !== 0);
+  }
+
+  /**
+   * Step 208: a village keeps as many Kin at prayer as its player set: when some are missing the nearest idle Kin go,
+   * then those on work they chose themselves (never one carrying something); the last few Kin are left alone.
+   */
+  private callToPrayer(v: number): void {
+    const short = this.prayers[v] - this.prayersOf(v).length;
+    if (short <= 0) return;
+    const c = this.circleCentreOf(v);
+    if (!c) return;
+    const kin = this.list.filter((u) => u.village === v && this.trainable(u) && this.prayingAt(u) === 0);
+    const room = Math.min(short, kin.length - MANA.leaveKin);
+    if (room <= 0) return;
+    const can = kin.filter((u) => u.order !== ORDER_TRAIN && u.order !== ORDER_STAY && !u.vessel && !u.board && !u.craft && !u.log && !u.basket && !u.inside && !u.listen && !u.moveIn && u.sickT <= this.tickNo && u.fearT <= this.tickNo && !u.queue.length
+      && (u.order === ORDER_WANDER || (u.self === 1 && (u.order === ORDER_BUILD || u.order === ORDER_CHOP || u.order === ORDER_GATHER))));
+    can.sort((a, b) => (a.order === ORDER_WANDER ? 0 : 1) - (b.order === ORDER_WANDER ? 0 : 1) || dist2(a.p, c) - dist2(b.p, c) || a.id - b.id);
+    const ids = can.slice(0, room).map((u) => u.id);
+    if (ids.length) this.pray(ids);
+  }
+
+  /** Step 208: fewer wanted at prayer: the newest get up and go back to village life. */
+  private sendHome(v: number): void {
+    const at = this.prayersOf(v);
+    for (const u of at.slice(this.prayers[v])) this.goLife(u);
+  }
+
+  /** Step 208: a village's own finished fire to pray at: the one named, else its Spirit Circle. */
+  private prayPlace(v: number, at: number | undefined): Building | undefined {
+    const b = at ? this.building(at) : undefined;
+    return b && b.type === CAMPFIRE && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && this.villageOfSite(b) === v ? b : this.circleOf(v);
+  }
+
   /**
    * Kin kneel and pray at their Spirit Circle: places in rings inside the horseshoe (1.6 and 2.6 m from its middle)
    * and round it (4.6 m out, every 1.2 m), about 1.1 m apart, facing the totem; the nearest Kin to the nearest place.
+   * Step 208: or round a Campfire, outside its seats, facing the fire.
    */
-  private pray(ids: readonly number[]): void {
+  private pray(ids: readonly number[], at?: number): void {
     const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && !isWarrior(u));
     const byV = new Map<number, Unit[]>();
     for (const u of us) {
@@ -1559,17 +1612,17 @@ export class Units {
       else byV.set(u.village, [u]);
     }
     for (const [v, list] of byV) {
-      const b = this.circleOf(v);
+      const b = this.prayPlace(v, at);
       if (!b) continue;
-      const f = this.siteFrame(b);
+      const f = this.siteFrame(b), fire = b.type === CAMPFIRE;
       const [tx, tz] = polarCm(CIRCLE_LAYOUT.totemR, CIRCLE_LAYOUT.totemA);
-      const totem = Units.local(f, tx, tz);
+      const totem = fire ? f.c : Units.local(f, tx, tz);
       // Places already taken by Kin praying here.
       const taken: V[] = [];
       for (const w of this.list) if (w.order === ORDER_ACT && w.act === DO_PRAY && w.actId === b.id && !list.includes(w)) taken.push([w.target[0], w.target[1], w.target[2]]);
       const slots: V[] = [];
       let start = this.graph.locate(f.c);
-      for (const r of [160, 260, 460, 580, 700, 820, 940]) {
+      for (const r of fire ? [380, 500, 620, 740, 860] : [160, 260, 460, 580, 700, 820, 940]) {
         const n = Math.max(3, Math.trunc((6283 * r) / 1000 / 110));
         for (let k = 0; k < n && slots.length < list.length + taken.length + 40; k++) {
           const a = Math.trunc((k * 60) / n);
@@ -4331,7 +4384,14 @@ export class Units {
         this.warCommand(cmd);
         break;
       case 'pray':
-        this.pray(cmd.ids);
+        this.pray(cmd.ids, cmd.at);
+        break;
+      case 'prayers':
+        if (cmd.village >= 0 && cmd.village < this.prayers.length) {
+          this.prayers[cmd.village] = Math.max(0, Math.min(200, cmd.count | 0));
+          this.sendHome(cmd.village);
+          this.callToPrayer(cmd.village);
+        }
         break;
       case 'gather':
         this.gatherCommand(cmd.ids, cmd.grove);
@@ -8743,7 +8803,9 @@ export class Units {
     const c = onSphere(target);
     const e = this.basis(c);
     const ids: number[] = [];
-    for (const [p, point] of this.placesAround(c, Math.min(count, 12))) {
+    // (Step 209: the middle stays free for the fire.)
+    const fire = unitsFromCm(WILD_FIRE_CM), places = this.placesAround(c, Math.min(count, 12) + 7).filter(([p]) => dist2(p, c) >= fire * fire);
+    for (const [p, point] of places.slice(0, Math.min(count, 12))) {
       const h = scaleTo(tangent([c[0] - p[0] + e[0][0], c[1] - p[1] + e[0][1], c[2] - p[2] + e[0][2]], p), Q);
       const u = this.newUnit(v, p, len(h) ? h : scaleTo(tangent(e[0], p), Q), point, false);
       u.role = ROLE_WANDERER;
@@ -8760,7 +8822,8 @@ export class Units {
     if (!us.length) return;
     us.sort((a, b) => dist2(a.p, t) - dist2(b.p, t) || a.id - b.id);
     const e = this.basis(t);
-    const slots = Units.hexSlots(us.length * 2 + 12, unitsFromCm(150));
+    const slots = Units.hexSlots(us.length * 2 + 12, unitsFromCm(170));
+    const fire = unitsFromCm(WILD_FIRE_CM);
     let start = this.graph.locate(t);
     let s = 0;
     for (const u of us) {
@@ -8770,7 +8833,7 @@ export class Units {
         const q = this.offset(t, e, a + this.jitter(UNIT_RULES.groupJitter), b + this.jitter(UNIT_RULES.groupJitter));
         const point = this.graph.nearest(q, start);
         start = point;
-        if (this.free(q, point, 0)) {
+        if (dist2(q, t) >= fire * fire && this.free(q, point, 0)) {
           p = q;
           break;
         }
@@ -8786,7 +8849,24 @@ export class Units {
   wildSpotOk(p: readonly number[]): boolean {
     const c = onSphere(p);
     const point = this.graph.nearest(c, this.graph.locate(c));
-    return this.free(c, point, unitsFromCm(150)) && !this.deep(c, point) && !this.paths.blocked[point];
+    return this.free(c, point, unitsFromCm(150)) && !this.deep(c, point) && !this.paths.blocked[point] && this.gentle(point);
+  }
+
+  /** Step 209: no steep ground or cliff edge at a point or between the points next to it (about 6 m round). */
+  private gentle(point: number): boolean {
+    const g = this.graph;
+    const flat = (a: number): boolean => {
+      const h = this.heightAt(a), p = [g.pos[a * 3], g.pos[a * 3 + 1], g.pos[a * 3 + 2]];
+      for (let k = g.nStart[a]; k < g.nStart[a + 1]; k++) {
+        const n = g.nList[k], dh = Math.abs(this.heightAt(n) - h);
+        const m = unitsFromCm(Math.trunc((dh * 100) / WILD_STEEP_CM));
+        if (dist2([g.pos[n * 3], g.pos[n * 3 + 1], g.pos[n * 3 + 2]], p) < m * m) return false;
+      }
+      return true;
+    };
+    if (!flat(point)) return false;
+    for (let k = g.nStart[point]; k < g.nStart[point + 1]; k++) if (!flat(g.nList[k])) return false;
+    return true;
   }
 
   /** Step 80: a wild man sits (kneels) facing a point, or gets up. */
@@ -8855,7 +8935,8 @@ export class Units {
         if (u.state === DOWN) {
           u.state = ALIVE;
           // Step 11a: a fighter gets up still fighting; warriors stand where they landed.
-          if (this.safe[u.point] === u.village && !u.foeU && !u.foeB && (u.type !== KIN || !isWarrior(u))) this.enterLife(u);
+          // (Step 211: so does the Spiritcaller; on her way somewhere, she walks on.)
+          if (this.safe[u.point] === u.village && !u.foeU && !u.foeB && u.type === KIN && !isWarrior(u)) this.enterLife(u);
           else if (u.type === KIN && !isWarrior(u) && !u.foeU && !u.foeB) this.goLife(u);
           u.steadyT = this.tickNo + COMBAT.steadyTicks;
           if (u.later.length) up.push(u);
@@ -8926,7 +9007,8 @@ export class Units {
   private enterLife(u: Unit): void {
     // Step 10b: warriors never join village life: they stand (and practise) where they are. Step 16a: nor does anyone aboard.
     // Step 80: nor do wild men (they have no village).
-    if (isWarrior(u) || u.vessel || u.role === ROLE_WANDERER) {
+    // Step 211: nor does the Spiritcaller (thrown over at home, she got up and strolled about the village).
+    if (isWarrior(u) || u.type === CALLER || u.vessel || u.role === ROLE_WANDERER) {
       u.order = ORDER_NONE;
       u.running = false;
       u.walking = false;
@@ -9404,23 +9486,7 @@ export class Units {
       }
       fp.danceEnd = this.tickNo + this.between(RU.danceLen);
     }
-    // The Spiritcaller: near the fire in the evening, in the Spirit Circle late at night (she walks there).
-    for (const u of this.list) {
-      if (u.type !== CALLER || u.state !== ALIVE || (u.order !== ORDER_NONE && u.order !== ORDER_MOVE)) continue;
-      const s = this.clock.s;
-      const v = u.village % Math.max(1, this.fires.length);
-      const fp = this.fires[v];
-      const want = inWindow(s, CLOCK.homeFire, CLOCK.dawn) ? 2 : inWindow(s, CLOCK.dusk, CLOCK.homeFire) ? 1 : 0;
-      if (want === u.eve || u.order === ORDER_MOVE) continue;
-      u.eve = want;
-      if (!want || !fp) continue;
-      const [x, z] = polarCm(390, 4);
-      const spot = want === 1 ? this.offset(fp.centre, [fp.x, fp.z], unitsFromCm(x), unitsFromCm(z)) : this.circles[v];
-      if (!spot) continue;
-      this.setTarget(u, spot);
-      u.order = ORDER_MOVE;
-      u.running = dist2(u.p, spot) > UNIT_RULES.callerRunD2;
-    }
+    // (Step 211, Elliott: the Spiritcaller has no evening of her own; she stays where her player left her.)
   }
 
   /** Before moving: counts, speakers' turns, and each life Kin's timer. */
@@ -9571,14 +9637,12 @@ export class Units {
     const nv = this.terrain.villages.length;
     const old = this.fires.slice();
     this.fires.length = 0;
-    this.circles.length = 0;
     this.piles.length = 0;
     this.stores.length = 0;
     this.storeById.clear();
     for (let v = 0; v < nv; v++) {
       this.stores.push([]);
       this.fires.push(null);
-      this.circles.push(null);
       this.piles.push(null);
     }
     for (const b of this.buildings.list) {
@@ -9628,7 +9692,6 @@ export class Units {
           for (const s of circleStones()) this.huts.add(Units.local(f, s.x, s.z), unitsFromCm(L.stoneBlockR), near);
           const [tx, tz] = polarCm(L.totemR, L.totemA);
           this.huts.add(Units.local(f, tx, tz), unitsFromCm(L.totemBlockR), near);
-          if (v >= 0 && !this.circles[v]) this.circles[v] = Units.local(f, 0, L.callerZ);
         }
         continue;
       }
@@ -9891,6 +9954,7 @@ export class Units {
     this.buildTick();
     if (this.tickNo % 10 === 5) this.houseTick();
     this.jobTick();
+    if (this.tickNo % 10 === 5) for (let v = 0; v < this.prayers.length; v++) if (this.prayers[v]) this.callToPrayer(v);
     // Step 10b: the lodges' lines and training, then the warriors.
     if (this.lodgeQ.size) this.trainTick();
     this.stayTick();
@@ -10930,7 +10994,8 @@ export class Units {
 
   /** Melee reach (units, centre to centre). */
   private meleeReach(u: Unit): number {
-    return unitsFromCm(u.type === CALLER ? COMBAT.callerCm : COMBAT.meleeCm[u.role] ?? COMBAT.meleeCm[0]);
+    // (Step 211: standing her ground she can't step in, so she reaches whoever can reach her.)
+    return unitsFromCm(u.type === CALLER ? (this.stands(u) ? COMBAT.callerStillCm : COMBAT.callerCm) : COMBAT.meleeCm[u.role] ?? COMBAT.meleeCm[0]);
   }
 
   /** Extra range from standing higher (cm): +1 m per 2 m, at most +4 m. */
@@ -11044,9 +11109,26 @@ export class Units {
    * it can strike from where it stands, so it is never drawn away from where the player left it.
    */
   private nearPost(u: Unit, foe: Unit): boolean {
+    // Step 211: a Spiritcaller on her way keeps going; idle, she only takes one she can strike without a step.
+    if (u.type === CALLER && !u.gathered) {
+      if (u.order === ORDER_MOVE) return false;
+      if (u.order === ORDER_GUARD || u.order === ORDER_AMOVE) return true;
+      const r = unitsFromCm(COMBAT.callerStillCm);
+      return dist2(foe.p, u.p) <= r * r;
+    }
     if (u.order !== ORDER_NONE || !isWarrior(u)) return true;
     const leash = unitsFromCm(COMBAT.leashCm), reach = this.attackReach(u, foe.point, false);
     return dist2(foe.p, u.post) <= leash * leash || dist2(foe.p, u.p) <= reach * reach;
+  }
+
+  /**
+   * Step 211 (Elliott: "the Shaman should not move on her own"): a Spiritcaller with no order to fight stands her ground:
+   * she strikes back at whoever comes within reach and never takes a step after them. Sent to attack, to guard or on an
+   * attack-move she walks as told; in a Last Gathering everyone goes for everyone.
+   */
+  private stands(u: Unit): boolean {
+    if (u.type !== CALLER || u.gathered) return false;
+    return u.order === ORDER_NONE || (u.order === ORDER_ATTACK && u.auto && u.resume !== ORDER_GUARD && u.resume !== ORDER_AMOVE);
   }
 
   /** Takes on an enemy it found itself; it goes back to `resume` (its order before) when the fight ends. */
@@ -11083,7 +11165,7 @@ export class Units {
   private endFight(u: Unit): void {
     const resume = u.resume, auto = u.auto, hold = u.hold;
     // Sent by its player and the foe is down: it takes on the next enemy close by, still on that order.
-    if (!auto && u.foeU && !hold && u.state === ALIVE && this.armedUnit(u) && u.role !== ROLE_SINGER) {
+    if (!auto && u.foeU && !hold && u.type !== CALLER && u.state === ALIVE && this.armedUnit(u) && u.role !== ROLE_SINGER) {
       const r = unitsFromCm(COMBAT.scanCm);
       const next = (this.melee(u) ? this.pairEnemy(u, r, null) : undefined) ?? this.nearestEnemy(u, u.p, r);
       if (next && next.id !== u.foeU) {
@@ -11412,14 +11494,14 @@ export class Units {
     }
     const b = u.foeB ? this.building(u.foeB) : undefined;
     // Step 152: up in a tower it stays there, whatever comes.
-    const hold = u.hold || u.onTower;
+    const hold = u.hold || u.onTower || this.stands(u);
     // (A foe thrown through the air is still the foe: wait for it to land.)
     if (u.foeU && (!foe || !(foe.state === FLYING || this.fightable(foe)) || !this.hostile(u, foe))) return this.endFight(u);
     if (u.foeB && !this.hittable(b)) return this.endFight(u);
     if (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) return this.endFight(u);
     if (((foe && foe.vessel) || u.vessel) && u.role !== ROLE_EMBER) return this.endFight(u);
     // Step 25 (step 155: every match): a unit that chose its own enemy leaves one swarmed by too many for a free one near it.
-    if (foe && u.auto && this.melee(u) && (T + u.id) % 10 === 0 && (this.pairs.get(foe.id) ?? 0) > COMBAT2.pairMax) {
+    if (foe && u.auto && !hold && this.melee(u) && (T + u.id) % 10 === 0 && (this.pairs.get(foe.id) ?? 0) > COMBAT2.pairMax) {
       const other = this.pairEnemy(u, unitsFromCm(COMBAT.scanCm), foe);
       if (other) {
         this.pairs.set(foe.id, (this.pairs.get(foe.id) ?? 1) - 1);
@@ -11490,7 +11572,7 @@ export class Units {
       return;
     }
     // Step 25b (COMBAT2): melee spreads round its enemy, one on each side (front, right, back, left).
-    if (this.combat2 && foe && foe.state === ALIVE && this.melee(u)) {
+    if (this.combat2 && foe && foe.state === ALIVE && !this.stands(u) && this.melee(u)) {
       // Mid-swing it holds its place (a step would cut the swing short).
       const swinging = u.swing >= 0 && T - u.swing <= COMBAT.meleeLand + 2;
       if (!swinging && (u.atSide < 0 || (T + u.id) % 5 === 0)) u.atSide = this.pickSide(u, foe);
@@ -11569,7 +11651,7 @@ export class Units {
     const push = this.roomPush;
     push.clear();
     const engaged: Unit[] = [];
-    for (const u of this.fighters) if (u.state === ALIVE && u.order === ORDER_ATTACK && u.foeU && !u.walking && !u.vessel && !u.onTower && !u.hold && !u.listen && !this.casting(u)) engaged.push(u);
+    for (const u of this.fighters) if (u.state === ALIVE && u.order === ORDER_ATTACK && u.foeU && !u.walking && !u.vessel && !u.onTower && !u.hold && !u.listen && !this.casting(u) && !this.stands(u)) engaged.push(u);
     for (const u of engaged) {
       let x = 0, y = 0, z = 0;
       this.nearFighters(u.p, room, (w) => {
@@ -11614,7 +11696,7 @@ export class Units {
 
   /** Step 207: strikersMax round one enemy at once (and the one it fights itself); the rest stand ready behind them. */
   private waitTurn(u: Unit, foe: Unit, d2v: number): boolean {
-    if (u.acting || !this.melee(u) || u.hold || u.onTower || u.vessel || foe.foeU === u.id || (this.strikers.get(foe.id) ?? 0) < COMBAT.strikersMax) return false;
+    if (u.acting || !this.melee(u) || u.hold || this.stands(u) || u.onTower || u.vessel || foe.foeU === u.id || (this.strikers.get(foe.id) ?? 0) < COMBAT.strikersMax) return false;
     const wait = unitsFromCm(COMBAT.turnCm), far = unitsFromCm(COMBAT.turnCm + 60);
     if (d2v > unitsFromCm(COMBAT.roundCm) ** 2) return false;
     if (d2v > far * far) this.closeIn(u, foe.p, wait);
@@ -12726,13 +12808,14 @@ export class Units {
           if (f && f.type !== CALLER && f.role !== ROLE_SINGER && this.nearPost(u, f)) this.autoFight(u, f);
           continue;
         }
-        let f = u.hold || u.onTower ? this.nearestEnemy(u, u.p, this.attackReach(u, u.point, false))
+        const still = u.hold || this.stands(u);
+        let f = still || u.onTower ? this.nearestEnemy(u, u.p, this.attackReach(u, u.point, false))
           : o === ORDER_GUARD ? this.nearestEnemy(u, u.guard, unitsFromCm(WAR.guardCm) + this.attackReach(u, u.point, false))
           : this.nearestEnemy(u, u.p, Math.max(scanR, u.role === ROLE_EMBER ? this.attackReach(u, u.point, false) : 0));
         if (f && this.unseen(u, f)) f = undefined;
         // Step 25: melee spreads out, enemies nobody is fighting first (step 155, Elliott: in every match; everyone took
         // the nearest, so whole armies chased one man). COMBAT2: a disguised Shade goes for the soft back line.
-        if (f && !u.hold && o !== ORDER_GUARD) {
+        if (f && !still && o !== ORDER_GUARD) {
           if (this.combat2 && u.role === ROLE_SHADE && u.disguisedAs >= 0) f = this.softEnemy(u, scanR) ?? f;
           else if (this.melee(u)) f = this.pairEnemy(u, scanR, null) ?? f;
         }
@@ -12880,6 +12963,7 @@ export class Units {
     for (const n of this.foodPlan) if (n !== GATHER_ENOUGH) mix(-3 - n);
     for (const n of this.woodPct) if (n) mix(n);
     for (const n of this.keepFree) if (n) mix(-n);
+    this.prayers.forEach((n, v) => { if (n) mix(-1000 - v * 300 - n); });
     for (const n of this.kills) mix(n);
     mix(this.births.length);
     mix(this.rng.getState());

@@ -4,6 +4,134 @@ Newest entry at the top.
 
 ---
 
+## Step 211: the Shaman never moves on her own (2026-12-29)
+
+Elliott: "the Shaman should not move on her own". **Ends older saved matches.** Four things made her walk without an order, and all are gone:
+
+- **Nightfall:** she walked to the fire at dusk and to her Spirit Circle late at night (also after a late cast, once into the sea).
+- **Village life:** thrown over at home, she got up and strolled about the village like a Kin (`enterLife`).
+- **Fights:** idle, she ran up to 10 m at an enemy she saw, or after whoever hit her. Now she stands her ground (`Units.stands`): she strikes at whoever comes within reach (`callerStillCm`, 1.85 m, as she can't step in) and never takes a step.
+- **After an attack you ordered,** she went on to the next enemy near by. Now she stops when that one is down.
+
+What she is told, she carries through: struck on the way she keeps going, and thrown over on the way she gets up and walks on (at home that order was lost). Guarding, attack-moving and attacking work as before, and in a Last Gathering she still goes for everyone. Being thrown, and a crowd squeezing her a step aside, still move her.
+
+**Rivals:** a computer tribe now calls its idle Spiritcaller home at night by an order (`bringHome` in `rival.ts`), as she no longer goes by herself.
+
+**Tests:** the first part of `npm test` passed in full, also after step 209 was merged in. The speed tests of 10a, 10b and 12a miss their 4 ms on the cloud machine, as before. New: `still211` (all four fail on the old rules). No perf run or screenshots (cloud).
+
+**Time report** (minutes, a rough guess): reading 5, coding 5, tests 20, total about 30. Slowest: the full test run.
+
+---
+
+## Step 210: the Wanderers, and their camps (2026-12-29)
+
+Elliott: "bring them up to the same quality as the other unit updates we did. They should look clearly like neutral grey nomadic people, not belonging to any tribe." On the pictures: "They look great, happy to push to live." Only looks: no rule changes.
+
+- **Clothes** (men and women, outfit `nomad`): ragged pelts in ash and smoke greys, fur collar, long cloak that sways, bedroll, cord belt, pouch, tooth necklace, bound wrists; grey hair, dusty skin, a tall gnarled staff. No tribe's colour or sign. No new art: older pelts turned grey.
+- **Movement:** own walks, run and rests with the staff; they lay it down and sit cross-legged at the fire.
+- **Camps** (`src/render/nomads.ts`): a small fire, a thin trail of smoke, a hide windbreak, beds and a bundle where a band rests. Nothing is laid on ground steeper than about 27 degrees.
+- **Faults found on the way, both also in the live game:** a match's first Wanderers never sat down (`takeRole` in `kin.ts` wiped their seat); Wanderers behind cover were outlined in the player's colour (now grey).
+
+**Speed**, Ultra, 2576 x 1317, two runs each against the live game: one camp 60 and 60 fps (live 60 and 60); 100 Wanderers close up 60 and 60 (live 60 and 60; graphics card 9.0 ms, live 9.2 to 9.4); about 200 v 200 without Wanderers 55.9 and 51.8 (live 56.2 and 54.9; graphics card equal). Slower in both pairs, by 0.3 and 3.1 fps; the same version varies by up to 4 fps between runs, so probably noise, but two pairs do not prove it (this build also had the rules of step 208 in it).
+
+**Shaders:** `check:shaders` accepts all, ground 16 textures. **Site:** 965 MB of 1000 (about 20 MB of it is this step's).
+
+**Pictures:** `docs/shots/step-210/`.
+
+**Tests:** full `npm test` with steps 209 and 211 joined: 1,332 passed, 2 failed at first. `wood.test.ts` missed its time limit while everything ran at once and passes alone; `tribe108.test.ts` held the old line for outlines and now also checks that Wanderers are of no tribe. The three timing files (`tick10a`, `tick10b`, `tick12a`) ran after them on their own: all three miss their 4 ms limit on this PC (4.3 to 7.1 ms, with another game window open). Not new: `tick10a` run in turn on steps 207, 208 and 209 misses as much (5.0 to 10.2 ms, this one 5.1 to 7.3), and the same files missed on 206 and 207 on a quiet PC this morning (as reported by the thread that ran them). GitHub's limit is 16 ms. New: `test/nomads.test.ts`. On maps 1 to 8 all 64 camps have their fire and all their pieces.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 25 | 10 | 10 | 35 | about 90 |
+
+Slowest: looking at the camps in the game (a minute to load each time).
+
+---
+
+## Step 209: Wanderers that help a tribe grow early (2026-12-29)
+
+Elliott: there weren't many Wanderers, above all at the start, and "they should be a useful tool to boost early population". He approved the plan below ("Sounds perfect, go ahead!"). Rules and numbers: `WILD` in `src/sim/wild.ts`.
+
+- **At the start** every tribe has three camps of five Wanderers, 60, 90 and 120 m from its Spirit Circle, nearer to it than to any other tribe. They stay put for the first 10 minutes, unless someone builds right up to them.
+- **Between the tribes** (each between two of them) camp large bands of 8 to 10.
+- **One Call of Kin is charged from the start**, for every tribe. More cost mana, as before.
+- **New camps:** for the first 10 minutes, every 2 minutes a camp comes to each tribe that has called one of its own. Then one band every 4 minutes, near the tribe with the fewest people.
+- **Ground:** camps lie only on gentle ground (under 20 degrees for about 6 m round); on map 7 some used to lie on cliff faces.
+- **Finding them:** the smoke of a resting camp is seen from 100 m by a tribe's Spiritcaller (`Wild.smokeFrom`). That puts the camp on the screen and on both maps (a grey shelter); a camp lost sight of leaves a faded mark. So two camps are marked from the first second. The fire and smoke themselves are drawn in the step that gives the Wanderers their new look; the middle of a camp is kept free for the fire.
+- **Computer tribes** know camps by the same smoke, call them first in the early minutes, build homes ahead for them, and go further for a large band. An Easy one only uses the Call it starts with.
+- **Match setup, "Wild men":** Few is 2 camps a tribe and 1 large band (two tribes), Normal 3 and 2, Many 4 and 4.
+
+**Ends older saved matches.**
+
+**Growth**, Hard against Hard, 6 maps, average people per tribe (before: step 208):
+
+| Minute | Before | Now | Called in by then (before / now) |
+|---|---|---|---|
+| 3 | 23 | 25 | 0 / 5 |
+| 5 | 28 | 37 | 0 / 9 |
+| 8 | 36 | 48 | 0 / 12 |
+| 10 | 42 | 56 | 1 / 16 |
+| 15 | 52 | 68 | 2 / 25 |
+
+**Who wins:** matches of 45 minutes. Hard is ahead of Easy on 6 of 6 maps (3 won outright) and of Normal on 4 of 4. On maps 1 to 3 Hard finished Easy on one, as in step 208 (at 19 minutes, step 208: 37).
+
+**Tests:** the first part of `npm test` passes, 1,321 of 1,321. The speed tests of 10a, 10b and 12a miss their 4 ms on the cloud machine, as in steps 207 and 208 (worst ticks 5 to 21 ms; their worlds have no Wanderers). `test/wild80.test.ts` covers the new rules.
+
+**Looked at** on the software GPU: the start of a match, the markers and the big map. Speed was not measured. There are up to 50 Wanderers in a match of two tribes (about 24 before) and up to 100 with four (about 40 before), so please check F3 in a four-tribe match.
+
+**Tool:** `tools/wild-probe.mjs`: people and Wanderers called, minute by minute.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing and tuning | Total |
+|---|---|---|---|---|---|
+| 5 | 8 | 35 | 12 | 15 | about 75 |
+
+Slowest: the full test run, started again after step 208 was merged, and the rival matches.
+
+---
+
+## Step 208: mana is earned by prayer, and great spells take their time (2026-12-29)
+
+Elliott: "I am able to cast even the largest spells very frequently and very early", and approved the plan below, without the ritual ("it adds unnecessary complexity"). **Ends older saved matches.**
+
+- **Prayer makes most of the mana.** Each person adds to the tribe's spirit by what they do: a Kin at prayer 20, a Kin with a home living an ordinary day 1, idle people and warriors less (`MANA` in `spells.ts`).
+- **Growth helps less and less.** Mana a minute is the Spiritcaller's own 80 plus 54 for each step of the square root of that spirit: four times the people make twice the mana.
+- **A top charging speed for every spell** (`pace` in `SPELLS`): Spirit Bolt 30 s, Sky Spear 2 min, Ember Rain and Earthshake 5 min, Night Drake 8 min, Fire Mountain 10 min, Last Gathering 20 min. What a spell can't take goes to the others; what nothing can take is lost, and the panel says so.
+- **Costs** follow the pace: great spells cost far more (Fire Mountain 10,000, was 3,000; Last Gathering 20,000), small ones about the same. Call of Kin stays at 450. Shadow Host now stands before Earthshake in the panel, so their keys have changed places. A warrior takes 35 to 40 mana (was 70 to 80), as less is made.
+- **Watcher Heads** give a charge of a lesser spell, but only a quarter of the mana of a great one (Ember Rain, Earthshake, Night Drake, Fire Mountain).
+- **Kin at prayer:** a new − and + beside the mana (Shift: five at a time), also under the Spirit Circle when it is clicked. The tribe keeps that many at prayer by itself (`Units.prayers`, order `prayers`); each match begins with 2. Kin can also be sent to pray at a Campfire (right-click).
+- **Rivals** keep 5, 9 or 12 per cent of their people at prayer (Easy, Normal, Hard; the Owl more) and save for one great spell at a time from minute 8. They charge Call of Kin before all else in the first 12 minutes when they have seen wild men.
+
+**Pace, measured** with a scripted player (maps 1 and 2, 15 % of the Kin at prayer, 30 % warriors, training half the time, 150 people at minute 25 to 30; minutes):
+
+| Spell | First ready | Then every | Aimed for |
+|---|---|---|---|
+| Spirit Bolt, with one other spell | 0.5 | 0.6 | 1, then 0.5 to 1 |
+| Sky Spear, with Spirit Bolt | 3.8 | 2.5 | 5, then 2 to 3 |
+| Ember Rain, with Spirit Bolt | 12.9 | 7.1 | 12, then 5 |
+| Fire Mountain, once the Spirit Bolts are full | 19 to 20 | not measured | 20, then 10 |
+| Fire Mountain, nothing else and no training | 15 | 10 | |
+| Last Gathering, nothing else and no training | 25 | | 35, once |
+
+Charging several at once slows them all: with Spirit Bolt, Sky Spear and training beside it, no Fire Mountain came in 40 minutes. With no Kin at prayer mana is about half.
+
+**Rivals**, matches of up to 45 minutes. Final settings, maps 1 to 4: Hard beats Easy on 4 of 4 (minutes 25 to 43) and is ahead of Normal on 3 of 4 (one won). Just before the last change (Call of Kin first while the tribe is young), maps 1 to 6: ahead of Easy on 6 of 6 (5 won), of Normal on 4 of 6. Step 207 on 4 maps: 4 of 4 and 2 of 4. Two Hard rivals take longer to finish each other: none of 8 maps ended within 35 minutes (step 207: 2 of 6), two at 36 and 39. **Rivals use great spells seldom:** in the last 8 matches Hard cast two Ember Rains (minutes 34 and 35) and nobody a Fire Mountain.
+
+**Tests:** the full first part of `npm test` ran once: 1,290 passed and 6 failed. Three held old numbers (`spellNature158`, `heads62`). Three play one chosen rival match each: in one of them Normal rivals had really stopped gathering wild men early, which is fixed (`SPELL_CALL` in `rival.ts`), and the other two now play a map where the thing happens (`night157` map 2, `rivalFinish` map 6). After the fixes those files and every other rival test were run again: 119 of 119. The speed tests of 10a, 10b and 12a miss their 4 ms on the cloud machine, as step 207 does there, with the same times (5 to 10 ms, step 207: 5 to 11). New: `prayer208`. No perf run or match screenshots (cloud).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing and tuning | Total |
+|---|---|---|---|---|---|
+| 5 | 10 | 30 | 2 | 25 | about 72 |
+
+Slowest: the full test run (18 minutes, beside other matches) and the rival matches.
+
+---
+
 ## Step 207: the combat overhaul (2026-12-29)
 
 Elliott wanted to look closely at how combat really looks, one pairing at a time, then as a whole battle, and to make it "as best quality as possible". Every pairing of Kin, Shieldbearer, Shade, Truthsinger, Emberthrower and Spiritcaller was filmed at full speed and reworked, and then a battle of 25 against 25. All of it goes live together.
@@ -23,9 +151,9 @@ Elliott wanted to look closely at how combat really looks, one pairing at a time
 
 **Who wins:** 16 to 32 battles for each of 30 pairings, old rules against new. Most end as they did. Shieldbearers come out a little stronger against as many Emberthrowers and against large crowds of Kin and Shades. Rivals, 45-minute matches: Hard beats Easy 24 of 24; Hard beats Normal 15 of 24 (step 206: 17 of 24).
 
-**Speed** (Elliott's PC, Ultra, 200 against 200, three runs each in turn): 56.3 fps, step 206 57.9 (measured just before the last change to the spacing rule). It was 55.2 before fighters far off were made cheaper to draw.
+**Speed** (Elliott's PC, Ultra, 200 against 200, three runs each in turn): 56.2 fps, step 206 58.7 (the live game, on a quiet PC). It was 55.2 before fighters far off were made cheaper to draw.
 
-**Tests:** the full run passes 1,303 of 1,305. The wood speed test (step 9a) misses beside the others and passes alone. The night attack test (step 157) plays one chosen map, and on map 3 the first attack now comes after its 20 minutes, so it plays map 1, where one comes at 18.5 minutes, in the dark. (Over maps 1 to 12, a first attack comes within 20 minutes on 2 maps, step 206: 3; on map 12 it comes by day, in both.) The speed tests of steps 10a and 12a (4 ms) missed when run alone on Elliott's PC, 5.0 and 5.4 ms, as they did before this step. New: `callerFight`, `crowdLook`, `fight207`, `spread207`.
+**Tests:** the first part of `npm test` passes 1,303 of 1,305 (its second part, the three speed tests of steps 10a, 10b and 12a, is skipped when the first part has a miss). The wood speed test (step 9a) misses beside the others and passes alone. The night attack test (step 157) plays one chosen map, and on map 3 the first attack now comes after its 20 minutes, so it plays map 1, where one comes at 18.5 minutes, in the dark. (Over maps 1 to 12, a first attack comes within 20 minutes on 2 maps, step 206: 3; on map 12 it comes by day, in both.) Those three run alone on Elliott's PC: 10b passes; 10a (4.8 to 5.0 ms) and 12a (5.2 to 7.1 ms) go over 4 ms, as they do on step 206 (4.6 to 4.9 and 4.8 to 5.5 ms). New: `callerFight`, `crowdLook`, `fight207`, `spread207`.
 
 **Looked at:** films of all 21 pairings and of the battle, from close by and from the match's own view.
 
@@ -7979,7 +8107,8 @@ Also:
   - **wraps:** made seamless along its bands; height map shifted onto the colour;
   - **hide trims:** four strips, tiled left to right only, height from brightness.
 - **Faces (`tools/faceTextures.mjs`, new):**
-  - **Finding them:** each face is found on the uneven sheets by its eyes, then turned and scaled so the eyes land at fixed points. That gives 22.7 texels per cm.
+  - **Ground:** camps lie only on gentle ground (under 20 degrees for about 6 m round); on map 7 some used to lie on cliff faces.
+- **Finding them:** each face is found on the uneven sheets by its eyes, then turned and scaled so the eyes land at fixed points. That gives 22.7 texels per cm.
   - **The cut:** face only, hairline to chin and ear to ear. Beards stay in below the nose; the flat grey ground is cut out.
   - **Shading and tone:** shading is removed by dividing by a heavy blur taken over skin only. What's stored is the detail as a ratio to the local skin. The game multiplies it onto each Kin's own skin tone (the tone match), and the removed shading returns as an AO map and a soft normal map.
   - **On the head:** one face per body (youngest bodies, youngest faces), projected from the front through each body's eye points. It blends into `t5_skin` at the hairline, ears and chin.

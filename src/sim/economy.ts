@@ -410,7 +410,8 @@ export const WAR = {
    * Step 135 (Elliott): training runs on mana, not time: what one warrior takes, by lodge. However much there is,
    * a Kin is inside at least trainMinTicks.
    */
-  trainMana: [70, 80, 70, 80] as const,
+  // Step 208: a tribe makes less mana than it did, so a warrior takes less: armies grow at about the pace they had.
+  trainMana: [35, 40, 35, 40] as const,
   trainMinTicks: 40,
   /**
    * Kin at a lodge at most, by lodge: one inside and one full ring waiting round it (13a-fix; was 5 a lodge). All four
@@ -518,6 +519,8 @@ export const COMBAT = {
   callerDmg: 20,
   callerTicks: 16,
   callerCm: 170,
+  /** Step 211: standing her ground: a little over the longest melee reach, as she never steps in. */
+  callerStillCm: 185,
   /** Step 207 (Elliott: fights should be easy to read): those fighting on the spot keep roomCm from everyone but the
    *  enemy they fight, easing apart by up to roomStepCm a tick, never in the middle of a swing. */
   roomCm: 200,

@@ -17,7 +17,7 @@ const TO_BUILDING: Readonly<Record<string, string>> = {
   cancelSite: 'id', leaveHut: 'hut', trainCall: 'lodge', repeatTrain: 'lodge', lodgeMana: 'lodge', cancelTrain: 'lodge', rally: 'lodge', yardCall: 'building', yardCancel: 'building',
 };
 /** Orders that name the village they are for. */
-const FOR_VILLAGE: ReadonlySet<string> = new Set(['placeHut', 'setBusy', 'workPlan', 'link', 'spellCharge', 'sail', 'land']);
+const FOR_VILLAGE: ReadonlySet<string> = new Set(['placeHut', 'setBusy', 'workPlan', 'prayers', 'link', 'spellCharge', 'sail', 'land']);
 
 /** Is it an order the interface gives in a match (whoever it is for)? */
 export function isOrder(kind: string): boolean {

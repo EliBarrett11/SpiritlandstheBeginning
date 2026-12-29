@@ -3,7 +3,7 @@
  * how the body leans into a turn, a start and a stop, and how the feet meet sloping ground. Pure maths, shared by the
  * renderer and the tests; the clips come from the people repo (tools/gaits.mjs).
  */
-import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../sim/units';
+import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import type { PeopleClip } from './peopleClips';
 
 const WAYS: Readonly<Record<number, Readonly<Record<string, readonly PeopleClip[]>>>> = {
@@ -12,6 +12,7 @@ const WAYS: Readonly<Record<number, Readonly<Record<string, readonly PeopleClip[
   [ROLE_EMBER]: { run: ['ember-run'], walk: ['ember-walk'], brisk: ['ember-walk'] },
   [ROLE_SINGER]: { run: ['truth-run'], walk: ['truth-walk'], brisk: ['truth-walk'] },
   [ROLE_SHADE]: { run: ['shade-run'], walk: ['shade-walk'], brisk: ['shade-walk'] },
+  [ROLE_WANDERER]: { run: ['nomad-run'], flee: ['nomad-run'], walk: ['nomad-stroll'], brisk: ['nomad-walk', 'nomad-trudge'] },
 };
 /** This person's own way of a gait (theirs for life); any other clip as it is. */
 export function gaitOf(role: number, id: number, clip: string): string {
@@ -55,7 +56,7 @@ export function stepLean(l: Lean, dt: number, speed: number, accel: number, turn
 /** The steepest ground the feet follow (rise over run). */
 export const SLOPE_MAX = 0.7;
 /** Clips with the feet on the ground under a standing or moving body (not kneeling, falling, lying or jumping). */
-export const onFeet = (clip: string): boolean => !/^(kneel|rise|pray|knocked|die|drown|jump|spirit(?!-strut|-boss|-guard|-advance|-smash|-sweep|-thrust|-kick|-fell|-hurt))/.test(clip);
+export const onFeet = (clip: string): boolean => !/^(nomad-(down|sit|up)|kneel|rise|pray|knocked|die|drown|jump|spirit(?!-strut|-boss|-guard|-advance|-smash|-sweep|-thrust|-kick|-fell|-hurt))/.test(clip);
 /**
  * How far the hips come down on a slope (m, <= 0): to where the lower foot still reaches the ground. a, b: each foot's
  * place (x left, z ahead, m, person's frame); sx, sz: the ground's rise per metre to the left and ahead.

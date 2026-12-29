@@ -327,6 +327,12 @@ export class BuildInput {
     return hit.type === CIRCLE && this.world.units.villageOfSite(hit) === PLAYER_VILLAGE;
   }
 
+  /** Step 208: your finished Campfire under a screen point (its id: Kin right-click it to pray there), or 0. */
+  fireAt(x: number, y: number): number {
+    const b = this.buildingAt(x, y);
+    return b && b.type === CAMPFIRE && b.progress >= PROGRESS_FULL && this.world.units.villageOfSite(b) === PLAYER_VILLAGE ? b.id : 0;
+  }
+
   /** A site the player's Kin can build under a screen point (for right-click = help build), or -1. */
   siteAt = (x: number, y: number): number => {
     const b = this.hutAt(x, y);
@@ -675,7 +681,7 @@ export class BuildInput {
     if (b && mine && kinSel) {
       if (isLodge(b.type) && U.lodgeReady(b)) order = 'Train';
       else if (isKinMade(b) && U.siteOpen(b)) order = 'Help build';
-      else if (b.type === CIRCLE) order = 'Pray';
+      else if (b.type === CIRCLE || b.type === CAMPFIRE) order = 'Pray';
       else if (isYard(b.type) && b.progress >= PROGRESS_FULL) order = b.type === DOCK ? 'Make a canoe' : 'Make a balloon';
     }
     // Step 130: Kin and warriors go inside a finished Hut (while it has beds).
@@ -770,6 +776,9 @@ export class BuildInput {
     this.wants = next;
   }
 
+  /** Step 208: more or fewer Kin at prayer (set by main: the spells' input does it). */
+  onPray: (by: number) => void = () => {};
+
   /** Step 194: one of the gold rings under a clicked building pressed (markInfo.ts names them). */
   act(id: string): void {
     if (id === 'cancel') this.cancel();
@@ -778,6 +787,7 @@ export class BuildInput {
     else if (id === 'train' || id === 'train5') this.train(id === 'train' ? 1 : 5);
     else if (id === 'repeat') this.repeat();
     else if (id === 'mana') this.lodgeMana();
+    else if (id.startsWith('pray')) this.onPray(Number(id.slice(4)));
     else if (id === 'make' || id === 'make3') this.makeVessels(id === 'make' ? 1 : 3);
     else if (id === 'show') this.showReady();
     else if (id.startsWith('route')) this.routeOrder(Number(id.slice(5)));

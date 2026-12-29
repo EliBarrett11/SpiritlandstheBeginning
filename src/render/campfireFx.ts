@@ -77,6 +77,8 @@ export interface CampfireSpot {
   z: number;
   fuel: number;
   seed: number;
+  /** It has a smoke of its own (the Wanderers' camps, nomads.ts). */
+  ownSmoke?: boolean;
 }
 
 export class CampfireFx {
@@ -282,8 +284,8 @@ export class CampfireFx {
     uCamUp.value.set(m[4], m[5], m[6]).normalize();
     uNight.value = night;
     const cam = camera.position;
-    let n = 0;
-    const F = this.flames.a.array as Float32Array;
+    let n = 0, puffs = 0;
+    const F = this.flames.a.array as Float32Array, P = this.smoke.a.array as Float32Array;
     const near = fires
       .map((f) => ({ f, d: Math.hypot(f.x - cam.x, f.y - cam.y, f.z - cam.z) }))
       .filter((e) => e.d < 700)
@@ -291,12 +293,14 @@ export class CampfireFx {
     for (const { f } of near) {
       if (n >= FIRE_CAP) break;
       F.set([f.x, f.y, f.z, Math.round(Math.min(2.5, f.fuel) * 100) + (f.seed % 1) * 0.999], n * 4);
+      if (!f.ownSmoke) P.set(F.subarray(n * 4, n * 4 + 4), puffs++ * 4);
       n++;
     }
     for (const l of [this.flames, this.sparks, this.smoke]) {
-      if (l !== this.flames) (l.a.array as Float32Array).set(F.subarray(0, n * 4));
-      l.geom.instanceCount = n;
-      l.mesh.visible = n > 0;
+      if (l === this.sparks) (l.a.array as Float32Array).set(F.subarray(0, n * 4));
+      const k = l === this.smoke ? puffs : n;
+      l.geom.instanceCount = k;
+      l.mesh.visible = k > 0;
       l.a.clearUpdateRanges();
       l.a.addUpdateRange(0, Math.max(4, n * 4));
       l.a.needsUpdate = true;

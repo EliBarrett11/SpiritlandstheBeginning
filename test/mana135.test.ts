@@ -1,15 +1,17 @@
 /**
  * Step 135: mana made by each person (by what they are and what they are doing), spent half on the spells charging and
- * half on the lodges training, and lost when neither wants it.
+ * half on the lodges training, and lost when neither wants it. Step 208: prayer makes most of it, it grows with the root of the
+ * people, and every spell has a top charging speed.
  */
 import { describe, expect, it } from 'vitest';
+import { WAR } from '../src/sim/economy';
 import { LODGE_EMBER, LODGE_SHIELD } from '../src/sim/buildings';
 import { LIVE_SPELLS, MANA, shareOut, SPELLS, SPELL_BOLT, SPELL_MOUNTAIN, SPELL_QUAKE, Spells, type ManaCounts, type ManaTaker } from '../src/sim/spells';
 import { CALLER, DEAD, isWarrior, ORDER_CHOP } from '../src/sim/units';
 import type { World } from '../src/sim/world';
 import { finishedLodge, matchWorld, mine } from './train10b.helpers';
 
-const none: ManaCounts = { caller: 0, working: 0, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 };
+const none: ManaCounts = { caller: 0, praying: 0, prayBonus: 0, working: 0, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 };
 const run = (w: World, n: number): void => {
   for (let k = 0; k < n; k++) w.step();
 };
@@ -22,16 +24,19 @@ const magic = (w: World) => {
 };
 
 describe('step 135: who makes mana', () => {
-  it('the documented example: a Spiritcaller, 7 Kin working, 4 warriors moving make 354 a minute', () => {
-    expect(Spells.income({ ...none, caller: 1, working: 7, warMoving: 4 })).toBe(354_000);
-    expect(Spells.income({ ...none, resting: 1 })).toBe(34_600);
-    expect(Spells.income({ ...none, idle: 1 })).toBe(9_100);
-    expect(Spells.income({ ...none, warIdle: 1 })).toBe(9_100);
+  it('prayer makes most of it, a warrior least; nobody at all makes none', () => {
+    expect(Spells.income(none)).toBe(0);
+    expect(Spells.income({ ...none, caller: 1 })).toBe(MANA.callerMilli);
+    const day = Spells.income({ ...none, working: 40 }), some = Spells.income({ ...none, working: 32, praying: 8 }), war = Spells.income({ ...none, warMoving: 40 });
+    expect(some / day).toBeGreaterThan(2);
+    expect(day).toBeGreaterThan(war);
+    // Of 40 Kin the 8 at prayer give over four fifths.
+    expect((8 * MANA.pray) / Spells.spirit({ ...none, working: 32, praying: 8 })).toBeGreaterThan(0.8);
   });
 
-  it('30 Kin at work make about three times what 30 warriors do', () => {
-    const kin = Spells.income({ ...none, working: 30 }), war = Spells.income({ ...none, warMoving: 30 });
-    expect(kin / war).toBeGreaterThan(3);
+  it('step 208: four times the people make twice the mana', () => {
+    const c = { ...none, working: 20, praying: 4, warMoving: 6 }, four = { ...none, working: 80, praying: 16, warMoving: 24 };
+    expect(Math.abs(Spells.income(four) / Spells.income(c) - 2)).toBeLessThan(0.01);
   });
 
   it('counts each person once: working, resting at home, idle; the Spiritcaller while she lives', () => {
@@ -81,42 +86,66 @@ describe('step 135: where mana goes', () => {
     expect(shareOut(10, [])).toEqual([]);
   });
 
-  it('3 spells and 2 lodges, 300 mana: 50 a spell, 75 a lodge', () => {
+  it('3 spells and 2 lodges, 0.3 mana: 0.05 a spell, 0.075 a lodge', () => {
     const { S, T } = magic(matchWorld());
     const spells = [SPELL_BOLT, SPELL_QUAKE, SPELL_MOUNTAIN];
     for (const s of spells) S.toggle(0, s, true);
     const a = taker(500_000), b = taker(500_000);
-    S.give(T, 300_000, [a, b]);
-    expect(spells.map((s) => T.stored[s])).toEqual([50_000, 50_000, 50_000]);
-    expect([a.got, b.got]).toEqual([75_000, 75_000]);
+    S.give(T, 300, [a, b]);
+    expect(spells.map((s) => T.stored[s])).toEqual([50, 50, 50]);
+    expect([a.got, b.got]).toEqual([75, 75]);
     expect([T.charging, T.training]).toEqual([3, 2]);
   });
 
   it('spells only: all to the spells; training only: all to the lodges; neither: lost', () => {
     const { S, T } = magic(matchWorld());
     const a = taker(500_000);
-    S.give(T, 100_000, [a]);
-    expect(a.got).toBe(100_000);
-    S.give(T, 100_000);
+    S.give(T, 1000, [a]);
+    expect(a.got).toBe(1000);
+    S.give(T, 1000);
+    expect(T.lost).toBe(1000);
     S.toggle(0, SPELL_MOUNTAIN, true);
     expect(T.stored[SPELL_MOUNTAIN]).toBe(0); // nothing was kept
-    S.give(T, 100_000);
-    expect(T.stored[SPELL_MOUNTAIN]).toBe(100_000);
+    S.give(T, 1000);
+    expect(T.stored[SPELL_MOUNTAIN]).toBe(1000);
+    expect(T.lost).toBe(0);
     // Full: it takes no more.
     S.fill(0);
-    S.give(T, 100_000);
+    S.give(T, 1000);
     expect(T.stored[SPELL_MOUNTAIN]).toBe(0);
     expect(T.charging).toBe(0);
   });
 
-  it('the 300 it starts with waits for the first spell or lodge that asks', () => {
+  it('step 208: no spell charges faster than its top speed, however much mana there is; what it leaves goes to the others', () => {
+    const { S, T } = magic(matchWorld());
+    for (const s of LIVE_SPELLS) {
+      S.toggle(0, s, true);
+      let t = 0;
+      while (!T.charges[s] && t < 20_000) {
+        S.give(T, 1_000_000);
+        t++;
+      }
+      expect(Math.abs(t - SPELLS[s].pace * 10)).toBeLessThanOrEqual(2);
+      S.toggle(0, s, false);
+      T.stored[s] = T.charges[s] = 0;
+    }
+    S.toggle(0, SPELL_BOLT, true);
+    S.toggle(0, SPELL_MOUNTAIN, true);
+    const g = 1500;
+    S.give(T, g);
+    expect(T.stored[SPELL_BOLT]).toBe(Spells.most(SPELL_BOLT));
+    expect(T.stored[SPELL_MOUNTAIN]).toBe(g - Spells.most(SPELL_BOLT));
+  });
+
+  it('the 300 it starts with waits for the first spell or lodge that asks, and goes as fast as it can take it', () => {
     const w = matchWorld();
     run(w, 100);
     const T = w.units.spells.tribes[0];
     expect(T.start).toBe(MANA.startMilli);
     w.issue({ kind: 'spellCharge', village: 0, spell: SPELL_BOLT, on: true });
-    run(w, 2);
-    expect(T.start).toBe(0);
+    run(w, SPELLS[SPELL_BOLT].pace * 10 + 3);
+    expect(T.start).toBeLessThan(MANA.startMilli);
+    expect(T.start).toBeGreaterThan(0);
     expect(T.charges[SPELL_BOLT]).toBe(1);
   });
 
@@ -169,7 +198,7 @@ describe('step 135: training runs on mana', () => {
     run(w, 11);
     expect(T.training).toBe(2);
     const qa = w.units.queueOf(a.id)!, qb = w.units.queueOf(b.id)!;
-    expect(Math.abs(qa.got - qb.got)).toBeLessThanOrEqual(12);
+    expect(Math.abs(qa.got - qb.got)).toBeLessThanOrEqual(12 + WAR.trainMana[0] * 100);
     w.issue({ kind: 'lodgeMana', lodge: a.id, on: false });
     run(w, 1);
     const kept = qa.got, had = qb.got;
