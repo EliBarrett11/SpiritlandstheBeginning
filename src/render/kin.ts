@@ -17,6 +17,9 @@ import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDER
 import { footShift, gaitOf, hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stride';
 import { poseCut } from './deadBlend';
 import { bowedHead, bowsLow, breakWorship, facesHer, followsTribe, KNEEL_S, kneels, leavesIn, mayWorship, newWorship, PRAY_S, stepWorship, WORSHIP_ALARM_M, WORSHIP_END_M, WORSHIP_M, worshipPose, type Worship } from './worship';
+import { sway } from './tranceRun';
+import type { HeadPose } from './tranceFx';
+import { LAND } from '../sim/spells';
 import { BREATHLESS_S, GUARD_HOLD_S, GUARD_M, lookTurn, looksAbout, HUNGRY_KIN, newRest, restBlend, stepRest, type RestState } from './rest';
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
@@ -793,6 +796,9 @@ interface Person {
   wading: boolean;
   /** Step 59: sick with Wasting Fever: coughs instead of standing idle. */
   sick: boolean;
+  /** Trance Song: held by it, and how far they lean to a side now (rad). */
+  tranced: boolean;
+  swayed: number;
   wadeW: number;
   /** Loops: own rate (95-105 %) and start. */
   rate: number;
@@ -1651,7 +1657,7 @@ export class KinView {
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, hungry: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, braceT: 9, braceAt: d.clone(), joltDir: new THREE.Vector3(), inFight: false, heed: -1, blade: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
-      wading: false, sick: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
+      wading: false, sick: false, tranced: false, swayed: 0, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, whirl: new THREE.Vector3(), gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
       lift: 0, floating: false, floatM: 0, sink: 0, fadeMul: 1, veilW: 0, veilOwn: true, feverW: 0, sickW: 0, eve: 0, eveStance: null, sitT: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
@@ -1661,12 +1667,15 @@ export class KinView {
 
   /** Local frame (x right, y up, z forward) to world. */
   private frameQuat(p: Person, out = new THREE.Quaternion()): THREE.Quaternion {
-    const z = p.head, y = p.dir;
+    const z = p.head;
+    let y = p.dir;
     const x = this.fqX.crossVectors(y, z).normalize();
+    if (p.swayed) { y = this.fqY.copy(y).addScaledVector(x, p.swayed).normalize(); x.crossVectors(y, z).normalize(); } // (under a Trance Song)
     const m = this.fqM.makeBasis(x, y, z);
     return out.setFromRotationMatrix(m);
   }
   private readonly fqX = new THREE.Vector3();
+  private readonly fqY = new THREE.Vector3();
   private readonly wasHead = new THREE.Vector3();
   private readonly easedHead = new THREE.Vector3();
   private readonly turnV = new THREE.Vector3();
@@ -2046,6 +2055,11 @@ export class KinView {
     p.carryVis = ovC ? (ovC.t < 0.55 * this.dur(ovC.name)) !== p.carrying : p.carrying;
     p.wading = u.wading && u.state === ALIVE;
     p.sick = u.sickT > tick && u.state === ALIVE;
+    // Trance Song: they sway to its wingbeats as it takes them; let go, they wipe it from their eyes.
+    const held = u.tranceT > tick && u.state === ALIVE;
+    p.swayed = held ? sway(LAND.trance.ticks / 10 - (u.tranceT - tick - this.alpha) / 10) : 0;
+    if (p.tranced && !held && u.state === ALIVE && p.speed < 0.3 && !p.inFight) this.wipe(p);
+    p.tranced = held;
   }
 
   private dur(name: string): number {
@@ -3518,7 +3532,8 @@ export class KinView {
       const e = this.nearest(p, GUARD_M, (o) => this.foes(p, o));
       if (e) p.guardTo = this.lookClock + GUARD_HOLD_S;
     }
-    if (alive && kneels(p.wor)) {
+    if (alive && p.swayed) to = [p.swayed * 1.6, 0.3 - clipPitch]; // (a dreaming head, tipped to the sway)
+    else if (alive && kneels(p.wor)) {
       // Step 225: a warrior's head bowed; a Kin's eyes on her.
       if (d < 45 && p.wor.phase === 'hold') to = [-clipYaw, bowedHead(p.wor, bowsLow(p.drawRole)) - (bowsLow(p.drawRole) ? clipPitch : 0)];
     } else if (alive && d < 45 && looksAbout(clip)) {
@@ -3726,6 +3741,26 @@ export class KinView {
     if (this.isNew(p) && (p.inFight || p.tumble) && p.lastPose) return this.boneAt(p, 'head', out).addScaledVector(p.dir, 0.42);
     return out.copy(p.dir).multiplyScalar(R + p.groundM + 2.05);
   }
+
+  /** Trance Song: where someone's head is as drawn, the ways of its crown and face, and the hand that strikes. */
+  headPose(id: number): HeadPose | null {
+    const p = this.people.get(id);
+    if (!p || p.id < 0 || !this.newView || !this.isNew(p)) return null;
+    const a = this.newView.a, sex: Sex = p.look.man ? 'man' : 'woman', S = a.sexes[sex], data = a.boneTex.image.data as Float32Array, k = S.rig.at.head * 8;
+    const turn = (clip: string, t: number, hold: boolean, w: number, out: THREE.Quaternion): void => {
+      const o = (a.rowBase[sex] + S.start[clip] + frameAt(S.file.clips[clip], t, hold)[0]) * S.cols * 8 + k, s = data[o] * out.x + data[o + 1] * out.y + data[o + 2] * out.z + data[o + 3] * out.w < 0 ? -w : w;
+      out.set(out.x + data[o] * s, out.y + data[o + 1] * s, out.z + data[o + 2] * s, out.w + data[o + 3] * s);
+    };
+    // (The bone's own axes: as the head is held standing, crown up and face ahead.)
+    const rest = (this.headRest[sex] ??= (() => { const q = new THREE.Quaternion(0, 0, 0, 0); turn('idle', 0, false, 1, q); return q.normalize().invert(); })());
+    const q = new THREE.Quaternion(0, 0, 0, 0), L = p.lastPose;
+    if (p.tumble) q.set(p.tumble.pose[k], p.tumble.pose[k + 1], p.tumble.pose[k + 2], p.tumble.pose[k + 3]);
+    else if (L) { turn(L.a, L.at, L.ah, 1 - L.w, q); turn(L.b, L.bt, L.bh, L.w, q); } else q.copy(rest).invert();
+    q.normalize().multiply(rest).premultiply(p.tumble ? p.tumble.drawnQ : this.frameQuat(p));
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    return { at: this.boneAt(p, 'head', new THREE.Vector3()).addScaledVector(up, 0.09).addScaledVector(fwd, 0.02), up, fwd, hand: this.boneAt(p, 'hand_r', new THREE.Vector3()) };
+  }
+  private readonly headRest: Partial<Record<Sex, THREE.Quaternion>> = {};
 
   /** Tools: one person's drawn feet position (world) and heading. */
   personAt(id: number): { feet: number[]; head: number[]; dir: number[]; speed: number; mode: string } | null {

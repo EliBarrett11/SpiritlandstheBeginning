@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 244: Trance Song's new look (2026-12-29)
+
+The thirteenth spell of Elliott's round through all the effects. He agreed the plan first and approved the film ("Love the Trance
+Song"). Looks and sounds only: the rules and the mana are the same.
+
+- **The cast:** the notes leave her as small moths, circle her and stream to the target.
+- **The great moth:** they gather into one moth of moonlight, velvet wings with eyes that turn. Three wingbeats, each with a ring of
+  light and dust, press the pattern of its wings into the grass; it glows by night and fades in about ten seconds.
+- **The taken:** they sway together, then a moth folds its wings over each one's eyes like a mask, with a thin thread of light back
+  towards her. In the last three seconds it flickers, lifts off and crumbles to dust.
+- **Sounds:** her hum, the wingbeats with a whisper, and a moth letting go (`mothsong`, `mothwings`, `mothwake`), for the old chimes.
+- **Fog of war:** a rival's Trance Song under the fog shows nothing.
+- Files: `tranceRun.ts` (its timing: pure, tested), `mothShape.ts`, `moths.ts`, `tranceGround.ts`, `tranceFx.ts`; the masks sit by
+  `headPose` in `kin.ts`.
+
+**Tests:** 1,513 of 1,516 pass. The three that miss are the tick-time tests (10a, 10b, 12a), as in step 243. New: `test/tranceLook.test.ts`.
+All shaders accepted; no sound file missing.
+**Speed:** on Elliott's PC at 2560 x 1440 on Ultra: 60 fps, no slow frame in 28 s of casting it again and again.
+**Pictures:** none in the repo; the film is in the project (`trance-song.mp4`).
+
+**Left:** Shadow Host (plan agreed), Earthshake, Ember Rain, Night Drake, Fire Mountain, Last Gathering.
+
+| Time | Minutes |
+|---|---|
+| Building, looking and tuning, with film and checks | about 60 |
+| Joining with 240 to 243, checks again | about 10 |
+| **Total** | **about 70** |
+
 ## Step 243: Sea's Hunger's new look (2026-12-29)
 
 The twelfth spell of Elliott's round through all the effects (after Whirlwind, on `main` since steps 240 to 242). He agreed the plan
@@ -25,7 +53,7 @@ without this step too. New: `test/seasHungerLook.test.ts`. All shaders accepted;
 **Speed:** on Elliott's PC at 2560 x 1440 on Ultra: 60 fps, one slow frame (33 ms) in 28 s of casting it again and again.
 **Pictures:** none in the repo; the film is in the project (`seas-hunger.mp4`).
 
-**Left:** Trance Song (built, with Elliott for review), Shadow Host, Earthshake, Ember Rain, Night Drake, Fire Mountain, Last Gathering.
+**Left:** Trance Song (step 244), Shadow Host, Earthshake, Ember Rain, Night Drake, Fire Mountain, Last Gathering.
 
 | Time | Minutes |
 |---|---|

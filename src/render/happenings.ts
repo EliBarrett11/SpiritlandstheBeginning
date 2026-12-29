@@ -25,7 +25,7 @@ type P = readonly number[];
 export const LANDS: Readonly<Record<number, EffectName>> = {
   [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'seabite', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'earth', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
   [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'warroar', [SPELL_WARD]: 'guardian', [SPELL_VEIL]: 'hush', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
-  [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'plague', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'choir', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
+  [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'plague', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'choir', [SPELL_TRANCE]: 'mothwings', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
   [SPELL_STEP]: 'upwater', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
 };
 /** Step 214: the word she calls as she casts (ui/voices.ts). A spell without one is heard by her plain call. */
@@ -35,7 +35,7 @@ export const SPELL_WORDS: Readonly<Record<number, Word>> = {
   [SPELL_TRANCE]: 'trance', [SPELL_FEVER]: 'fever', [SPELL_DRAKE]: 'drake', [SPELL_HOST]: 'host', [SPELL_STEP]: 'step', [SPELL_GATHER]: 'gather',
 };
 /** What a spell sounds like as she begins it (the others have her word alone). */
-export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow', [SPELL_HUNGER]: 'deepcall' };
+export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow', [SPELL_HUNGER]: 'deepcall', [SPELL_TRANCE]: 'mothsong' };
 /** What goes on for a while is sounded again this often (ticks; its files are a little longer). */
 const AGAIN = { earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
 /** Step 215: the same for what people, herds and vessels go on doing (ticks). */
@@ -300,6 +300,7 @@ export class Happenings {
     // Spirit Ward: each blow it meets, those it holds fast, and its end.
     for (const h of U.wardHits) once(h.spell ? 'heldfast' : 'hideknock', `w${h.id}.${h.tick}`, h.tick, h.from);
     for (const u of U.list) if (u.wardT && u.state === ALIVE && !u.inside) once('unweave', `${u.village}.${u.wardT}`, u.wardT, u.p);
+    for (const u of U.list) if (u.tranceT && u.state === ALIVE && !u.inside) once('mothwake', `${u.village}.${u.tranceT}`, u.tranceT, u.p);
     // Wasting Fever: the sick cough (as feverFx.ts shows it), and breathe out when it leaves them.
     for (const u of U.list) {
       if (u.state !== ALIVE || u.inside) continue;

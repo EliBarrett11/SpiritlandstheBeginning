@@ -1305,6 +1305,69 @@ def seaswirl(r):
     return far(add(*parts)[:n] * np.clip((d - t) / 1.5, 0, 1), r, 1.5, 3400, 0.26)
 
 
+def lull(r, d, a, b, turn, many=5):
+    """A few close voices humming with shut mouths, more breath than note, leaning from one note to the other and back."""
+    t = secs(d)
+    x = np.zeros(len(t))
+    for _ in range(many):
+        lean = 0.5 - 0.5 * np.cos(2 * np.pi * np.clip(t - r.uniform(0, 0.09), 0, None) / turn)
+        f = hz(a + (b - a) * lean ** 1.3 + r.normal(0, 0.12)) * (1 + 0.007 * np.sin(2 * np.pi * r.uniform(4, 5.4) * t + r.uniform(0, 6)))
+        ph = 2 * np.pi * np.cumsum(f * (1 + 0.004 * slow(r, d, 0.05, -1, 1)[: len(t)])) / SR + r.uniform(0, 6)
+        x += sum(np.sin(k * ph) / k ** 1.3 for k in range(1, 7)) * r.uniform(0.7, 1)
+    breath = pink(r, len(t))
+    return (band(x, 120, 620) * 0.11 + throat(r, breath, ((330, 1.35, 0.8), (900, 1.3, 0.35), (2400, 1.3, 0.12))) * 0.75) * (0.75 + 0.25 * np.sin(2 * np.pi * t / turn))
+
+
+def wingbeat(r, v=1.0):
+    """One beat of great soft wings: air pressed down, and the dust that slides off them."""
+    return add((swish(r, 0.5, 45, 420, 0.4, 1.7), 0, 1.7 * v), (swish(r, 0.4, 260, 1500, 0.45, 2.2), 0.05, 0.55 * v), (swish(r, 0.7, 3000, 9000, 0.25, 1.6), 0.2, 0.16 * v))
+
+
+def flutter(r, d, per_s):
+    """Many small wings close by."""
+    x = np.zeros(int((d + 0.3) * SR))
+    for _ in range(int(d * per_s)):
+        at, n, f = d * r.random(), r.integers(3, 9), r.uniform(700, 1900)
+        for k in range(n):
+            put(x, swish(r, r.uniform(0.022, 0.036), f, f * 2.6, 0.45, 1.5), min(d, at + k * r.uniform(0.036, 0.046)), r.uniform(0.15, 0.6) * np.sin(np.pi * (k + 1) / (n + 1)))
+    return x
+
+
+def mothsong(r):
+    # Trance Song's cast: a breath in, then a hum that sways between two notes while small wings leave her hand. (Room is left for her word.)
+    d = 2.9
+    t = secs(d)
+    n = len(t)
+    hum = lull(r, d, 53, 56, 1.15)[:n] * np.clip((t - 0.3) / 0.45, 0, 1) * np.clip((d - t) / 1.1, 0, 1)
+    rush = np.clip((np.arange(int(1.9 * SR)) / SR) / 0.5, 0, 1) * np.clip((1.9 - np.arange(int(1.9 * SR)) / SR) / 0.9, 0, 1)
+    fl = flutter(r, 1.9, 26)[: len(rush)] * rush
+    return far(add((swish(r, 0.6, 500, 3200, 0.7, 1.5), 0, 0.4), (hum, 0, 1.0), (fl, 0.5, 0.55)), r, 2.6, 3000, 0.42)
+
+
+def mothwings(r):
+    # The great moth beats its wings three times (0.35, 0.8, 1.25 s), the hum goes on beneath, a whisper takes them, and it breaks up into small wings (1.6 s on).
+    d = 4.6
+    t = secs(d)
+    n = len(t)
+    parts = [(wingbeat(r, v), at - 0.18, 1.0) for at, v in ((0.35, 0.85), (0.8, 0.95), (1.25, 1.15))]
+    parts.append((lull(r, d, 48, 51, 1.8)[:n] * np.clip(t / 0.4, 0, 1) * np.clip((d - t) / 2.2, 0, 1), 0, 0.75))
+    at = 1.35
+    while at < 2.7:  # (breathed syllables, no words)
+        m, c = r.uniform(0.12, 0.24), r.uniform(1500, 3900)
+        parts.append((swish(r, m, c * 0.55, c * 1.5, r.uniform(0.25, 0.5), 1.4), at, 0.42 * np.sin(np.pi * (at - 1.3) / 1.5)))
+        at += m * r.uniform(0.6, 0.9)
+    fl = flutter(r, 2.4, 30)
+    parts.append((fl * np.linspace(1, 0, len(fl)) ** 0.8, 1.55, 0.6))
+    return far(add(*parts), r, 2.4, 3200, 0.36)
+
+
+def mothwake(r):
+    # It lets go: small wings lift off, one breath out, a trickle of dust.
+    d = 1.8
+    fl = flutter(r, 0.9, 12)
+    return far(add((fl * np.linspace(1, 0, len(fl)), 0, 0.8), (swish(r, 0.9, 350, 2100, 0.25, 1.5), 0.1, 0.6), (swish(r, 1.1, 3000, 8000, 0.3, 1.8), 0.4, 0.14), (np.zeros(int(d * SR)), 0, 0)), r, 1.6, 3400, 0.36)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
@@ -1314,7 +1377,8 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("beadring", beadring, 2), ("guardian", guardian, 2), ("hideknock", hideknock, 4), ("heldfast", heldfast, 2), ("unweave", unweave, 2),
            ("dustblow", dustblow, 2), ("plague", plague, 2), ("cough", cough, 5), ("lastdust", lastdust, 2), ("stillpool", stillpool, 2), ("upwater", upwater, 2),
            ("windrise", windrise, 2), ("windtear", windtear, 3), ("windfall", windfall, 2),
-           ("deepcall", deepcall, 2), ("seabite", seabite, 2), ("seaswirl", seaswirl, 2))
+           ("deepcall", deepcall, 2), ("seabite", seabite, 2), ("seaswirl", seaswirl, 2),
+           ("mothsong", mothsong, 2), ("mothwings", mothwings, 2), ("mothwake", mothwake, 2))
 
 
 def level(x, struck=False):
