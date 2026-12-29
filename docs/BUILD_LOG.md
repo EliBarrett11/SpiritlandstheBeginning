@@ -16,11 +16,20 @@ Elliott: "the destruction of buildings and clarity over when buildings are being
 - **Nothing is told of blows out of your tribe's sight.**
 - **Strength:** weapons and bare hands now do 80 per cent of their damage to buildings (it was 25): `COMBAT.meleeBuildingPct`. Emberthrowers, spells and storming a home with people inside are as before.
 
-RAZE_TABLE
+Seconds from the first blow to the fall, nobody inside (before in brackets):
+
+| | Home | Tower | Warrior lodge | Spirit Circle |
+|---|---|---|---|---|
+| 10 Shieldbearers | 9 (35) | 14 (43) | 17 (64) | 29 (86) |
+| 5 Shieldbearers | 16 (62) | 23 (77) | 28 (102) | 51 (154) |
+| 10 Emberthrowers | 6 (6) | 9 (9) | 11 (11) | 27 (27) |
+| 10 Shades | 14 (34) | 25 (57) | 24 (69) | 50 (150) |
+| 10 Kin | 19 (68) | 34 (85) | 35 (137) | 75 (150) |
+| The Spiritcaller alone | 65 (195) | 97 | 109 | 218 |
 
 This changes the rules: matches saved before it can't be continued, and online both players need the new version.
 
-**Computer tribes** (from the Spirit Circle start, the same maps with the old and the new strength): Hard ahead of Easy on 6 of 6 maps with both. Won within 40 minutes: 2 now (20.8 and 27.3 minutes), 4 before (21.1, 26.9, 32.5, 34.3), so matches don't end sooner. The first building falls at the same minute as before. Early raids on a tribe that began with only its Spirit Circle (4 Shieldbearers at minute 5, 8 at minute 7, maps 1 to 4): one building lost in all eight raids together. (Measured before joining step 232.)
+**Computer tribes** (from the Spirit Circle start, the same maps with the old and the new strength): Hard ahead of Easy on 6 of 6 maps with both. Won within 40 minutes: 2 now (20.8 and 27.3 minutes), 4 before (21.1, 26.9, 32.5, 34.3), so matches don't end sooner. The first building falls at the same minute as before. Early raids on a tribe that began with only its Spirit Circle (4 Shieldbearers at minute 5, 8 at minute 7, maps 1 to 4): one building lost in all eight raids together. (Measured before joining step 232.) After joining it, from a small village on maps 1, 4, 6, 8, 9, 11 and 12: Hard wins all seven, after 25.7 minutes on average with the new strength and 26.4 with the old.
 
 TESTS_HERE
 
@@ -37,9 +46,11 @@ People sent far away could go straight over cliffs and into deep water. Four cau
 
 With no way on foot, people walk towards the place, stop where the water gets deep and stand there. Someone held up by deep water beside the way goes back onto it.
 
-**Signs over homes** (Elliott: no text above huts, a small icon or effect instead): one small glowing icon, a fire for no spirit fire in reach, a basket for no food (no Storehouse in reach, or an empty one). The words are on the card when a home is hovered or chosen, and in the news.
+**Signs over homes** (Elliott: no text above huts, a small icon or effect instead): one small, thin icon, struck through and slowly breathing, only while something is missing: a flame for no spirit fire in reach, a basket for no food (no Storehouse in reach, or an empty one). The words are on the card when a home is hovered or chosen, and in the news.
 
-**Measured:** groups of 16 sent 300 to 700 m. Maps 3 and 5 before: 16 of 128 got there and 22 drowned. Now on maps 3, 8 and 9, 176 of 192 got there, and nobody drowned on any map tried; the other 16 jam on a mountain of map 9, as before this step. On map 5 there is no safe way, and they stop. 200 people ordered at once, together or one by one: paths as fast as before (all within 7 ticks), and no more than 2,500 points a tick. Hard against Easy, 25 minutes on maps 1 and 2: Hard far ahead, losing 26 and 11 people.
+**Measured:** groups of 16 sent 300 to 700 m. Maps 3 and 5 before: 16 of 128 got there and 22 drowned. Now on maps 3, 8 and 9, 176 of 192 got there, and nobody drowned on any map tried; the other 16 jam on a mountain of map 9, as before this step. On map 5 there is no safe way, and they stop. 200 people ordered at once, together or one by one: paths as fast as before (all within 7 ticks), and no more than 2,500 points a tick. Hard against Easy: ahead on all of maps 1, 2, 4, 5 and 14, and on 1 and 4 it has won by minute 22.
+
+**Tests:** new `test/walk230.test.ts`. The first part of the full run found three tests to move: two computer matches to other maps (`match16b` map 1, `night157` map 3), and the most a heading may turn in a tick by one degree of rounding; the water test now has an enemy do the pushing.
 
 ## Step 231 (built as 220): a rainbow that belongs there (2026-12-29)
 
