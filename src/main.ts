@@ -87,7 +87,7 @@ import { foodLow } from './ui/hud';
 import { dayText, MapPanel } from './ui/mapPanel';
 import { homesInReach, homesLacking, homesState, lackingAt, personMark } from './ui/markInfo';
 import { TradeWatch } from './ui/tradeWatch';
-import { ICON_FIRE, ICON_FOOD } from './ui/icons';
+import { ICON_NO_FIRE, ICON_NO_FOOD } from './ui/icons';
 import { DisguiseUi } from './ui/disguise';
 import { StockSigns, WorldMarks, type MarkWant, type StockSign } from './ui/marks';
 import { loading } from './ui/loading';
@@ -1186,7 +1186,7 @@ async function boot(): Promise<void> {
       const lack = homesLacking(world, PLAYER_VILLAGE);
       needs = [...new Set([...lack.fire, ...lack.food])].map((b) => {
         const f = lack.fire.includes(b), s = lack.food.includes(b);
-        return { id: `b${b.id}`, dir: hutFrame(b).dir, icons: [...(f ? [ICON_FIRE] : []), ...(s ? [ICON_FOOD] : [])] };
+        return { id: `b${b.id}`, dir: hutFrame(b).dir, icons: [...(f ? [ICON_NO_FIRE] : []), ...(s ? [ICON_NO_FOOD] : [])] };
       });
     }
     for (const q of needs) signs.push({ id: `n${q.id}`, at: signPos(`n${q.id}`, q.dir, 5), food: null, wood: null, off: marks.shows(q.id), kind: 'need', icons: q.icons });

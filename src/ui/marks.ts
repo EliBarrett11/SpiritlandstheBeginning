@@ -301,7 +301,7 @@ export class StockSigns {
       if (last !== q.last) {
         q.last = last;
         q.el.className = `stock num${s.off ? ' off' : ''}${s.kind ? ` food-sign ${s.kind}` : ''}`;
-        q.el.innerHTML = `${s.food === null ? '' : `<span class="s-food">${ic(ICON_FOOD, 28)}${s.food}</span>`}${s.wood === null ? '' : `<span class="s-wood">${ic(ICON_WOOD, 28)}${s.wood}</span>`}${s.icons?.map((i) => `<i>${ic(i, 24)}</i>`).join('') ?? ''}${s.note ? `<small>${s.note}</small>` : ''}`;
+        q.el.innerHTML = `${s.food === null ? '' : `<span class="s-food">${ic(ICON_FOOD, 28)}${s.food}</span>`}${s.wood === null ? '' : `<span class="s-wood">${ic(ICON_WOOD, 28)}${s.wood}</span>`}${s.icons?.map((i) => `<i>${ic(i, 17)}</i>`).join('') ?? ''}${s.note ? `<small>${s.note}</small>` : ''}`;
       }
       const d = camera.position.distanceTo(s.at);
       // (Nothing shows through the planet.)
@@ -314,7 +314,7 @@ export class StockSigns {
       }
       if (!on) continue;
       const food = s.kind === 'near' || s.kind === 'far';
-      const k = z * Math.max(food || s.kind === 'raid' ? 0.95 : s.kind === 'need' ? 0.8 : 0.55, Math.min(1, 55 / d + 0.25)) * (s.kind === 'near' ? 1.5 : food || s.kind === 'raid' ? 1.2 : s.kind === 'trade' ? 0.9 : 1);
+      const k = z * Math.max(food || s.kind === 'raid' ? 0.95 : s.kind === 'need' ? 0.85 : 0.55, Math.min(1, 55 / d + 0.25)) * (s.kind === 'near' ? 1.5 : food || s.kind === 'raid' ? 1.2 : s.kind === 'trade' ? 0.9 : 1);
       q.el.style.transform = `translate(${(((p.x + 1) / 2) * W).toFixed(1)}px, ${(((1 - p.y) / 2) * H).toFixed(1)}px) translate(-50%, -100%) scale(${k.toFixed(3)})`;
     }
     for (const id of left) {

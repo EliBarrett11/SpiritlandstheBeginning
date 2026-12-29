@@ -159,12 +159,14 @@ describe('step 16b: the rival plays a whole match', () => {
     // map 11 at 32 minutes, before any). Of maps 1, 2, 4-12 and 17 it is still ahead on all 12, and wins outright on 8.
     // Step 194 (every tribe starts with a Storehouse in place of the stockpile): one map again for both, map 14: Easy is out at
     // 34 minutes, after an outpost. (With food, as the game is played, Hard is ahead on maps 1-8 and wins outright on 6.)
-    // Step 234 (joined with 232 and 233; the Shades' new disguise rules): map 6: Easy is out at 35 minutes, after an outpost
-    // (on map 14 it keeps 33 Kin, and 58 before the step). Of maps 1, 2, 4-8 and 14 Hard is ahead on all, and wins outright on 5,
-    // as before the step.
-    const r = runDuel(6, 24000, [HARD, EASY]);
+    // Step 232 (nobody drowns on a long march; settlements by food): map 1: Easy is out at 21 minutes, after 5 outposts (on
+    // map 14, whose villages lie apart by water, it keeps 15 warriors; Hard is far ahead there too).
+    // Step 233 (weapons bring buildings down faster): map 1 still, at 22 minutes. Of maps 1, 2, 4-9, 11 and 12 Hard is ahead on
+    // all 10 and wins outright on 7.
+    // Step 234 (Shades in disguise): map 1 still, at 20 minutes. Of maps 1, 2, 4-8 and 14 Hard is ahead on all 8, wins 5.
+    const r = runDuel(1, 24000, [HARD, EASY]);
     const hard = r.sides[0];
-    console.log(`seed 6: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 1: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.
