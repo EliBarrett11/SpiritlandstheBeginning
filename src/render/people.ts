@@ -35,7 +35,7 @@ import { OUTFITS as ALL_TRIBES, punchStrikeFrame, logRestFrame, spiritKeepsColou
 import { tumbleRig, type TumbleRig } from './tumble';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
-import { CALL_LOOK, FEVER_LOOK, GATHER_LOOK, HOST_LOOK, STEP_LOOK, VEIL_LOOK, WAR_LOOK, lookColour, lookNum } from './spellLooks';
+import { CALL_LOOK, FEVER_LOOK, GATHER_LOOK, HOST_LOOK, STEP_LOOK, VEIL_LOOK, SPEAR_LOOK, WAR_LOOK, lookColour, lookNum } from './spellLooks';
 import { ghosts } from './mistLight';
 import { STAFF_LAID, STAFF_LAY_S, staffGeometry } from './nomads';
 import { STAFF_FEATHERS } from './staff';
@@ -1642,7 +1642,22 @@ function warPaintOn(mist: N, tribe: N, cloth: N): N {
 /** How far a Mist Veil covers them (0..1). */
 const veilOf = (mist: N): N => max(float(0), mist).mul(step(mist, 1.005));
 /** Below 0, she who casts it: her own face goes into the mist behind her hand (0..-1). */
-const faceGone = (mist: N): N => max(float(0), mist.negate()).mul(smoothstep(1.4, 1.56, positionGeometry.y));
+const faceGone = (mist: N): N => max(float(0), mist.negate()).mul(step(-1.01, mist)).mul(smoothstep(1.4, 1.56, positionGeometry.y));
+/** Sky Spear: below -1.01, how strongly the lightning is in them (0..1). */
+const zapOf = (mist: N): N => max(float(0), mist.negate().sub(1.015)).min(float(1));
+/** What they wear is all but burnt out of sight by that light, so that one sees the bones of the body in it. */
+const worn = (mist: N): N => interleavedGradientNoise(screenCoordinate.xy).greaterThanEqual(zapOf(mist).mul(0.88));
+/** Their bones (0..1), seen through them: along the middle of each limb, thicker at the joints; ribs, spine, hips and skull. */
+function bonesOf(n: N): N {
+  const P = positionGeometry, ax = abs(P.x), y = P.y, mid = abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld)))), at = (v: number, w: number): N => smoothstep(w, 0, abs(y.sub(v)));
+  const joint = at(0.5, 0.075).add(at(0.09, 0.06)).add(at(0.88, 0.06)).min(1), arm = smoothstep(0.17, 0.22, ax).mul(smoothstep(0.7, 0.8, y)), knuckle = smoothstep(0.35, 0.9, sin(ax.add(y).mul(42)));
+  const limb = smoothstep(joint.mul(-0.16).add(0.86), 0.96, mid).mul(max(smoothstep(0.92, 0.86, y), arm.mul(knuckle.mul(0.35).add(0.75))));
+  const body = smoothstep(0.92, 1.0, y).mul(smoothstep(1.52, 1.46, y)).mul(arm.oneMinus());
+  const rib = smoothstep(0.1, 0.55, sin(y.sub(ax.mul(0.55)).mul(105))).mul(smoothstep(1.06, 1.12, y)).mul(smoothstep(1.44, 1.4, y)).mul(smoothstep(0.014, 0.03, ax)).mul(smoothstep(0.35, 0.7, mid));
+  const spine = smoothstep(0.022, 0.012, ax).mul(smoothstep(-0.2, 0.4, sin(y.mul(150)))), hips = smoothstep(0.075, 0.03, abs(y.sub(0.97).sub(ax.mul(0.35)))).mul(smoothstep(0.17, 0.1, ax)), girdle = smoothstep(0.022, 0.01, abs(y.sub(1.45).add(ax.mul(0.12))));
+  const skull = smoothstep(1.5, 1.53, y).mul(smoothstep(0.45, 0.75, mid)), eye = smoothstep(0.024, 0.017, vec2(ax.sub(0.034), y.sub(1.645)).length()), nose = smoothstep(0.014, 0.008, vec2(ax, y.sub(1.6).mul(0.7)).length()), teeth = smoothstep(0.02, 0.014, abs(y.sub(1.552))).mul(smoothstep(0.1, -0.3, sin(P.x.mul(420))));
+  return max(limb, max(max(rib, max(spine, max(hips, girdle))).mul(body), skull.mul(max(eye, max(nose, teeth)).mul(step(0, P.z)).oneMinus()))).min(1);
+}
 /** Step 159: someone under a Mist Veil: their colours wash out into the mist, most at the edges of the body. */
 /** war: War Fever's paint (warPaintOn), dark under its own light; it stays as ash when it has cooled, and flakes off. */
 function veiled(col: N, mist: N, n: N | null, war: N | null = null): N {
@@ -1654,6 +1669,8 @@ function veiled(col: N, mist: N, n: N | null, war: N | null = null): N {
   // (Step 178: over 5, someone with the Wasting Fever: their colour drains to a sallow green.)
   const pale = lookColour(FEVER_LOOK.bodyColour);
   col = mix(col, vec3(pale.r, pale.g, pale.b).mul(dot(col, vec3(0.3, 0.59, 0.11)).mul(lookNum(FEVER_LOOK, 'bodyGain')).add(lookNum(FEVER_LOOK, 'bodyLift'))), sickly(mist).mul(lookNum(FEVER_LOOK, 'body')));
+  // (Sky Spear's lightning in them: the flesh goes dark, so that the bones stand out.)
+  col = mix(col, vec3(0.02, 0.012, 0.055), zapOf(mist).mul(0.93));
   const c = lookColour(VEIL_LOOK.ghostColour);
   const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.4)) : float(0.4);
   // The mist climbs them from the feet up; under it their colours drain to silver, and mist drifts slowly inside them.
@@ -1697,6 +1714,7 @@ function mistEdge(mist: N, rim: N): N {
 function fevered(mist: N, n: N | null, war: N | null = null): N {
   const c = lookColour(WAR_LOOK.bodyColour), W = warOf(mist), k = W.drawn.mul(W.cool.oneMinus()), s = max(float(0), mist.sub(2.005)).min(float(1)).mul(step(mist, 3.005)), ember = step(float(4.004), mist), g = max(float(0), mist.sub(3.005).sub(ember)).min(float(1)).mul(step(mist, 5.005)), sk = lookColour(FEVER_LOOK.rimColour), l = lookColour(STEP_LOOK.lightColour), w = lookColour(STEP_LOOK.coreColour), l2 = lookColour(GATHER_LOOK.bodyColour), w2 = lookColour(GATHER_LOOK.coreColour), h = lookColour(HOST_LOOK.rimColour);
   const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.7)) : float(0.35);
+  const zg = lookColour(SPEAR_LOOK.glowColour), zc = lookColour(SPEAR_LOOK.coreColour);
   const beat = warBeat.mul(0.75).add(0.45), hot = lookColour(WAR_LOOK.paintColour), low = lookColour(WAR_LOOK.deepColour);
   return vec3(c.r, c.g, c.b).mul(k).mul(beat).mul(pow(rim, float(1.9)).mul(lookNum(WAR_LOOK, 'bodyRim')).add(lookNum(WAR_LOOK, 'body'))).mul(warLight)
     .add(war ? mix(vec3(hot.r, hot.g, hot.b), vec3(low.r, low.g, low.b), W.cool.mul(1.4).min(1)).mul(war.x.mul(beat).mul(W.cool.oneMinus()).mul(lookNum(WAR_LOOK, 'paint')).add(war.y.mul(lookNum(WAR_LOOK, 'paint') * 1.6))).mul(warLight.mul(0.6).add(0.4)) : vec3(0))
@@ -1705,6 +1723,7 @@ function fevered(mist: N, n: N | null, war: N | null = null): N {
     .add(mix(vec3(l.r, l.g, l.b), vec3(l2.r, l2.g, l2.b), ember).mul(lookNum(STEP_LOOK, 'body')).add(mix(vec3(w.r, w.g, w.b), vec3(w2.r, w2.g, w2.b), ember).mul(rim).mul(lookNum(STEP_LOOK, 'bodyRim'))).mul(g))
     // (step 178: the sick: a slow, unwell green at their edges, swelling and sinking like a shallow breath.)
     .add(vec3(sk.r, sk.g, sk.b).mul(sickly(mist)).mul(sin(time.mul(2.6)).mul(0.3).add(0.7)).mul(pow(rim, float(1.4)).mul(lookNum(FEVER_LOOK, 'bodyRim')).add(lookNum(FEVER_LOOK, 'bodyGlow'))))
+    .add(n ? mix(vec3(zg.r, zg.g, zg.b).mul(pow(rim, float(2.2)).mul(0.5).add(0.05)), vec3(zc.r, zc.g, zc.b).mul(lookNum(SPEAR_LOOK, 'bones')), bonesOf(n)).mul(zapOf(mist)) : vec3(zg.r, zg.g, zg.b).mul(zapOf(mist)))
     .add(n ? calledSigns(mist, rim) : vec3(0)).add(n ? mistEdge(mist, rim) : vec3(0));
 }
 /** Dithered fade: f < 1.5 draws where noise < f; f >= 2 is the other half of a cross-fade (noise >= f - 2). */
@@ -1956,7 +1975,7 @@ export class PeopleView {
     m.colorNode = wetColour(col, 0.22);
     if (A.glow) m.emissiveNode = this.embers(gar.rgb, fixedArray(A.glow, 'float').element(int(cell)).mul(step(3.5, pid)), sk.tint);
     m.roughnessNode = wetRough(mix(float(0.62), float(0.88), step(2.5, pid)), 0.42);
-    m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
+    m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(worn(sk.veil)).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
     m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm, war);
     m.emissiveNode = A.glow ? (m.emissiveNode as N).add(fevered(sk.veil, sk.nrm, war)) : fevered(sk.veil, sk.nrm, war);
     ghostly(m, sk.veil, sk.nrm);
@@ -1974,7 +1993,7 @@ export class PeopleView {
     m.mrtNode = outlineMask(sk.hl);
     const war = warPaintOn(sk.veil, sk.tribe, float(1));
     const u = uv();
-    const keepF = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm));
+    const keepF = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(worn(sk.veil));
     {
       // Garments: one atlas per outfit (cell per material); derivatives from the unwrapped UV (no seams at the wrap).
       const pid = varying(attribute('part', 'float'), 'vPartN');
@@ -2041,7 +2060,7 @@ export class PeopleView {
     }
     // Skin that lies well under the close-up clothes is not drawn (it can never poke through them).
     const hide = orm.b;
-    m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(hide.greaterThan(0.5).or(isBody.lessThan(0.5)));
+    m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(hide.greaterThan(0.5).or(isBody.lessThan(0.5)).or(zapOf(sk.veil).greaterThan(0.12)));
     ghostly(m, sk.veil, sk.nrm);
     m.name = `people-near-${w}${kind === 'kin' ? '' : '-' + kind}${spiritTribe >= 0 ? '-spirit' + spiritTribe : ''}-skin`;
     return m;
@@ -2065,7 +2084,7 @@ export class PeopleView {
     const dark = hairShade(vec3(0.012, 0.008, 0.005), sk.hair), tip = hairShade(vec3(0.04, 0.026, 0.016), sk.hair);
     m.colorNode = veiled(mix(mix(dark, tip, t.r), dark, solid), sk.veil, sk.nrm);
     m.roughnessNode = float(0.82);
-    m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(smoothstep(0.04, 0.45, t.a).max(solid).greaterThan(0.3));
+    m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(worn(sk.veil)).and(smoothstep(0.04, 0.45, t.a).max(solid).greaterThan(0.3));
     m.alphaToCoverage = true;
     ghostly(m, sk.veil, sk.nrm);
     m.name = `people-near-${w}-hair`;

@@ -975,6 +975,8 @@ export class KinView {
   readonly called = new Map<number, number>();
   /** Step 164: people with War Fever, and how far its paint is drawn and cooled (warRun.ts paintAt). */
   readonly fevered = new Map<number, number>();
+  /** Those with Sky Spear's lightning in them, and how strongly their bones show (0..1). */
+  readonly zapped = new Map<number, number>();
   /** Step 170: in a Night Drake's jaws (id -> where their feet are, how they lie, how much of them is left 1..0). */
   readonly held = new Map<number, { p: THREE.Vector3; q: THREE.Quaternion; k: number }>();
   /** Step 166: on a Spirit Step (id -> how much they are light, and are there at all, 0..1). */
@@ -3360,7 +3362,7 @@ export class KinView {
       slot, id: p.id, sex, outfit: outfitOf(p.drawRole), feet: p.feet, q, scale, tribe: p.drawTribe,
       tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33) + (p.drawRole === ROLE_WANDERER ? GREY_HAIR : 0),
       seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), (body ? (p.windFly && p.ust === FLYING ? 9 : 3.5) : 1.4) * scale)),
-      near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: this.called.has(p.id) ? this.called.get(p.id)! : (this.stepping.get(p.id)?.light ?? 0) > 0 ? steppingVeil(this.stepping.get(p.id)!) : this.shades.get(p.id)?.own && p.veilW <= 0 ? 3 : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : p.sickW > 0.01 ? 5 + p.sickW : 0,
+      near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: this.zapped.has(p.id) ? -1.02 - this.zapped.get(p.id)! : this.called.has(p.id) ? this.called.get(p.id)! : (this.stepping.get(p.id)?.light ?? 0) > 0 ? steppingVeil(this.stepping.get(p.id)!) : this.shades.get(p.id)?.own && p.veilW <= 0 ? 3 : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : p.sickW > 0.01 ? 5 + p.sickW : 0,
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w, frame1: a1, frac: fa, frameB1: b1, fracB: fb, drop: p.slope.drop,
       body, carry: p.carryVis && !body, basket: p.basket, workProp: p.act !== DO_GATHER && !body, dust, blade: p.blade && (p.ust !== ALIVE || !!p.gu || !!p.tumble), flame: p.drawRole === ROLE_EMBER ? p.fire * (this.stepping.get(p.id)?.there ?? 1) : 0, distance: d,
       torch: this.torchOf(p),

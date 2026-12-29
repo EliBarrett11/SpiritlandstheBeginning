@@ -36,6 +36,8 @@ export const EFFECTS = {
   // The player's own hand, and news.
   click: e(2, -16, 0, 0.04, 2), pick: e(2, -9, 0, 0.08, 1), order: e(2, -7, 0, 0.1, 1), place: e(1, -5, 0, 0.1, 1),
   good: e(1, -6, 0, 2, 1), note: e(1, -6, 0, 2, 1), warn: e(2, -2, 0, 5, 1), omen: e(1, -1, 0, 5, 1), won: e(1, 0, 0, 5, 1), lost: e(1, -2, 0, 5, 1),
+  // Sky Spear's cast.
+  skycall: e(2, 0, 240, 0.4, 2),
 } satisfies Record<string, Effect>;
 export type EffectName = keyof typeof EFFECTS;
 export const EFFECT_NAMES = Object.keys(EFFECTS) as EffectName[];

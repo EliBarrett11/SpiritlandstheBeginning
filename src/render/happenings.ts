@@ -7,7 +7,7 @@ import type { World } from '../sim';
 import { DESTROYED, PROGRESS_FULL, type Building } from '../sim/buildings';
 import { pointIndex } from '../sim/cube';
 import { ECONOMY } from '../sim/economy';
-import { LAND, SPELL_BIND, SPELL_BRIDGE, SPELL_CALL, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_STEP, SPELL_SUN, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_SWARM, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELLS } from '../sim/spells';
+import { LAND, SPELL_BIND, SPELL_BRIDGE, SPELL_CALL, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_SPEAR, SPELL_STEP, SPELL_SUN, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_SWARM, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELLS } from '../sim/spells';
 import { ALIVE, CALLER, DEAD, DO_BUILD, DO_CHOP, DO_HUNT, DO_LEVEL, DOWN, DROWNED, FLYING, ROLE_SHADE, ROLE_SHIELD, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
 import type { EffectName } from '../ui/effects';
@@ -91,7 +91,7 @@ export class Happenings {
       // (The great spells are everyone's: the whole world hears them.)
       if (what) tell(what, p.at, what === 'great' || this.seesAt(p.at));
     }
-    if (u.castTick >= 0) { tell(u.spell === SPELL_VEIL ? 'whisper' : u.spell === SPELL_SWARM ? 'stir' : u.spell === SPELL_FEVER ? 'warbeat' : 'call', u.p, this.seesUnit(u)); p.at = [...u.castAt]; p.spell = u.spell; }
+    if (u.castTick >= 0) { tell(u.spell === SPELL_VEIL ? 'whisper' : u.spell === SPELL_SWARM ? 'stir' : u.spell === SPELL_FEVER ? 'warbeat' : u.spell === SPELL_SPEAR ? 'skycall' : 'call', u.p, this.seesUnit(u)); p.at = [...u.castAt]; p.spell = u.spell; }
     p.cast = u.castTick;
   }
 

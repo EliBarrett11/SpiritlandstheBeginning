@@ -677,15 +677,49 @@ def bolt(r):
     return far(add((x, 0, 1), (tick(r, 1200, 7000, 0.05), 0, 0.8), (swish(r, 0.7, 400, 4000, 0.2), 0, 0.8)), r, 1.3, 4000, 0.4)
 
 
+def crackle(r, d, dense, lo=1800, hi=9500):
+    """Lightning running: dry snaps in bursts. dense: snaps a second at a share of the way through."""
+    x, at = np.zeros(int((d + 0.1) * SR)), 0.0
+    while at < d:
+        put(x, tick(r, lo, hi, r.uniform(0.0015, 0.007), 0.06), at, r.uniform(0.15, 1) ** 1.6)
+        at += r.exponential(1 / max(4, dense(at / d))) * (r.uniform(0.2, 1) if r.random() < 0.8 else 3)
+    return x
+
+
+def skycall(r):
+    # Her cast, 0.6 s: lightning climbs the staff, thicker and thicker, the air drawn in; it stops dead just before the strike.
+    d = 0.53
+    t = secs(d)
+    u = t / d
+    buzz = np.sign(np.sin(2 * np.pi * 50 * t)) * band(white(r, len(t)), 700, 4500)
+    x = add((crackle(r, d, lambda q: 25 + 330 * q ** 2) * np.pad(0.35 + 0.65 * u, (0, int((d + 0.1) * SR) - len(t)), constant_values=1), 0, 1), (buzz * u ** 2, 0, 0.3), (band(pink(r, len(t)), 60, 900) * u ** 1.5, 0, 1.5))
+    x = x[: len(t)] * np.minimum(1, (d - t) / 0.012)
+    return np.concatenate([x, np.zeros(int(0.06 * SR))])
+
+
 def spear(r):
-    x = np.zeros(int(3.2 * SR))
+    # The strike: a whip-crack that splits the air, the ground's blow, arcs leaping on, then thunder rolling off over the hills.
+    d = 7.0
+    t = secs(d)
+    n = len(t)
+    x = np.zeros(n)
     at = 0.0
-    for _ in range(9):  # the crack is many cracks
-        put(x, tick(r, 900, 9000, r.uniform(0.008, 0.03)), at, r.uniform(0.5, 1.4))
-        at += r.uniform(0.004, 0.035)
-    t = secs(3.0)
-    put(x, band(pink(r, len(t)), 30, 400) * np.exp(-t / 0.8) * (0.5 + 0.5 * slow(r, 3.0, 0.16, 0, 1)[: len(t)]), 0.03, 1.6)
-    return far(x, r, 2.4, 2000, 0.35)
+    for k in range(4):  # (Each stroke of the bolt cracks.)
+        for _ in range(7):
+            put(x, tick(r, 1100, 11000, r.uniform(0.004, 0.02), 0.2), at + r.uniform(0, 0.022), r.uniform(0.6, 1.5) * (1 if k == 0 else 0.5))
+        at += 0.085
+    put(x, band(white(r, SR), 300, 5000) * np.exp(-secs(1.0) / 0.07), 0, 1.3)
+    put(x, thud(r, 44, 0.3), 0.004, 2.3)
+    put(x, crackle(r, 1.0, lambda q: 160 * (1 - q) + 8), 0.12, 0.55)
+    # It comes back from one hill after another, lower each time.
+    roll = np.zeros(n)
+    for k in range(13):
+        s, long = 0.12 + 0.3 * k + r.uniform(-0.1, 0.16), r.uniform(0.35, 0.95)
+        m = secs(2.2)
+        low = band(pink(r, len(m)), 26, max(110, 700 * 0.8 ** k))
+        put(roll, low * np.minimum(1, m / r.uniform(0.02, 0.2)) * np.exp(-m / long), s, r.uniform(0.55, 1.15) * 0.86 ** k)
+    x += roll * 2.1
+    return far(x * np.minimum(1, (d - t) / 1.6), r, 2.8, 2600, 0.34, 0.3)
 
 
 def star(r):
@@ -966,7 +1000,7 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
            ("roar", roar, 2), ("great", great, 1), ("swayed", swayed, 1), ("click", click, 2), ("pick", pick, 2), ("order", order, 2), ("place", place, 1), ("good", good, 1), ("note", note_, 1), ("warn", warn, 2),
-           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("settle", settle, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
+           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("skycall", skycall, 2), ("settle", settle, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
            ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2), ("warbeat", warbeat, 2), ("warroar", warroar, 2), ("wardrum", wardrum, 2), ("warlast", warlast, 1), ("strike", strike, 3))
 
 

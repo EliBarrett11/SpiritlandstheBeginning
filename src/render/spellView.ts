@@ -12,7 +12,8 @@
  * All effects are CPU particles in the existing fire and spirit systems (no new draw calls but the ground map).
  */
 import { BoltFx, type BoltCast, type BoltNow } from './boltFx';
-import { SpearFx, type SpearCast } from './spearFx';
+import { SpearFx, type SpearCast, type SpearHit, type Struck } from './spearFx';
+import { ZAP_S, zapAt } from './spearRun';
 import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
 import { type CallCast, CallFx, type CallOrb, type Called } from './callFx';
 import { WindFx, type WindNow } from './windFx';
@@ -498,6 +499,33 @@ export class SpellView {
    *  timings follow it, so the workshop's Slow slows the strike and the landing too. */
   fxRate = 1;
   private spearSeen = 0;
+  /** Whom a Sky Spear's lightning went into, and when it did (tick; each jump a little later). */
+  private readonly zaps = new Map<number, number>();
+  private zapNow = 0;
+  /** How strongly the bones of those struck show now (main hands it to the people). */
+  zapped(out: Map<number, number>): void {
+    out.clear();
+    for (const [id, from] of this.zaps) { const k = zapAt((this.zapNow - from) / 10); if (k > 0) out.set(id, k); if (this.zapNow - from > ZAP_S * 10) this.zaps.delete(id); }
+  }
+  private spearStrike(at: readonly number[], chain: readonly (readonly number[])[], tick: number): void {
+    const W = this.d.world, U = W.units, near = (p: readonly number[], cm: number): Unit | null => {
+      let best: Unit | null = null, bd = ((cm * SPHERE_UNITS) / (R * 100)) ** 2;
+      for (const u of U.list) { if (u.inside || u.castTick >= 0) continue; const d = (u.p[0] - p[0]) ** 2 + (u.p[1] - p[1]) ** 2 + (u.p[2] - p[2]) ** 2; if (d < bd) { bd = d; best = u; } }
+      return best;
+    };
+    const who = (u: Unit | null): Struck => () => (u && U.byId(u.id) ? this.dirAt(u.p, new THREE.Vector3()) : null);
+    // (The rules strike someone where they stand: whoever is there now is the one.)
+    const main = near(at, 40), jumps = chain.map((c) => ({ c, u: near(c, 40) }));
+    if (main) this.zaps.set(main.id, tick);
+    jumps.forEach((j, k) => { if (j.u) this.zaps.set(j.u.id, tick + 0.5 * (k + 1)); });
+    let hit: SpearHit = main ? 'person' : 'ground';
+    const close = (p: readonly number[], cm: number): boolean => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) < (cm * SPHERE_UNITS) / (R * 100);
+    if (!main) {
+      if (this.d.world.buildings.list.some((b) => close(U.info(b).c, 30))) hit = 'building';
+      else if (U.woods.active.some((k) => U.woods.uprooted[k] === 2 && close(U.woods.pos(k), 30))) hit = 'tree';
+    }
+    this.spear.strike(this.dirAt(at, new THREE.Vector3()), hit, main ? who(main) : null, jumps.map((j) => ({ at: this.dirAt(j.c, new THREE.Vector3()), who: who(j.u) })));
+  }
   /** Ember Rain's look (src/render/emberFx.ts; drawn inside bolts.group). */
   readonly embers: EmberFx;
   /** Whirlwind's look (src/render/windFx.ts; drawn inside bolts.group). */
@@ -576,19 +604,20 @@ export class SpellView {
       if (palm) throws.push({ id: u.id, palm, to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_BOLT].castTicks)) });
     }
     this.bolts.update(dt * this.fxRate, this.d.camera, now, fireSrc, throws);
-    // Sky Spear: a storm knot over each cast (with her staff tip for the arc), a strike for each new one the rules made.
+    // Sky Spear: the storm over each cast (with her hand and staff for the lightning up it), a strike for each new one the rules made.
+    this.zapNow = tick + alpha;
     const casts: SpearCast[] = [];
     for (const u of U.list) {
       if (u.order !== ORDER_CAST || u.spell !== SPELL_SPEAR || u.castTick < 0) continue;
-      const k = Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_SPEAR].castTicks));
-      casts.push({ key: u.id * 100000 + u.castTick, at: this.dirAt(u.castAt, new THREE.Vector3()), k, staff: this.d.callers.crystalOf(u.id) });
+      const left = Math.max(0, SPELLS[SPELL_SPEAR].castTicks - (tick + alpha - u.castTick)) / 10;
+      casts.push({ key: u.id * 100000 + u.castTick, at: this.dirAt(u.castAt, new THREE.Vector3()), left, feet: this.dirAt(u.p, new THREE.Vector3()), palm: this.d.callers.boltHand(u.id), staff: this.d.callers.crystalOf(u.id) });
     }
     for (const sp of U.spells.spears) {
       if (sp.id <= this.spearSeen) continue;
       this.spearSeen = sp.id;
-      this.spear.strike(this.dirAt(sp.at, new THREE.Vector3()), sp.chain.map((c) => this.dirAt(c, new THREE.Vector3())));
+      this.spearStrike(sp.at, sp.chain, tick);
     }
-    this.spear.update(dt * this.fxRate, this.d.camera, casts, fireSrc, dt);
+    this.spear.update(dt * this.fxRate, this.d.camera, casts, fireSrc);
     // Ember Rain: the sky over each cast, the storms the rules have going, their big clumps, people on fire.
     const eCasts: EmberCast[] = [];
     const burning: THREE.Vector3[] = [];
@@ -750,6 +779,7 @@ export class SpellView {
       this.warHitSeen = tick;
       this.war.update(dt * this.fxRate, this.d.camera, wCasts, wLands, ones, hits, fireSrc);
       if (this.war.blasts.length) this.bolts.others = [...this.war.blasts, ...this.bolts.others];
+      if (this.spear.blasts.length) this.bolts.others = [...this.bolts.others, ...this.spear.blasts];
     }
     // Shadow Host (step 165): the pool of dark and the threads to it, the warriors rising, and any phantom's end.
     {

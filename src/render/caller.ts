@@ -683,7 +683,7 @@ export class CallerView implements Fighters {
   /** Her free hand while she casts a Spirit Bolt (where the bolts leave from), or null. */
   boltHand(id: number): THREE.Vector3 | null {
     const c = this.callers.get(id);
-    return c && boltCast(c) ? c.palm : null;
+    return c && (boltCast(c) || spearCast(c)) ? c.palm : null;
   }
 
   /** The foot of her staff while she casts Level Ground (its light runs from the stone to there), or null. */
@@ -1078,6 +1078,8 @@ export class CallerView implements Fighters {
       else if (a.name === 'appear') lift = 1 - smooth(0.3, 2.0, a.t);
       // Whirlwind: her hair, panels and feathers flare out as she spins.
       if (windCast(c)) lift = Math.max(lift, 1.3 * smooth(WIND_SPIN[0], WIND_SPIN[0] + 0.15, a.t) * (1 - smooth(WIND_SPIN[1], WIND_SPIN[1] + 0.3, a.t)));
+      // Sky Spear: her cloak and feathers lift and stand out as the lightning goes up through her.
+      if (spearCast(c)) lift = Math.max(lift, 1.7 * smooth(0.08, 0.35, a.t) * (1 - smooth(SPEAR_CUE + 0.15, SPEAR_CUE + 0.6, a.t)));
     }
     c.lift += (lift - c.lift) * Math.min(1, dt * 6);
   }

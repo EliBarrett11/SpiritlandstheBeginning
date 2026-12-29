@@ -65,47 +65,57 @@ export const BOLT_LOOK: LookValues = {
  *  over the ground and jump to people near, and a star-shaped burn scar glows and fades (src/render/spearFx.ts). */
 export const SPEAR_LOOK: LookValues = {
   // Colours.
-  coreColour: '#f6f0ff', // white-hot core of the bolt
-  glowColour: '#a98bff', // violet glow round it, arcs, sparks
-  deepColour: '#5a3cff', // the glow's outer edge, the knot's inner flicker
-  emberColour: '#b03c00', // the scar's glowing veins (dark and full, or the sunlit picture turns it pink)
-  // Cast: the storm knot over the target.
-  knotHeight: 14, // m above the target
-  knotRadius: 3.2, // m
-  knotSmoke: 70, // puffs a second
-  knotSpin: 1.6, // turns a second (at the rim)
-  knotFlicker: 9, // inner flickers a second
-  staffArc: 1, // arc from her staff tip to the knot (0 = none)
-  tattooFlare: 1.6, // her staff bead flares (her tattoos can't glow yet: see the step 27b log)
-  // Strike.
-  flickers: 3, // strokes, a new shape each
-  strikeTime: 0.26, // s the strokes last
-  mainWidth: 1.6, // m glow width at the top
-  coreWidth: 0.26, // m white core at the top
-  taper: 0.45, // width at the ground as a share of the top
-  jag: 0.16, // how jagged (share of length)
-  forks: 3, // branches near the ground
-  forkLength: 4.5, // m
-  boltGlow: 3,
-  screenFlash: 0.55, // white over the whole screen (near)
-  light: 220, // the flash's light on the land
-  lightRange: 60, // m
-  // Impact.
-  ballSize: 2.2, // m blinding ball
-  ballGlow: 10,
-  dustRing: 36, // dust puffs thrown out in a ring
-  dustSpeed: 9, // m/s
-  sparks: 140,
-  sparkSpeed: 11, // m/s
-  groundArcs: 6, // arcs crawling over the ground
-  groundArcLength: 4, // m
-  arcTime: 0.6, // s ground and chain arcs crackle
-  twitchTime: 1.5, // s the chained twitch and spark
-  smokeTime: 3, // s the one struck smokes
-  scarSize: 4.5, // m across
-  scarTime: 20, // s the scar fades over
-  scarVeins: 1.6, // vein glow at first
-  shake: 0.28, // m, sharp and short
+  coreColour: '#f4f0ff', // white-hot
+  glowColour: '#a488ff', // violet glow: arcs, sparks, flashes in the cloud
+  deepColour: '#4a2ce0', // its outer edge
+  stormDark: '#08080f', // the cloud where no light reaches
+  stormLight: '#5a5b64', // and where the sky lights it
+  flashDeep: '#34324e', // the flashes where the cloud is thick
+  emberLow: '#3a0500', // the scar as it cools, from cold to hot
+  emberMid: '#a83000',
+  emberTop: '#dc7c00',
+  glassColour: '#c9d4e6', // earth melted to glass
+  sparkColour: '#ffb84a',
+  soilColour: '#2c1f14', dustColour: '#6b5a45', grassColour: '#4d5a22', woodColour: '#5a3a1e', strawColour: '#a5823f',
+  // Her cast.
+  tattooFlare: 1.6, // her staff bead flares
+  stones: 22, // stones and tufts that float up round her
+  // The storm, its arm, the spear.
+  stormFlash: 0.9, // light of the flashes inside the cloud
+  stormShade: 0.8, // how dark the land under it goes
+  cloudLight: 34, // the flashes' light on the land
+  armVeins: 2.2,
+  handLight: 0.9, // the spear's light on the hand and arm
+  spearGlow: 5,
+  spearLight: 60,
+  // The strike.
+  blink: 0.4, // dark over the screen just before
+  screenFlash: 0.42, // white over the screen (near)
+  flickers: 4, // strokes, a new shape each
+  mainWidth: 0.95, // m
+  forks: 9, // branches off the great channel
+  forkLength: 4, // m
+  boltGlow: 2,
+  light: 420, // its light on the land
+  lightRange: 48, // m
+  ballGlow: 3.5,
+  sparks: 150,
+  sparkSpeed: 10, // m/s
+  bend: 0.5, // m the front bends the picture
+  shake: 0.3, // m, sharp and short
+  // The arcs over the ground and from one to the next.
+  groundArcs: 8,
+  groundArcLength: 5, // m
+  arcTime: 1.05, // s
+  jumpGlow: 1.15,
+  bones: 2.6, // how bright their bones show
+  smokeTime: 4, // s the one struck smokes
+  // What is left.
+  scarTime: 22, // s
+  scarEmber: 1.5,
+  scarFresh: 3,
+  roofTime: 40, // s a roof stays torn open (or until the building falls)
+  stumpTime: 16, // s a split tree's stump stands
 };
 
 /** Ember Rain (coordinator's design, approved by Elliott 2026-12-17): she whirls her staff overhead and slams it down;

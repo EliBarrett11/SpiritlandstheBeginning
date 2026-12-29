@@ -200,6 +200,8 @@ export class FireShadow {
   index = -1;
   /** Per-frame flag for the budget overlay. */
   on = false;
+  /** A flash that has the light to itself while it lasts (Sky Spear's strike): its shadows reach over the whole hillside. */
+  flash: FireSource | null = null;
 
   constructor(mapSize = 512, readonly reach = 55) {
     const l = this.light;
@@ -221,6 +223,17 @@ export class FireShadow {
    * 1 - weight. t: time (s) for the flicker.
    */
   update(target: THREE.Vector3, sources: FireSource[], fires: readonly number[], t: number): void {
+    if (this.flash) {
+      const s = this.flash, l = this.light, peak = Math.max(s.r, s.g, s.b, 1e-6);
+      this.weight = 0;
+      this.index = -1;
+      this.on = l.shadow.autoUpdate = true;
+      l.color.setRGB(s.r / peak, s.g / peak, s.b / peak);
+      l.intensity = peak;
+      l.distance = l.shadow.camera.far = s.range;
+      l.position.set(s.x, s.y, s.z);
+      return;
+    }
     let best = -1, bd = Infinity;
     for (const k of fires) {
       const s = sources[k];

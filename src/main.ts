@@ -1598,6 +1598,7 @@ async function boot(): Promise<void> {
     tribes: dressed,
     camera: cam.camera,
   });
+  spellView.spear.roofTop = (at) => huts.roofTop(at);
   scene.add(spellView.bolts.group);
   budget.register('Spells', 0.6);
   budget.register('Spirit console', 0.15);
@@ -3544,6 +3545,7 @@ async function boot(): Promise<void> {
       for (const id of kin.veiled.keys()) if (!spellView.veiledFrom.has(id)) kin.veiled.delete(id);
       kin.called.clear();
       for (const [id, g] of spellView.call.glow) kin.called.set(id, g);
+      spellView.zapped(kin.zapped);
       kin.fevered.clear();
       for (const u of world.units.list) if (u.feverT > world.tick) kin.fevered.set(u.id, spellView.feverPaint(u.id, u.feverT, world.tick + alpha));
       kin.shades.clear();
@@ -3983,6 +3985,9 @@ async function boot(): Promise<void> {
         trees.growWild(now / 1000);
       });
       // Measured from the camera itself: close views get the shadow, the mid zoom (70 m up) does not need it.
+      const strikeSun = spellView.spear.sun;
+      fireShadow.flash = fireOn.shadow ? strikeSun : null;
+      if (strikeSun && !fireOn.shadow) fireSrc.push(strikeSun);
       if (fireOn.shadow) fireShadow.update(cam.camera.position, fireSrc, fireIdx, now / 1000);
       else {
         fireShadow.light.intensity = 0;
@@ -4073,7 +4078,10 @@ async function boot(): Promise<void> {
     const fl = spellView.spear.flash;
     if (fl !== flashShown) {
       flashShown = fl;
-      flashEl.style.opacity = fl > 0.005 ? fl.toFixed(3) : '0';
+      // (Below 0: a blink of darkness.)
+      flashEl.style.background = fl < 0 ? '#04030c' : '#f4f0ff';
+      flashEl.style.mixBlendMode = fl < 0 ? 'normal' : 'screen';
+      flashEl.style.opacity = Math.abs(fl) > 0.005 ? Math.abs(fl).toFixed(3) : '0';
     }
     let shakeOff = shakeAmp > 0.004 ? new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shakeAmp * 2) : null;
     if (quakeShake > 0.004) {
