@@ -14,7 +14,7 @@ import { HEAD_RULES, prayerNeed, prayerSeconds, type WatcherHead } from '../sim/
 import { isGreat, MANA, Spells, SPELLS } from '../sim/spells';
 import { ALIVE, CALLER, DEAD, DO_PRAY, DROWNED, EVE_INSIDE, KIN, ORDER_ACT, ORDER_CHOP, unitsFromCm, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
-import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
+import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CALLER, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
 import { buildingInfo, unitInfo } from './inspect';
 import { spellGlyph } from './spellBar';
 import type { MarkAction, MarkSpec } from './marks';
@@ -256,6 +256,19 @@ const PRAY_ACTIONS: MarkAction[] = [
   { id: 'pray-1', label: 'One fewer', face: ICON_STOP, tip: 'One Kin goes back to village life' },
 ];
 
+/** Step 240 (Elliott): a ring for each kind a Watch Tower can call; the ring of whoever is up chooses that one. */
+function towerActions(U: World['units'], b: Building, up: Unit | undefined, coming: Unit | undefined): MarkAction[] {
+  const rings: MarkAction[] = [1, 2, 3, 4, 0].map((role) => {
+    const name = role ? ROLE_ONE[role] : 'Spiritcaller', id = `tower${role}`, face = role ? ROLE_ICONS[role] : ICON_CALLER, one = role ? `The nearest ${name}` : 'Your Spiritcaller';
+    if (up && U.towerKind(up) === role) return { id, face, label: 'Choose', on: true, tip: `${role ? `The ${name}` : 'Your Spiritcaller'} up here is chosen, to be given orders` };
+    if (coming && U.towerKind(coming) === role) return { id, face, label: name, off: true, tip: 'On the way here' };
+    const none = !U.towerAble(b, role).length;
+    return { id, face, label: name, off: none, tip: none ? (role ? `No ${name} is free to come` : 'Your Spiritcaller is not free to come') : `${one} comes to keep watch${up ? '; whoever is up stays until then' : ''}` };
+  });
+  if (up || coming) rings.push({ id: 'towerout', label: up ? 'Come down' : 'Call back', face: ICON_STOP, tip: up ? 'The tower is left empty; whoever was up stands at its foot' : 'Whoever is on the way stops' });
+  return rings;
+}
+
 /** What floats over a building of the player's own. */
 export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWatch): MarkSpec {
   const U = w.units;
@@ -267,10 +280,12 @@ export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWa
   const work = workLine(w, b);
   const spec: MarkSpec = { title: BUILDING_TYPE_NAMES[b.type] ?? 'Building', foot: work.text, tone: work.text ? (work.short ? 'bad' : 'warn') : undefined };
   if (b.type === TOWER) {
-    const up = U.list.find((u) => u.onTower && u.tower === b.id);
-    spec.left = { icon: up ? ROLE_ICONS[up.role] ?? ICON_KIN : ICON_KIN, v: up ? '1 of 1' : '0 of 1', l: 'on guard' };
+    const folk = U.towerFolk(b.id), up = folk.find((u) => u.onTower), coming = folk.find((u) => !u.onTower);
+    const named = (u: Unit): string => (u.type === CALLER ? 'Your Spiritcaller' : `${u.role === 2 ? 'An' : 'A'} ${ROLE_ONE[u.role] ?? 'warrior'}`);
+    spec.left = { icon: up ? (up.type === CALLER ? ICON_CALLER : ROLE_ICONS[up.role] ?? ICON_KIN) : ICON_KIN, v: up ? '1 of 1' : '0 of 1', l: 'on guard' };
     spec.right = { icon: ICON_LOOKOUT, v: '45 m', l: 'sight' };
-    spec.foot ||= up ? `${up.type === CALLER ? 'Your Spiritcaller' : `A ${ROLE_ONE[up.role] ?? 'warrior'}`} keeps watch` : 'Right-click it with warriors to post one';
+    spec.foot ||= coming ? `${named(coming)} is on the way${up ? ' to take over' : ''}` : up ? `${named(up)} keeps watch` : 'Nobody keeps watch: click it to call someone';
+    if (U.towerReady(b)) spec.actions = towerActions(U, b, up, coming);
   } else if (b.type === CIRCLE) {
     const n = prayingHere(w, b);
     spec.ring = { icon: ICON_MANA, v: `+${prayerMana(w, b)}`, part: Math.min(100, (n * 100) / 20), tint: 'spirit' };

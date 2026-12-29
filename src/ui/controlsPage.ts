@@ -92,6 +92,11 @@ export const CONTROLS: readonly Group[] = [
     ['Right-click an enemy Hut', 'The selected warriors go in and drive its people out, then tear it down'],
     ['Click a Hut', 'Who lives there, the next child and how it grows; click a figure to go to that person'],
   ]],
+  ['Watch Towers', [
+    ['Click a Watch Tower', 'Call the nearest of a kind to keep watch, choose whoever is up, or bring them down'],
+    ['Right-click it', 'The nearest of the chosen warriors goes up, or your Spiritcaller if she is chosen'],
+    ['Someone on a tower', 'Is left out when you choose people near by: click the tower to choose them'],
+  ]],
   ['Ancient sites', [
     ['Right-click a Watcher Head', 'Anyone chosen prays there for the spell it shows; more people, sooner (up to ten)'],
     ['Right-click the Hall', 'Your Spiritcaller is blessed at its altar, once a match'],

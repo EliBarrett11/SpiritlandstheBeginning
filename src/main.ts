@@ -979,7 +979,7 @@ async function boot(): Promise<void> {
   // Step 196: a figure on a home: the camera goes to that person, chosen when it is yours.
   build.flyToPerson = (u) => {
     kin.selected.clear();
-    kin.selected.add(u.id);
+    if (!u.onTower) kin.selected.add(u.id); // (step 240: up on a Watch Tower only the tower chooses them)
     cam.rig.flyTo(new THREE.Vector3(u.p[0], u.p[1], u.p[2]).normalize());
   };
   // Step 133: other tribes' buildings once found; what the mouse says over the Sky Stone; the card of what was clicked.
@@ -1974,8 +1974,8 @@ async function boot(): Promise<void> {
       const click = x1 - x0 < 6 && y1 - y0 < 6;
       const over = click ? build.hutAt(e.clientX, e.clientY) ?? build.foeAt(e.clientX, e.clientY) : null;
       // Step 182: a click on one of your army badges takes that whole band (Shift adds it).
-      const army = click && !orders.debug ? mapMarkers.armyAt(e.clientX, e.clientY) : null;
-      if (army) {
+      const army = click && !orders.debug ? orders.pickable(mapMarkers.armyAt(e.clientX, e.clientY) ?? []) : [];
+      if (army.length) {
         if (!e.shiftKey) kin.selected.clear();
         for (const id of army) kin.selected.add(id);
         return;

@@ -479,6 +479,11 @@ type UnitOrder =
   | { readonly kind: 'guard'; readonly ids: readonly number[]; readonly target: readonly [number, number, number]; readonly her?: boolean }
   /** Step 14d: warriors sent to man a finished Watch Tower: the nearest climbs to its platform, the rest guard its foot. */
   | { readonly kind: 'postTower'; readonly ids: readonly number[]; readonly tower: number }
+  /** Step 240 (Elliott): a Watch Tower calls the nearest of a kind to keep watch on it (role 1-4 the warriors, 0 the
+   *  Spiritcaller); whoever is up stays until the new one is at the door. */
+  | { readonly kind: 'towerCall'; readonly tower: number; readonly role: number }
+  /** Step 240: whoever is up on a Watch Tower comes down, and whoever is on the way there is let go. */
+  | { readonly kind: 'towerOut'; readonly tower: number }
   | { readonly kind: 'holdGround'; readonly ids: readonly number[]; readonly on: boolean }
   /** Step 10b: Shades sneak (1.8 m/s) or not. */
   | { readonly kind: 'sneak'; readonly ids: readonly number[]; readonly on: boolean }
@@ -543,7 +548,7 @@ type UnitOrder =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'prayers', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'prayers', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'towerCall', 'towerOut', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** What a village's (or a selection's) Kin are doing, for the interface. */
 export interface WorkCounts { chopping: number; gathering: number; carrying: number; moving: number; idle: number; building: number; training: number; total: number }
@@ -4415,6 +4420,8 @@ export class Units {
       case 'patrol':
       case 'guard':
       case 'postTower':
+      case 'towerCall':
+      case 'towerOut':
       case 'holdGround':
       case 'sneak':
       case 'lookout':
@@ -7876,6 +7883,55 @@ export class Units {
     return b.type === TOWER && b.progress >= PROGRESS_FULL && b.state !== DESTROYED;
   }
 
+  /** Step 240: which kind someone counts as for a Watch Tower: 1-4 the warriors, 0 the Spiritcaller, -1 nobody it takes. */
+  towerKind(u: Unit): number {
+    return u.type === CALLER ? 0 : isWarrior(u) ? u.role : -1;
+  }
+
+  /** Step 240: who is up on a Watch Tower, and who is on the way to it. */
+  towerFolk(tower: number): Unit[] {
+    return tower > 0 ? this.list.filter((u) => u.tower === tower && u.state === ALIVE) : [];
+  }
+
+  /** Step 240: those of a kind that a Watch Tower may call: not in a fight, a home, a lodge, a vessel, or on a tower already. */
+  towerAble(b: Building, role: number): Unit[] {
+    const v = this.villageOfSite(b);
+    return this.list.filter((u) => u.village === v && u.state === ALIVE && this.towerKind(u) === role && !u.tower && !u.onTower && !u.inside && !u.vessel && !u.phantomT && !u.listen && !u.foeU && !u.foeB && !u.fireB && !this.casting(u));
+  }
+
+  /**
+   * Step 240 (Elliott): whom a Watch Tower calls: the nearest idle one of the kind that can walk there; with none idle the
+   * nearest busy one (as a lodge does with Kin). A Shade in disguise or on its Lookout is busy.
+   */
+  towerPick(b: Building, role: number): Unit | null {
+    const able = this.towerAble(b, role);
+    if (!able.length) return null;
+    const door = this.info(b).door, land = this.paths.reachFrom(this.pointOf(door));
+    const busy = (u: Unit): number => (u.order !== ORDER_NONE || u.board || u.lookout || u.chantOn || u.disguisedAs >= 0 ? 1 : 0);
+    return able.filter((u) => land[u.point] === 1).sort((a, z) => busy(a) - busy(z) || dist2(a.p, door) - dist2(z.p, door) || a.id - z.id)[0] ?? null;
+  }
+
+  /** Step 54: the Spiritcaller on her way up a Watch Tower. */
+  private herToTower(her: Unit, tower: number, door: V): void {
+    this.clearWork(her, true);
+    this.stopAct(her);
+    if (her.order === ORDER_CAST) this.endCast(her);
+    her.foeU = 0;
+    her.foeB = 0;
+    her.order = ORDER_GUARD;
+    her.guard[0] = door[0]; her.guard[1] = door[1]; her.guard[2] = door[2];
+    her.tower = tower;
+    her.walking = false;
+  }
+
+  /** Step 240: down from a Watch Tower to a place at its foot, or no longer on the way to it; then idle. A fight goes on. */
+  private leaveTower(u: Unit): void {
+    const up = u.onTower, door: V = [u.guard[0], u.guard[1], u.guard[2]];
+    if (this.towerFight(u)) return this.offTower(u);
+    this.offTower(u);
+    this.formationMove([u], up ? this.spotNear(door, 3, 130) : [u.p[0], u.p[1], u.p[2]], false, ORDER_MOVE);
+  }
+
   private warriorsOf(ids: readonly number[]): Unit[] {
     return ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && isWarrior(u));
   }
@@ -8002,15 +8058,7 @@ export class Units {
               this.setPost(w, g);
             }
           for (const o of this.list) if (o !== her && o.type === CALLER && o.tower === b.id) o.tower = 0;
-          this.clearWork(her, true);
-          this.stopAct(her);
-          if (her.order === ORDER_CAST) this.endCast(her);
-          her.foeU = 0;
-          her.foeB = 0;
-          her.order = ORDER_GUARD;
-          her.guard[0] = door[0]; her.guard[1] = door[1]; her.guard[2] = door[2];
-          her.tower = b.id;
-          her.walking = false;
+          this.herToTower(her, b.id, door);
         }
         const manned = !!her || this.list.some((w) => w.tower === b.id && w.state === ALIVE && (w.order === ORDER_GUARD || this.towerFight(w)) && !us.includes(w));
         us.forEach((u, k) => {
@@ -8023,6 +8071,26 @@ export class Units {
         });
         break;
       }
+      case 'towerCall': {
+        const b = this.building(cmd.tower);
+        if (!b || !this.towerReady(b) || this.towerFolk(b.id).some((w) => this.towerKind(w) === cmd.role)) return;
+        const u = this.towerPick(b, cmd.role);
+        if (!u) return;
+        for (const w of this.towerFolk(b.id)) if (!w.onTower) this.leaveTower(w);
+        const door = this.info(b).door;
+        if (u.type === CALLER) {
+          this.herToTower(u, b.id, door);
+          break;
+        }
+        this.warOrder(u, ORDER_GUARD);
+        u.guard[0] = door[0]; u.guard[1] = door[1]; u.guard[2] = door[2];
+        u.tower = b.id;
+        this.setPost(u, door);
+        break;
+      }
+      case 'towerOut':
+        for (const w of this.towerFolk(cmd.tower)) if (!this.casting(w)) this.leaveTower(w); // (step 186: not before her spell is away)
+        break;
       case 'holdGround':
         for (const u of this.warriorsOf(cmd.ids)) {
           this.warOrder(u, ORDER_NONE);
@@ -8480,8 +8548,16 @@ export class Units {
         const b = this.building(u.tower);
         if (!b || !this.towerReady(b)) u.tower = 0;
       }
-      const up = u.tower > 0 && dist2(u.p, u.guard) <= unitsFromCm(80) * unitsFromCm(80);
-      if (up && !u.onTower) u.towerSoak = COMBAT.towerSoak;
+      let up = u.tower > 0 && dist2(u.p, u.guard) <= unitsFromCm(80) * unitsFromCm(80);
+      if (up && !u.onTower) {
+        // Step 240: whoever kept watch comes down now that this one is here (her spell goes off first).
+        const was = this.list.find((w) => w !== u && w.onTower && w.tower === u.tower && w.state === ALIVE);
+        if (was && this.casting(was)) up = false;
+        else {
+          if (was) this.leaveTower(was);
+          u.towerSoak = COMBAT.towerSoak;
+        }
+      }
       u.onTower = up;
       // Step 54: the Spiritcaller sent to a tower walks to its door and climbs up (no drill or dummies for her).
       if (u.type === CALLER && u.tower && u.state === ALIVE && u.order === ORDER_GUARD) {

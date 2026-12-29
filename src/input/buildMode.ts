@@ -850,7 +850,27 @@ export class BuildInput {
     else if (id.startsWith('pray')) this.onPray(Number(id.slice(4)));
     else if (id === 'make' || id === 'make3') this.makeVessels(id === 'make' ? 1 : 3);
     else if (id === 'show') this.showReady();
+    else if (id.startsWith('tower')) this.towerAct(id);
     else if (id.startsWith('route')) this.routeOrder(Number(id.slice(5)));
+  }
+
+  /** Step 240 (Elliott): the selected Watch Tower calls the nearest of a kind, brings whoever is there down, or chooses the one up. */
+  private towerAct(id: string): void {
+    const U = this.world.units, b = this.hutId >= 0 ? U.building(this.hutId) : undefined;
+    if (!b || !U.towerReady(b) || U.villageOfSite(b) !== PLAYER_VILLAGE) return;
+    if (id === 'towerout') {
+      this.world.issue({ kind: 'towerOut', tower: b.id });
+      return;
+    }
+    const role = Number(id.slice(5)), up = U.towerFolk(b.id).find((u) => u.onTower);
+    if (up && U.towerKind(up) === role) {
+      this.kin.selected.clear();
+      this.kin.selected.add(up.id);
+    } else if (U.towerPick(b, role)) this.world.issue({ kind: 'towerCall', tower: b.id, role });
+    else {
+      this.orders.say(U.towerAble(b, role).length ? 'There is no way to this Watch Tower on foot for them' : 'Nobody is free to come');
+      this.orders.refused?.();
+    }
   }
 
   /** Step 102: rings on the ground for a Watch Tower: how far an Emberthrower on it throws (amber) and how far it sees (pale). */

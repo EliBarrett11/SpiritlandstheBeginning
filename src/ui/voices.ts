@@ -24,7 +24,7 @@ export const TRIBE_PITCH = [1, 0.94, 1.06, 0.9] as const;
 
 /** The orders that are fights, and those nobody answers: her spells (she calls their word) and what is no order to people. */
 const FIGHT = new Set(['attack', 'attackMove', 'setFire']);
-const SILENT = new Set(['cast', 'reveal', 'disguise', 'spellCharge', 'trainCall', 'cancelTrain', 'repeatTrain', 'rally', 'sail', 'land']);
+const SILENT = new Set(['cast', 'reveal', 'disguise', 'spellCharge', 'trainCall', 'cancelTrain', 'repeatTrain', 'rally', 'towerCall', 'towerOut', 'sail', 'land']);
 export const orderSaid = (kind: string): Said | null => (SILENT.has(kind) ? null : FIGHT.has(kind) ? 'attack' : 'order');
 
 export interface Speaker { readonly id: number; readonly role: number; readonly caller: boolean; readonly man: boolean }
