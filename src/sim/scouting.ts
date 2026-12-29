@@ -26,6 +26,21 @@ export const SCOUT = {
   secretTicks: 1200,
 } as const;
 
+/** Step 234 (Elliott 2026-12-29): the disguise, fires from behind, and what a Shade does once it is found out. */
+export const SPY = {
+  /** Its fire lit, it stands about on one of these rings round the building (cm), within `beside` of the people it plays for choice. */
+  blendCm: [1400, 1900, 2400, 2900] as readonly number[],
+  beside: 700,
+  /** Unmasked: it hides on the first of these rings round it (cm) with a place safeCm from other tribes' buildings and peopleCm from
+   *  their people; else at home. No new disguise for shakenTicks, nor before it has stopped running. */
+  refugeCm: [2500, 4000, 5500, 7000, 9000, 11000, 13000] as readonly number[],
+  safeCm: 5500,
+  peopleCm: 2000,
+  shakenTicks: 50,
+  /** So often it tries again to reach a place. */
+  tries: 4,
+} as const;
+
 /** What a Shade is on its way to do (Unit.errand; the building or, for a mark, the unit is Unit.fireB). */
 export const ERRAND_FIRE = 0;
 export const ERRAND_STEAL = 1;

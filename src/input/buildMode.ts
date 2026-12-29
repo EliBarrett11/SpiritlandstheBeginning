@@ -80,7 +80,8 @@ export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
   // Step 11a: fights.
   if (u.listen) return 'Listening to a Truthsinger';
   if (u.order === ORDER_ACT && u.act === DO_PRAY) return u.acting ? 'Praying' : 'Going to pray';
-  if (u.fireB) return u.errand === ERRAND_STEAL ? (u.acting ? 'Stealing secrets · disguised' : 'Going to steal secrets · disguised') : u.errand === ERRAND_MARK ? 'Getting near enough to mark' : 'Setting a fire';
+  if (u.fireB) return u.errand === ERRAND_STEAL ? (u.acting ? 'Stealing secrets · disguised' : 'Going to steal secrets · disguised') : u.errand === ERRAND_MARK ? 'Getting near enough to mark' : u.acting ? 'Setting a fire' : 'Slipping round behind a building';
+  if (u.bolt) return 'Unmasked: running for safety';
   if (u.lookout) return `${u.lookT < SCOUT.settleTicks ? 'Settling on lookout' : 'On lookout, hidden'}${u.disguisedAs >= 0 ? ' · disguised' : ''}`;
   if (u.order === ORDER_ATTACK && (u.foeU || u.foeB)) {
     const disg = u.role === ROLE_SHADE && u.disguisedAs >= 0 ? ' · disguised' : '';
@@ -791,7 +792,7 @@ export class BuildInput {
       const own = U.villageOfSite(b) === v;
       if (!own && !this.known(b)) return;
       const d = hutFrame(b).dir, box = PICK_BOXES[b.type];
-      add(`b${b.id}`, this._g.set(d[0], d[1], d[2]), box ? boxTop(box, b.progress) + 0.3 : 5, box ? Math.max(box.hx, box.hz) + 0.6 : 4, pinned, () => (own ? buildingMark(w, b, dye, this.trade) : foreignMark(w, b, this.seen(b), pinned)));
+      add(`b${b.id}`, this._g.set(d[0], d[1], d[2]), box ? boxTop(box, b.progress) + 0.3 : 5, box ? Math.max(box.hx, box.hz) + 0.6 : 4, pinned, () => (own ? buildingMark(w, b, dye, this.trade) : foreignMark(w, b, this.seen(b), pinned, this.orders.shadeOnly())));
     };
     if (!this.placing && !this.orders.debug) {
       const id = this.hutId >= 0 ? this.hutId : this.foeId, picked = id >= 0 ? this.asSeen.buildings.byId(id) : undefined;

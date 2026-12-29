@@ -56,18 +56,13 @@ describe('Step 13b: the Shade is one of the new people', () => {
 
 describe('Step 13b: the Shade disguise', () => {
   const shade = { role: ROLE_SHADE, tribe: 0, disguisedAs: 2 };
-  it('an enemy sees an ordinary Kin of the imitated tribe, in its dye', () => {
-    expect(shadeLook(shade, false, false)).toEqual({ role: ROLE_KIN, tribe: 2 });
-    expect(outfitOf(shadeLook(shade, false, false).role)).toBe('kin');
+  it('everyone sees an ordinary Kin of the imitated tribe, in its dye (step 234: its own side too)', () => {
+    expect(shadeLook(shade)).toEqual({ role: ROLE_KIN, tribe: 2 });
+    expect(outfitOf(shadeLook(shade).role)).toBe('kin');
   });
-  it('its own side sees the Shade, in its own tribe', () => {
-    expect(shadeLook(shade, true, false)).toEqual({ role: ROLE_SHADE, tribe: 0 });
-    expect(outfitOf(shadeLook(shade, true, false).role)).toBe('shade');
-  });
-  it('selecting it reveals it; undisguised it is a Shade to all', () => {
-    expect(shadeLook(shade, false, true)).toEqual({ role: ROLE_SHADE, tribe: 0 });
-    expect(shadeLook({ ...shade, disguisedAs: -1 }, false, false)).toEqual({ role: ROLE_SHADE, tribe: 0 });
-    expect(shadeLook({ role: ROLE_KIN, tribe: 3, disguisedAs: -1 }, false, false)).toEqual({ role: ROLE_KIN, tribe: 3 });
+  it('undisguised it is a Shade to all', () => {
+    expect(shadeLook({ ...shade, disguisedAs: -1 })).toEqual({ role: ROLE_SHADE, tribe: 0 });
+    expect(shadeLook({ role: ROLE_KIN, tribe: 3, disguisedAs: -1 })).toEqual({ role: ROLE_KIN, tribe: 3 });
   });
 });
 

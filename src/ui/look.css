@@ -365,3 +365,22 @@ body:has(.left-panel) .version-label { right: auto; left: calc(var(--col-w) + 10
 .settings-menu input[type='checkbox']:checked { background: #c8913f; }
 .settings-menu input[type='checkbox']:checked::after { content: ''; width: 5px; height: 10px; margin-top: -2px; border: solid #1a110a; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 .settings-menu input[type='checkbox']:focus-visible { outline: 2px solid #ffd891; outline-offset: 2px; }
+
+/* step 234: a chosen Shade's disguises: a painted face for each rival tribe, ringed in its dye (disguise.ts) */
+.world-disguise { position: fixed; inset: 0; pointer-events: none; overflow: clip; z-index: 5; }
+.dg { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; transform-origin: 50% 100%; opacity: 0; visibility: hidden; transition: opacity 0.22s ease, visibility 0s 0.22s; text-shadow: 0 0 2px rgba(16, 8, 3, 0.95), 0 1px 3px rgba(16, 8, 3, 0.9), 0 0 10px rgba(16, 8, 3, 0.75); }
+.dg.on { opacity: 1; visibility: visible; transition: opacity 0.35s ease; }
+.dg::before { content: ''; position: absolute; inset: -16px -34px 4px; background: radial-gradient(ellipse closest-side, rgba(18, 9, 4, 0.5), rgba(18, 9, 4, 0.22) 60%, transparent); }
+.dg-nm { position: relative; display: flex; align-items: center; gap: 9px; font-size: 19px; line-height: 1; color: #f8ebcd; }
+.dg-nm i { width: 34px; height: 2px; background: linear-gradient(90deg, transparent, #f6dfae); }
+.dg-nm i.b { background: linear-gradient(270deg, transparent, #f6dfae); }
+.dg-row { position: relative; display: flex; gap: 14px; margin-top: 8px; }
+.lk .dg-f { position: relative; width: 58px; height: 58px; border-radius: 50%; pointer-events: auto; background: radial-gradient(circle at 50% 32%, color-mix(in srgb, var(--dye) 55%, #ffe6bd), var(--dye) 58%, color-mix(in srgb, var(--dye) 45%, #140a05)); box-shadow: 0 0 0 1.5px #1a0f08, 0 0 0 4.5px var(--dye), 0 0 0 6px rgba(255, 232, 190, 0.75), 0 4px 12px rgba(0, 0, 0, 0.6); transition: transform 0.18s ease, box-shadow 0.18s ease; }
+.dg-f > i { position: absolute; inset: 0; border-radius: 50%; background-repeat: no-repeat; }
+.lk .dg-f:hover { transform: scale(1.1); box-shadow: 0 0 0 1.5px #1a0f08, 0 0 0 4.5px var(--dye), 0 0 0 6.5px #ffd27a, 0 0 18px 4px rgba(255, 200, 110, 0.75); }
+.lk .dg-f.worn { box-shadow: 0 0 0 1.5px #1a0f08, 0 0 0 4.5px var(--dye), 0 0 0 7px #ffd27a, 0 0 16px 3px rgba(255, 190, 90, 0.8); }
+.dg-on { position: absolute; right: -9px; top: -9px; display: none; width: 27px; height: 27px; place-items: center; border-radius: 50%; color: #2b1608; background: linear-gradient(180deg, #f6d693, #c48a34); box-shadow: 0 0 0 1.5px #1a0f08; text-shadow: none; }
+.dg-f.worn .dg-on { display: grid; }
+.dg-t { position: absolute; left: 50%; top: 68px; transform: translateX(-50%); font-size: 16px; font-weight: 700; line-height: 1; white-space: nowrap; color: #f8ebcd; }
+.dg-tail { position: relative; width: 2px; height: 26px; margin-top: 30px; background: linear-gradient(180deg, rgba(255, 228, 170, 0.95), rgba(255, 228, 170, 0)); box-shadow: 0 0 6px rgba(255, 205, 120, 0.8); }
+.dg-mask { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; color: #ffd98c; filter: drop-shadow(0 0 1px rgba(16, 8, 3, 1)) drop-shadow(0 0 5px rgba(255, 190, 90, 0.8)) drop-shadow(0 1px 3px rgba(16, 8, 3, 0.9)); }

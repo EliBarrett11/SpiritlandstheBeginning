@@ -2,7 +2,7 @@
  * Step 154: how a computer rival uses its Shades. The second one it trains guards home undisguised (from a Watch Tower there if one is
  * free), so it unmasks its foes' Shades. The others spy: disguised as the foe's Kin they walk its waves' land route,
  * keep a lookout on the way and mark warriors they see, steal what its lodges, stores and Spirit Circle tell, and (Hard)
- * set one building alight before they leave. Unmasked, they run for home and rest before the next trip. Everything goes
+ * set one building alight before they leave (step 234: still in disguise). Unmasked, they run for home and rest before the next trip. Everything goes
  * through the same commands as a player's; where there is no way over land they keep a lookout at home.
  */
 import { DESTROYED, HUT, PROGRESS_FULL, STOREHOUSE, TOWER, LODGE_SHADE, LODGE_SHIELD, type Building } from '../sim/buildings';

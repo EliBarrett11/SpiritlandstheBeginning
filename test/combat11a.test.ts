@@ -134,7 +134,7 @@ describe('fights (step 11a)', () => {
     expect(live(w, 0, ROLE_KIN).length).toBeGreaterThanOrEqual(6);
   }, 60000);
 
-  it('a disguised Shade sets a Hut on fire, burns it down and loses the disguise', () => {
+  it('a disguised Shade sets a Hut on fire, burns it down and (step 234) keeps the disguise', () => {
     const w = new World(3);
     w.issue({ kind: 'setupVillage', village: 1, huts: 4, kin: 8, wood: 10 });
     w.step();
@@ -150,7 +150,7 @@ describe('fights (step 11a)', () => {
       if (hut.fire > 0) burning = true;
     }
     expect(burning).toBe(true);
-    expect(sh.disguisedAs).toBe(-1);
+    expect(sh.disguisedAs).toBe(1);
   }, 60000);
 
   it('hurt units heal 1 per second after 10 s unhurt, never above full', () => {

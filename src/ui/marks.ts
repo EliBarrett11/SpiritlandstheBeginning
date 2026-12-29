@@ -75,7 +75,7 @@ const shapeOf = (s: MarkSpec): string => [s.sub !== undefined, s.ring && `${s.ri
 
 /** The face on each unit banner's picture (352 x 374): its middle, and how much round it shows. By role. */
 const FACES = [['kin', 176, 112, 150], ['shield', 194, 100, 180], ['ember', 180, 130, 215], ['singer', 176, 115, 180], ['shade', 188, 125, 180]] as const;
-function faceStyle(tribe: number, role: number): string {
+export function faceStyle(tribe: number, role: number): string {
   const [art, x, y, s] = FACES[role] ?? FACES[0], pc = (at: number, all: number): string => `${(((at - s / 2) * 100) / (all - s)).toFixed(1)}%`;
   return `background-image:url(${import.meta.env.BASE_URL}ui/look/${TRIBE_ART[tribe & 3]}_${art}.webp);background-size:${((352 * 100) / s).toFixed(1)}% auto;background-position:${pc(x, 352)} ${pc(y, 374)}`;
 }

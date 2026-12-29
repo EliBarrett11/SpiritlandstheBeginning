@@ -62,6 +62,8 @@ export class AlertFeed {
   private plunderAt = -1;
   /** Step 154: the secrets told (village and kind), by when each runs out. */
   private readonly secretTold = new Map<number, number>();
+  /** Step 234: the tick of the last unmasking told. */
+  private unmaskT = -1;
   private callerDown = false;
   private enemySeen = -1e9;
   private primed = false;
@@ -373,6 +375,16 @@ export class AlertFeed {
       if (p.by === me) this.add(`You felled a Spiritcaller and took ${n} mana`, c, 'good', now);
       else this.add(`They took ${n} of your mana with her fall`, c, 'caller', now);
     }
+    // Step 234: a Shade found out: yours, or a rival's that the player sees.
+    let latest = this.unmaskT;
+    for (const u of units.list) {
+      if (u.revealed <= this.unmaskT) continue;
+      latest = Math.max(latest, u.revealed);
+      if (!this.primed || u.state !== ALIVE) continue;
+      if (u.village === me) this.add(u.bolt ? 'Your Shade is unmasked: it runs for safety' : 'Your Shade is unmasked', u.p, 'attack', now);
+      else if (this.sees(u)) this.add(`A ${TRIBE_NAMES[u.tribe % 4]} Shade is unmasked`, u.p, 'good', now);
+    }
+    this.unmaskT = latest;
     // Step 154: a secret your Shades have just stolen.
     for (const k of units.secrets) {
       if (k.tribe !== me % 4) continue;
