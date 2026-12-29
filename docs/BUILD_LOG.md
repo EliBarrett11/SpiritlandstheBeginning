@@ -31,7 +31,7 @@ Code: `src/sim/scouting.ts` (`SPY`, all distances and times), `src/sim/units.ts`
 **Tests:** 1,418 of 1,421 tests passed (joined with steps 232 and 233). The other three are the speed tests (`tick10a`, `tick10b`,
 `tick12a`): their 4 ms limit is for Elliott's PC. On this cloud machine the live version misses it too, and the two run equally
 fast (average tick 5 to 8 ms in both). After joining steps 235 and 236 (drawing and sound only) all tests but the whole
-matches ran again. Hard against Easy on 8 maps: ahead on all 8, 5 won outright, the same as before the step. The test of two
+matches ran again: all passed (one more speed check, in `wood.test.ts`, only when run on its own). Hard against Easy on 8 maps: ahead on all 8, 5 won outright, the same as before the step. The test of two
 Hard rivals moved to map 18. Tried in the running game (`tools/look-234.mjs`): faces, one click, the Kin's look, the mask.
 
 Seen on the way, not changed: two Hard rivals often don't finish within 43 minutes, because the last one or two people are
