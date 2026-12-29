@@ -4,6 +4,37 @@ Newest entry at the top.
 
 ---
 
+## Step 239: a darker fog of war (2026-12-29)
+
+Elliott: "I'll prefer our usual fog but just darker in colour like most RTS games use." (He first asked about rolling
+clouds; they were built and shown to him, and he decided against them. Not in the game.)
+
+- **Land and sea never seen** are now near black instead of clay grey, by day and by night, on the planet, the minimap and
+  the big map. Hills and coasts still stand out faintly. Explored land out of sight looks as before.
+- Only colours changed (`fogU.unknownLand`, `unknownSea`, `unknownNight` in `src/render/fogTint.ts`; `unknownColour` in
+  `src/ui/minimapMath.ts`), so nothing costs more and the rules and saves are untouched.
+
+**Tests:** 1,477 passed. The three tick-time tests (10a, 10b, 12a: no tick over 4 ms) miss on this slow cloud machine, as they did
+before; the rules were not touched. After the pictures the fog was made one notch darker still, not looked at again.
+**Speed:** not measured (cloud machine); no shader work was added.
+**Pictures:** none in the repo; looked at in the cloud browser by day and by night.
+
+**For Elliott:** if it should be darker or lighter still, it is one number.
+
+| Time | Minutes |
+|---|---|
+| Reading, planning | 1 |
+| Coding | 2 |
+| Tests | 20 |
+| Looking at it | 14 |
+| Fixing | 0 |
+| **Total** | **about 37** |
+
+Slow part: the cloud browser needs about 4 minutes to reach a picture. The clouds that were tried first took about 50
+minutes and are not counted here.
+
+---
+
 ## Step 238: nobody drowns stepping ashore, canoes are rowed, balloon riders stand still (2026-12-29)
 
 Elliott: people landing from a boat at a cliff face drowned at once, and people in vehicles shuffled their feet while moving.
