@@ -18,7 +18,7 @@ type P = readonly number[];
 /** What a spell sounds like as it lands. The rest are heard by what they bring (bolts, storms, falling fire). */
 export const LANDS: Readonly<Record<number, EffectName>> = {
   [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'water', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'earth', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
-  [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'roar', [SPELL_WARD]: 'bless', [SPELL_VEIL]: 'bless', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
+  [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'roar', [SPELL_WARD]: 'bless', [SPELL_VEIL]: 'hush', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
   [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'curse', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'choir', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
   [SPELL_STEP]: 'leap', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
 };
@@ -27,7 +27,7 @@ const AGAIN = { earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90 } as con
 /** One stroke of the hammer or the levelling jump, ticks. */
 const HAMMER = 13, JUMP = 8;
 
-interface WasUnit { state: number; hitT: number; cast: number; spell: number; at: P; conv: number }
+interface WasUnit { state: number; hitT: number; cast: number; spell: number; at: P; conv: number; veil: number }
 interface WasBuilding { done: boolean; gone: boolean; fire: boolean }
 
 export class Happenings {
@@ -63,7 +63,7 @@ export class Happenings {
     const U = this.world.units;
     for (const u of U.list) {
       let p = this.units.get(u.id);
-      if (!p) { this.units.set(u.id, { state: u.state, hitT: u.hitT, cast: u.castTick, spell: u.spell, at: u.type === CALLER ? [...u.castAt] : u.p, conv: u.converted }); continue; }
+      if (!p) { this.units.set(u.id, { state: u.state, hitT: u.hitT, cast: u.castTick, spell: u.spell, at: u.type === CALLER ? [...u.castAt] : u.p, conv: u.converted, veil: u.veilT }); continue; }
       if (u.state !== p.state) {
         if (u.state === DROWNED) tell('splash', u.p, this.seesUnit(u));
         else if (u.state === DEAD || (p.state === FLYING && u.state === DOWN)) tell('body', u.p, this.seesUnit(u));
@@ -75,6 +75,8 @@ export class Happenings {
         if (u.hitT > since) tell(u.hitKind === 2 ? 'shield' : by && (by.role === ROLE_SHIELD || by.role === ROLE_SHADE) ? 'cut' : 'thump', u.p, this.seesUnit(u));
       }
       if (u.converted !== p.conv) { p.conv = u.converted; if (u.converted > since) tell('swayed', u.p, this.seesUnit(u)); }
+      // Mist Veil: it tears as they strike out of it.
+      if (u.veilT !== p.veil) { if (p.veil > T + 1 && u.veilT <= T && u.state === ALIVE) tell('growl', u.p, this.seesUnit(u)); p.veil = u.veilT; }
       if (u.type === CALLER) this.caster(u, p, T, tell);
       else if (u.acting && u.state === ALIVE && !u.inside) this.work(u, T, since, tell);
     }
@@ -89,7 +91,7 @@ export class Happenings {
       // (The great spells are everyone's: the whole world hears them.)
       if (what) tell(what, p.at, what === 'great' || this.seesAt(p.at));
     }
-    if (u.castTick >= 0) { tell('call', u.p, this.seesUnit(u)); p.at = [...u.castAt]; p.spell = u.spell; }
+    if (u.castTick >= 0) { tell(u.spell === SPELL_VEIL ? 'whisper' : 'call', u.p, this.seesUnit(u)); p.at = [...u.castAt]; p.spell = u.spell; }
     p.cast = u.castTick;
   }
 

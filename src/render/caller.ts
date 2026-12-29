@@ -585,7 +585,7 @@ export class CallerView implements Fighters {
       const step = this.stepping.get(c.id);
       const it: PeopleItem = {
         slot, seen, sex: 'woman', outfit: 'spirit', feet: c.feet, q, scale: SPIRIT_SCALE, tribe,
-        tint: 1, hair: 1, near: 1, id: c.id, fade: Math.max(0.001, c.fade * (step?.there ?? 1)), veil: step && step.light > 0 ? steppingVeil(step) : 0,
+        tint: 1, hair: 1, near: 1, id: c.id, fade: Math.max(0.001, c.fade * (step?.there ?? 1)), veil: step && step.light > 0 ? steppingVeil(step) : veilCast(c) ? -faceVeil(c.act!.t) : 0,
         clip: A.clip, frame: a0, frame1: a1, frac: fa, clipB: clip, frameB: b0, frameB1: b1, fracB: fb, drop: body ? 0 : c.slope.drop, blend: w, carry: false, workProp: false, dust: 0, flame: 0, distance: dist,
         hl: c.id === this.hoverId ? 1 : 0, body,
       };
@@ -1771,6 +1771,8 @@ function swarmCast(c: Caller): boolean {
 const VEIL_CUE = 1.05;
 const VEIL_ACT = 1.9;
 const VEIL_LIGHT = new THREE.Color(0.38, 0.47, 0.5);
+/** Her own face goes into the mist behind the hand she draws down, and comes back as she sends it (0..1). */
+const faceVeil = (t: number): number => smooth(0.5, 0.82, t) * (1 - smooth(1.02, 1.5, t));
 function veilCast(c: Caller): boolean {
   return c.act?.spell === SPELL_VEIL && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }

@@ -1578,9 +1578,13 @@ function calledSigns(mist: N, rim: N): N {
   const beat = sin(time.mul(5.5)).mul(0.15).add(0.9), left = smoothstep(1, 0.72, a);
   return col.mul(sign.mul(0.55).add(rim.mul(0.12))).mul(lit).mul(beat).add(vec3(g.r, g.g, g.b).mul(edge.mul(0.55).add(smoothstep(0.32, 0, d).mul(0.3)))).mul(left).mul(step(float(6.005), mist));
 }
+/** How far a Mist Veil covers them (0..1). */
+const veilOf = (mist: N): N => max(float(0), mist).mul(step(mist, 1.005));
+/** Below 0, she who casts it: her own face goes into the mist behind her hand (0..-1). */
+const faceGone = (mist: N): N => max(float(0), mist.negate()).mul(smoothstep(1.4, 1.56, positionGeometry.y));
 /** Step 159: someone under a Mist Veil: their colours wash out into the mist, most at the edges of the body. */
 function veiled(col: N, mist: N, n: N | null): N {
-  const veil = mist.mul(step(mist, 1.005));
+  const veil = veilOf(mist);
   // (Step 165: over 2, one of a Shadow Host as its own side sees it: sunk into the dark.)
   const sh = lookColour(HOST_LOOK.shadeColour);
   col = mix(col, vec3(sh.r, sh.g, sh.b), max(float(0), mist.sub(2.005)).min(float(1)).mul(step(mist, 3.005)).mul(lookNum(HOST_LOOK, 'shade')));
@@ -1590,7 +1594,7 @@ function veiled(col: N, mist: N, n: N | null): N {
   const c = lookColour(VEIL_LOOK.ghostColour);
   const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.4)) : float(0.4);
   // The mist climbs them from the feet up; under it their colours drain to silver, and mist drifts slowly inside them.
-  const over = n ? mistOver(veil) : veil, swirl = n ? mistSwirl() : float(0.5), grey = dot(col, vec3(0.3, 0.59, 0.11)).mul(0.8).add(0.12);
+  const over = n ? mistOver(veil).max(faceGone(mist)) : veil, swirl = n ? mistSwirl() : float(0.5), grey = dot(col, vec3(0.3, 0.59, 0.11)).mul(0.8).add(0.12).add(n ? faceGone(mist).mul(0.22) : float(0));
   return mix(col, vec3(c.r, c.g, c.b).mul(grey.mul(1.1).add(swirl.mul(0.22)).add(rim.mul(0.2))), over.mul(rim.mul(lookNum(VEIL_LOOK, 'ghostRim')).add(lookNum(VEIL_LOOK, 'ghost'))).min(1));
 }
 /** How bright the mist's own light is (main: less by night, or it blazes). */
@@ -1602,8 +1606,8 @@ function mistOver(veil: N): N {
 }
 /** Under a Mist Veil one sees through them, most in the middle and least at the edges and where the mist inside is thick. */
 function through(mist: N, n: N | null): N {
-  const veil = mist.mul(step(mist, 1.005)), look = normalize(cameraPosition.sub(positionWorld));
-  const rim = n ? smoothstep(0.75, 0.25, abs(dot(n.normalize(), look))) : float(0), thick = n ? mistOver(veil) : veil;
+  const veil = veilOf(mist), look = normalize(cameraPosition.sub(positionWorld));
+  const rim = n ? smoothstep(0.75, 0.25, abs(dot(n.normalize(), look))) : float(0), thick = n ? mistOver(veil).max(faceGone(mist).mul(1.3)) : veil;
   return thick.mul(rim.oneMinus()).mul(n ? mistSwirl().mul(-0.45).add(1.2) : float(1)).mul(lookNum(VEIL_LOOK, 'clear'));
 }
 /** As a cut-out in fine dots, where edges are not smoothed. */

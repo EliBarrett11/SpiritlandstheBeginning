@@ -776,11 +776,73 @@ def lost(r):
     return far(add((horn(r, [(50, 1.1), (48, 0.9), (45, 2.4)]), 0, 0.9), (drumhit(r, 46), 0, 1), (drumhit(r, 46), 2.0, 1), (drumhit(r, 46), 4.2, 0.7)), r, 4, 1800, 0.5)
 
 
+def howl(r, k, d):
+    """A wolf far off: up into the long note, a slow waver, and down."""
+    t = secs(d)
+    u = t / d
+    f = k * np.interp(u, [0, 0.12, 0.22, 0.7, 1], [300, 430, 470, 455, 330]) * (1 + 0.012 * np.sin(2 * np.pi * 5.2 * t) * np.minimum(1, u / 0.4))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x = np.sin(ph) + 0.35 * np.sin(2 * ph + 0.4) + 0.12 * np.sin(3 * ph) + band(white(r, len(t)), 350, 1100) * 0.05
+    return x * np.minimum(1, u / 0.15) * np.minimum(1, (1 - u) / 0.35) ** 1.5
+
+
+def whisper(r):
+    # She breathes in the mist: a long whisper over her lips; soft paws run out of it, and far off a wolf calls.
+    d = 4.2
+    parts = []
+    at = 0.0
+    while at < 1.15:  # (breathed syllables, no words)
+        n = r.uniform(0.13, 0.26)
+        c = r.uniform(1500, 4200)
+        parts.append((swish(r, n, c * 0.55, c * 1.5, r.uniform(0.25, 0.5), 1.4), at, 0.55 + 0.5 * np.sin(np.pi * at / 1.15)))
+        at += n * r.uniform(0.6, 0.85)
+    parts.append((swish(r, 1.5, 350, 1700, 0.55, 1.5), 0, 0.5))
+    for w in range(5):  # (each paw of each wolf, a gallop: four quick and a gap)
+        at, beat = 0.62 + w * 0.05 + r.uniform(0, 0.12), r.uniform(0.4, 0.46)
+        while at < 3.2:
+            v = np.minimum(1, (at - 0.4) / 0.4) * np.minimum(1, (3.3 - at) / 1.6)
+            for q, o in enumerate((0, 0.055, 0.16, 0.215)):
+                parts.append((tick(r, 70, 330, 0.028, 0.16), at + o + r.uniform(0, 0.012), (0.7, 0.5, 0.75, 0.5)[q] * v))
+                parts.append((tick(r, 900, 3000, 0.02, 0.12), at + o + 0.01, 0.1 * v))
+            at += beat
+    x = add(*parts, (np.zeros(int(d * SR)), 0, 0))
+    k = r.uniform(0.92, 1.06)
+    wolves = far(add((howl(r, k, 2.1), 0, 1), (howl(r, k * 1.19, 1.7), 0.7, 0.55)), r, 3.2, 1500, 0.8)
+    return far(add((x, 0, 1), (wolves, 1.15, 0.085)), r, 1.6, 3500, 0.3, 0.6)
+
+
+def hush(r):
+    # The mist closes: a great soft breath that sinks and takes the edge off everything, one low hum under it.
+    d = 3.4
+    t = secs(d)
+    u = t / d
+    env = np.minimum(1, u / 0.22) ** 1.5 * np.minimum(1, (1 - u) / 0.6) ** 1.4
+    n = pink(r, len(t))
+    air = band(n, 300, 2600) * np.maximum(0, 1 - u / 0.45) + band(n, 120, 700) * 0.9
+    drops = [(ring(r, [hz(m), hz(m) * 2.76], [0.45, 0.15], 1.2, [1, 0.15]), 0.7 + i * r.uniform(0.16, 0.24), 0.1) for i, m in enumerate(r.permutation([81, 86, 88, 93]))]
+    return far(add((air * env, 0, 0.8), (voices(r, (45, 52), d, 110, 500)[: len(t)] * env, 0, 0.07), *drops), r, 2.8, 2600, 0.5)
+
+
+def growl(r):
+    # The veil tears: a sharp rush of air, and the wolf in it.
+    d = 1.1
+    t = secs(d)
+    u = t / d
+    f = r.uniform(82, 100) * (1 + 0.35 * np.sin(np.pi * u) ** 0.7)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    rough = 0.55 + 0.45 * np.sin(2 * np.pi * r.uniform(27, 33) * t + 1.5 * slow(r, d, 0.08, -1, 1)[: len(t)])
+    x = sum(np.sin(k * ph + 0.8 * np.sin(ph * 0.5)) / k ** 0.7 for k in range(1, 26))
+    x = (band(x, 300, 800) + band(x, 80, 250) * 0.6 + band(x, 1300, 2400) * 0.45 + band(white(r, len(t)), 500, 3000) * 0.45) * rough
+    x *= np.minimum(1, u / 0.08) * np.minimum(1, (1 - u) / 0.55) ** 1.3
+    return far(add((swish(r, 0.42, 500, 5200, 0.22, 1.6), 0, 1.3), (x, 0.06, 0.62)), r, 1.4, 3200, 0.35)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 1), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
            ("roar", roar, 2), ("great", great, 1), ("swayed", swayed, 1), ("click", click, 2), ("pick", pick, 2), ("order", order, 2), ("place", place, 1), ("good", good, 1), ("note", note_, 1), ("warn", warn, 2),
-           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("settle", settle, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2))
+           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("settle", settle, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
+           ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2))
 
 
 def level(x, struck=False):
