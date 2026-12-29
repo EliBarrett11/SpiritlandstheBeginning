@@ -2643,6 +2643,17 @@ async function boot(): Promise<void> {
         }
         return out;
       },
+      /** Step 238 (tools, shots): where a village's canoe is and faces now; far: it is sent that many steps out over the water. */
+      canoe: (v = 0, far = 0) => {
+        const VS = world.units.vessels, vs = VS.list.find((x) => x.village === v && x.kind === 0 && VS.aboard(x) > 0);
+        if (!vs) return null;
+        if (far > 0) {
+          const way = VS.search(vs.point, (pt) => VS.floats(pt) && --far <= 0, (pt) => VS.floats(pt), 60000);
+          if (way?.length) world.issue({ kind: 'sail', village: v, vessel: vs.id, target: VS.posOf(way[way.length - 1]) });
+        }
+        const unit = (d: readonly number[]): number[] => { const l = Math.hypot(d[0], d[1], d[2]) || 1; return [d[0] / l, d[1] / l, d[2] / l]; };
+        return { dir: unit(vs.p), fwd: unit(vs.h), speed: vs.speed, aboard: VS.aboard(vs) };
+      },
     },
     /** Step 14d: tools: a finished Watch Tower near village v, and a Shieldbearer sent up it. */
     tower: {
@@ -3753,12 +3764,12 @@ async function boot(): Promise<void> {
           const b = world.buildings.byId(u.tower);
           if (b) kin.perched.set(u.id, { dir: new THREE.Vector3(...hutFrame(b).dir).normalize(), groundM: b.levelCm / 100 + TW.deck });
         }
-      // Step 16a: people aboard a canoe or balloon sit on their seats, facing along it.
+      // Step 16a: people aboard a canoe or balloon row or stand in their places, facing along it.
       for (const u of kinUnits)
         if (u.vessel) {
           const st = vesselView.seat(u.vessel, u.vSeat);
           const f = vesselView.frame.get(u.vessel);
-          if (st && f) kin.perched.set(u.id, { dir: st.dir, groundM: st.groundM, face: st.dir.clone().add(new THREE.Vector3(f.fwd[0], f.fwd[1], f.fwd[2]).multiplyScalar(4 / R)).normalize().multiplyScalar(R) });
+          if (st && f) kin.perched.set(u.id, { dir: st.dir, groundM: st.groundM, row: vesselView.row(u.vessel, u.vSeat, world.tick + alpha), face: st.dir.clone().add(new THREE.Vector3(f.fwd[0], f.fwd[1], f.fwd[2]).multiplyScalar(4 / R)).normalize().multiplyScalar(R) });
         }
       kin.extraRings = callers.rings(kin.selected);
       kin.sunDir.copy(sunV);

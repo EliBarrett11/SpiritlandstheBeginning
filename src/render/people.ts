@@ -1113,6 +1113,24 @@ function makeHammer(): THREE.Group {
   const lash = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.007, 6, 12), hide); lash.position.y = 0.36; lash.rotation.x = Math.PI / 2; lash.scale.set(1.3, 1, 1); g.add(lash);
   return g;
 }
+/** Step 238: a canoe paddle, from the blade's tip (y 0) up to a knob; the blade's face along z (the clips hold it so). */
+function makePaddle(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = C(0.4, 0.27, 0.15), pale = C(0.5, 0.36, 0.21), hide = C(0.16, 0.1, 0.055);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0155, 0.018, 0.98, 9), wood); shaft.position.y = 0.87; g.add(shaft);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.026, 9, 6), wood); knob.position.y = 1.36; knob.scale.set(1.25, 0.8, 0.9); g.add(knob);
+  // The blade: a long leaf, thickest along its spine.
+  const blade = new THREE.CylinderGeometry(1, 1, 0.52, 14, 12);
+  const a = blade.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < a.count; i++) {
+    const y = a.getY(i) / 0.52 + 0.5, w = 0.016 + 0.072 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.06 + y * 0.94)), 0.75) * (1 - 0.3 * y);
+    a.setXYZ(i, a.getX(i) * w, y * 0.52, a.getZ(i) * (0.008 + 0.009 * y));
+  }
+  blade.computeVertexNormals();
+  g.add(new THREE.Mesh(blade, pale));
+  const lash = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.07, 9), hide); lash.position.y = 0.53; g.add(lash);
+  return g;
+}
 function makeLog(r: number, len: number): THREE.Group {
   const g = new THREE.Group();
   const bark = C(0.17, 0.115, 0.075), end = C(0.6, 0.45, 0.28);
@@ -1230,7 +1248,7 @@ async function buildProps(outfits: readonly Outfit[]): Promise<{ props: Record<s
   const dust = new THREE.PlaneGeometry(1, 1);
   dust.rotateX(-Math.PI / 2);
   const props: Record<string, THREE.BufferGeometry> = {
-    axe: bake(makeAxe()), maul: bake(makeHammer()), log: bake(makeLog(0.085, 1.5)), basket: bake(makeBasket()), pole: bake(makeLog(0.045, 2.2)), sword: bake(makeSword()), dagger: bake(makeDagger()),
+    axe: bake(makeAxe()), maul: bake(makeHammer()), paddle: bake(makePaddle()), log: bake(makeLog(0.085, 1.5)), basket: bake(makeBasket()), pole: bake(makeLog(0.045, 2.2)), sword: bake(makeSword()), dagger: bake(makeDagger()),
     shield: bake(sf), shieldFace: shieldFace(), drum: bake(drum.frame), drumFace: drum.face, rattle: makeRattle(), flame: makeFlameCards(), lantern: makeLantern(), lanternGlow: makeLanternGlow(),
     cord: colourOf(cord, new THREE.Color(0.32, 0.22, 0.13)), dust: colourOf(dust, new THREE.Color(1, 1, 1)),
   };
@@ -2182,7 +2200,7 @@ export class PeopleView {
       this.props.set(name, { mesh, n: 0, tribe, veil });
     };
     const propTribe = (): N => varying(attribute('iTribe', 'float'), 'vPropTribe');
-    for (const k of ['axe', 'maul', 'log', 'pole', 'sword', 'dagger', 'shield', 'drum', 'cord', 'basket']) add(k, lit());
+    for (const k of ['axe', 'maul', 'paddle', 'log', 'pole', 'sword', 'dagger', 'shield', 'drum', 'cord', 'basket']) add(k, lit());
     add('lantern', lit(), 512);
     // Step 21b: the lantern's horn panes, glowing amber from the flame inside.
     const lg = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
@@ -2520,7 +2538,7 @@ export class PeopleView {
     const pr = c?.prop;
     if (pr && it.workProp) {
       const kind = pr.kind as string;
-      const name = kind === 'axe' ? 'axe' : kind === 'hammer' ? 'maul' : kind === 'log' ? 'log' : kind === 'pole' ? 'pole' : kind === 'cord' ? 'cord' : null;
+      const name = kind === 'axe' ? 'axe' : kind === 'hammer' ? 'maul' : kind === 'log' ? 'log' : kind === 'paddle' ? 'paddle' : kind === 'pole' ? 'pole' : kind === 'cord' ? 'cord' : null;
       if (pr.track && name) {
         const B = this.bone(it.sex, pr.bone ?? 'root', lead, frame, this.m4);
         if (B) this.load(name, it, B.multiply(this.m4b.fromArray(pr.track, 16 * frame)));
@@ -2547,7 +2565,7 @@ export class PeopleView {
         }
       }
     }
-    if (it.carry && !(pr?.kind === 'log')) {
+    if (it.carry && pr?.kind !== 'log' && pr?.kind !== 'paddle') {
       // Carrying (any clip): the log rides the right shoulder, as in carry-idle.
       const cc = S.file.clips['carry-idle'].prop;
       const B = this.inHand(it, cc.bone, this.m4);
@@ -2588,6 +2606,8 @@ export class PeopleView {
         }
       }
     }
+    // Step 238: hands on a paddle hold nothing else.
+    if (pr?.kind === 'paddle') return;
     if (it.outfit === 'nomad') this.nomadStaff(it);
     else if (it.outfit === 'shield4' || it.outfit === 'shield5' || it.outfit === 'shield6' || it.outfit === 'shield7') { hold('sword', 'sword'); hold('shieldBison', 'shield', BISON_SHIELD_OUT); hold(it.outfit === 'shield7' ? 'shieldFaceOwl' : it.outfit === 'shield6' ? 'shieldFaceSerpent' : it.outfit === 'shield5' ? 'shieldFaceLion' : 'shieldFaceBison', 'shield', BISON_SHIELD_OUT); }
     else if (it.outfit === 'shield3') { hold('sword', 'sword'); hold('shield', 'shield'); hold('shieldFace', 'shield'); }

@@ -25,6 +25,9 @@ function openWater(w: World, n: number, apart: number): V[] {
   const out: V[] = [];
   VS.search(g.locate(c), (pt) => {
     if (!VS.floats(pt) || VS.shorePoint({ point: pt, p: VS.posOf(pt) } as Vessel) >= 0) return false;
+    // (Step 238: no shore to land on may still be the foot of a cliff, with shallows to stand in.)
+    const beside = (q: number): number[] => [...g.nList.slice(g.nStart[q], g.nStart[q + 1])];
+    if (beside(pt).flatMap(beside).flatMap(beside).some((q) => VS.walkable(q))) return false;
     const p = VS.posOf(pt);
     if (out.every((q) => m(p, q) >= apart)) out.push(p);
     return out.length >= n;

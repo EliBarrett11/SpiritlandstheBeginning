@@ -4,6 +4,71 @@ Newest entry at the top.
 
 ---
 
+## Step 239: a darker fog of war (2026-12-29)
+
+Elliott: "I'll prefer our usual fog but just darker in colour like most RTS games use." (He first asked about rolling
+clouds; they were built and shown to him, and he decided against them. Not in the game.)
+
+- **Land and sea never seen** are now near black instead of clay grey, by day and by night, on the planet, the minimap and
+  the big map. Hills and coasts still stand out faintly. Explored land out of sight looks as before.
+- Only colours changed (`fogU.unknownLand`, `unknownSea`, `unknownNight` in `src/render/fogTint.ts`; `unknownColour` in
+  `src/ui/minimapMath.ts`), so nothing costs more and the rules and saves are untouched.
+
+**Tests:** 1,477 passed. The three tick-time tests (10a, 10b, 12a: no tick over 4 ms) miss on this slow cloud machine, as they did
+before; the rules were not touched. After the pictures the fog was made one notch darker still, not looked at again.
+**Speed:** not measured (cloud machine); no shader work was added.
+**Pictures:** none in the repo; looked at in the cloud browser by day and by night.
+
+**For Elliott:** if it should be darker or lighter still, it is one number.
+
+| Time | Minutes |
+|---|---|
+| Reading, planning | 1 |
+| Coding | 2 |
+| Tests | 20 |
+| Looking at it | 14 |
+| Fixing | 0 |
+| **Total** | **about 37** |
+
+Slow part: the cloud browser needs about 4 minutes to reach a picture. The clouds that were tried first took about 50
+minutes and are not counted here.
+
+---
+
+## Step 238: nobody drowns stepping ashore, canoes are rowed, balloon riders stand still (2026-12-29)
+
+Elliott: people landing from a boat at a cliff face drowned at once, and people in vehicles shuffled their feet while moving.
+
+- **Why they drowned:** a canoe put people on the nearest dry point of the map's grid. At a cliff's edge that point is dry, but
+  the ground right round it falls into deep water, and the deep-water rule goes by the ground round someone.
+- **Landing now:** people step out only onto low ground (at most 2.5 m above the sea) where they really can stand, and spread
+  out only over ground they could have walked. A canoe sent to a cliff goes to the nearest such shore from which one can walk
+  to the place that was clicked, and the people walk on from there. If there is no such shore, they stay aboard. The game
+  says so in both cases when the order is given. Computer rivals choose their landings by the same rule.
+- **A canoe no longer swings to and fro** for ever at some tight corners between shallows.
+- **Rowing:** everyone in a canoe but the Spiritcaller kneels and paddles, all in time, left and right by turns. When it lies still the
+  paddles rest across their thighs. Weapons, shields and drums are put away while they hold a paddle; an Emberthrower still
+  stands up to throw. In a balloon people simply stand. The Spiritcaller stands still in both.
+
+This changes the rules: old saves end, and online both players need this version.
+
+Code: `foothold`, `landfall`, `shorePoint` in `src/sim/vessels.ts`; `footing`, `wadeOut`, `emptyVessel` in `src/sim/units.ts`;
+`src/render/rowing.ts` (who rows how), `makePaddle` in `people.ts`; the clips `paddle-l`, `paddle-r`, `paddle-rest-l`,
+`paddle-rest-r` from `tools/paddle.mjs` in the people repo. Tests: `test/landing238.test.ts`, `test/rowing238.test.ts`;
+`tools/landing-probe.ts` lands many canoes and counts.
+
+**Tests:** 1,475 of 1,481 passed in the full run. The rest: two timing checks (`wood`, `vision14c`) and a set-up time-out (`stone96`),
+which pass when run again without other work beside them (`wood` now and then misses its limit here, on the version before too); the
+three tick-time tests (10a, 10b, 12a), which this slow cloud machine always misses; and the match of two Hard rivals, which now
+plays on map 16 (ends at 41 minutes). After joining the darker fog (239): type check, fog tests and the ones above again.
+Landings tried by the probe: before, up to 7 of 75 people drowned on a map; now none of about 1,085 on four maps (and none of 265 in the last check). In
+`vessels152` "open water" now also means away from shallows (a cliff's foot counts as no shore any more). Seen in the running
+game on the software GPU: a canoe with five rowing. Speed not measured (no real GPU here): one more kind of held object is drawn.
+An order to land takes 6 to 10 ms once on this machine, up to 50 ms with other work beside it.
+
+**Time report** (minutes, about): reading and planning 15, coding 25, clips 10, tests 65, look in the game 30; total 145.
+Lost time: the game takes 200 s to load on the software GPU, and two looks had to be repeated.
+
 ## Step 237 (built as 234): Shades in disguise, made clear and made to last (2026-12-29)
 
 Elliott: "it is not clear how a player uses the Spy disguise ability." (The game's name for the Spy is Shade.)

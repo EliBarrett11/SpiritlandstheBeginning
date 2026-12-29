@@ -1422,7 +1422,7 @@ export class Units {
       const r = unitsFromCm(Math.trunc(boulders.diamCm[k] / 2) + 250);
       for (let pt = 0; pt < this.graph.count; pt++) if (dist2([this.graph.pos[pt * 3], this.graph.pos[pt * 3 + 1], this.graph.pos[pt * 3 + 2]], c) <= r * r) reef[pt] = 1;
     }
-    this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0, reef);
+    this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0, reef, (pt) => this.footing(pt), (pt) => this.landRound(pt));
     this.spells = new Spells({
       graph: this.graph,
       heightAt: (pt) => this.heightAt(pt),
@@ -11047,26 +11047,46 @@ export class Units {
     if (u.state === DEAD && this.deep(u.p, u.point)) u.state = DROWNED;
   }
 
-  /** Where people step out of a vessel: a canoe's shore (or the nearest ground it can find), beside a landed balloon. -1 none. */
+  /** Where people step out of a vessel: a canoe's shore, beside a landed balloon. -1: nowhere (they stay aboard). */
   private landingPoint(v: Vessel): number {
-    const VS = this.vessels;
     if (v.kind === BALLOON) return v.grounded ? v.point : -1;
-    const sp = VS.shorePoint(v);
-    if (sp >= 0) return sp;
-    const path = VS.search(v.point, (pt) => VS.walkable(pt), () => true, 60);
-    return path && path.length ? path[path.length - 1] : -1;
+    return this.vessels.shorePoint(v);
   }
 
   /**
+   * Step 238: whether someone put on a grid point stands there, with a hand's width to spare: people drown by the mix of
+   * heights round them, so on a cliff's edge or a steep bank the point itself can be dry and still drown them.
+   */
+  private footing(pt: number): boolean {
+    return !this.paths.blocked[pt] && !this.below(this.vessels.posOf(pt), pt, VESSEL.wadeCm - PATHING.deepCm);
+  }
+
+  /** Step 238: every point one can walk to from here (kept for the rest of the tick: a fleet is often sent to one shore). */
+  private landRound(pt: number): Uint8Array {
+    if (this.landAt.tick !== this.tickNo) this.landAt = { tick: this.tickNo, all: [] };
+    const known = this.landAt.all.find((r) => r[pt]);
+    if (known) return known;
+    const r = this.paths.reachFrom(pt);
+    this.landAt.all.push(r);
+    return r;
+  }
+  private landAt: { tick: number; all: Uint8Array[] } = { tick: -1, all: [] };
+
+  /**
    * Step 152: where n people climb out of a canoe: each on a grid point of its own, clear of the deep (packed on the one
-   * nearest point, they pushed each other off the edge and drowned).
+   * nearest point, they pushed each other off the edge and drowned). Step 238: only up ground they could have walked.
    */
   private wadeOut(lp: number, n: number): number[] {
-    const VS = this.vessels, out: number[] = [];
-    VS.search(lp, (pt) => {
-      if (this.heightAt(pt) >= -PATHING.deepCm + VESSEL.wadeCm && !this.paths.blocked[pt]) out.push(pt);
-      return out.length >= n;
-    }, (pt) => VS.walkable(pt), 400);
+    const g = this.graph, out: number[] = [], seen = new Set<number>([lp]), q = [lp];
+    for (let k = 0; k < q.length && k < 400 && out.length < n; k++) {
+      if (this.footing(q[k])) out.push(q[k]);
+      for (let e = g.nStart[q[k]]; e < g.nStart[q[k] + 1]; e++) {
+        const nb = g.nList[e];
+        if (seen.has(nb) || !this.vessels.walkable(nb) || !this.paths.canStep(q[k], nb)) continue;
+        seen.add(nb);
+        q.push(nb);
+      }
+    }
     return out.length ? out : [lp];
   }
 
@@ -11075,13 +11095,19 @@ export class Units {
    * stand there. maker: the Kin who made it goes back to its day.
    */
   private emptyVessel(v: Vessel, walkTo: V | null, maker = false): void {
-    const lp = this.landingPoint(v);
-    if (lp < 0) return;
+    let lp = this.landingPoint(v);
+    if (lp < 0) {
+      // Step 238: no shore here one could climb: they stay aboard. (Whoever made it steps back onto the Dock's landward side.)
+      const b = maker ? this.building(v.home) : undefined;
+      if (!b) return;
+      lp = this.pointOf(this.yardSpot(b));
+    }
     const at = this.vessels.posOf(lp);
     const e = this.basis(at);
     const slots = Units.hexSlots(6, UNIT_RULES.groupSpacing);
     const ashore = v.kind === BOAT ? this.wadeOut(lp, v.seats.length) : [];
     let n = 0;
+    const walk: number[] = [];
     for (let k = 0; k < v.seats.length; k++) {
       const u = this.byId(v.seats[k]);
       if (!u) continue;
@@ -11104,12 +11130,11 @@ export class Units {
       }
       this.halt(u);
       if (maker) this.goLife(u);
-      else if (walkTo) {
-        const t = this.offset(walkTo, this.basis(walkTo), a, b);
-        this.startMove(u, t);
-        this.seek(u, t);
-      } else if (u.type === KIN && !isWarrior(u)) this.goLife(u);
+      else if (walkTo) walk.push(u.id);
+      else if (u.type === KIN && !isWarrior(u)) this.goLife(u);
     }
+    // Step 238: they walk on as any group does (each to a place it can stand on).
+    if (walkTo && walk.length) this.apply({ kind: 'moveUnits', ids: walk, target: walkTo });
     this.vessels.version++;
   }
 

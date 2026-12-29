@@ -770,6 +770,8 @@ export class CallerView implements Fighters {
     if (perch) {
       c.dir.copy(perch.dir);
       c.feet.copy(c.dir).multiplyScalar(R + perch.groundM);
+      // Step 238: it is the vessel that moves, not her feet.
+      c.speed = c.turnRate = 0;
     } else c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z) + (this.stepping.get(c.id)?.y ?? 0)); // (Spirit Step: down through the water, and up out of it)
   }
 

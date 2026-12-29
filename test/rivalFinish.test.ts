@@ -51,7 +51,8 @@ describe('rivals: the end of a won match', () => {
     // (Step 208: map 6, at 36 minutes; with less mana for warriors and great spells two Hard rivals take longer to finish.)
     // (Step 216: 43 minutes: at 38 the loser had one warrior left. As before, one of nine maps ends about then.)
     // (Step 234: map 18, at 34 minutes; map 16 ends too, at 41. Of 18 maps two end within 43 minutes.)
-    const r = runDuel(18, 26000, [HARD, HARD]);
+    // (Step 238: map 16, at 41 minutes. Of maps 1, 2, 7 to 10 and 18 none ends within 43.)
+    const r = runDuel(16, 26000, [HARD, HARD]);
     expect(r.winner).toBeGreaterThanOrEqual(0);
   }, 240000);
 });

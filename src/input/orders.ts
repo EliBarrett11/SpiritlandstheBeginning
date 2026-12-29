@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { boarding } from './vesselPick';
-import { VESSEL_NAMES } from '../sim/vessels';
+import { BOAT, VESSEL_NAMES, type Vessel } from '../sim/vessels';
 import type { World } from '../sim';
 import { HEAP_ID, HERD_ID, type Grove, type Heap } from '../sim/food';
 import type { Herd } from '../sim/herds';
@@ -607,8 +607,20 @@ export class OrderInput {
   /** Step 16a: Land / get out (L): each selected balloon comes down and lets its people out; a canoe at the shore lets them out. */
   land(): void {
     const vs = new Set(this.aboard().map((id) => this.world.units.byId(id)!.vessel));
+    const VS = this.world.units.vessels;
+    if (vs.size && [...vs].every((id) => { const v = VS.byId(id); return !!v && v.kind === BOAT && VS.shorePoint(v) < 0; })) this.no('No shore here to climb out on. Right-click a beach or a low bank.');
     for (const v of vs) this.world.issue({ kind: 'land', village: PLAYER_VILLAGE, vessel: v });
     this.mode = null;
+  }
+
+  /** Step 238: a canoe sent to a cliff goes to the nearest shore people can climb: says so, or that there is none. */
+  private sayLanding(vs: ReadonlySet<number>, t: readonly [number, number, number]): void {
+    const VS = this.world.units.vessels, pt = this.world.units.graph.locate(t);
+    const v = [...vs].map((id) => VS.byId(id)).find((x): x is Vessel => x?.kind === BOAT);
+    if (!v || VS.floats(pt)) return;
+    const l = VS.landfall(v, t);
+    if (!l) this.no('No shore there that anyone could climb. They stay aboard.');
+    else if (VS.cliffAt(pt)) this.say('Too steep to land there. They go ashore at the nearest low bank.');
   }
 
   /** Orders the selected (own) Kin at a screen point: a tree = Chop, else Move. `want` limits it to one kind. */
@@ -631,6 +643,7 @@ export class OrderInput {
         const siege = at && at.state !== DESTROYED && this.world.units.villageOfSite(at) !== PLAYER_VILLAGE ? at.id : 0;
         if (g) {
           const vs = new Set(aboard.map((id) => this.world.units.byId(id)!.vessel));
+          if (!siege) this.sayLanding(vs, this.toSphere(g));
           for (const v of vs) this.world.issue({ kind: 'sail', village: PLAYER_VILLAGE, vessel: v, target: this.toSphere(g), building: siege });
           this.kin.markTarget(g);
         }

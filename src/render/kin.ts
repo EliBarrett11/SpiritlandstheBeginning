@@ -1,5 +1,6 @@
 import * as shared from './sharedUniforms';
 import * as THREE from 'three/webgpu';
+import { rowClip, type Row } from './rowing';
 import { getFile } from './getFile';
 import * as tsl from 'three/tsl';
 import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
@@ -980,7 +981,7 @@ export class KinView {
   private readonly strokes = new Map<string, number[]>();
   readonly selected = new Set<number>();
   /** Step 14d: people standing on a Watch Tower's platform: drawn there (the tower's middle, at the deck's height). */
-  readonly perched = new Map<number, { dir: THREE.Vector3; groundM: number; face?: THREE.Vector3 }>();
+  readonly perched = new Map<number, { dir: THREE.Vector3; groundM: number; face?: THREE.Vector3; row?: Row }>();
   /** Step 14c: people in the fog of war (enemies the player cannot see): not drawn, not clickable. */
   readonly hidden = new Set<number>();
   /** Step 159: people under a Mist Veil (id -> whether they are the player's own: those stay, half gone; others fade away). */
@@ -1275,8 +1276,10 @@ export class KinView {
       nh.addScaledVector(p.dir, -nh.dot(p.dir)).normalize();
       const prevHead = this.wasHead.copy(p.head);
       p.head.copy(nh);
-      if (p.faceTo && (p.stance === 'kneel' || p.vesselFace)) {
-        const f = p.faceTo.clone().sub(p.dir.clone().multiplyScalar(R));
+      // Step 16a: aboard a canoe or balloon they face along it.
+      const perch = this.perched.get(u.id), toFace = p.vesselFace ?? perch?.face ?? (p.stance === 'kneel' ? p.faceTo : null);
+      if (toFace) {
+        const f = toFace.clone().sub(p.dir.clone().multiplyScalar(R));
         f.addScaledVector(p.dir, -f.dot(p.dir));
         if (f.lengthSq() > 1e-4) p.head.copy(f.normalize());
       }
@@ -1305,6 +1308,8 @@ export class KinView {
       p.speed += (sp - p.speed) * Math.min(1, dt * (p.inFight && sp < 0.05 ? 26 : 8));
       const turn = Math.atan2(this.turnV.copy(prevHead).cross(p.head).dot(p.dir), prevHead.dot(p.head)) / Math.max(1e-3, dt);
       p.turnRate += (turn - p.turnRate) * Math.min(1, dt * 6);
+      // Step 238: it is the vessel that moves and turns, not their feet.
+      if (perch) p.speed = p.turnRate = 0;
     }
     for (const [id, p] of this.people) {
       if (p.seen !== this.frameNo && id >= 0) this.people.delete(id);
@@ -1372,13 +1377,6 @@ export class KinView {
       if (perch) {
         p.dir.copy(perch.dir);
         p.groundM = perch.groundM;
-        // Step 16a: sitting in a vessel faces along it.
-        if (perch.face && p.stance === 'kneel' && !p.vesselFace) p.faceTo = perch.face;
-        // Step 53: standing to throw, the vessel's own drift is not walking.
-        if (p.vesselFace) {
-          p.speed = 0;
-          p.turnRate = 0;
-        }
       } else p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
       this.chopStance(p, pdt);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
@@ -1919,10 +1917,10 @@ export class KinView {
     const eve = u.activity === ACT_EVENING ? u.eve : 0;
     p.eve = eve;
     // Step 11a: a chant's listeners sit (the evening seat's stance) facing the singer.
-    // Step 16a: aboard a canoe or balloon they sit (the kneeling seat until a real sitting clip is made).
+    // Step 238 (Elliott): in a canoe they kneel and row (rowing.ts); in a balloon they stand still.
     // Step 53 (Elliott): an Emberthrower fighting from a vessel stands in it, faces its target and throws.
     const vFight = p.ust === ALIVE && !!u.vessel && u.role === ROLE_EMBER && !!(u.foeU || u.foeB) && u.acting && (u.face[0] !== 0 || u.face[1] !== 0 || u.face[2] !== 0);
-    const eveSt = p.ust !== ALIVE ? null : u.vessel ? (vFight ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : u.wildSit ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    const eveSt = p.ust !== ALIVE ? null : u.vessel ? (vFight || !this.perched.get(p.id)?.row ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : u.wildSit ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
     // The Wanderers sit down at their fire each in their own time, and get up again; one being called kneels.
     const camps = u.wildSit && !u.callT && !u.walking && !u.vessel && !u.listen && p.ust === ALIVE;
     if (camps) p.sitT ??= -2.5 * Math.random();
@@ -3215,6 +3213,8 @@ export class KinView {
       return p.sitT < NOMAD_DOWN_S ? { clip: 'nomad-down', t: p.sitT, hold: true } : { clip: 'nomad-sit', t: p.sitT - NOMAD_DOWN_S, hold: false };
     }
     if (clip === 'kneel' && !ovSide) {
+      const row = this.perched.get(p.id)?.row;
+      if (row && file.clips['paddle-l']) return rowClip(row, p.loopOff);
       if (kneels(p.wor)) return worshipPose(p.wor, p.idleT * p.rate + p.loopOff);
       // (Just risen: the end of it, while the way they stand fades in.)
       if (p.worUp && p.standName !== 'kneel') return { clip: p.wor.low ? 'pray-up' : 'rise', t: p.wor.low ? PRAY_S : KNEEL_S, hold: true };
@@ -3322,7 +3322,7 @@ export class KinView {
     if (sw) {
       p.deadT = 0;
       // (Up from the ground and off at once: a longer way than most.)
-      p.deadDur = p.ust !== ALIVE ? 0.2 : p.inFight ? 0.18 : L!.a === 'nomad-sit' ? 0.55 : /^(kneel|pray)/.test(L!.a) ? 0.45 : 0.3;
+      p.deadDur = p.ust !== ALIVE ? 0.2 : p.inFight ? 0.18 : L!.a === 'nomad-sit' ? 0.55 : /^(kneel|pray|paddle)/.test(L!.a) ? 0.45 : 0.3;
     } else p.deadT += dt;
     p.lastPose = { a: pose.a.clip, at: pose.a.t, ah: pose.a.hold, b: pose.b.clip, bt: pose.b.t, bh: pose.b.hold, w: pose.w, frame: this.frameNo };
     return sw;
