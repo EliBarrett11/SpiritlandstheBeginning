@@ -25,6 +25,49 @@ TIME_HERE
 
 ---
 
+## Step 209: Wanderers that help a tribe grow early (2026-12-29)
+
+Elliott: there weren't many Wanderers, above all at the start, and "they should be a useful tool to boost early population". He approved the plan below ("Sounds perfect, go ahead!"). Rules and numbers: `WILD` in `src/sim/wild.ts`.
+
+- **At the start** every tribe has three camps of five Wanderers, 60, 90 and 120 m from its Spirit Circle, nearer to it than to any other tribe. They stay put for the first 10 minutes, unless someone builds right up to them.
+- **Between the tribes** (each between two of them) camp large bands of 8 to 10.
+- **One Call of Kin is charged from the start**, for every tribe. More cost mana, as before.
+- **New camps:** for the first 10 minutes, every 2 minutes a camp comes to each tribe that has called one of its own. Then one band every 4 minutes, near the tribe with the fewest people.
+- **Ground:** camps lie only on gentle ground (under 20 degrees for about 6 m round); on map 7 some used to lie on cliff faces.
+- **Finding them:** the smoke of a resting camp is seen from 100 m by a tribe's Spiritcaller (`Wild.smokeFrom`). That puts the camp on the screen and on both maps (a grey shelter); a camp lost sight of leaves a faded mark. So two camps are marked from the first second. The fire and smoke themselves are drawn in the step that gives the Wanderers their new look; the middle of a camp is kept free for the fire.
+- **Computer tribes** know camps by the same smoke, call them first in the early minutes, build homes ahead for them, and go further for a large band. An Easy one only uses the Call it starts with.
+- **Match setup, "Wild men":** Few is 2 camps a tribe and 1 large band (two tribes), Normal 3 and 2, Many 4 and 4.
+
+**Ends older saved matches.**
+
+**Growth**, Hard against Hard, 6 maps, average people per tribe (before: step 208):
+
+| Minute | Before | Now | Called in by then (before / now) |
+|---|---|---|---|
+| 3 | 23 | 25 | 0 / 5 |
+| 5 | 28 | 37 | 0 / 9 |
+| 8 | 36 | 48 | 0 / 12 |
+| 10 | 42 | 56 | 1 / 16 |
+| 15 | 52 | 68 | 2 / 25 |
+
+**Who wins:** matches of 45 minutes. Hard is ahead of Easy on 6 of 6 maps (3 won outright) and of Normal on 4 of 4. On maps 1 to 3 Hard finished Easy on one, as in step 208 (at 19 minutes, step 208: 37).
+
+**Tests:** the first part of `npm test` passes, 1,321 of 1,321. The speed tests of 10a, 10b and 12a miss their 4 ms on the cloud machine, as in steps 207 and 208 (worst ticks 5 to 21 ms; their worlds have no Wanderers). `test/wild80.test.ts` covers the new rules.
+
+**Looked at** on the software GPU: the start of a match, the markers and the big map. Speed was not measured. There are up to 50 Wanderers in a match of two tribes (about 24 before) and up to 100 with four (about 40 before), so please check F3 in a four-tribe match.
+
+**Tool:** `tools/wild-probe.mjs`: people and Wanderers called, minute by minute.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing and tuning | Total |
+|---|---|---|---|---|---|
+| 5 | 8 | 35 | 12 | 15 | about 75 |
+
+Slowest: the full test run, started again after step 208 was merged, and the rival matches.
+
+---
+
 ## Step 208: mana is earned by prayer, and great spells take their time (2026-12-29)
 
 Elliott: "I am able to cast even the largest spells very frequently and very early", and approved the plan below, without the ritual ("it adds unnecessary complexity"). **Ends older saved matches.**
@@ -8039,7 +8082,8 @@ Also:
   - **wraps:** made seamless along its bands; height map shifted onto the colour;
   - **hide trims:** four strips, tiled left to right only, height from brightness.
 - **Faces (`tools/faceTextures.mjs`, new):**
-  - **Finding them:** each face is found on the uneven sheets by its eyes, then turned and scaled so the eyes land at fixed points. That gives 22.7 texels per cm.
+  - **Ground:** camps lie only on gentle ground (under 20 degrees for about 6 m round); on map 7 some used to lie on cliff faces.
+- **Finding them:** each face is found on the uneven sheets by its eyes, then turned and scaled so the eyes land at fixed points. That gives 22.7 texels per cm.
   - **The cut:** face only, hairline to chin and ear to ear. Beards stay in below the nose; the flat grey ground is cut out.
   - **Shading and tone:** shading is removed by dividing by a heavy blur taken over skin only. What's stored is the detail as a ratio to the local skin. The game multiplies it onto each Kin's own skin tone (the tone match), and the removed shading returns as an AO map and a soft normal map.
   - **On the head:** one face per body (youngest bodies, youngest faces), projected from the front through each body's eye points. It blends into `t5_skin` at the hairline, ears and chin.

@@ -334,6 +334,26 @@ export class PathFinder {
     return seen;
   }
 
+  /** Step 209: as reachFrom, with how long the walk is (cm, along the grid's lines; -1: no way there). */
+  walkFrom(start: number): Int32Array {
+    const g = this.g;
+    const cm = new Int32Array(g.count).fill(-1);
+    const q: number[] = [start], waiting = new Uint8Array(g.count);
+    cm[start] = 0;
+    // (A point whose way gets shorter is looked at again.)
+    for (let head = 0; head < q.length; head++) {
+      const p = q[head];
+      waiting[p] = 0;
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const n = g.nList[k], d = cm[p] + this.stepCm[k];
+        if ((cm[n] >= 0 && cm[n] <= d) || this.wetAt(n) < -PATHING.deepCm || this.steep(p, n, k)) continue;
+        cm[n] = d;
+        if (!waiting[n]) { waiting[n] = 1; q.push(n); }
+      }
+    }
+    return cm;
+  }
+
   /** Step 146: whether a point's neighbour can be stepped to: not too steep. */
   canStep(a: number, b: number): boolean {
     for (let k = this.g.nStart[a]; k < this.g.nStart[a + 1]; k++) if (this.g.nList[k] === b) return !this.steep(a, b, k);

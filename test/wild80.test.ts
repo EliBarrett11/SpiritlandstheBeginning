@@ -2,6 +2,7 @@
  * Step 80 (Elliott): wild men in matches. Nomad bands of grey Wanderers placed fairly at the start, resting and
  * hopping about, keeping clear of buildings, leaning towards the side that is behind, new bands walking in, and
  * Call of Kin never taking a tribe past its population limit.
+ * Step 209: every side's own camps, one free Call of Kin, new camps early on, smoke, the camps on the map.
  */
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
@@ -12,6 +13,7 @@ import { DESTROYED } from '../src/sim/buildings';
 import { Wild, WILD, WILD_FEW, WILD_MANY, WILD_NORMAL } from '../src/sim/wild';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
 import { runDuel } from '../src/ai/duel';
+import { campsSeen, HerdMemory } from '../src/ui/herdMemory';
 
 const metres = (a: readonly number[], b: readonly number[]): number => (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / SPHERE_UNITS) * PLANET_RADIUS_M;
 
@@ -30,9 +32,9 @@ const wildMen = (w: World) => w.units.list.filter((u) => u.role === ROLE_WANDERE
 
 describe('wild men (step 80)', () => {
   it('band counts by level and tribes', () => {
-    expect([2, 3, 4].map((n) => Wild.bandsFor(WILD_NORMAL, n))).toEqual([6, 8, 10]);
-    expect([2, 3, 4].map((n) => Wild.bandsFor(WILD_FEW, n))).toEqual([3, 4, 5]);
-    expect([2, 3, 4].map((n) => Wild.bandsFor(WILD_MANY, n))).toEqual([9, 12, 15]);
+    expect([2, 3, 4].map((n) => Wild.bandsFor(WILD_NORMAL, n))).toEqual([8, 12, 16]);
+    expect([2, 3, 4].map((n) => Wild.bandsFor(WILD_FEW, n))).toEqual([5, 9, 12]);
+    expect([2, 3, 4].map((n) => Wild.bandsFor(WILD_MANY, n))).toEqual([12, 18, 24]);
   });
 
   it('none without the setting (tools, duels and the test range keep their worlds)', () => {
@@ -44,30 +46,41 @@ describe('wild men (step 80)', () => {
   for (const seed of [1, 2, 5]) {
     it(`seed ${seed}: bands placed fairly, away from buildings, counted by nobody`, () => {
       const w = match(seed, WILD_NORMAL);
-      expect(w.wild.bands.length).toBe(6);
-      for (const b of w.wild.bands) {
-        expect(b.ids.length).toBeGreaterThanOrEqual(WILD.sizeMin);
-        expect(b.ids.length).toBeLessThanOrEqual(WILD.sizeMax);
-      }
+      expect(w.wild.bands.length).toBe(8);
       const centres = [0, 1].map((v) => w.units.villagePos(v));
-      // Each side's nearest band is the same distance out (70-90 m), and nearer to it than to the other side.
+      // Each side has three camps of five at about 60, 90 and 120 m, nearer to it than to the other side.
       for (let k = 0; k < 2; k++) {
-        const near = Math.min(...w.wild.bands.map((b) => metres(b.camp, centres[k])));
-        expect(near).toBeGreaterThan(68);
-        expect(near).toBeLessThan(92);
+        const own = w.wild.bands.filter((b) => b.home === k);
+        expect(own.map((b) => b.ids.length)).toEqual([5, 5, 5]);
+        own.forEach((b, n) => {
+          expect(Math.abs(metres(b.camp, centres[k]) - [60, 90, 120][n])).toBeLessThan(10);
+          expect(metres(b.camp, centres[1 - k])).toBeGreaterThan(metres(b.camp, centres[k]));
+        });
       }
-      // Nobody within 50 m of a building.
+      // The large ones lie as far from the one as from the other.
+      const mid = w.wild.bands.filter((b) => b.home < 0);
+      expect(mid.length).toBe(2);
+      for (const b of mid) {
+        expect(b.ids.length).toBeGreaterThanOrEqual(WILD.midMin);
+        expect(b.ids.length).toBeLessThanOrEqual(WILD.midMax);
+        const [x, y] = centres.map((c) => metres(b.camp, c));
+        expect(Math.min(x, y)).toBeGreaterThanOrEqual(99);
+        expect(Math.abs(x - y)).toBeLessThan(Math.max(x, y) * 0.36);
+      }
+      // The middle is free for the fire.
+      for (const b of w.wild.bands) for (const id of b.ids) expect(metres(w.units.byId(id)!.p, b.camp)).toBeGreaterThan(1.25);
+      // Nobody near a building.
       const g = w.units.graph;
       for (const b of w.wild.bands)
         for (const bd of w.buildings.list) {
           if (bd.state === DESTROYED) continue;
           const pt = g.idOf[bd.face][pointIndex(bd.i, bd.j)];
           if (pt < 0) continue;
-          expect(metres(b.camp, [g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]])).toBeGreaterThan(45);
+          expect(metres(b.camp, [g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]])).toBeGreaterThan(b.home < 0 ? 45 : 27);
         }
       for (let k = 0; k < 15; k++) w.step();
       for (const v of [0, 1]) expect(w.units.population[v]).toBe(w.units.list.filter((u) => u.village === v && u.type === 0 && u.state === ALIVE && u.role !== ROLE_WANDERER).length);
-      expect(wildMen(w).length).toBeGreaterThanOrEqual(18);
+      expect(wildMen(w).length).toBeGreaterThanOrEqual(46);
     });
   }
 
@@ -75,8 +88,11 @@ describe('wild men (step 80)', () => {
     const w = match(2, WILD_NORMAL);
     const camps0 = w.wild.bands.map((b) => [...b.camp]);
     let sat = 0;
-    for (let k = 0; k < 3000; k++) {
+    // Step 209: the sides' own camps stay for the first ten minutes.
+    const own = w.wild.bands.filter((b) => b.home >= 0);
+    for (let k = 0; k < WILD.holdTicks + 2400; k++) {
       w.step();
+      if (k === WILD.holdTicks - 100) for (const b of own) expect(metres(b.camp, camps0[w.wild.bands.indexOf(b)])).toBeLessThan(1);
       if (k === 50) sat = wildMen(w).filter((u) => u.wildSit).length;
     }
     expect(sat).toBeGreaterThan(wildMen(w).length / 3);
@@ -90,6 +106,7 @@ describe('wild men (step 80)', () => {
     for (const b of w.wild.bands) {
       if (b.state !== 0) continue;
       for (const id of b.ids) expect(metres(w.units.byId(id)!.p, b.camp)).toBeLessThan(30);
+      expect(Math.min(...b.ids.map((id) => metres(w.units.byId(id)!.p, b.camp)))).toBeGreaterThan(1);
     }
   });
 
@@ -99,20 +116,92 @@ describe('wild men (step 80)', () => {
     w.issue({ kind: 'spawnAt', village: 1, target: w.units.villagePos(1), count: 20, role: ROLE_KIN });
     const home0 = w.units.villagePos(0);
     const before = w.wild.bands.map((b) => metres(b.camp, home0)).reduce((a, b) => a + b, 0);
-    for (let k = 0; k < WILD.driftEvery * 6; k++) w.step();
+    for (let k = 0; k < WILD.holdTicks + WILD.driftEvery * 6; k++) w.step();
     expect(w.wild.drift).toBe(0);
     const after = w.wild.bands.map((b) => metres(b.camp, home0)).reduce((a, b) => a + b, 0);
     expect(after).toBeLessThan(before - 60);
   });
 
-  it('new bands walk in while there are fewer than at the start', () => {
+  const lose = (w: World, bands: { ids: number[] }[]): void => { for (const b of bands) for (const id of b.ids) w.units.byId(id)!.role = ROLE_KIN; };
+
+  it('early on a new camp comes to each side that called one, within two minutes (step 209)', () => {
+    const w = match(2, WILD_NORMAL);
+    lose(w, w.wild.bands.filter((b) => b.home === 0).slice(0, 1));
+    lose(w, w.wild.bands.filter((b) => b.home === 1).slice(0, 2));
+    while (w.tick < WILD.earlyEvery + 5) w.step();
+    const count = (v: number): number => w.wild.bands.filter((b) => b.home === v).length;
+    expect([count(0), count(1)]).toEqual([3, 2]);
+    while (w.tick < WILD.earlyEvery * 2 + 5) w.step();
+    expect([count(0), count(1)]).toEqual([3, 3]);
+    for (const b of w.wild.bands) if (b.home >= 0) expect(metres(b.camp, w.units.villagePos(b.home))).toBeLessThan(metres(b.camp, w.units.villagePos(1 - b.home)));
+  });
+
+  it('later new bands walk in one at a time while there are fewer than at the start', () => {
     const w = match(2, WILD_NORMAL);
     const start = w.wild.bands.length;
-    // Two bands are lost (converted by someone).
-    for (const b of w.wild.bands.slice(0, 2)) for (const id of b.ids) { const u = w.units.byId(id)!; u.role = ROLE_KIN; }
-    for (let k = 0; k < WILD.arriveEvery * 2 + 20; k++) w.step();
+    while (w.tick < WILD.earlyTicks + 5) w.step();
+    const before = w.wild.arrivals;
+    lose(w, w.wild.bands.slice(0, 2));
+    while (w.tick < WILD.earlyTicks + WILD.arriveEvery * 2 + 5) w.step();
+    expect(w.wild.arrivals - before).toBe(2);
     expect(w.wild.bands.length).toBe(start);
-    expect(w.wild.arrivals).toBe(2);
+  });
+
+  it('camps lie on gentle ground, at the start and after a move (step 209)', () => {
+    // (Seed 7 has cliffs: bands used to camp on their faces and edges.)
+    const w = match(7, WILD_NORMAL), g = w.units.graph;
+    const h = (p: number): number => (w.units as unknown as { heightAt: (p: number) => number }).heightAt(p);
+    const steepest = (c: readonly number[]): number => {
+      const p = g.nearest(c, g.locate(c)), at = (k: number): number[] => [g.pos[k * 3], g.pos[k * 3 + 1], g.pos[k * 3 + 2]];
+      let most = 0;
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) most = Math.max(most, Math.abs(h(g.nList[k]) - h(p)) / 100 / metres(at(g.nList[k]), at(p)));
+      return most;
+    };
+    expect(w.wild.bands.length).toBe(8);
+    for (const b of w.wild.bands) expect(steepest(b.camp)).toBeLessThan(0.37);
+    while (w.tick < WILD.holdTicks + 2400) w.step();
+    for (const b of w.wild.bands) if (b.state === 0) expect(steepest(b.camp)).toBeLessThan(0.37);
+  });
+
+  it('a camp moves off when someone builds right up to it (step 209)', () => {
+    const w = match(1, WILD_NORMAL);
+    const b = w.wild.bands.find((x) => x.home === 0)!, camp = [...b.camp];
+    const near = w.wild as unknown as { clearOfBuildings: (p: readonly number[], u: unknown, bs: unknown, cm: number) => boolean };
+    const real = near.clearOfBuildings.bind(w.wild);
+    near.clearOfBuildings = (p, u, bs, cm) => metres(p, camp) * 100 > cm && real(p, u, bs, cm);
+    for (let k = 0; k < 900; k++) w.step();
+    expect(metres(b.camp, camp)).toBeGreaterThan(18);
+    expect(b.state).toBe(0);
+  });
+
+  it('every tribe starts with one Call of Kin, only with Wanderers in the match (step 209)', () => {
+    const w = match(1, WILD_NORMAL), none = match(1, 0);
+    for (const v of [0, 1]) {
+      expect(w.units.spells.tribes[v].charges[SPELL_CALL]).toBe(1);
+      expect(none.units.spells.tribes[v].charges[SPELL_CALL]).toBe(0);
+    }
+    // It is enough to bring the nearest camp home in the first minute and a half.
+    const me = w.units.list.find((u) => u.type === CALLER && u.village === 0)!, b = w.wild.bands.find((x) => x.home === 0)!, ids = [...b.ids];
+    w.issue({ kind: 'cast', id: me.id, spell: SPELL_CALL, target: b.camp });
+    for (let k = 0; k < 900; k++) w.step();
+    expect(ids.filter((id) => w.units.byId(id)!.role === ROLE_KIN && w.units.byId(id)!.village === 0)).toHaveLength(5);
+    expect(w.units.spells.tribes[0].charges[SPELL_CALL]).toBe(0);
+  });
+
+  it('a camp shows on the map by its smoke, fades when lost sight of and goes once its place is seen empty (step 209)', () => {
+    const w = match(1, WILD_NORMAL), home = w.units.villagePos(0), M = new HerdMemory();
+    const smoke = w.wild.smokeFrom(home);
+    expect(smoke.map((b) => b.home)).toEqual([0, 0]); // (60 and 90 m; the third is too far off to see from the village)
+    const look = (from: readonly { id: number }[], sees: boolean): void => campsSeen(M, w.wild.bands, from, (id) => w.units.byId(id), (p) => w.units.graph.nearest(p, w.units.graph.locate(p)), () => sees);
+    look(smoke, false);
+    expect([...M.sights.values()].map((s) => s.now)).toEqual([true, true]);
+    look([], false);
+    expect([...M.sights.values()].map((s) => s.now)).toEqual([false, false]);
+    w.wild.bands.splice(0, w.wild.bands.length);
+    look([], false);
+    expect(M.sights.size).toBe(2);
+    look([], true);
+    expect(M.sights.size).toBe(0);
   });
 
   it('Call of Kin never takes a tribe past its population limit', () => {
@@ -141,14 +230,15 @@ describe('wild men (step 80)', () => {
 });
 
 describe('wild men and the rival AI (step 80)', () => {
-  it('a Normal rival calls wild men it finds near home', () => {
-    let ids: number[] = [];
-    let called = 0;
-    // (Map 5: called in its 6th minute. Step 201: on map 1 none is called within these ten minutes.)
-    runDuel(5, 6000, [1, 1], [0, 1], (w) => {
-      if (!ids.length) ids = w.units.list.filter((u) => u.role === ROLE_WANDERER).map((u) => u.id);
-      called = ids.map((id) => w.units.byId(id)).filter((u) => u && u.role === ROLE_KIN && u.village >= 0).length;
-    }, WILD_NORMAL);
-    expect(called).toBeGreaterThan(0);
-  }, 120000);
+  // Step 209: every strength uses the one it starts with, and those that charge it go on calling.
+  for (const [level, least] of [[0, 5], [1, 10], [2, 10]] as const)
+    it(`a rival of strength ${level} calls the camps near its home`, () => {
+      const ids = new Set<number>();
+      let called = 0;
+      runDuel(5, 6000, [level, level], [0, 1], (w) => {
+        for (const u of w.units.list) if (u.role === ROLE_WANDERER) ids.add(u.id);
+        called = [...ids].map((id) => w.units.byId(id)).filter((u) => u && u.role !== ROLE_WANDERER && u.village === 0).length;
+      }, WILD_NORMAL);
+      expect(called).toBeGreaterThanOrEqual(least);
+    }, 180000);
 });

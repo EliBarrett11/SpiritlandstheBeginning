@@ -10,7 +10,7 @@ export interface MapDot {
   tribe: number;
   /** Step 154: marked by your Shades. */
   marked?: boolean;
-  kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village' | 'food' | 'herd' | 'goods' | 'sky';
+  kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village' | 'food' | 'herd' | 'goods' | 'sky' | 'camp';
   /** Step 182, for the big map: yours; a unit's id and kind (ROLE_*); a badge's type (mapMarkers.ts), whether that
    *  building is finished, whether it is a Storehouse; a herd no longer in sight, where it was last seen. */
   mine?: boolean;
@@ -294,6 +294,18 @@ export class Minimap {
           g.closePath();
           if (!dt.lost) g.fill();
           g.stroke();
+        } else if (dt.kind === 'camp') {
+          // Step 209: a camp of Wanderers: a pale grey shelter; only its outline where one was last seen.
+          g.fillStyle = '#d9d4ca';
+          g.strokeStyle = dt.lost ? 'rgba(217,212,202,0.9)' : 'rgba(0,0,0,0.8)';
+          g.lineWidth = 1;
+          g.beginPath();
+          g.moveTo(q.x, q.y - 4.2);
+          g.lineTo(q.x + 4.2, q.y + 3);
+          g.lineTo(q.x - 4.2, q.y + 3);
+          g.closePath();
+          if (!dt.lost) g.fill();
+          g.stroke();
         } else if (dt.kind === 'goods') {
           // Step 182: goods on the ground: a small brown bundle.
           g.fillStyle = '#b08a55';
@@ -363,7 +375,7 @@ export class Minimap {
     for (const huts of [true, false])
       for (const { d, q } of at) if (d.kind === 'building' && (d.type === 0) === huts) stamp(art.badge(d.type ?? 0, d.tribe, !!d.mine, d.done), q, huts ? 13 : 19);
     for (const { d, q } of at) {
-      if (d.kind !== 'food' && d.kind !== 'goods' && d.kind !== 'herd' && d.kind !== 'sky') continue;
+      if (d.kind !== 'food' && d.kind !== 'goods' && d.kind !== 'herd' && d.kind !== 'sky' && d.kind !== 'camp') continue;
       const size = d.kind === 'goods' ? 16 : d.kind === 'sky' ? 24 : 20;
       g.globalAlpha = d.lost ? 0.55 : 1;
       stamp(art.badge(d.type ?? 0, -1, true), q, size);
