@@ -8654,14 +8654,6 @@ export class Units {
     return false;
   }
 
-  /** Step 230: whether a grid point lies in or right beside deep water. */
-  private byDeep(point: number): boolean {
-    const g = this.graph, deep = -UNIT_RULES.deepCm;
-    if (this.wetAt(point) < deep) return true;
-    for (let n = g.nStart[point]; n < g.nStart[point + 1]; n++) if (this.wetAt(g.nList[n]) < deep) return true;
-    return false;
-  }
-
   /** Whether p (on grid point point) is in deep water. */
   deep(p: readonly number[], point: number): boolean {
     return this.below(p, point, -UNIT_RULES.deepCm);
@@ -10368,15 +10360,13 @@ export class Units {
       if (step) {
         const np = onSphere([u.p[0] + step[0], u.p[1] + step[1], u.p[2] + step[2]]);
         const point = this.graph.nearest(np, u.point);
-        // Step 230: with no way there (or none yet) nobody walks up to deep water: the order ends there.
-        if ((u.noWay || u.pend) && moving && point !== u.point && this.byDeep(point) && (!this.byDeep(u.point) || this.wetAt(point) < this.wetAt(u.point))) {
-          u.speed = 0;
-          if (u.noWay) u.stuck = RU.stuckTicks * 6;
-        } else if (this.deep(np, point) || (life && this.safe[point] !== u.village)) {
+        if (this.deep(np, point) || (life && this.safe[point] !== u.village)) {
           // Never walks into deep water (step 7c: shallow water is waded), and village life never leaves the friendly
           // area: stop (a stroller stands instead).
           u.speed = 0;
           if (life && u.walking) this.arrived(u);
+          // Step 230: with no way there on foot, its walk ends at the water.
+          if (u.noWay) u.stuck = RU.stuckTicks * 6;
           // Step 230: held up by deep water beside its way (a ford, pushed off it): from the nearest point of the way on.
           if (u.path && u.pathI < u.path.length) {
             let near = u.pathI, nd = this.graph.d2(u.path[near], u.p);
@@ -10431,11 +10421,11 @@ export class Units {
       nxt[k] = 1;
       setDirty(k);
     };
-    const shove = (u: Unit, k: number, np: V): void => {
+    const shove = (u: Unit, by: Unit, k: number, np: V): void => {
       if (u.order === ORDER_WANDER && this.safe[this.graph.nearest(np, u.point)] !== u.village) return;
       if (u.p[0] === np[0] && u.p[1] === np[1] && u.p[2] === np[2]) return;
-      // Step 230: a crowd's jostling pushes nobody under (blows and spells still throw people in).
-      if (this.deep(np, u.point) && !(u.floatT > this.tickNo)) return;
+      // Step 230: one's own side pushes nobody under (enemies do, and blows and spells throw people in).
+      if (by.village === u.village && this.deep(np, u.point) && !(u.floatT > this.tickNo)) return;
       u.p[0] = np[0]; u.p[1] = np[1]; u.p[2] = np[2];
       mark(k);
     };
@@ -10497,8 +10487,8 @@ export class Units {
           if (pinned[k] && !pinned[o]) shareU = 0;
           else if (pinned[o] && !pinned[k]) shareU = 4;
           const mu = Math.trunc((over * shareU) / 4), mw = over - mu;
-          if (mu) shove(u, k, onSphere([u.p[0] - Math.trunc((nx * mu) / d), u.p[1] - Math.trunc((ny * mu) / d), u.p[2] - Math.trunc((nz * mu) / d)]));
-          if (mw) shove(w, o, onSphere([w.p[0] + Math.trunc((nx * mw) / d), w.p[1] + Math.trunc((ny * mw) / d), w.p[2] + Math.trunc((nz * mw) / d)]));
+          if (mu) shove(u, w, k, onSphere([u.p[0] - Math.trunc((nx * mu) / d), u.p[1] - Math.trunc((ny * mu) / d), u.p[2] - Math.trunc((nz * mu) / d)]));
+          if (mw) shove(w, u, o, onSphere([w.p[0] + Math.trunc((nx * mw) / d), w.p[1] + Math.trunc((ny * mw) / d), w.p[2] + Math.trunc((nz * mw) / d)]));
           moved++;
         });
       }

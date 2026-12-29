@@ -41,7 +41,7 @@ export function build(w: World, type: number, p: readonly number[], lo: number, 
 describe('step 216: what homes lack', () => {
   it('names homes with no fire in reach, and with no Storehouse once the tribe needs food', () => {
     const w = match(20), U = w.units;
-    expect(homesLacking(w, 0)).toEqual({ fire: [], store: [] });
+    expect(homesLacking(w, 0)).toEqual({ fire: [], store: [], food: [] });
     const home = mine(w, HUT)[0], c = U.info(home).c;
     expect(lackingAt(w, 0, c)).toBe('');
     for (const f of [...mine(w, CAMPFIRE), ...mine(w, CIRCLE), ...mine(w, STOREHOUSE)]) w.issue({ kind: 'hurt', id: f.id, amount: 1e9 });

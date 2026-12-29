@@ -86,7 +86,7 @@ import { foodLow } from './ui/hud';
 import { dayText, MapPanel } from './ui/mapPanel';
 import { homesInReach, homesLacking, homesState, lackingAt, personMark } from './ui/markInfo';
 import { TradeWatch } from './ui/tradeWatch';
-import { ICON_FIRE, ICON_STORE } from './ui/icons';
+import { ICON_FIRE, ICON_FOOD } from './ui/icons';
 import { StockSigns, WorldMarks, type MarkWant, type StockSign } from './ui/marks';
 import { loading } from './ui/loading';
 import { clockOf, MatchScreens } from './ui/matchScreens';
@@ -1139,7 +1139,7 @@ async function boot(): Promise<void> {
   const signs: StockSign[] = [];
   // Step 216: what the trade routes carry, and which homes lack a fire or a Storehouse (looked at twice a second).
   const trade = (build.trade = new TradeWatch());
-  let needs: { id: string; dir: readonly number[]; icons: string[]; note: string }[] = [], needsAt = -1e9;
+  let needs: { id: string; dir: readonly number[]; icons: string[] }[] = [], needsAt = -1e9;
   const signAt = new Map<string, THREE.Vector3>();
   const signPos = (id: string, p: readonly number[], up: number): THREE.Vector3 => {
     const v = signAt.get(id) ?? new THREE.Vector3();
@@ -1168,12 +1168,12 @@ async function boot(): Promise<void> {
     if (nowS - needsAt > 0.5) {
       needsAt = nowS;
       const lack = homesLacking(world, PLAYER_VILLAGE);
-      needs = [...new Set([...lack.fire, ...lack.store])].map((b) => {
-        const f = lack.fire.includes(b), s = lack.store.includes(b);
-        return { id: `b${b.id}`, dir: hutFrame(b).dir, icons: [...(f ? [ICON_FIRE] : []), ...(s ? [ICON_STORE] : [])], note: f && s ? 'No fire or Storehouse' : f ? 'No fire' : 'No Storehouse' };
+      needs = [...new Set([...lack.fire, ...lack.food])].map((b) => {
+        const f = lack.fire.includes(b), s = lack.food.includes(b);
+        return { id: `b${b.id}`, dir: hutFrame(b).dir, icons: [...(f ? [ICON_FIRE] : []), ...(s ? [ICON_FOOD] : [])] };
       });
     }
-    for (const q of needs) signs.push({ id: `n${q.id}`, at: signPos(`n${q.id}`, q.dir, 5), food: null, wood: null, off: marks.shows(q.id), kind: 'need', icons: q.icons, note: q.note });
+    for (const q of needs) signs.push({ id: `n${q.id}`, at: signPos(`n${q.id}`, q.dir, 5), food: null, wood: null, off: marks.shows(q.id), kind: 'need', icons: q.icons });
     for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: q.herd ? null : q.food, wood: null, off: false, kind: q.near ? 'near' : 'far', note: q.herd ? 'Herd grazes here' : undefined });
     stock.update(signs, cam.camera);
   };

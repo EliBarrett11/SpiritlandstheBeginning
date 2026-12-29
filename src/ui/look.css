@@ -311,7 +311,11 @@
 .food-sign.far { opacity: 0.8; }
 .lk .food-sign.near, .lk .food-sign.near .s-food { color: #ffd27a; }
 .food-sign.near .ic { filter: drop-shadow(0 0 5px #ffab45) drop-shadow(0 1px 3px rgba(16, 8, 3, 0.85)); }
-.lk .food-sign.need { color: #ffc27a; }
+.lk .stock.need { color: #ffb45e; gap: 7px; }
+.lk .stock.need::before { content: none; }
+.stock.need i { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: radial-gradient(circle, rgba(28, 13, 5, 0.82) 45%, rgba(28, 13, 5, 0.35) 72%, transparent); animation: need-glow 2.4s ease-in-out infinite; }
+@keyframes need-glow { 50% { filter: drop-shadow(0 0 7px rgba(255, 150, 60, 0.95)); } }
+@media (prefers-reduced-motion: reduce) { .stock.need i { animation: none; } }
 .lk .food-sign.trade small { font-size: 16px; }
 .lk .food-sign.raid, .lk .food-sign.raid span { color: #ff8568; }
 
