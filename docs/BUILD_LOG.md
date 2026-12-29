@@ -4,6 +4,32 @@ Newest entry at the top.
 
 ---
 
+## Step 219: the fog of war shows only what your tribe knows (2026-12-29)
+
+Elliott, after playing v215: "The player can see what's in the fog before it's explored, unexplored areas should show the shape of the land and sea but not what's under the fog. Explored fog of war ... should show what's behind the fog as it was last seen."
+
+- **Never seen:** bare land and sea in one plain tone each, with light and shade for hills and coasts. No trees, terrains, lakes, rivers, buildings, rocks, landmarks, smoke or lights, on the planet, the minimap or the big map. The game says nothing about it under the mouse either.
+- **Seen before, not in sight now:** everything as it was last seen. New `src/render/lastSeen.ts` keeps a memory per building, tree, stretch of ground, fruit tree, heap of goods and torch; drawing reads that memory (`shown` in `main.ts`) in place of the real world. A rival's home that burned down still stands there until you look again; one built since is not there; land a spell moved keeps its old shape.
+- **In sight:** live, as before.
+- **Not drawn out of sight at all:** people, animals, vessels, spells, fires, fireballs, births, Wanderer camps' smoke.
+- **The rules are untouched:** a match plays the same with the fog on or off, and saved matches go on.
+
+**Left as it was:** a rival's village mark on the map still shows once its ground is explored; a far great spell still darkens the sky; the Sky Stone and the Watcher Heads show their present state once found. A building at the very edge of explored ground is cut where the fog begins.
+
+**Tests:** new `test/fog219.test.ts` (8): a village never seen, the map's tones, buildings burned, built and grown out of sight, a felled tree, moved ground, the same match with and without the fog, and the memory's speed. FULLTESTS `npm run check:shaders`: all accepted, the ground still 16 textures on Ultra. Looked at in Chrome on a cloud machine on Low, by day and by night: `docs/shots/step-219/unexplored.png` and `last-seen.png`. No speed run on the graphics card.
+
+**For Elliott:** F3 shows a new line, "What was last seen" (target 0.2 ms). How bright the unexplored land is by day and by night is three colours at the top of `src/render/fogTint.ts`; say if it should be lighter or darker. The label on the site stays v223, the highest step so far.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 15 | 30 | 15 | 15 | 5 | about 80 |
+
+The slow part: a match in Chrome without a graphics card takes 1.5 minutes to load and 20 seconds a picture.
+
+---
+
 ## Step 223: softer rain (2026-12-29)
 
 Elliott, after playing v215: "The rain sound needs to be softer and better quality." The old rain was a bright hiss with about 300 tiny tones in it every second, which fizzed like something frying.

@@ -27,7 +27,7 @@ export const fogU = {
   /** Step 219: land and sea nobody of yours has seen: a bare relief, the same everywhere (scene units), and at night. */
   unknownLand: uniform(new THREE.Vector3(0.088, 0.08, 0.069)),
   unknownSea: uniform(new THREE.Vector3(0.0085, 0.017, 0.027)),
-  unknownNight: uniform(new THREE.Vector3(0.11, 0.16, 0.3)),
+  unknownNight: uniform(new THREE.Vector3(0.08, 0.09, 0.12)),
 };
 
 /** Until the real fog map exists: one white texel a face (all seen, nothing darkened). */
