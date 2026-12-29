@@ -257,7 +257,7 @@ export class BuildInput {
 
   private place(shift: boolean): void {
     const g = this.ghost.last;
-    if (!g || g.result !== 'ok') return;
+    if (!g || g.result !== 'ok') return void (g && this.orders.refused?.());
     // Step 102: the selected Kin build every plot placed with Shift, one after another (none selected: the nearest idle Kin).
     const ids = this.orders.own();
     const queue = shift || this.multi > 0;

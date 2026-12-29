@@ -215,6 +215,13 @@ export class OrderInput {
     return out;
   }
 
+  /** Step 214: told when an order can't be done (its sound). */
+  refused: (() => void) | null = null;
+  private no(text: string): void {
+    this.say(text);
+    this.refused?.();
+  }
+
   /** Step 10b: a short message over the panel for a few seconds. */
   say(text: string): void {
     this.sayEl.textContent = text;
@@ -544,10 +551,10 @@ export class OrderInput {
     if (!v || v.gone >= 0) return false;
     const can = boarding(U.vessels, v, PLAYER_VILLAGE), what = VESSEL_NAMES[v.kind].toLowerCase();
     if (can === 'away') return false;
-    if (can === 'full') this.say(`That ${what} is full`);
+    if (can === 'full') this.no(`That ${what} is full`);
     else if (can === 'held') {
       if (this.ofRole(ROLE_EMBER).length) return false; // (They throw at it.)
-      this.say(`Enemies are aboard that ${what}: it can be taken only when it is empty`);
+      this.no(`Enemies are aboard that ${what}: it can be taken only when it is empty`);
     } else {
       const free = v.seats.filter((s) => !s).length, n = Math.min(free, ids.length), who = n === 1 ? 'One goes' : `${n} go`;
       this.world.issue({ kind: 'board', ids, vessel: id, queue });
@@ -602,7 +609,7 @@ export class OrderInput {
         const fresh = kinOnly.filter((id) => this.world.units.byId(id)?.craft !== yard.id);
         const go = b ? Math.min(fresh.length, this.world.units.yardRoom(b)) : 0;
         if (go) this.say(go === 1 ? `One Kin goes to make a ${what}` : `${go} Kin go to make a ${what} each${go < fresh.length ? ' (no room for more)' : ''}`);
-        else if (fresh.length) this.say(`No more ${what}s can be begun now`);
+        else if (fresh.length) this.no(`No more ${what}s can be begun now`);
         this.world.issue({ kind: 'craft', ids: kinOnly, building: yard.id, queue });
         return true;
       }
@@ -650,7 +657,7 @@ export class OrderInput {
       const spies = want === null ? this.ofRole(ROLE_SHADE).filter((id) => this.world.units.byId(id)!.disguisedAs >= 0) : [];
       if (spies.length) {
         if (this.world.units.stealable({ village: PLAYER_VILLAGE }, bAt)) this.world.issue({ kind: 'steal', ids: spies, building: bAt.id, queue });
-        else this.say('Nothing to learn there. Try a finished lodge, Storehouse or Spirit Circle.');
+        else this.no('Nothing to learn there. Try a finished lodge, Storehouse or Spirit Circle.');
       }
       const fighters = (want === 'attack' ? [...war, ...kinIds] : war).filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
       if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, building: bAt.id, queue });
@@ -687,7 +694,7 @@ export class OrderInput {
     // Step 64: the Hall of the First Ones: your Spiritcaller goes up to its altar and prays (once a match).
     if (!want && her.length && this.hooks.hallAt(x, y)) {
       const H = this.world.units.hall;
-      if (H && H.used[PLAYER_VILLAGE]) this.say('Your tribe has already been blessed at the Hall of the First Ones');
+      if (H && H.used[PLAYER_VILLAGE]) this.no('Your tribe has already been blessed at the Hall of the First Ones');
       else {
         this.world.issue({ kind: 'hallPray', id: her[0] });
         if (given(her)) return true;
@@ -697,7 +704,7 @@ export class OrderInput {
     if (!want && this.hooks.skyAt(x, y)) {
       // Step 133: say what happens (the work takes minutes, and only Kin can do it).
       const hands = this.ofRole(ROLE_KIN).filter((id) => !aboard.includes(id));
-      if (!hands.length) this.say('Only Kin can crack the Sky Stone open');
+      if (!hands.length) this.no('Only Kin can crack the Sky Stone open');
       else {
         this.world.issue({ kind: 'crack', ids: hands, queue });
         this.say(crackingText(this.world.units.sky, hands.length));
@@ -709,7 +716,7 @@ export class OrderInput {
       const head = this.hooks.headAt(x, y);
       if (head >= 0) {
         const H = this.world.units.heads, h = H.list[head];
-        if (h && !H.awake(h)) this.say(`The Watcher Head sleeps (it wakes in ${Math.max(1, Math.ceil((h.sleepUntil - this.world.tick) / 600))} min)`);
+        if (h && !H.awake(h)) this.no(`The Watcher Head sleeps (it wakes in ${Math.max(1, Math.ceil((h.sleepUntil - this.world.tick) / 600))} min)`);
         else {
           this.world.issue({ kind: 'worship', ids: kinIds, head, queue });
           // Step 208: a great spell is not handed over whole.
@@ -738,7 +745,7 @@ export class OrderInput {
         const most = queueMaxOf(lodge.type - LODGE_SHIELD);
         const room = most - (q?.ids.length ?? 0);
         const fresh = kinIds.filter((id) => !(q?.ids.includes(id)) && this.world.units.byId(id)?.role === 0);
-        if (room <= 0) this.say(`${this.hooks.lodgeName(lodge.type)}'s line is full (${most})`);
+        if (room <= 0) this.no(`${this.hooks.lodgeName(lodge.type)}'s line is full (${most})`);
         else if (fresh.length > room) this.say(`Only ${room} more can join the line at ${this.hooks.lodgeName(lodge.type)}`);
         if (fresh.length && room > 0) this.world.issue({ kind: 'trainAt', ids: fresh, lodge: lodge.id, queue });
         if (given(kinIds)) return true;
@@ -779,10 +786,10 @@ export class OrderInput {
     if (heap || grove || herd) {
       const U = this.world.units;
       if (!U.hasStorehouse(PLAYER_VILLAGE)) {
-        this.say('Build a Storehouse first: that is where Kin carry food');
+        this.no('Build a Storehouse first: that is where Kin carry food');
         return true;
       }
-      if (U.foodOf(PLAYER_VILLAGE) >= U.foodRoom(PLAYER_VILLAGE)) this.say('Your Storehouses are full of food: build another one');
+      if (U.foodOf(PLAYER_VILLAGE) >= U.foodRoom(PLAYER_VILLAGE)) this.no('Your Storehouses are full of food: build another one');
       this.world.issue({ kind: 'gather', ids: kinIds, grove: heap ? HEAP_ID + heap.id : grove ? grove.id : HERD_ID + herd!.id, queue });
       if (given(kinIds)) return true;
     }
