@@ -66,6 +66,19 @@ async function match(name, url, looks) {
     const heard = (what) => until(p, (w) => window.__game.sound().log.some((x) => new RegExp(`^(${w})\\d+$`).test(x)), what, 30);
     const got = await Promise.all(['call', 'bless', 'bolt', 'blast', 'step|wade|chop|split|hammer|dig|beam'].map(async (w) => [w, await heard(w)]));
     for (const [w, good] of got) ok(good, `${name}: heard: ${w}`);
+    // Step 214: her word (Sky Spear), an answer to being chosen, then one to an order given with the mouse; a rival chosen says nothing.
+    await p.evaluate(() => { const g = window.__game, me = g.spells.callerInfo(0), l = Math.hypot(...me.p), d = me.p.map((x) => x / l); g.spells.cast(20, [d[0] + 0.03, d[1] + 0.03, d[2]], 0); });
+    ok(await heard('voice/word-spear'), `${name}: heard: her word for Sky Spear`);
+    const says = () => p.evaluate(() => window.__game.sound().log.filter((x) => /^voice\/(?!word)/.test(x)).length);
+    const before = await says();
+    await p.evaluate(() => { const g = window.__game; g.caller.select([g.caller.list().find((u) => u.tribe !== g.caller.list()[0].tribe).id]); });
+    await p.waitForTimeout(1500);
+    ok((await says()) === before, `${name}: a rival's Spiritcaller chosen says nothing`);
+    await p.evaluate(() => { const g = window.__game, mine = g.caller.list()[0].tribe; g.caller.select(g.kin.units().filter((u) => u.tribe === mine && u.role === 0).slice(0, 8).map((u) => u.id)); });
+    ok(await heard('voice/kin-[mw]\\d-pick'), `${name}: heard: Kin chosen`);
+    await p.waitForTimeout(2500);
+    await p.mouse.click(600, 200, { button: 'right' });
+    ok(await heard('voice/kin-[mw]\\d-order'), `${name}: heard: Kin given an order`);
   }
   await p.waitForTimeout(4000);
   const s = await p.evaluate(() => window.__game.sound());
@@ -73,6 +86,7 @@ async function match(name, url, looks) {
   console.log(`     ${name} played: ${s.log.join(', ')}`);
   await p.evaluate(() => window.__game.village.settings(true));
   await p.locator('.settings-menu [data-sound="effectLevel"]').fill('0');
+  await p.locator('.settings-menu [data-sound="voiceLevel"]').fill('0');
   await p.locator('.settings-menu [data-sound="worldLevel"]').fill('0');
   await p.locator('.settings-menu [data-sound="musicLevel"]').fill('0');
   ok(await until(p, () => window.__game.sound().peak < 0.002, null, 8), `${name}: silent at 0`);

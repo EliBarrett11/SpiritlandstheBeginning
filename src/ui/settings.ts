@@ -23,11 +23,13 @@ export interface Settings {
   sound: boolean;
   effectLevel: number;
   worldLevel: number;
+  /** Step 214: the voices. */
+  voiceLevel: number;
   musicLevel: number;
 }
 
 const KEY = 'spiritlands.settings.v1';
-const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1, playerName: '', uiSize: 100, sound: true, effectLevel: 70, worldLevel: 70, musicLevel: 70 };
+const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1, playerName: '', uiSize: 100, sound: true, effectLevel: 70, worldLevel: 70, voiceLevel: 70, musicLevel: 70 };
 
 function load(): Settings {
   try {

@@ -330,7 +330,7 @@ def sounds(m):
     def place(r, i):
         return far(add((tick(r, 200, 2400, 0.035, 0.2), 0, 1), (ring(r, [150, 250], [0.05, 0.03], 0.25), 0, 0.8), (splinters(r, 0.3, 70, 600, 3000), 0.03, 0.3), (peg(r, 0.75), 0.2, 0.7), (scrape(r, 0.2, 700, 3500), 0.32, 0.4)), r, 0.35, 4500, 0.14)
 
-    # ---- step 214: what had no sound at all
+    # ---- step 215: what had no sound at all
 
     def leafy(r, d, v=1.0):
         t = secs(d)

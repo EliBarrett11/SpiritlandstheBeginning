@@ -15,7 +15,7 @@ describe('step 197: the world', () => {
     const want = [...BEDS, ...CALL_KINDS.flatMap((k) => Array.from({ length: CALLS[k].files }, (_, i) => `${k}${i + 1}`)), ...(Object.keys(NOTES) as Voice[]).flatMap((v) => NOTES[v].map((m) => `${v}${m}`)), ...Object.entries(HITS).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => `${k}${i + 1}`)),
       ...Array.from({ length: FLUTES }, (_, i) => `flute${i + 1}`), ...EFFECT_NAMES.flatMap((k) => Array.from({ length: EFFECTS[k].files }, (_, i) => `${k}${i + 1}`))].map((n) => `${n}.mp3`);
     for (const f of want) expect(existsSync(`public/sound/${f}`), f).toBe(true);
-    expect(readdirSync('public/sound').sort()).toEqual(want.sort());
+    expect(readdirSync('public/sound').filter((f) => f !== 'voice').sort()).toEqual(want.sort()); // (the voices: voices214.test.ts)
     expect(want.reduce((n, f) => n + statSync(`public/sound/${f}`).size, 0)).toBeLessThan(7_000_000);
   });
 

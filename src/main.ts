@@ -56,6 +56,7 @@ import { sound } from './ui/sound';
 import { Happenings, strokeOf } from './render/happenings';
 import { Hearing } from './render/hearing';
 import { type EffectName, ORDER_SOUNDS, orderSound, type OrderSound, reach } from './ui/effects';
+import { Answers, orderSaid, type Said, type Speaker } from './ui/voices';
 import { CampfireFx, type CampfireSpot } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
@@ -1674,7 +1675,19 @@ async function boot(): Promise<void> {
   const happenings = new Happenings(world, (what, p) => soundOf(what, { x: p[0], y: p[1], z: p[2] }),
     (u) => !kin.hidden.has(u.id) && !callers.hidden.has(u.id), seesPlace,
     (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2,
-    (b) => alerts.tellsOf(b));
+    (b) => alerts.tellsOf(b),
+    (word, her) => sound.word(word, reach('call', ...hearing.where({ x: her.p[0], y: her.p[1], z: her.p[2] }, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude), her.village, her.village === PLAYER_VILLAGE));
+  // Step 214: your people answer when you choose them or give them an order (only you hear it, and only your own speak).
+  const answers = new Answers();
+  const answer = (ids: Iterable<number>, said: Said): void => {
+    const who: Speaker[] = [];
+    for (const id of ids) {
+      const u = world.units.byId(id);
+      if (u && u.village === PLAYER_VILLAGE && u.state === ALIVE && !u.phantomT) who.push({ id, role: u.role, caller: u.type === CALLER, man: kinLook(u.appearance).man });
+    }
+    const line = answers.next(who, said, performance.now() / 1000);
+    if (line) sound.answer(line);
+  };
   const heardAt = new THREE.Vector3();
   let pickedWas = new Set<number>(), placedWas = -1, placeBy = 0, orderHeard: OrderSound | null = null;
   // (One click can give several orders: the most telling one is heard.)
@@ -1683,7 +1696,7 @@ async function boot(): Promise<void> {
     const s = orderSound(cmd.kind);
     if (s && (!orderHeard || ORDER_SOUNDS.indexOf(s) < ORDER_SOUNDS.indexOf(orderHeard))) orderHeard = s;
   });
-  // Step 214: what can't be done, and a spell that has its first charge again.
+  // Step 215: what can't be done, and a spell that has its first charge again.
   orders.refused = () => sound.effect('nope');
   let chargedWas: number[] | null = null;
   const tellCharges = (): void => {
@@ -1699,9 +1712,8 @@ async function boot(): Promise<void> {
     happenings.update();
     tellCharges();
     // (Someone newly picked: not when one of them dies.)
-    let more = false;
-    for (const id of kin.selected) if (!pickedWas.has(id)) more = true;
-    if (more) sound.effect('pick');
+    const fresh = [...kin.selected].filter((id) => !pickedWas.has(id)), more = fresh.length > 0;
+    if (more) { sound.effect('pick'); answer(fresh, 'pick'); }
     if (more || kin.selected.size !== pickedWas.size) pickedWas = new Set(kin.selected);
     if (orderHeard) sound.effect(orderHeard);
     orderHeard = null;
@@ -1714,6 +1726,10 @@ async function boot(): Promise<void> {
   if (matchMode && !viewMode && !unitView) {
     sound.start();
     sound.ready();
+    handGave.push((cmd) => {
+      const said = orderSaid(cmd.kind);
+      if (said) answer('ids' in cmd && cmd.ids ? cmd.ids : (cmd.kind === 'setFire' || cmd.kind === 'hallPray') ? [cmd.id] : [], said);
+    });
     kin.heard = (what, at, id) => {
       const u = what === 'hammer' ? world.units.byId(id) : undefined;
       soundOf(u ? strokeOf(u, kin.treeFallen) : what, at);

@@ -4,6 +4,44 @@ Newest entry at the top.
 
 ---
 
+## Step 215: the sounds that were missing (2026-12-29)
+
+The other half of the sound plan: 19 things that made no sound at all. Elliott asked for all of them to go live to be tested in the game.
+
+- **Work:** picking fruit, cutting meat, a log or a basket set down, hollowing out a canoe, stretching a balloon's skin.
+- **Canoes and balloons:** paddling, a hull leaving the shore, a balloon's flame and its landing, climbing in and out, falling apart.
+- **Home:** a birth, a home that has grown, hiding from attackers and coming out, prayer, the evening dance, warriors practising. A Truthsinger's chant is heard for as long as they sing.
+- **The land:** a Wanderer camp, Wanderers joining (no longer the sound of an enemy changing sides), a herd running.
+- **The player's hand:** a double knock when a spot or an order won't do, and a breath of air when a spell has its first charge (a deeper one for the great spells).
+
+What goes on for a while is sounded again every few seconds in `happenings.ts` (`EVERY`); those who sing, pray or dance keep one time. New files in all: 47, 0.6 MB.
+
+**Tests:** new `test/sounds215.test.ts` (each cue once, those that go on, and a real match between two rivals). TESTLINE
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 10 | 15 | 5 | 5 | about 40 |
+
+## Step 214: voices (2026-12-29)
+
+Elliott: "Units should respond when selected and tasked, and the Shaman should call out the words of each spell when cast." The words are our own spirit language (Elliott agreed to that instead of an older game's words, and on the samples: "The language and sounds are all perfect!"). Only sound: no rule changes, saved matches go on.
+
+- **The Shaman's words:** one for each of the 20 spells in matches, two takes each, as the cast begins: Tek, Vairak, Vaikeshu, Keshadomba, Dododom, Hessadom, Lunando, Lungro, Weowesh, Zizikee, Gheshle, Fulumey, Onalena, Hargara, Goruba, Mirulay, Nukmirura, Nukavrai, Eeyan and Eya miru ona. It takes the place of her plain call, which stays for a spell without a word (or whose file is not here yet). Each tribe's Shaman is a little higher or lower. A rival's is heard only where she is seen.
+- **Your people answer** when chosen, ordered or told to attack: Kin, Shieldbearers, Emberthrowers, Truthsingers and Shades, two men and two women each; a person keeps the same voice. Wanderers say nothing.
+- **Not tiring:** one speaks for the whole group, never the same line twice running, not again within 1.8 s, and less and less while you keep clicking (up to 9 s apart). The small taps stay under them.
+- **Nothing is given away:** only your own people answer, and only you hear it; choosing a rival, a death in the group or a rival's order makes no voice.
+- **Settings:** a slider of its own, Voices (70%).
+
+**Made with** Qwen3-TTS VoiceDesign (Apache 2.0) on Elliott's PC, from written descriptions: no recordings, nobody's voice copied. A voice's lines are said on from its first take, so it stays the same voice; of several takes the one most like the others was kept. Claude cannot hear them: Elliott's ear decides.
+
+**Files:** 165 voices, 1.33 MB in all (`public/sound/voice`).
+
+**Tests:** new `test/voices214.test.ts`. The first part of `npm test`: 1,352 of 1,354. The two that failed: the list of sound files did not know of the new voice folder (`sound197` put right, passes), and `wood`'s timing test took 7.7 ms against 6 while everything ran at once (passes alone). The timing tests of 10a, 10b and 12a miss their 4 ms here (5 to 11 ms); nothing in `src/sim` or `src/ai` differs from step 213. `npm run check:sound` (`ONLY=sound`) in Chrome passed in full: her word for Sky Spear, Kin chosen, Kin ordered by a right-click, a chosen rival silent, silence at 0. Afterwards her words were made louder (0.95 to 1.4), not heard in the game since. No speed run on the graphics card.
+
+---
+
 ## Step 213: a sound of its own for each cause (2026-12-29)
 
 Elliott: most of the sound is great, the music most of all, but many effects "weren't very clear on what they were for". A plan of every cause went to them first; they agreed to start with the unclear ones.

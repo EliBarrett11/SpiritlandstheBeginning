@@ -215,7 +215,7 @@ export class OrderInput {
     return out;
   }
 
-  /** Step 214: told when an order can't be done (its sound). */
+  /** Step 215: told when an order can't be done (its sound). */
   refused: (() => void) | null = null;
   private no(text: string): void {
     this.say(text);

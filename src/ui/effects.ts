@@ -22,7 +22,7 @@ export const EFFECTS = {
   // Work.
   chop: e(4, -3, 70, 0.07, 5), hammer: e(4, -5, 65, 0.07, 5), dig: e(3, -1, 55, 0.09, 3), timber: e(2, -1, 120, 0.3, 3),
   split: e(3, -5, 70, 0.07, 4), beam: e(2, -7, 45, 0.6, 2), hunt: e(3, -5, 70, 0.08, 3), douse: e(3, -8, 80, 0.08, 4), doused: e(1, -9, 90, 0.6, 2), stone: e(3, -6, 80, 0.07, 4),
-  // Step 214: quiet work, close by.
+  // Step 215: quiet work, close by.
   pluck: e(3, -11, 35, 0.12, 3), carve: e(2, -11, 35, 0.15, 2), logdown: e(3, -8, 50, 0.1, 3), basket: e(2, -11, 35, 0.12, 2), hollow: e(3, -9, 45, 0.15, 2), hide: e(2, -9, 45, 0.2, 2),
   // Canoes and balloons.
   paddle: e(3, -11, 45, 0.15, 3), beach: e(1, -8, 70, 0.6, 2), burner: e(2, -5, 90, 0.6, 2), settle: e(1, -7, 80, 0.6, 2), aboard: e(2, -8, 55, 0.15, 3), wreckcanoe: e(1, -2, 120, 0.5, 2), wreckballoon: e(1, -2, 120, 0.5, 2),
