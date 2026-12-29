@@ -4,6 +4,19 @@ Newest entry at the top.
 
 ---
 
+## Step 230: nobody walks into the sea on a long walk (2026-12-29)
+
+People sent far away could go straight over cliffs and into deep water. Four causes, all in the rules:
+
+- **A search gave up** after 10,000 points (walks from about 600 m): people then went straight. It now goes on as a long search until it is there, served after the others within the same budget a tick (`PATHING.longLeast`), and those of a group it has reached set off at once.
+- **A goal inside a building** or shut in by trunks had no way at all, however near. The search now starts from the open ground nearest it (`openUp` in `paths.ts`). This is what drowned a Hard tribe's army sent to its own tower; the rule of step 227 that kept its forward base within a 120 m walk is gone again.
+- **Fords with a deep corner:** both points can be stood on, the middle can't. Such a step is no way any more (`sinksBetween`).
+- **Jostling:** a crowd's own pushing moves nobody into deep water. Blows and spells still throw people in.
+
+With no way on foot, people walk towards the place, stop before the water and stand there. Someone held up by deep water beside the way goes back onto it.
+
+**Measured:** groups of 16 sent 300 to 700 m. Maps 3 and 5 before: 16 of 128 got there and 22 drowned. Now on maps 3, 8 and 9, 176 of 192 got there, and nobody drowned on any map tried; the other 16 jam on a mountain of map 9, as before this step. On map 5 there is no safe way, and they stop. 200 people ordered at once, together or one by one: paths as fast as before (all within 7 ticks), and no more than 2,500 points a tick. Hard against Easy, 25 minutes on maps 1 and 2: Hard far ahead, losing 26 and 11 people.
+
 ## Step 229 (built as 219): the fog of war shows only what your tribe knows (2026-12-29)
 
 Elliott, after playing v215: "The player can see what's in the fog before it's explored, unexplored areas should show the shape of the land and sea but not what's under the fog. Explored fog of war ... should show what's behind the fog as it was last seen."

@@ -39,6 +39,8 @@ export class Search {
   done = false;
   /** Points expanded so far (for the budget report). */
   spent = 0;
+  /** Step 230: past PATHING.maxPoints and still going (starts it has reached can have their path already). */
+  slow = false;
   /** Step 168: a group of more than 8: one of its points, and a circle round it that holds them all (sphere units). */
   mid = 0;
   midR = 0;
@@ -145,6 +147,8 @@ export class PathFinder {
   private readonly stepCm: Int32Array;
   private readonly pool: Workspace[] = [];
   private readonly queue: Search[] = [];
+  /** Step 230: long searches, served after the others. */
+  private readonly long: Search[] = [];
   private nextId = 1;
   /** Expansions spent this tick and the most in any tick (the budget report). */
   spentTick = 0;
@@ -161,6 +165,8 @@ export class PathFinder {
     /** Step 168: walking speed on a point's dry ground (% of the usual), and whether someone standing on it wades. */
     private readonly speedAt: (pt: number) => number = () => 100,
     private readonly wadesAt: (pt: number) => boolean = (pt) => wetAt(pt) < 0,
+    /** Step 230: whether someone wading straight from one point to the next would be out of their depth between them. */
+    private readonly sinks: (a: number, b: number) => boolean = () => false,
   ) {
     this.costPct = new Uint16Array(g.count).fill(100);
     this.blocked = new Uint8Array(g.count);
@@ -354,6 +360,10 @@ export class PathFinder {
     return cm;
   }
 
+  private outOfDepth(a: number, b: number): boolean {
+    return (this.wetAt(a) < 0 || this.wetAt(b) < 0) && this.sinks(a, b);
+  }
+
   /** Step 146: whether a point's neighbour can be stepped to: not too steep. */
   canStep(a: number, b: number): boolean {
     for (let k = this.g.nStart[a]; k < this.g.nStart[a + 1]; k++) if (this.g.nList[k] === b) return !this.steep(a, b, k);
@@ -414,12 +424,15 @@ export class PathFinder {
     if (!s) return;
     const q = this.queue.indexOf(s);
     if (q >= 0) this.queue.splice(q, 1);
+    const l = this.long.indexOf(s);
+    if (l >= 0) this.long.splice(l, 1);
     if (s.ws) s.ws.busy = false;
   }
 
   /** Runs queued searches within the tick's budget. Call once per rules tick. */
   step(): void {
-    let left = PATHING.budget;
+    const least = this.long.length ? PATHING.longLeast : 0;
+    let left = PATHING.budget - least;
     this.spentTick = 0;
     while (left > 0 && this.queue.length) {
       const s = this.queue[0];
@@ -437,6 +450,14 @@ export class PathFinder {
       left -= used;
       this.spentTick += used;
       if (s.done) this.queue.shift();
+      else if (s.slow) this.long.push(this.queue.shift()!);
+    }
+    left += least;
+    while (left > 0 && this.long.length) {
+      const used = this.run(this.long[0], left);
+      left -= used;
+      this.spentTick += used;
+      if (this.long[0].done) this.long.shift();
     }
     this.expanded += this.spentTick;
     if (this.spentTick > this.worstTick) this.worstTick = this.spentTick;
@@ -444,7 +465,7 @@ export class PathFinder {
 
   /** Searches waiting or running. */
   get pending(): number {
-    return this.queue.length;
+    return this.queue.length + this.long.length;
   }
 
 
@@ -492,6 +513,34 @@ export class PathFinder {
     return isqrt(x * x + y * y + z * z);
   }
 
+  /**
+   * Step 230: the goal is shut in (inside a building, among trunks): the search goes on from the open ground nearest it,
+   * from where one walks straight up to the walls. Never over a steep step or deep water. False: no open ground near.
+   */
+  private openUp(s: Search): boolean {
+    const g = this.g, ws = s.ws, seen = new Set<number>([s.goal]);
+    let ring = [s.goal], found = false;
+    for (let r = 0; r < PATHING.shutRings && !found; r++) {
+      const next: number[] = [];
+      for (const p of ring)
+        for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+          const q = g.nList[k];
+          if (seen.has(q) || this.blockedBy[q] === -2 || this.steep(p, q, k)) continue;
+          seen.add(q);
+          next.push(q);
+          if (this.blocked[q] || s.reached(q)) continue;
+          ws.stamp[q] = ws.gen;
+          ws.closed[q] = 0;
+          ws.cost[q] = this.chord(q, s.goal);
+          ws.next[q] = s.goal;
+          ws.push(this.bound(s, q, ws.cost[q]), q);
+          found = true;
+        }
+      ring = next;
+    }
+    return found;
+  }
+
   /** Expands up to `budget` points of s; returns how many it used. */
   private run(s: Search, budget: number): number {
     const ws = s.ws, g = this.g, B = this.blocked;
@@ -500,7 +549,12 @@ export class PathFinder {
     let remaining = 0;
     for (const p of startSet) if (!(ws.stamp[p] === ws.gen && ws.closed[p])) remaining++;
     while (used < budget) {
-      if (!ws.heapN || remaining === 0 || s.spent >= s.maxPoints) {
+      if (!ws.heapN && remaining && startSet.length && s.spent < PATHING.shutPoints && this.openUp(s)) continue;
+      if (!s.slow && remaining && ws.heapN && startSet.length && s.maxPoints === PATHING.maxPoints && s.spent >= s.maxPoints) {
+        s.slow = true;
+        break;
+      }
+      if (!ws.heapN || remaining === 0 || (!s.slow && s.spent >= s.maxPoints)) {
         s.done = true;
         ws.busy = true; // kept: its paths are read from this memory until it is released
         this.searches++;
@@ -519,7 +573,7 @@ export class PathFinder {
         const q = g.nList[k];
         if (ws.stamp[q] === ws.gen && ws.closed[q]) continue;
         if (B[q] && !(startSet.length && binHas(startSet, q))) continue;
-        if (this.edgeBlocked[k] || this.steep(p, q, k)) continue;
+        if (this.edgeBlocked[k] || this.steep(p, q, k) || this.outOfDepth(p, q)) continue;
         // Walking q -> p costs the step, more where p is slow going or beside deep water (the cost of entering p).
         const c = ws.cost[p] + (pct === 100 ? this.stepLen[k] : Math.trunc((this.stepLen[k] * pct) / 100));
         if (ws.stamp[q] !== ws.gen) {
