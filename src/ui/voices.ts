@@ -18,7 +18,7 @@ export const VOICES_EACH = 2;
 export const WORD_TAKES = 2;
 
 /** Loudness: an answer; her word (from how high above it is half as loud, as `call` in effects.ts); under her word, answers are softer. */
-export const ANSWER_GAIN = 0.55, WORD_GAIN = 0.95, UNDER_WORD = 0.5;
+export const ANSWER_GAIN = 0.55, WORD_GAIN = 1.4, UNDER_WORD = 0.5;
 /** Each tribe's Spiritcaller is a little higher or lower than the others, by the tribe. */
 export const TRIBE_PITCH = [1, 0.94, 1.06, 0.9] as const;
 
