@@ -26,7 +26,8 @@ Kin flatten the land with their jumps first?
   is kept).
 - The rules changed: old saves end, and both players online need this version.
 
-**Tests:** @@TESTS@@
+**Tests:** 1,502 passed (steps 240 to 242 together). The other three are the tick-time tests (10a, 10b, 12a), which miss on this slow
+cloud machine; `main` before these steps misses them there by about the same. `npm run check:online`: 15 checksums compared, 0 differ. New: `test/place242.test.ts`.
 **Speed:** not measured (cloud machine).
 **Pictures:** none in the repo; looked at in the cloud browser (`tools/look-242.mjs`).
 
@@ -37,12 +38,13 @@ Kin flatten the land with their jumps first?
 |---|---|
 | Reading, planning | 5 |
 | Coding | 5 |
-| Tests | @@T@@ |
+| Tests | 45 (with the online check) |
 | Looking at it | 10 |
-| Fixing | 4 |
-| **Total** | **about @@TOTAL@@** |
+| Fixing, joining with 240 and 241 | about 20 |
+| **Total** | **about 85** |
 
 Slow part: the cloud browser and the full tests. The first look waited on people files that had not been copied (`npm run people`).
+
 ---
 
 ## Step 241: Watch Towers call their own watch, and keep it (2026-12-29)
