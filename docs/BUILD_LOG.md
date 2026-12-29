@@ -4,6 +4,24 @@ Newest entry at the top.
 
 ---
 
+## Step 236: spells made mid-match stay hidden under the fog (2026-12-29)
+
+Found while checking the fog with the new spells: a spell's pieces that were first made during a match were only veiled at the next look round, up to 90 frames later. Until then a rival's spell stood as a grey wall against the sky over land never seen.
+
+- `veilMagic` in `main.ts` looks at the spells' pieces before every frame; each piece is still done only once. It has its own line in the F3 overlay, "Fog over spells" (target 0.1 ms).
+- Lightning is out of the depth picture too, as the spells are since step 235, so a strike over hidden land leaves no grey shape.
+- Drawing only: the rules are untouched and saved matches go on.
+
+**Tests:** new `test/fog236.test.ts` (2). Full tests: 1,469 of 1,469; 10a, 10b and 12a miss their 4 ms on this slow machine, as before. In Chrome on a cloud machine a rival's Night Drake over land never seen: the grey wall stood in the first three frames before, and in none of the same three now. No speed run on the graphics card.
+
+**Time report** (minutes, a rough guess; the checks of step 235 not counted)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 5 | 20 | 15 | 5 | about 55 |
+
+---
+
 ## Step 235: new looks for the first eleven spells (2026-12-29)
 
 Elliott: spell effects should be "epic and visually beautiful, and up to a AAA standard of detail and quality", one spell at a time from the least mana up. Each look was described first, built, filmed and approved by Elliott before the next. They asked for the finished ones to go live before the other nine.

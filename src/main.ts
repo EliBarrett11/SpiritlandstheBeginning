@@ -3545,15 +3545,21 @@ async function boot(): Promise<void> {
   };
 
   // Step 219: what stands on land never seen is not drawn, and spells, fires and animals only where the tribe sees now.
-  const veil = (): void => {
-    const magic = [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group];
+  const magic = [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group];
+  // Step 236: looked at before every frame, so a piece made during a match is never drawn unveiled (each is done once).
+  budget.register('Fog over spells', 0.1);
+  const veilMagic = (): void => {
     for (const o of magic) offDepth(o);
+    offDepth(stormView.group);
+    if (fogMap) for (const o of magic) hideInFog(o, fogMap.cube, 'live', true);
+  };
+  const veil = (): void => {
+    veilMagic();
     if (!fogMap) return;
     for (const v of [waterfallView, reedView, springView, hotView, desertMarks, jungleMarks, plainsMarks, mireMarks, ashVents, ashMarks, emberMarks, stoneMarks, shoreMarks, rocks, groveView, bonesView, archView, oldGiantView, blowholeView, needleView, headView, hallView])
       if (v) hideInFog(v.group, fogMap.cube, 'unknown');
     hideInFog(skyView.group, fogMap.cube, 'unknown');
     hideInFog(wildView.group, fogMap.cube, 'live');
-    for (const o of magic) hideInFog(o, fogMap.cube, 'live', true);
   };
   veil();
   await loading.stage('light');
@@ -3632,7 +3638,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
     if (framesDrawn === LOADED_FRAMES) spellView.prepared();
-    // (Things made since: a new spell's sheets, a grove.)
+    // (Things made since: a grove, a landmark.)
     if (framesDrawn % 90 === 0) veil();
     // Step 103: the first frames build what the warm-up left; then the loading screen goes.
     if (net) loadedOnline();
@@ -4281,6 +4287,7 @@ async function boot(): Promise<void> {
       shakeOff = shakeOff ? shakeOff.add(roll) : roll;
     }
     if (shakeOff) cam.camera.position.add(shakeOff);
+    budget.measure('Fog over spells', veilMagic);
     if (framesDrawn > LOADED_FRAMES) emptyMeshes.hide();
     // (Where everything stands is worked out once, not again for each pass: nothing moves while a frame is drawn.)
     scene.updateMatrixWorld();
