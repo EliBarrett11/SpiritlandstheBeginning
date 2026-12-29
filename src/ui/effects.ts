@@ -20,21 +20,26 @@ const e = (files: number, loud: number, high: number, gap: number, most: number)
 
 export const EFFECTS = {
   // Work.
-  chop: e(4, -5, 70, 0.07, 5), hammer: e(4, -7, 65, 0.07, 5), dig: e(3, -5, 55, 0.09, 3), timber: e(2, -1, 120, 0.3, 3),
+  chop: e(4, -3, 70, 0.07, 5), hammer: e(4, -5, 65, 0.07, 5), dig: e(3, -1, 55, 0.09, 3), timber: e(2, -1, 120, 0.3, 3),
+  split: e(3, -5, 70, 0.07, 4), beam: e(2, -7, 45, 0.6, 2), hunt: e(3, -5, 70, 0.08, 3), douse: e(3, -8, 80, 0.08, 4), doused: e(1, -9, 90, 0.6, 2), stone: e(3, -6, 80, 0.07, 4),
   // Feet (near ones only).
   step: e(5, -21, 14, 0.05, 5), wade: e(3, -11, 25, 0.08, 4),
   // Fights.
-  cut: e(4, -4, 95, 0.05, 6), thump: e(4, -1, 90, 0.05, 6), shield: e(3, -3, 100, 0.06, 4), hew: e(3, -4, 95, 0.09, 4), body: e(3, -4, 80, 0.08, 4),
+  cut: e(4, -5, 95, 0.05, 6), thump: e(4, -1, 90, 0.05, 6), shield: e(3, -3, 100, 0.06, 4), hew: e(3, -3, 100, 0.09, 4), body: e(3, -3, 80, 0.08, 4),
+  bash: e(2, 0, 100, 0.08, 3), punch: e(4, -6, 85, 0.05, 5), burnhand: e(3, -4, 90, 0.07, 4), staff: e(3, -2, 110, 0.1, 2), whump: e(3, -2, 120, 0.06, 5),
   splash: e(3, -5, 85, 0.12, 3), hurl: e(3, -8, 95, 0.07, 4), blast: e(4, 0, 150, 0.06, 5),
   // Buildings.
   raised: e(1, -3, 130, 0.5, 2), collapse: e(2, 1, 170, 0.3, 3), alight: e(1, -4, 110, 0.6, 2),
+  burning: e(2, -6, 90, 0.5, 3), storm: e(2, -1, 120, 0.4, 2), thrown: e(2, -2, 110, 0.3, 2), flint: e(1, -10, 45, 0.5, 1),
   // Spells: her call, and what comes of it.
   call: e(2, -4, 140, 0.3, 2), earth: e(2, 2, 260, 0.6, 3), water: e(2, 0, 200, 0.6, 2), twister: e(2, 0, 220, 0.5, 2), embers: e(1, 0, 200, 0.5, 2),
   swarm: e(1, -3, 90, 0.5, 2), bolt: e(2, -1, 170, 0.2, 3), spear: e(2, 3, 260, 0.2, 2), star: e(1, 1, 260, 0.5, 1), bless: e(2, -4, 140, 0.3, 2),
-  curse: e(2, -2, 150, 0.3, 2), leap: e(1, -3, 140, 0.3, 2), roar: e(2, 0, 220, 1, 2), great: e(1, 2, 0, 4, 1), swayed: e(1, -9, 80, 0.4, 2),
+  curse: e(2, -2, 150, 0.3, 2), leap: e(1, -3, 140, 0.3, 2), roar: e(2, 0, 220, 1, 2), great: e(1, 2, 0, 4, 1), swayed: e(1, -2, 90, 0.4, 2), swoop: e(1, 1, 220, 0.6, 2),
   // The player's own hand, and news.
-  click: e(2, -16, 0, 0.04, 2), pick: e(2, -9, 0, 0.08, 1), order: e(2, -7, 0, 0.1, 1), place: e(1, -5, 0, 0.1, 1),
-  good: e(1, -6, 0, 2, 1), note: e(1, -6, 0, 2, 1), warn: e(2, -2, 0, 5, 1), omen: e(1, -1, 0, 5, 1), won: e(1, 0, 0, 5, 1), lost: e(1, -2, 0, 5, 1),
+  click: e(2, -16, 0, 0.04, 2), pick: e(2, -14, 0, 0.08, 1), go: e(2, -9, 0, 0.1, 1), fight: e(2, -11, 0, 0.1, 1), work: e(2, -9, 0, 0.1, 1), place: e(1, -6, 0, 0.1, 1),
+  // News, each to be known without reading it (step 213). Horns are for an attack (warn) and for victory alone.
+  good: e(1, -11, 0, 2, 1), note: e(1, -6, 0, 2, 1), warn: e(2, -2, 0, 5, 1), omen: e(1, 0, 0, 5, 1), herfall: e(1, 0, 0, 2, 1), herback: e(1, -2, 0, 2, 1), shehere: e(1, -2, 0, 5, 1),
+  homesfull: e(1, -9, 0, 2, 1), bowl: e(1, -8, 0, 2, 1), fed: e(1, -6, 0, 2, 1), dusk: e(1, -4, 0, 5, 1), arms: e(1, -6, 0, 1, 1), craft: e(1, -3, 0, 1, 1), skycrack: e(2, -3, 0, 2, 1), hatch: e(1, -3, 0, 5, 1), won: e(1, 0, 0, 5, 1), lost: e(1, -2, 0, 5, 1),
 } satisfies Record<string, Effect>;
 export type EffectName = keyof typeof EFFECTS;
 export const EFFECT_NAMES = Object.keys(EFFECTS) as EffectName[];
@@ -54,3 +59,12 @@ export function reach(name: EffectName, along: number, side: number, altitude: n
   const t = Math.min(1, Math.max(0, (along - full) / (gone - full))), up = altitude / E.high;
   return { gain: (E.gain * (1 - t) ** 2) / (1 + up * up), pan: Math.max(-0.85, Math.min(0.85, side / (12 + 0.8 * altitude))) };
 }
+
+/** Step 213: what the player's own orders sound like, the most telling first (one click can give several). */
+export const ORDER_SOUNDS = ['fight', 'work', 'go'] as const;
+export type OrderSound = (typeof ORDER_SOUNDS)[number];
+const BY_ORDER: Readonly<Record<string, OrderSound>> = Object.fromEntries([
+  ['fight', 'attack attackMove setFire mark steal'], ['work', 'chop gather build repair craft crack pray worship hallPray trainAt link'],
+  ['go', 'moveUnits guard patrol postTower enterHut leaveHut board land sail holdGround stop wander rally'],
+].flatMap(([s, kinds]) => kinds.split(' ').map((k) => [k, s as OrderSound])));
+export const orderSound = (kind: string): OrderSound | undefined => BY_ORDER[kind];

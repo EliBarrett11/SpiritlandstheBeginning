@@ -46,7 +46,7 @@ describe('step 214: voices', () => {
     const units = { list: [her], byId: () => her, buildingHurt: new Map(), woods: { active: none }, balls: none, impacts: none, bolts: none, swarms: none, winds: none, drakes: none, spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none } };
     const world = { tick: 5, units, buildings: { list: none, byId: () => null } };
     let sees = true;
-    const h = new Happenings(world as never, (w) => told.push(w), () => sees, () => false, undefined, (w) => { told.push(`word ${w}`); return true; });
+    const h = new Happenings(world as never, (w) => told.push(w), () => sees, () => false, undefined, undefined, (w) => { told.push(`word ${w}`); return true; });
     const cast = (spell: number): void => { world.tick++; her.castTick = world.tick; her.spell = spell; h.update(); world.tick++; her.castTick = -1; h.update(); };
     h.update();
     cast(SPELL_BOLT);

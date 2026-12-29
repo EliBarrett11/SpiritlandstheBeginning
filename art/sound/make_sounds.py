@@ -7,12 +7,15 @@ All files are equally loud; how loud each one plays is in src/ui/soundscape.ts. 
 run into the next.
 """
 import sys
+import zlib
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 from scipy.signal import butter, fftconvolve, sosfilt
+
+from clear_sounds import sounds
 
 OUT = Path(__file__).resolve().parents[2] / "public" / "sound"
 SR = 44100
@@ -729,6 +732,12 @@ JOBS.update({f"flute{i + 1}": (flute, 3000 + i, (n,)) for i, n in enumerate(FLUT
 DOINGS = {f"{name}{i + 1}" for name, _, count in EFFECTS for i in range(count)}
 for k, (name, f, count) in enumerate(EFFECTS):
     JOBS.update({f"{name}{i + 1}": (f, 5000 + 50 * k + i, ()) for i in range(count)})
+# Step 213: the ones made anew so that each says what it is (clear_sounds.py); they take the place of those above.
+CLEAR = sounds(sys.modules[__name__])
+for name, (f, count) in CLEAR.items():
+    JOBS.update({f"{name}{i + 1}": (f, zlib.crc32(name.encode()) % 100000 + i, (i,)) for i in range(count)})
+DOINGS |= {f"{name}{i + 1}" for name, (_, count) in CLEAR.items() for i in range(count)}
+del JOBS["order1"], JOBS["order2"]
 STRUCK = ("kalimba", "balafon", "doum", "tap", "shaker")
 
 

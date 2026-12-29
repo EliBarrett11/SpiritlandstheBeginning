@@ -4,6 +4,29 @@ Newest entry at the top.
 
 ---
 
+## Step 213: a sound of its own for each cause (2026-12-29)
+
+Elliott: most of the sound is great, the music most of all, but many effects "weren't very clear on what they were for". A plan of every cause went to them first; they agreed to start with the unclear ones.
+
+- **Fixed: blows, axes on buildings and changes of side were silent.** Since step 198, at normal speed. The rules stamp what happens in a step with the tick before it, and `happenings.ts` asked for later than that. Blows were also read from a record that only the arena's own rules keep; they now come from `units.struck`. A test plays a real fight to hold both.
+- **Work:** cutting up a trunk, hammering, a beam set in place, levelling, hunting, beating out a fire and work at the Sky Stone each have their own.
+- **Fights:** blade, shield, shield bash, fists, burning hands, Shaman's staff, a fireball landing, a fall. Every other blow at a Shieldbearer from the front is met by the shield.
+- **Buildings:** axes on a wall, a home stormed, someone thrown out, a Shade's flint, burning on, a fire put out.
+- **News:** homes full, food low, food again, your Shaman falls or returns, the enemy's sighted, night, an enemy's great spell, warriors ready, a vehicle ready, the Sky Stone cracking, a Starwyrm hatching and hunting. The horn is only for an attack now (and victory).
+- **Orders:** go, attack and work sound different. They are heard through `handGave` in `main.ts`, which is told of every order the player gives by mouse or keys. The tap for picking no longer sounds when someone picked dies. These load first when a match starts.
+- **Second round, from Elliott's ear:** many sounds had "a strange bong ... like a steel drum". Blows were built from a few pure tones that kept ringing. Every struck sound is now noise shaped to the same places, with no pitch to hold (`thock`, `push` and `ring` in `clear_sounds.py`). The axe is a deep thud of steel in wood, a felled tree no longer ends in "bubbles", building is a mallet and a beam set down ("a frog croak" before), and levelling is only feet landing. The spells keep their old files until their own steps.
+- **Not made:** flood damage (only Rushing Tide causes it, and it is not in matches). Spells keep their sounds until their own steps.
+
+**Measured:** how long a sound holds one pitch: `note` 1,161 ms to 46, `bowl` 842 to 6, `skycrack` 1,872 to 20, `hammer` 49 to 26; what still holds one is meant to (horns, voices, the owl, the flute at a defeat). Elliott on the second round: "sounding much much better".
+
+**Tests:** 1,348 of 1,348; after that only `main.ts` changed (the placing sound no longer plays by itself as a match begins; types, the sound tests and a check in the game passed again). 10a, 10b and 12a were not run (known misses on this PC). `check:sound` has a new part, a fight (`ONLY=fight`).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 15 | 15 | 5 | 15 | about 60 |
+
 ## Step 212: balloons and canoes put right (2026-12-29)
 
 Elliott's five points from play-testing. **Ends older saved matches.**
