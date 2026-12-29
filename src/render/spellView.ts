@@ -853,7 +853,7 @@ export class SpellView {
     const wards: WardNow[] = [], wCasts: WardCast[] = [], hits: WardHit[] = [];
     for (const u of U.list) {
       if (u.wardT > tick && u.state !== DEAD && u.state !== DROWNED && !u.inside)
-        wards.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), t: (tick + alpha - (u.wardT - LAND.ward.ticks)) / 10, left: (u.wardT - tick - alpha) / 10, tribe: u.village % 4 });
+        wards.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), t: (tick + alpha - (u.wardT - LAND.ward.ticks)) / 10, left: (u.wardT - tick - alpha) / 10, tribe: u.village % 4, down: u.state !== ALIVE });
       if (u.order === ORDER_CAST && u.spell === SPELL_WARD && u.castTick >= 0)
         wCasts.push({ key: u.id * 100000 + u.castTick, staff: this.d.callers.crystalOf(u.id), at: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_WARD].castTicks)), tribe: u.village % 4, feet: this.dirAt(u.p, new THREE.Vector3()) });
     }

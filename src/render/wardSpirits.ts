@@ -59,12 +59,12 @@ export class Guardians {
   private materials(k: N, head: N, tint: N): [THREE.Material, THREE.Material] {
     const C: N = varying(attribute('color', 'vec3')), P: N = varying(positionGeometry), kind: N = floor(C.x.mul(4).add(0.5)), t = this.t, along: N = C.y, own: N = C.z;
     const is = (n: number): N => float(1).sub(abs(kind.sub(n)).clamp(0, 1)), skin: N = is(0), thread: N = is(1), eye: N = is(2), horn: N = is(3);
-    // Coming apart: every thread of it lifts off and drifts up and round, tips first.
-    const A: N = attribute('color', 'vec3'), loose: N = k.y.mul(k.y).mul(A.y.mul(0.8).add(0.25));
+    // Coming apart: every thread of it (not its skin, which only fades) lifts off and drifts up and round, tips first.
+    const A: N = attribute('color', 'vec3'), fibre: N = float(1).sub(abs(floor(A.x.mul(4).add(0.5)).sub(1)).clamp(0, 1)), loose: N = k.y.mul(k.y).mul(A.y.mul(0.8).add(0.25)).mul(fibre);
     const place = (): N => positionLocal.add(normalWorldOff(A, loose));
     function normalWorldOff(a: N, l: N): N {
       const q: N = positionGeometry, w: N = a.z.mul(6.28).add(q.y.mul(2)).add(t.mul(2.2));
-      return vec3(sin(w), a.z.mul(0.8).add(0.3), sin(w.add(1.57))).mul(l).mul(1.3).add(vec3(sin(q.y.mul(5).add(t.mul(2.4)).add(a.z.mul(4))), 0, sin(q.y.mul(4).sub(t.mul(2)))).mul(a.y.mul(a.y)).mul(0.035));
+      return vec3(sin(w), a.z.mul(0.8).add(0.3), sin(w.add(1.57))).mul(l).mul(1.3).add(vec3(sin(q.y.mul(5).add(t.mul(2.4)).add(a.z.mul(4))), 0, sin(q.y.mul(4).sub(t.mul(2)))).mul(a.y.mul(a.y).mul(fibre)).mul(0.035));
     }
     const pulseOf = (q: N): N => smoothstep(0.82, 1, sin(q.y.mul(7).sub(t.mul(4)))).mul(0.3); // (light running up its body)
     const flow: N = mx_noise_float(vec3(P.x.mul(3), P.y.mul(1.6).sub(t.mul(0.7)), P.z.mul(3))), grain: N = mx_noise_float(vec3(P.x.mul(58), P.y.mul(11).add(P.z.mul(13)), P.z.mul(47)));

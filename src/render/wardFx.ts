@@ -17,8 +17,8 @@ import { Guardians } from './wardSpirits';
 import { WardGround } from './wardGround';
 import { WardWeave } from './wardWeave';
 
-/** One warded person now (id; feet on the ground; seconds since warded; seconds left; tribe 0..3). */
-export interface WardNow { id: number; feet: THREE.Vector3; t: number; left: number; tribe: number }
+/** One warded person now (id; feet on the ground; seconds since warded; seconds left; tribe 0..3; knocked to the ground). */
+export interface WardNow { id: number; feet: THREE.Vector3; t: number; left: number; tribe: number; down?: boolean }
 /** A Spirit Ward cast under way (key; her staff's bead or null; the target; 0..1 of the cast till it lands; tribe; her feet). */
 export interface WardCast { key: number; staff: THREE.Vector3 | null; at: THREE.Vector3; k: number; tribe: number; feet?: THREE.Vector3 }
 /** A ward's landing circle (id; centre; radius m; seconds since it landed; seconds it shows; tribe). */
@@ -33,7 +33,7 @@ const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
 /** One ward as it is laid: from her cast till the ring has gone. */
 interface Call { at: THREE.Vector3; feet: THREE.Vector3 | null; facing: THREE.Vector3; tribe: number; t: number; key: number; id: number; sent: Set<number> }
 /** One warded: what is on them now, and what lingers when it ends. */
-interface One { id: number; feet: THREE.Vector3; up: THREE.Vector3; tribe: number; t: number; left: number; own: number; hits: { from: THREE.Vector3; age: number; slot: number }[]; gone: number; seen: boolean; joined: boolean }
+interface One { id: number; feet: THREE.Vector3; up: THREE.Vector3; tribe: number; t: number; left: number; own: number; hits: { from: THREE.Vector3; age: number; slot: number }[]; gone: number; seen: boolean; down: boolean; low: number }
 /** The guardian's head before those whom one spell would have thrown together. */
 interface Hold { sum: THREE.Vector3; dir: THREE.Vector3; n: number; t: number; tribe: number; facing: THREE.Vector3 }
 interface Thread { from: THREE.Vector3; to: One; t: number; last: number; own: number; wide: number; leaves: boolean; tribe: number; end: THREE.Vector3 }
@@ -199,7 +199,7 @@ export class WardFx {
     });
     // ---- each warded one
     for (const o of this.ones.values()) o.seen = false;
-    for (const w of wards) { const o = this.one(w); o.seen = true; o.feet.copy(w.feet); o.up.copy(w.feet).normalize(); o.t = w.t; o.left = w.left; o.tribe = w.tribe; o.gone = 0; }
+    for (const w of wards) { const o = this.one(w); o.seen = true; o.feet.copy(w.feet); o.up.copy(w.feet).normalize(); o.t = w.t; o.left = w.left; o.tribe = w.tribe; o.gone = 0; o.down = !!w.down; }
     for (const h of hits) {
       const o = this.ones.get(h.id);
       if (!o) continue;
@@ -234,9 +234,10 @@ export class WardFx {
     for (const o of near) {
       if (!o.seen) { if (o.gone === 0) this.unravel(o); o.gone += dt; }
       for (const h of o.hits) h.age += dt;
+      o.low += Math.min(1, dt * (o.down ? 7 : 3)) * ((o.down ? 1 : 0) - o.low); // (it hangs on no one who lies on the ground)
       if (o.gone > UNRAVEL_S) { this.ones.delete(o.id); continue; }
       const m = mantleAt(o.t, o.left, o.own), tint = this.tints[o.tribe], off = o.gone > 0 ? smooth(0, UNRAVEL_S * 0.75, o.gone) : 0, h = o.hits[0], mid = tmp.copy(o.feet).addScaledVector(o.up, 1.05).clone();
-      this.weave.mantle(o.feet, o.up, tint, o.tribe, o.own, m.weave, m.glow * this.n('mantle') * (1 - off), Math.min(1.1, m.fray + off * 1.1), h ? h.from : o.up, h ? h.age : 9);
+      this.weave.mantle(o.feet, o.up, tint, o.tribe, o.own, m.weave, m.glow * this.n('mantle') * (1 - off) * (o.low > 0.98 ? 0 : 1 - o.low), Math.min(1.1, m.fray + off * 1.1), h ? h.from : o.up, h ? h.age : 9);
       let flare = 0;
       for (let k = 0; k < 3; k++) {
         const at = this.circling(o, k, new THREE.Vector3()), hit = o.hits.find((x) => x.slot === k), g = hit ? guardAt(hit.age) : null, come = smooth(2.1 + k * 0.12, 2.5 + k * 0.12, o.t) * (1 - off);
@@ -259,7 +260,7 @@ export class WardFx {
 
   private one(w: WardNow): One {
     let o = this.ones.get(w.id);
-    if (!o) { o = { id: w.id, feet: w.feet.clone(), up: w.feet.clone().normalize(), tribe: w.tribe, t: w.t, left: w.left, own: (w.id * 0.6180339) % 1, hits: [], gone: 0, seen: true, joined: false }; this.ones.set(w.id, o); }
+    if (!o) { o = { id: w.id, feet: w.feet.clone(), up: w.feet.clone().normalize(), tribe: w.tribe, t: w.t, left: w.left, own: (w.id * 0.6180339) % 1, hits: [], gone: 0, seen: true, down: false, low: 0 }; this.ones.set(w.id, o); }
     return o;
   }
 
