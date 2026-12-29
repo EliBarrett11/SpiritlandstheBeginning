@@ -4,6 +4,39 @@ Newest entry at the top.
 
 ---
 
+## Step 221: a simpler new match window, and starting with only the Spirit Circle (2026-12-29)
+
+Elliott: "players should have the option to start a game with only the stone circle built to begin with, and this should be the default option", and the setup window "is very cluttered and setting up a game is overwhelming". The design went to them first ("Perfect go for it!").
+
+- **Spirit Circle only (the default):** the Spirit Circle, the Shaman, 16 Kin and 15 logs on the woodpile, enough for three Huts. No homes, no Storehouse. The old start is now "Small village" (4 Huts, a Storehouse), and "Large village" stays. Every tribe in a match starts the same, online too.
+- **The window:** the planet on the left; beside it only your tribe, the rivals, how strong they are and what you start with. More options has the other seven choices, and what differs from normal is said beside its button. Change planet has the ready-made planets as small globes, Surprise me, the sliders and the planet code.
+- **The planet's picture** now shows each terrain in its own colour, and the tribes in theirs.
+- **Your last choices are kept** for the next match, on this computer.
+- Without a choice of rival distance, the rival is now the nearest one (it was the first other village).
+- Tools ask for the small village (`?village=small`), so their pictures and measurements stay comparable.
+- It changes the rules: matches saved before it can't be continued, and online both players need the new version.
+
+**Measured** (Normal computer tribes, four to a match, on each of the 21 ready-made planets, 8 minutes): from the Spirit Circle the first home stands after 0.7 to 1.5 minutes and homes for all usually after 2 to 4; the first child mostly comes one to two and a half minutes later than from a small village. Slowest: Dune World, where one tribe of four did not house everyone in 8 minutes. Hard against Easy from the Spirit Circle: Hard ahead on 7 of 7 maps (4 at 30 minutes, 3 at 25), two of them won outright.
+
+TESTS_HERE
+
+## Step 223: softer rain (2026-12-29)
+
+Elliott, after playing v215: "The rain sound needs to be softer and better quality." The old rain was a bright hiss with about 300 tiny tones in it every second, which fizzed like something frying.
+
+- `rain` in `art/sound/make_sounds.py` is made anew without any tones: a dark, breathing curtain of rain, a patter of drops close by (short breaths of noise), and now and then a fat drop. Far less treble.
+- 4 dB quieter in the mix (`rain` in `src/ui/soundscape.ts`, -5 to -9 dB).
+
+Elliott heard the old beside the new on the sound page and said yes to going live.
+
+**Tests:** types and `test/sound197.test.ts`. The full tests were left to the publish, and `check:sound` was not run, because Elliott was playing on this PC. (Merged ahead of the steps numbered before it.)
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 3 | 5 | 3 | 0 | about 12 |
+
 ## Step 215: the sounds that were missing (2026-12-29)
 
 The other half of the sound plan: 19 things that made no sound at all. Elliott asked for all of them to go live to be tested in the game.
