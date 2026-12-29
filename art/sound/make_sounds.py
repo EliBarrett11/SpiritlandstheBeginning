@@ -537,7 +537,7 @@ def grind(r):
     at = 0.9
     while at < d - 0.7:
         k = r.uniform(0.8, 1.25)
-        knocks.append((ring(r, [62 * k, 104 * k, 171 * k, 330 * k], [0.16, 0.1, 0.06, 0.03], 0.6), at, r.uniform(0.7, 1.25)))
+        knocks.append((ring(r, [62 * k, 87 * k, 121 * k], [0.07, 0.04, 0.025], 0.6) + tick(r, 150, 1100, 0.03, 0.6), at, r.uniform(0.7, 1.25)))
         knocks.append((tick(r, 250, 2200, 0.05), at, r.uniform(0.3, 0.6)))
         at += r.uniform(0.2, 0.42)
     return far(add((drag * slip * env, 0, 1.1), (band(pink(r, n), 26, 110) * env, 0, 1.1), (groan * env, 0, 0.8), (crumble(r, d, 26, 200, 1500, 0.3) * env, 0, 0.6), *knocks), r, 1.4, 2000, 0.3, 0.3)
@@ -550,7 +550,7 @@ def slam(r):
     n = len(t)
     drop = np.sin(2 * np.pi * (34 * k * t + 3.0 * (1 - np.exp(-t / 0.045)))) * np.exp(-t / 0.55)
     crack_ = band(white(r, n), 350, 3200) * np.exp(-t / 0.035)
-    return far(add((drop, 0, 1.9), (ring(r, [51 * k, 83 * k, 139 * k, 233 * k], [0.6, 0.35, 0.18, 0.08], 2.0), 0, 1.3), (band(pink(r, n), 40, 500) * np.exp(-t / 0.2), 0, 1.4), (crack_, 0, 0.7), (crumble(r, 2.0, 30, 180, 1400), 0.1, 0.55)), r, 2.0, 1900, 0.35)
+    return far(add((drop, 0, 1.9), (ring(r, [51 * k, 73 * k, 97 * k], [0.3, 0.14, 0.07], 2.0), 0, 1.2), (band(pink(r, n), 40, 500) * np.exp(-t / 0.2), 0, 1.4), (crack_, 0, 0.7), (crumble(r, 2.0, 30, 180, 1400), 0.1, 0.55)), r, 2.0, 1900, 0.35)
 
 
 def wings(r):
@@ -593,7 +593,7 @@ def join(r):
     for i, m in enumerate((57, 64, 69, 73, 76)):
         n = t[: int((d - i * 0.13) * SR)]
         parts.append((voices(r, (m,), n[-1] + 1 / SR, 250, 1500)[: len(n)] * np.minimum(1, n / 0.25) * np.minimum(1, np.maximum(0, n[-1] - n) / 1.6), i * 0.13, 0.12))
-        parts.append((ring(r, [hz(m + 12), hz(m + 12) * 2.76, hz(m + 12) * 5.4], [0.8, 0.25, 0.08], 1.8, [1, 0.2, 0.06]), i * 0.13, 0.26))
+        parts.append((swish(r, 0.6, 900 + 350 * i, 3200 + 700 * i, 0.3, 1.8), i * 0.13, 0.12))
     parts.append((swish(r, 0.7, 500, 3500, 0.35, 1.8), 0, 0.3))
     return far(add(*parts), r, 2.8, 4200, 0.5)
 
@@ -831,8 +831,7 @@ def hush(r):
     env = np.minimum(1, u / 0.22) ** 1.5 * np.minimum(1, (1 - u) / 0.6) ** 1.4
     n = pink(r, len(t))
     air = band(n, 300, 2600) * np.maximum(0, 1 - u / 0.45) + band(n, 120, 700) * 0.9
-    drops = [(ring(r, [hz(m), hz(m) * 2.76], [0.45, 0.15], 1.2, [1, 0.15]), 0.7 + i * r.uniform(0.16, 0.24), 0.1) for i, m in enumerate(r.permutation([81, 86, 88, 93]))]
-    return far(add((air * env, 0, 0.8), (voices(r, (45, 52), d, 110, 500)[: len(t)] * env, 0, 0.07), *drops), r, 2.8, 2600, 0.5)
+    return far(add((air * env, 0, 0.8), (voices(r, (45, 52), d, 110, 500)[: len(t)] * env, 0, 0.07)), r, 2.8, 2600, 0.5)
 
 
 def growl(r):
@@ -939,12 +938,12 @@ def warlast(r):
 
 
 def strike(r):
-    # Spirit Bolt strikes: a flat crack, the ground's thud, and the light ringing away over it like struck glass.
+    # Spirit Bolt strikes: a flat crack, the ground's thud, and the light rushing off over the grass. (Nothing that rings.)
     k = r.uniform(0.95, 1.06)
     t = secs(1.5)
     thud = np.sin(2 * np.pi * (52 * k * t + 1.8 * (1 - np.exp(-t / 0.03)))) * np.exp(-t / 0.2)
-    glass = ring(r, [hz(74) * k, hz(81) * k, hz(86) * k * 1.007, hz(93) * k], [0.7, 0.55, 0.4, 0.25], 1.8, [0.6, 1, 0.7, 0.4])
-    return far(add((thud, 0, 1.4), (tick(r, 700, 7000, 0.03), 0, 1.1), (band(pink(r, len(t)), 70, 800) * np.exp(-t / 0.13), 0, 1.2), (glass, 0.012, 0.3), (crumble(r, 1.2, 24, 400, 2600), 0.05, 0.3)), r, 2.0, 4200, 0.4)
+    light = band(white(r, len(t)), 2200, 7500) * np.exp(-t / 0.28) * (0.45 + 0.55 * slow(r, 1.5, 0.035, 0, 1)[: len(t)])
+    return far(add((thud, 0, 1.4), (tick(r, 700, 7000, 0.03), 0, 1.1), (band(pink(r, len(t)), 70, 800) * np.exp(-t / 0.13), 0, 1.2), (light, 0.012, 0.4), (swish(r, 0.6, 500, 4200, 0.15, 1.6), 0.02, 0.6), (crumble(r, 1.2, 24, 400, 2600), 0.05, 0.3)), r, 2.0, 4200, 0.4)
 
 
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),

@@ -678,7 +678,7 @@ export const WAR_LOOK: LookValues = {
   drumLight: 0.9, // it lies there after this long: how bright still
   // The mask.
   maskSize: 6.4, // m (a head; the horns stand above it)
-  maskHigh: 5.6, // m, its middle over the ground
+  maskHigh: 6.1, // m, its middle over the ground
   // The fevered.
   body: 0.004, // glow over the whole of them
   bodyRim: 0.09, // and more at their edges
