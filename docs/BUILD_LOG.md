@@ -15,9 +15,11 @@ People sent far away could go straight over cliffs and into deep water. Four cau
 
 With no way on foot, people walk towards the place, stop where the water gets deep and stand there. Someone held up by deep water beside the way goes back onto it.
 
-**Signs over homes** (Elliott: no text above huts, a small icon or effect instead): one small glowing icon, a fire for no spirit fire in reach, a basket for no food (no Storehouse in reach, or an empty one). The words are on the card when a home is hovered or chosen, and in the news.
+**Signs over homes** (Elliott: no text above huts, a small icon or effect instead): one small, thin icon, struck through and slowly breathing, only while something is missing: a flame for no spirit fire in reach, a basket for no food (no Storehouse in reach, or an empty one). The words are on the card when a home is hovered or chosen, and in the news.
 
-**Measured:** groups of 16 sent 300 to 700 m. Maps 3 and 5 before: 16 of 128 got there and 22 drowned. Now on maps 3, 8 and 9, 176 of 192 got there, and nobody drowned on any map tried; the other 16 jam on a mountain of map 9, as before this step. On map 5 there is no safe way, and they stop. 200 people ordered at once, together or one by one: paths as fast as before (all within 7 ticks), and no more than 2,500 points a tick. Hard against Easy, 25 minutes on maps 1 and 2: Hard far ahead, losing 26 and 11 people.
+**Measured:** groups of 16 sent 300 to 700 m. Maps 3 and 5 before: 16 of 128 got there and 22 drowned. Now on maps 3, 8 and 9, 176 of 192 got there, and nobody drowned on any map tried; the other 16 jam on a mountain of map 9, as before this step. On map 5 there is no safe way, and they stop. 200 people ordered at once, together or one by one: paths as fast as before (all within 7 ticks), and no more than 2,500 points a tick. Hard against Easy: ahead on all of maps 1, 2, 4, 5 and 14, and on 1 and 4 it has won by minute 22.
+
+**Tests:** new `test/walk230.test.ts`. The first part of the full run found three tests to move: two computer matches to other maps (`match16b` map 1, `night157` map 3), and the most a heading may turn in a tick by one degree of rounding; the water test now has an enemy do the pushing.
 
 ## Step 231 (built as 220): a rainbow that belongs there (2026-12-29)
 
