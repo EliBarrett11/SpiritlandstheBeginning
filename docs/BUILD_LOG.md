@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 221: a simpler new match window, and starting with only the Spirit Circle (2026-12-29)
+## Step 228 (built as 221): a simpler new match window, and starting with only the Spirit Circle (2026-12-29)
 
 Elliott: "players should have the option to start a game with only the stone circle built to begin with, and this should be the default option", and the setup window "is very cluttered and setting up a game is overwhelming". The design went to them first ("Perfect go for it!").
 
@@ -16,11 +16,21 @@ Elliott: "players should have the option to start a game with only the stone cir
 - Tools ask for the small village (`?village=small`), so their pictures and measurements stay comparable.
 - It changes the rules: matches saved before it can't be continued, and online both players need the new version.
 
-**Measured** (Normal computer tribes, four to a match, on each of the 21 ready-made planets, 8 minutes): from the Spirit Circle the first home stands after 0.7 to 1.5 minutes and homes for all usually after 2 to 4; the first child mostly comes one to two and a half minutes later than from a small village. Slowest: Dune World, where one tribe of four did not house everyone in 8 minutes. Hard against Easy from the Spirit Circle: Hard ahead on 7 of 7 maps (4 at 30 minutes, 3 at 25), two of them won outright.
+**Measured** (Normal computer tribes, four to a match, on each of the 21 ready-made planets, 8 minutes): from the Spirit Circle the first home stands after 0.7 to 1.5 minutes and homes for all usually after 2 to 4; the first child mostly comes one to two and a half minutes later than from a small village. Slowest: Dune World and Sun and Sand, where one tribe of four on each did not house everyone in 8 minutes. Hard against Easy from the Spirit Circle: Hard ahead on 7 of 7 maps (4 at 30 minutes, 3 at 25), two of them won outright.
 
-TESTS_HERE
+**Tests:** new `test/setup221.test.ts`; `test/front103.test.ts` updated. The full tests on this, step 227 and main's step 226 together: 226 of 226 files, 1,387 of 1,387 tests (10a, 10b and 12a, the speed tests known to miss their 4 ms on the cloud machine, were left out). Looked at in the built game on the software GPU. No speed run.
 
-## Step 226 (built as 216): reasons to settle beyond the start (2026-12-29)
+DUELS_HERE
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 12 | 14 | 25 | 6 | 4 | about 61 |
+
+Most of the time went on test runs, repeated because the settlement step and main moved under this one.
+
+## Step 227 (built as 216): reasons to settle beyond the start (2026-12-29)
 
 Elliott: "there's currently a bit too much available space around the start, meaning players may ignore building in other parts of the planet", herds make a Storehouse hard to place, and what homes need must be clearer. Then: homes grow faster beside food "but not only when beside food", no extra limits on where homes go, and a full tribe at a mature base is fine. So settling is a reward; staying at home loses nothing.
 
