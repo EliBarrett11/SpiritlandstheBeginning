@@ -4,6 +4,18 @@ Newest entry at the top.
 
 ---
 
+## Step 220: a rainbow that belongs there (2026-12-29)
+
+Elliott: "The rainbow looks really bad and out of place, it needs a big visual update, it also rotates to face the camera which looks funny." Only the look: no rule changes, saved matches go on.
+
+- **It stays put.** Each rainbow stands in one place, in the sunlit edge of a thunderstorm's rain, and never turns with the camera. It fades in and out over 7 s, goes when its storm has left it behind or the sun has moved round, and the next one (20 s later at the earliest) stands somewhere else.
+- **It looks like a real one:** a thin, soft band with red outside and violet inside, brighter sky within it, a faint second bow outside with its colours the other way round, less than half a circle, leaning back as the sun climbs. Parts of it are stronger where the showers are.
+- **It sits in the land:** its feet melt into the mist over hills and water (it reads the ground's height), it thins out as the camera comes near, and hills, trees and huts stand in front of it.
+- **As with a real one, it is seen only with the sun more or less behind you:** from the far side there is nothing. A low sun turns it golden.
+- **Also fixed:** the old one was drawn into the depth picture, so the haze, clouds and soft shading took it for something solid.
+
+Code: `src/render/rainbow.ts` (new, out of `stormFx.ts`); tools: `__game.weather.rainbow()`, `tools/look-220.mjs`.
+
 ## Step 215: the sounds that were missing (2026-12-29)
 
 The other half of the sound plan: 19 things that made no sound at all. Elliott asked for all of them to go live to be tested in the game.
