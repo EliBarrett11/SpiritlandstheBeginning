@@ -351,7 +351,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   emissive = emissive.add(vec3(1.0, 0.42, 0.12).mul(glowI).mul(glowK).mul(2.2));
   col = mix(col, vec3(0.02), glowK);
   const emb = isKind(fragKind, KIND.ember);
-  emissive = emissive.add(vec3(1.0, 0.3, 0.05).mul(emb).mul(flick).mul(night.mul(1.6).add(0.25)).mul(smoothstep(0.35, 0.7, valueNoise3(vLocal.mul(14).add(uTimeK.mul(0.4))))));
+  emissive = emissive.add(vec3(1.0, 0.3, 0.05).mul(emb).mul(smoothstep(0.0, 0.1, use)).mul(flick).mul(night.mul(1.6).add(0.25)).mul(smoothstep(0.35, 0.7, valueNoise3(vLocal.mul(14).add(uTimeK.mul(0.4))))));
   col = mix(col, vec3(0.03, 0.025, 0.02), emb);
   // Step 8: spirit grooves (the Spirit Circle's carvings): turquoise, pulsing slowly; faint at dusk, clear at night.
   const spiritK = isKind(fragKind, KIND.spirit);

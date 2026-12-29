@@ -93,7 +93,7 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       // Step 8: a Hut's fire burns while someone is home at night (the rules' clock); the Campfire and Circle are
       // round and not stretched to their plots.
       type: b.type,
-      fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: !isNow(b.id) ? 0 : b.type === HUT ? (world.units.homeNow.get(b.id) !== HOME_STRUGGLING && hutLit(b.id, hutClock ? Math.floor(hutClock(dir)) % 86400 : world.clock.s) ? 0.5 : 0) : 1,
+      fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: !isNow(b.id) || (fell && (fell.levelM < 0 || b.levelCm / 100 - fell.levelM > 2.5)) ? 0 : b.type === HUT ? (world.units.homeNow.get(b.id) !== HOME_STRUGGLING && hutLit(b.id, hutClock ? Math.floor(hutClock(dir)) % 86400 : world.clock.s) ? 0.5 : 0) : 1,
       scale, pulse: (isNow(b.id) && pulses?.get(b.id)) || 0,
       ...override,
     });

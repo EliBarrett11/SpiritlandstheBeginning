@@ -309,7 +309,7 @@ export class CameraRig {
 
   /**
    * The height the camera stands on at the focus. Where the land sinks away under a camera that is not moving
-   * (Sea's Hunger), it stays where it was, looking down into the hole, and comes down as it is moved or zoomed in.
+   * (Sea's Hunger), it comes down only part of the way, so that it looks over the rim into the hole, and the rest as it is moved or zoomed in.
    */
   private held(up: Vector3, alt: number): number {
     const h = this.groundHeight(up), moved = this.restAt.distanceTo(up) * PLANET_RADIUS;
@@ -317,7 +317,7 @@ export class CameraRig {
     this.sunk = Math.min(this.sunk, alt);
     this.restAt.copy(up);
     this.restH = h;
-    return h + this.sunk;
+    return h + this.sunk * 0.5;
   }
 
   /** Compute eye, frame and camera matrices from the current state. */

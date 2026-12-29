@@ -47,13 +47,13 @@ describe("Sea's Hunger's look", () => {
 });
 
 describe('the view as the land sinks away under it', () => {
-  it('a still camera stays up; once it moves on it comes down to the land again', () => {
+  it('a still camera comes down only half as far; once it moves on it comes down to the land again', () => {
     let deep = 0;
     const rig = new CameraRig(16 / 9, () => 10 - deep);
     rig.pose();
     const was = rig.focus.length();
     for (let k = 0; k < 40; k++) { deep = k / 4; rig.pose(); }
-    expect(rig.focus.length()).toBeCloseTo(was, 3);
+    expect(rig.focus.length()).toBeCloseTo(was - 39 / 8, 1);
     for (let k = 0; k < 400; k++) { rig.moveBy(0, 1); rig.update(1 / 60); }
     expect(rig.focus.length()).toBeLessThan(was - 9);
   });

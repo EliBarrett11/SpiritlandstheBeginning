@@ -259,9 +259,9 @@ export class HungerWorld {
     const t = B.t, C = column(t), s = B.r / 10;
     if (C.k > 0.01) this.water.sheet(34, 24, true, (i, j, p, a) => {
       const v = j / 23, ang = (i / 34) * 6.2832 + v * 0.9, lump = 1 + 0.2 * Math.sin(ang * 3 + v * 6 - t * 9) + 0.13 * Math.sin(ang * 7 - v * 11 + t * 13);
-      const wide = C.wide * lump * (1 - 0.62 * smooth(0, 0.45, v) + 0.5 * v ** 4) * (1 - 0.4 * v ** 8), y = C.high * v * (1 + 0.1 * Math.sin(ang * 5 + 1) * v);
+      const wide = C.wide * lump * (1 - 0.62 * smooth(0, 0.45, v) + 1.05 * v ** 3), y = C.high * v * (1 + 0.07 * (Math.sin(ang * 2 + B.seed * 6) + Math.sin(ang * 9 + t * 3) * 0.6 + Math.sin(ang * 4 - 1)) * v);
       p.copy(B.at).addScaledVector(B.x, Math.cos(ang) * wide * s).addScaledVector(B.z, Math.sin(ang) * wide * s).addScaledVector(B.up, y * s);
-      a[0] = Math.cos(ang) * 1.7; a[1] = Math.sin(ang) * 1.7; a[2] = y * 0.8; a[3] = 0.3 + 0.45 * v; a[4] = C.k * (1 - 0.45 * v ** 3);
+      a[0] = Math.cos(ang) * 1.7; a[1] = Math.sin(ang) * 1.7; a[2] = y * 0.8; a[3] = 0.3 + 0.45 * v; a[4] = C.k * (1 - 0.98 * v ** 2.6); // (its top is torn to strands and drops)
     });
     if (!B.burst) {
       B.burst = true;
@@ -275,7 +275,11 @@ export class HungerWorld {
         this.drops.add(p, out.multiplyScalar(2.5 + 3 * Math.random()).addScaledVector(B.up, 2.5 + 3.5 * Math.random()), rag ? 0.9 + Math.random() : 0.05 + 0.07 * Math.random(), rag, 0.1 + 0.3 * Math.random());
       }
     }
-    void dt;
+    // Its crown falls apart in spray all the while.
+    if (C.k > 0.3) for (let i = Math.floor(dt * 260 + Math.random()); i > 0; i--) {
+      const a = Math.random() * 6.2832, v = 0.55 + 0.5 * Math.random(), w = C.wide * (0.45 + 0.9 * v ** 3) * s, out = V().copy(B.x).multiplyScalar(Math.cos(a)).addScaledVector(B.z, Math.sin(a)), mist = i % 5 === 0;
+      this.drops.add(B.at.clone().addScaledVector(out, w).addScaledVector(B.up, C.high * v * s), out.multiplyScalar(0.8 + 2.4 * Math.random()).addScaledVector(B.up, (27 - 26 * (t - BURST)) * v * 0.45 + 1.5 * Math.random()), mist ? 0.5 + 0.9 * Math.random() : 0.04 + 0.1 * Math.random() ** 2, mist);
+    }
   }
 
   /** Water that pours back over the torn rim in streams, down whatever slope the bite has left, with mist at its foot. */
