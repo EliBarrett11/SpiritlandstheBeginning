@@ -1,4 +1,4 @@
-// npm run check:sound (ONLY=sound or ONLY=files for half of it): the sound in the built game, in the real Chrome (muted, its window off the desktop):
+// npm run check:sound (ONLY=sound, ONLY=fight or ONLY=files for a part of it): the sound in the built game, in the real Chrome (muted, its window off the desktop):
 // the title, the settings, home by day and by night, the shore, high above, silence at 0; and that no page asks for
 // a file that the site does not have (tools/leftOut.mjs).
 import { existsSync } from 'node:fs';
@@ -26,6 +26,8 @@ async function page(name, url, size = { width: 960, height: 540 }) {
   return p;
 }
 const loaded = (p) => p.waitForFunction(() => window.__game && !document.querySelector('.loading:not(.loading-out)'), null, { timeout: 120000 });
+/** Her figure is drawn a moment after the match begins. */
+const shaman = (p) => p.waitForFunction(() => !!window.__game.spells.callerInfo(0), null, { timeout: 30000 });
 const until = (p, fn, arg, s = 40) => p.waitForFunction(fn, arg, { timeout: s * 1000, polling: 250 }).then(() => true, () => false);
 
 async function title() {
@@ -34,7 +36,7 @@ async function title() {
   await p.locator('[data-sound="musicLevel"]').waitFor();
   await p.waitForTimeout(3000);
   ok(p.sounds.includes('breeze.mp3'), `the title has the plains' sound (${p.sounds.join(', ')})`);
-  await p.screenshot({ path: process.env.SHOT ?? 'docs/shots/step-198/settings-title.png' });
+  await p.screenshot({ path: process.env.SHOT ?? 'docs/shots/step-213/settings-title.png' });
   await p.getByLabel('Sound', { exact: false }).first().uncheck();
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem('spiritlands.settings.v1')).sound === false), 'the switch is saved');
   await p.context().close();
@@ -52,6 +54,7 @@ async function match(name, url, looks) {
   }
   if (name === 'day') {
     // Step 198: work, feet, a selection and a spell are heard at home.
+    await shaman(p);
     await p.evaluate(() => {
       const g = window.__game, me = g.spells.callerInfo(0), l = Math.hypot(...me.p), d = me.p.map((x) => x / l);
       g.setView({ dir: d, altitude: 22, heading: 0 });
@@ -61,7 +64,7 @@ async function match(name, url, looks) {
       setTimeout(() => g.spells.cast(6, [d[0] + 0.03, d[1] + 0.03, d[2]], 0), 7000);
     });
     const heard = (what) => until(p, (w) => window.__game.sound().log.some((x) => new RegExp(`^(${w})\\d+$`).test(x)), what, 30);
-    const got = await Promise.all(['call', 'bless', 'bolt', 'blast', 'step|wade|chop|hammer|dig'].map(async (w) => [w, await heard(w)]));
+    const got = await Promise.all(['call', 'bless', 'bolt', 'blast', 'step|wade|chop|split|hammer|dig|beam'].map(async (w) => [w, await heard(w)]));
     for (const [w, good] of got) ok(good, `${name}: heard: ${w}`);
   }
   await p.waitForTimeout(4000);
@@ -73,6 +76,32 @@ async function match(name, url, looks) {
   await p.locator('.settings-menu [data-sound="worldLevel"]').fill('0');
   await p.locator('.settings-menu [data-sound="musicLevel"]').fill('0');
   ok(await until(p, () => window.__game.sound().peak < 0.002, null, 8), `${name}: silent at 0`);
+  await p.context().close();
+}
+/** Step 213: a fight, a fire and orders by hand: each heard by its own sound. */
+async function fight() {
+  const p = await page('fight', '?sound=1&start=match&gfx=low&edge=0&fog=0&seed=1&tribe=0&rival=1&weather=0');
+  await loaded(p);
+  await p.mouse.click(480, 200);
+  await until(p, () => window.__game.sound().state === 'running');
+  await shaman(p);
+  await p.evaluate(() => {
+    window.__heard = {};
+    setInterval(() => { for (const x of window.__game.sound().log) { const k = x.replace(/\d+$/, ''); window.__heard[k] = 1; } }, 200);
+    const g = window.__game, me = g.spells.callerInfo(0), l = Math.hypot(...me.p), d = me.p.map((x) => x / l), U = l;
+    const n = [d[1], -d[0], 0], m = Math.hypot(...n), at = (cm) => { const v = d.map((x, i) => x * U + (n[i] / m) * (U / 40000) * cm), k = Math.hypot(...v); return v.map((x) => Math.round((x / k) * U)); };
+    window.__d = d;
+    g.setView({ dir: d, altitude: 28, heading: 0 });
+    for (const [v, role, side] of [[0, 0, 0], [0, 1, 1], [0, 2, 2], [1, 1, 3], [1, 0, 4], [1, 2, 5]]) g.kin.issue({ kind: 'spawnArmy', village: v, role, count: 5, at: at(150 + side * 60) });
+  });
+  await p.waitForTimeout(3000);
+  const hand = await p.evaluate(() => { const ids = window.__game.village.jobs().slice(0, 2).map((x) => x.id); window.__game.kin.select(ids); return ids.length; });
+  await p.waitForTimeout(600);
+  await p.mouse.click(300, 420, { button: 'right' });
+  const heard = (w) => until(p, (x) => x.split('|').some((k) => window.__heard[k]), w, 35);
+  const got = await Promise.all(['pick', 'go|work|fight', 'cut|bash', 'punch', 'burnhand', 'whump', 'body', 'shield', 'warn'].map(async (w) => [w, await heard(w)]));
+  for (const [w, good] of got) ok(good, `fight: heard: ${w}`);
+  console.log(`     fight, ${hand} chosen, heard: ${await p.evaluate(() => Object.keys(window.__heard).join(', '))}; peak ${await p.evaluate(() => window.__game.sound().peak.toFixed(3))}`);
   await p.context().close();
 }
 async function files(name, url) {
@@ -98,11 +127,12 @@ try {
   };
   const high = () => { window.__game.setView({ altitude: 450 }); return true; };
   const home = () => true;
-  if (only !== 'files') await Promise.all([title(),
+  if (only === 'fight') await fight();
+  else if (only !== 'files') await Promise.all([title(), fight(),
     match('day', 'seed=1&tribe=0&rival=1&weather=0', [['home', ['breeze', 'leaves', 'fire'], home], ['the shore', ['sea'], shore], ['from high above', ['gust'], high]]),
     match('night', 'seed=1&tribe=0&rival=1&weather=0&time=0', [['home by night', ['breeze', 'crickets'], home]])]);
   const q = 'start=match&gfx=ultra&sound=0&seed=1&';
-  if (only !== 'sound') {
+  if (only !== 'sound' && only !== 'fight') {
     await Promise.all([files('Bison and Lion', `?${q}tribe=0&rival=1`), files('Serpent and Owl', `?${q}tribe=2&rival=3`)]);
     await Promise.all([files('all four', `?${q}ais=3`), files('the arena', '?arena=1&sound=0')]);
     await files('the unit viewer', '?view=unit&sound=0');

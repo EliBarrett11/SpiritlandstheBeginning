@@ -1125,13 +1125,11 @@ export class KinView {
     this.group.add(this.fire.group);
   }
 
-  /** Step 198: told of an order shown on the ground, and of feet and tools as they strike near the camera (their sounds). */
-  ordered: (() => void) | null = null;
-  heard: ((what: 'step' | 'wade' | 'hammer' | 'dig', at: THREE.Vector3) => void) | null = null;
+  /** Step 198: told of feet and tools as they strike near the camera (their sounds), and whose tool it is. */
+  heard: ((what: 'step' | 'wade' | 'hammer' | 'dig', at: THREE.Vector3, id: number) => void) | null = null;
 
   /** Shows the move-target marker at a ground point (world). */
   markTarget(at: THREE.Vector3): void {
-    this.ordered?.();
     const up = at.clone().normalize();
     this.marker.position.copy(up).multiplyScalar(R + this.ground(up.x, up.y, up.z) + 0.04);
     this.marker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
@@ -2871,7 +2869,7 @@ export class KinView {
         if (crossed(x)) {
           const side = new THREE.Vector3().crossVectors(p.dir, p.head).multiplyScalar(x ? -0.11 : 0.11);
           const foot = p.feet.clone().add(side);
-          if (d < 30) this.heard?.(p.wading ? 'wade' : 'step', p.feet);
+          if (d < 30) this.heard?.(p.wading ? 'wade' : 'step', p.feet, p.id);
           if (p.wading) {
             this.fx.burst('drop', p.dir.clone().multiplyScalar(R).add(side), 4, p.head, 0.6);
             this.fx.ripple(foot, 0.1, 0.7, 1.1);
@@ -3343,7 +3341,7 @@ export class KinView {
     // Step 198: the hammer's blow and the levelling jump's landing are heard as they are seen.
     if (this.heard && d < KinView.HEARD_M && p.evName === lead.clip && p.acting) {
       const dig = C?.prop?.kind === 'dust', at = dig ? C.prop.land * C.frames : lead.clip.startsWith('hammer') ? this.contactS(F, lead.clip) * C.fps : -1;
-      if (at >= 0 && (leadF >= p.evF ? p.evF < at && leadF >= at : p.evF < at || leadF >= at)) this.heard(dig ? 'dig' : 'hammer', p.feet);
+      if (at >= 0 && (leadF >= p.evF ? p.evF < at && leadF >= at : p.evF < at || leadF >= at)) this.heard(dig ? 'dig' : 'hammer', p.feet, p.id);
     }
     p.evName = lead.clip;
     p.evF = leadF;
