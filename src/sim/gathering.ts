@@ -56,8 +56,6 @@ export const CIRCLE_LAYOUT = {
   totemA: 30,
   totemR: 330,
   totemBlockR: 50,
-  /** Where the Spiritcaller stands late at night: in the circle, facing the totem. */
-  callerZ: 60,
 } as const;
 
 /** The seats' sitting places (local cm, and the angle step the person faces from: towards the fire). */

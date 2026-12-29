@@ -519,6 +519,8 @@ export const COMBAT = {
   callerDmg: 20,
   callerTicks: 16,
   callerCm: 170,
+  /** Step 211: standing her ground: a little over the longest melee reach, as she never steps in. */
+  callerStillCm: 185,
   /** Step 207 (Elliott: fights should be easy to read): those fighting on the spot keep roomCm from everyone but the
    *  enemy they fight, easing apart by up to roomStepCm a tick, never in the middle of a swing. */
   roomCm: 200,

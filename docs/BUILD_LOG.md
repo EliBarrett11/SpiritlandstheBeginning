@@ -26,6 +26,24 @@ Elliott's five points from play-testing. **Ends older saved matches.**
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
 | TIMELINE |
+---
+
+## Step 211: the Shaman never moves on her own (2026-12-29)
+
+Elliott: "the Shaman should not move on her own". **Ends older saved matches.** Four things made her walk without an order, and all are gone:
+
+- **Nightfall:** she walked to the fire at dusk and to her Spirit Circle late at night (also after a late cast, once into the sea).
+- **Village life:** thrown over at home, she got up and strolled about the village like a Kin (`enterLife`).
+- **Fights:** idle, she ran up to 10 m at an enemy she saw, or after whoever hit her. Now she stands her ground (`Units.stands`): she strikes at whoever comes within reach (`callerStillCm`, 1.85 m, as she can't step in) and never takes a step.
+- **After an attack you ordered,** she went on to the next enemy near by. Now she stops when that one is down.
+
+What she is told, she carries through: struck on the way she keeps going, and thrown over on the way she gets up and walks on (at home that order was lost). Guarding, attack-moving and attacking work as before, and in a Last Gathering she still goes for everyone. Being thrown, and a crowd squeezing her a step aside, still move her.
+
+**Rivals:** a computer tribe now calls its idle Spiritcaller home at night by an order (`bringHome` in `rival.ts`), as she no longer goes by herself.
+
+**Tests:** the first part of `npm test` passed in full, also after step 209 was merged in. The speed tests of 10a, 10b and 12a miss their 4 ms on the cloud machine, as before. New: `still211` (all four fail on the old rules). No perf run or screenshots (cloud).
+
+**Time report** (minutes, a rough guess): reading 5, coding 5, tests 20, total about 30. Slowest: the full test run.
 
 ---
 
