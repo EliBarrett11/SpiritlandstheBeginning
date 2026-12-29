@@ -65,7 +65,9 @@ This changes the rules: old saves end, and online both players need this version
 Code: `towerCall`, `towerOut`, `towerPick`, `leaveTower` in `src/sim/units.ts`; `towerActions` in `src/ui/markInfo.ts`; `towerAct` in
 `src/input/buildMode.ts`; `pickable`, `leaveWatch` in `src/input/orders.ts`. Tests: `test/tower241.test.ts`; try-out: `tools/look-241.mjs`.
 
-**Tests:** new and nearby tests pass; the full run was still going when this was joined into step 242.
+**Tests:** 1,497 of 1,500 passed (steps 240 and 241 on top of 239; `wood`'s speed check missed in the full run and passed on its own). The
+other three are the tick-time tests (10a, 10b, 12a), which this slow cloud machine always misses. In the running game: the tower called
+a Shieldbearer, who climbed up; "Choose" chose them; a box over the whole view then took the other five warriors and not them.
 
 **Time report** (minutes, about): reading and planning 5, coding 5, tests 50, look in the game 15, shader check 35; total 110.
 Lost time: the shader check runs this cloud machine out of memory (see step 240).
