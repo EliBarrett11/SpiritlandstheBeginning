@@ -4,6 +4,37 @@ Newest entry at the top.
 
 ---
 
+## Step 238: nobody drowns stepping ashore, canoes are rowed, balloon riders stand still (2026-12-29)
+
+Elliott: people landing from a boat at a cliff face drowned at once, and people in vehicles shuffled their feet while moving.
+
+- **Why they drowned:** a canoe put people on the nearest dry point of the map's grid. At a cliff's edge that point is dry, but
+  the ground right round it falls into deep water, and the deep-water rule goes by the ground round someone.
+- **Landing now:** people step out only onto low ground (at most 2.5 m above the sea) where they really can stand, and spread
+  out only over ground they could have walked. A canoe sent to a cliff goes to the nearest such shore from which one can walk
+  to the place that was clicked, and the people walk on from there. If there is no such shore, they stay aboard. The game
+  says so in both cases when the order is given. Computer rivals choose their landings by the same rule.
+- **A canoe no longer swings to and fro** for ever at some tight corners between shallows.
+- **Rowing:** everyone in a canoe but the Spiritcaller kneels and paddles, all in time, left and right by turns. When it lies still the
+  paddles rest across their thighs. Weapons, shields and drums are put away while they hold a paddle; an Emberthrower still
+  stands up to throw. In a balloon people simply stand. The Spiritcaller stands still in both.
+
+This changes the rules: old saves end, and online both players need this version.
+
+Code: `foothold`, `landfall`, `shorePoint` in `src/sim/vessels.ts`; `footing`, `wadeOut`, `emptyVessel` in `src/sim/units.ts`;
+`src/render/rowing.ts` (who rows how), `makePaddle` in `people.ts`; the clips `paddle-l`, `paddle-r`, `paddle-rest-l`,
+`paddle-rest-r` from `tools/paddle.mjs` in the people repo. Tests: `test/landing238.test.ts`, `test/rowing238.test.ts`;
+`tools/landing-probe.ts` lands many canoes and counts.
+
+**Tests:** @@TESTS@@
+Landings tried by the probe: before, up to 7 of 75 people drowned on a map; now none of about 1,085 on four maps. In
+`vessels152` "open water" now also means away from shallows (a cliff's foot counts as no shore any more). Seen in the running
+game on the software GPU: a canoe with five rowing. Speed not measured (no real GPU here): one more kind of held object is drawn.
+An order to land takes 6 to 10 ms once, on this machine.
+
+**Time report** (minutes, about): reading and planning 15, coding 25, clips 10, tests 25, look in the game 30; total 105.
+Lost time: the game takes 200 s to load on the software GPU, and two looks had to be repeated.
+
 ## Step 237 (built as 234): Shades in disguise, made clear and made to last (2026-12-29)
 
 Elliott: "it is not clear how a player uses the Spy disguise ability." (The game's name for the Spy is Shade.)

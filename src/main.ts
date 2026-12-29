@@ -2642,6 +2642,17 @@ async function boot(): Promise<void> {
         }
         return out;
       },
+      /** Step 238 (tools, shots): where a village's canoe is and faces now; far: it is sent that many steps out over the water. */
+      canoe: (v = 0, far = 0) => {
+        const VS = world.units.vessels, vs = VS.list.find((x) => x.village === v && x.kind === 0 && VS.aboard(x) > 0);
+        if (!vs) return null;
+        if (far > 0) {
+          const way = VS.search(vs.point, (pt) => VS.floats(pt) && --far <= 0, (pt) => VS.floats(pt), 60000);
+          if (way?.length) world.issue({ kind: 'sail', village: v, vessel: vs.id, target: VS.posOf(way[way.length - 1]) });
+        }
+        const unit = (d: readonly number[]): number[] => { const l = Math.hypot(d[0], d[1], d[2]) || 1; return [d[0] / l, d[1] / l, d[2] / l]; };
+        return { dir: unit(vs.p), fwd: unit(vs.h), speed: vs.speed, aboard: VS.aboard(vs) };
+      },
     },
     /** Step 14d: tools: a finished Watch Tower near village v, and a Shieldbearer sent up it. */
     tower: {
