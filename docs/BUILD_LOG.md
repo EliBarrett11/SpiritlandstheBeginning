@@ -47,6 +47,33 @@ What she is told, she carries through: struck on the way she keeps going, and th
 
 ---
 
+## Step 210: the Wanderers, and their camps (2026-12-29)
+
+Elliott: "bring them up to the same quality as the other unit updates we did. They should look clearly like neutral grey nomadic people, not belonging to any tribe." On the pictures: "They look great, happy to push to live." Only looks: no rule changes.
+
+- **Clothes** (men and women, outfit `nomad`): ragged pelts in ash and smoke greys, fur collar, long cloak that sways, bedroll, cord belt, pouch, tooth necklace, bound wrists; grey hair, dusty skin, a tall gnarled staff. No tribe's colour or sign. No new art: older pelts turned grey.
+- **Movement:** own walks, run and rests with the staff; they lay it down and sit cross-legged at the fire.
+- **Camps** (`src/render/nomads.ts`): a small fire, a thin trail of smoke, a hide windbreak, beds and a bundle where a band rests. Nothing is laid on ground steeper than about 27 degrees.
+- **Faults found on the way, both also in the live game:** a match's first Wanderers never sat down (`takeRole` in `kin.ts` wiped their seat); Wanderers behind cover were outlined in the player's colour (now grey).
+
+**Speed**, Ultra, 2576 x 1317, two runs each against the live game: one camp 60 and 60 fps (live 60 and 60); 100 Wanderers close up 60 and 60 (live 60 and 60; graphics card 9.0 ms, live 9.2 to 9.4); about 200 v 200 without Wanderers 55.9 and 51.8 (live 56.2 and 54.9; graphics card equal). Slower in both pairs, by 0.3 and 3.1 fps; the same version varies by up to 4 fps between runs, so probably noise, but two pairs do not prove it (this build also had the rules of step 208 in it).
+
+**Shaders:** `check:shaders` accepts all, ground 16 textures. **Site:** 965 MB of 1000 (about 20 MB of it is this step's).
+
+**Pictures:** `docs/shots/step-210/`.
+
+**Tests:** full `npm test` with steps 209 and 211 joined: 1,332 passed, 2 failed at first. `wood.test.ts` missed its time limit while everything ran at once and passes alone; `tribe108.test.ts` held the old line for outlines and now also checks that Wanderers are of no tribe. The three timing files (`tick10a`, `tick10b`, `tick12a`) ran after them on their own: all three miss their 4 ms limit on this PC (4.3 to 7.1 ms, with another game window open). Not new: `tick10a` run in turn on steps 207, 208 and 209 misses as much (5.0 to 10.2 ms, this one 5.1 to 7.3), and the same files missed on 206 and 207 on a quiet PC this morning (as reported by the thread that ran them). GitHub's limit is 16 ms. New: `test/nomads.test.ts`. On maps 1 to 8 all 64 camps have their fire and all their pieces.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 25 | 10 | 10 | 35 | about 90 |
+
+Slowest: looking at the camps in the game (a minute to load each time).
+
+---
+
 ## Step 209: Wanderers that help a tribe grow early (2026-12-29)
 
 Elliott: there weren't many Wanderers, above all at the start, and "they should be a useful tool to boost early population". He approved the plan below ("Sounds perfect, go ahead!"). Rules and numbers: `WILD` in `src/sim/wild.ts`.

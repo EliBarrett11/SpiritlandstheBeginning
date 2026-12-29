@@ -66,7 +66,8 @@ describe('tribe colours and signs', () => {
 
   it('shows a disguised Shade in the tribe it pretends to be', () => {
     const kin = readFileSync(new URL('../src/render/kin.ts', import.meta.url), 'utf8');
-    expect(kin).toContain('each(p.id, p.feet, p.drawTribe)');
+    // (A Wanderer is of no tribe: -1, a grey outline.)
+    expect(kin).toContain('each(p.id, p.feet, p.drawRole === ROLE_WANDERER ? -1 : p.drawTribe)');
     expect(kin).toMatch(/standIns\.setColorAt\(nStand, col\.set\(TRIBE_DYES\[p\.drawTribe\]\)/);
   });
 });

@@ -3,7 +3,7 @@
  * each game action, and when its key frames fall. Pure maths (no three.js, no DOM), shared by the renderer and the
  * tests. The clips themselves (`<who>_clips.json`) come from the private people repo, copied in at build time.
  */
-import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../sim/units';
+import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 
 /** The 40 approved clips (Elliott). */
 export const PEOPLE_CLIPS = [
@@ -60,6 +60,8 @@ export const PEOPLE_CLIPS = [
   'heed-sink', 'heed-sway', 'heed-rise', 'heed-sink-shield', 'heed-sway-shield', 'heed-rise-shield', 'heed-sink-shade', 'heed-sway-shade', 'heed-rise-shade', 'heed-sink-ember', 'heed-sway-ember', 'heed-rise-ember',
   // The Shaman's staff in a fight (woman only; callerFight.ts).
   'spirit-guard', 'spirit-advance', 'spirit-smash', 'spirit-sweep', 'spirit-thrust', 'spirit-smash-low', 'spirit-sweep-low', 'spirit-thrust-low', 'spirit-kick', 'spirit-fell', 'spirit-hurt-low', 'spirit-hurt-side',
+  // The Wanderers (tools/nomad.mjs): travellers with a tall staff; and sitting down by their fire.
+  'nomad-walk', 'nomad-trudge', 'nomad-stroll', 'nomad-run', 'nomad-rest', 'nomad-lean', 'nomad-look', 'nomad-down', 'nomad-sit', 'nomad-up',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
@@ -70,16 +72,18 @@ export function coughsFor(clip: string): boolean {
   return clip === 'idle' || clip.startsWith('talk') || clip.startsWith('listen') || clip === 'shield-stand' || clip === 'ember-stand' || clip === 'truth-stand' || clip === 'shade-stand';
 }
 
-/** Roles drawn by the new people (the Wanderer keeps its old model; the Spiritcaller is drawn by caller.ts). */
-export const PEOPLE_ROLES: readonly number[] = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE];
+/** Roles drawn by the new people (the Spiritcaller is drawn by caller.ts). */
+export const PEOPLE_ROLES: readonly number[] = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE, ROLE_WANDERER];
+/** How long a Wanderer takes to sit down or get up (s): nomad-down, nomad-up. */
+export const NOMAD_DOWN_S = 43 / 30;
 /** The crowd outfits (instanced for both bodies). Step 13b: the Shade. */
 export const OUTFITS = ['kin', 'shield3', 'ember', 'truth', 'shade'] as const;
 /** 'shield4', 'kin4', 'ember4', 'truth4', 'shade4': the Bison Shieldbearer's, Kin's, Emberthrower's, Truthsinger's and Shade's own clothes; 'shield5', 'kin5', 'ember5', 'truth5', 'shade5': the Lion's; 'shield6', 'kin6', 'ember6', 'truth6', 'shade6': the Serpent's; 'shield7', 'kin7', 'ember7', 'truth7', 'shade7': the Owl's (tribe identities; `?proof=0` leaves them out). */
-export type Outfit = (typeof OUTFITS)[number] | 'shield4' | 'kin4' | 'ember4' | 'truth4' | 'shade4' | 'shield5' | 'kin5' | 'ember5' | 'truth5' | 'shade5' | 'shield6' | 'kin6' | 'ember6' | 'truth6' | 'shade6' | 'shield7' | 'kin7' | 'ember7' | 'truth7' | 'shade7';
+export type Outfit = (typeof OUTFITS)[number] | 'shield4' | 'kin4' | 'ember4' | 'truth4' | 'shade4' | 'shield5' | 'kin5' | 'ember5' | 'truth5' | 'shade5' | 'shield6' | 'kin6' | 'ember6' | 'truth6' | 'shade6' | 'shield7' | 'kin7' | 'ember7' | 'truth7' | 'shade7' | 'nomad';
 /** Every drawn outfit: the crowd's, and the Spiritcaller's (a woman, always near, never in the crowd). */
 export type DrawOutfit = Outfit | 'spirit';
 export const outfitOf = (role: number): Outfit =>
-  role === ROLE_SHIELD ? 'shield3' : role === ROLE_EMBER ? 'ember' : role === ROLE_SINGER ? 'truth' : role === ROLE_SHADE ? 'shade' : 'kin';
+  role === ROLE_SHIELD ? 'shield3' : role === ROLE_EMBER ? 'ember' : role === ROLE_SINGER ? 'truth' : role === ROLE_SHADE ? 'shade' : role === ROLE_WANDERER ? 'nomad' : 'kin';
 
 /** A warrior's guard / ready stance (the Shade's also its prowl). */
 export const STAND_OF: Record<number, PeopleClip> = { [ROLE_SHIELD]: 'shield-stand', [ROLE_EMBER]: 'ember-stand', [ROLE_SINGER]: 'truth-stand', [ROLE_SHADE]: 'shade-stand' };
@@ -300,7 +304,8 @@ export function frameAt(c: ClipData, t: number, hold: boolean): [number, number,
 /** Gait clips: played by the step phase (0..1) at ground speed over the clip's own speed, so the feet don't slide. */
 export const GAITS = new Set<string>(['walk', 'brisk', 'run', 'flee', 'carry-brisk', 'carry-run', 'wade', 'dance', 'spirit-strut', 'spirit-advance',
   'run-b', 'run-c', 'walk-b', 'walk-c', 'brisk-b', 'brisk-c', 'shield-run', 'shield-walk', 'ember-run', 'ember-walk', 'truth-run', 'truth-walk', 'shade-run', 'shade-walk',
-  'kin-step', 'shield-step', 'shade-step', 'ember-step', 'truth-step']);
+  'kin-step', 'shield-step', 'shade-step', 'ember-step', 'truth-step',
+  'nomad-walk', 'nomad-trudge', 'nomad-stroll', 'nomad-run']);
 
 /** Strokes per log: the chop plays exactly this many swings over the rules' cut, the last landing on the cut tick. */
 export const CHOP_STROKES = 4;

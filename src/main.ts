@@ -1,6 +1,7 @@
 import { GroveView } from './render/groveView';
 import { HerdView } from './render/herdView';
 import { HeapView } from './render/heapView';
+import { NomadCamps } from './render/nomads';
 import { warmPipelines } from './render/warmup';
 import { EmptyMeshes } from './render/emptyMeshes';
 import './ui/style.css';
@@ -55,7 +56,7 @@ import { sound } from './ui/sound';
 import { Happenings } from './render/happenings';
 import { Hearing } from './render/hearing';
 import { type EffectName, reach } from './ui/effects';
-import { CampfireFx } from './render/campfireFx';
+import { CampfireFx, type CampfireSpot } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
@@ -64,7 +65,7 @@ import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { KinView, loadKin } from './render/kin';
 import { shapesReady } from './render/shapesAhead';
-import { loadPeople, PeopleView, staffTextures } from './render/people';
+import { loadPeople, nomadFur, PeopleView, staffTextures } from './render/people';
 import { preload, tribeFiles } from './render/preload';
 import { SpiritStaffs } from './render/staff';
 import { CallerView, loadCaller } from './render/caller';
@@ -474,9 +475,23 @@ async function boot(): Promise<void> {
   // Step 148: goods lying on the ground, where the player sees them now.
   const heapView = new HeapView(world.units.food, (x, y, z) => heightField.groundDir(x, y, z), (point) => !fogMap || world.vision.sees(playerTribe, point));
   scene.add(heapView.group);
+  // The Wanderers' camps (only a look), and their smoke, which the player's Spiritcaller sees from afar.
+  const nomadCamps = new NomadCamps({
+    bands: () => world.wild.bands,
+    people: (b) => b.ids.flatMap((id) => { const u = world.units.byId(id); return u ? [u.p] : []; }),
+    ground: (x, y, z) => heightField.groundDir(x, y, z),
+    point: (p) => { const G = world.units.graph; return G.nearest(p, G.locate(p)); },
+    sees: (point) => !fogMap || world.vision.sees(playerTribe, point),
+    smoke: () => {
+      const her = world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE && !u.phantomT);
+      return her ? world.wild.smokeFrom(her.p) : [];
+    },
+  }, await nomadFur());
+  scene.add(nomadCamps.group);
   budget.register('Food groves', 0.1);
   budget.register('Herds', 0.1);
   budget.register('Goods on the ground', 0.05);
+  budget.register('Nomad camps', 0.05);
   // Step 62: the Watcher Heads (ancient sites from the rules).
   budget.register('Watcher Heads', 0.1);
   budget.register('Sky Stone', 0.15);
@@ -1504,7 +1519,7 @@ async function boot(): Promise<void> {
   const focusAt = [0, 0, 0];
   /** Step 197: the land and the air where the camera looks, and the fires burning, for the sound. */
   let airNow = { here: weatherShare([0, 1, 0]), sunUp: 1, rain: 0, drift: 0, storm: 0 };
-  let firesNow: readonly { x: number; y: number; z: number }[] = [];
+  let firesNow: readonly CampfireSpot[] = [];
   /** Step 109: what falls where the camera looks, in a word for the badge (null: nothing). */
   let skyHere: SkyState | null = null;
   /** Step 110: how much of a Mirefen front is over the spot looked at (its low fog thickens, 0..1). */
@@ -3913,6 +3928,8 @@ async function boot(): Promise<void> {
       for (const [k, f] of fuel) fuel.set(k, Math.max(0.3, f - dts * 0.0025 * f));
       huts.fireSources(fireSrc, night, fuelOf);
       for (let k = 0; k < fireSrc.length; k++) if (fireSrc[k].range > 9.5 && fireSrc[k].g < fireSrc[k].r * 0.6) fireIdx.push(k);
+      budget.measure('Nomad camps', () => nomadCamps.update(cam.camera, dts, night));
+      nomadCamps.lights(fireSrc);
       fireSrc.push(...callers.spiritLights);
       kin.fire.lights(fireSrc);
       combatFx.lights(fireSrc);
@@ -3986,8 +4003,8 @@ async function boot(): Promise<void> {
     budget.measure('Effects', () => {
       const night = Math.min(1, Math.max(0, (0.1 - sunV.dot(upV.copy(cam.camera.position).normalize())) / 0.22));
       const spots = huts.siteSpots(fuelOf);
-      firesNow = spots.fires;
-      campFx.update(cam.camera, spots.fires, spots.totems, night, fireSrc);
+      firesNow = nomadCamps.fires.length ? [...spots.fires, ...nomadCamps.fires] : spots.fires;
+      campFx.update(cam.camera, firesNow, spots.totems, night, fireSrc);
       // Heat shimmer over the campfire with the shadowed light, only close (fades out from 12 to 30 m away).
       const hs = fireShadow.index >= 0 ? fireSrc[fireShadow.index] : null;
       shimmerU.strength.value = 0;

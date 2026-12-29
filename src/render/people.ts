@@ -36,6 +36,7 @@ import { tumbleRig, type TumbleRig } from './tumble';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
 import { FEVER_LOOK, GATHER_LOOK, HOST_LOOK, STEP_LOOK, VEIL_LOOK, WAR_LOOK, lookColour, lookNum } from './spellLooks';
+import { STAFF_LAID, STAFF_LAY_S, staffGeometry } from './nomads';
 import { STAFF_FEATHERS } from './staff';
 import { crown, headband, owlHeaddress, shawl } from './tribeCloth';
 import { TRIBE_SIGNS } from './tribeSigns';
@@ -61,11 +62,12 @@ const TRIBE_OUTFITS: readonly Record<(typeof ALL_TRIBES)[number], Outfit>[] = [
 ];
 /**
  * Step 147: the outfits a match loads: the plain Kin (the bodies are cut from it), every tribe's Kin (they live in the
- * villages that do not play too, and a Shade can pose as any of them), and the warriors of the tribes that play only.
+ * villages that do not play too, and a Shade can pose as any of them), the warriors of the tribes that play only, and the
+ * Wanderers' (of no tribe).
  */
 export function outfitsFor(tribes: readonly number[]): readonly Outfit[] {
   if (!TRIBE_LOOKS) return ALL_TRIBES;
-  return ['kin', ...TRIBE_OUTFITS.flatMap((o, t) => (tribes.includes(t) ? Object.values(o) : [o.kin]))];
+  return ['kin', 'nomad', ...TRIBE_OUTFITS.flatMap((o, t) => (tribes.includes(t) ? Object.values(o) : [o.kin]))];
 }
 
 /** Most people drawn at once (bones blended per person per frame). */
@@ -143,6 +145,12 @@ function tex(name: string, srgb: boolean, size = 0): Promise<THREE.Texture> {
   return p;
 }
 
+/** The Wanderers' grey fur, for their camps (nomads.ts). */
+export async function nomadFur(): Promise<{ c: THREE.Texture; n: THREE.Texture }> {
+  const [c, n] = await Promise.all([tex('u31_fur.jpg', true), tex('u31_fur_n.jpg', false)]);
+  return { c, n };
+}
+
 /** The Spiritcaller's staff textures: wood and cord (crops of Elliott's staff painting); U10: each tribe's feathers. */
 export async function staffTextures(): Promise<{ wood: THREE.Texture; cord: THREE.Texture; feathers: THREE.Texture[][] }> {
   const [wood, cord] = await Promise.all(['wood', 'cord'].map((k) => tex(`u7s_${k}.jpg`, true)));
@@ -165,14 +173,14 @@ const HAIR: Record<Sex, { cards: string[]; brows: string | null; beard: string |
   man: { cards: ['Hair_S_LowPonytail_Group0_LOD2'], brows: 'Eyebrows_M_Natural_Group0_LOD0', beard: 'Beard_S_Full_Group0_LOD0', helmet: 'Hair_S_LowPonytail_Helmet_LOD5', atlas: 'Hair_S_LowPonytail' },
   woman: { cards: ['Hair_M_TwistedBraids_Group0_LOD2', 'Hair_M_TwistedBraids_Group1_LOD2'], brows: null, beard: null, helmet: 'Hair_M_TwistedBraids_Helmet_LOD3', atlas: 'Hair_M_TwistedBraids' },
 };
-const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', kin4: 'kin4', kin5: 'kin5', kin6: 'kin6', kin7: 'kin7', shield3: 'shield3', shield4: 'shield4', shield5: 'shield5', shield6: 'shield6', shield7: 'shield7', ember: 'ember', ember4: 'ember4', ember5: 'ember5', ember6: 'ember6', ember7: 'ember7', truth: 'truth', truth4: 'truth4', truth5: 'truth5', truth6: 'truth6', truth7: 'truth7', shade: 'shade', shade4: 'shade4', shade5: 'shade5', shade6: 'shade6', shade7: 'shade7' };
+const OUTFIT_FILE: Record<Outfit, string> = { nomad: 'nomad', kin: 'outfit', kin4: 'kin4', kin5: 'kin5', kin6: 'kin6', kin7: 'kin7', shield3: 'shield3', shield4: 'shield4', shield5: 'shield5', shield6: 'shield6', shield7: 'shield7', ember: 'ember', ember4: 'ember4', ember5: 'ember5', ember6: 'ember6', ember7: 'ember7', truth: 'truth', truth4: 'truth4', truth5: 'truth5', truth6: 'truth6', truth7: 'truth7', shade: 'shade', shade4: 'shade4', shade5: 'shade5', shade6: 'shade6', shade7: 'shade7' };
 /** Outfits whose crowd copy keeps the body shells (no painted small body texture for them). */
 const KEEPS_SHELL = new Set<Outfit>(['kin', 'kin4', 'kin5', 'kin6', 'kin7', 'shade', 'shade4', 'shade5', 'shade6', 'shade7']);
 /** The skins: Kin, the Emberthrower's soot (and the Bison Emberthrower's flames), the Shade's ash stripes (textures `<who>_head_c_<x>.jpg`, `_body_c_<x>`). */
-export type SkinKind = 'kin' | 'ember' | 'ember4' | 'ember5' | 'ember6' | 'ember7' | 'shade';
+export type SkinKind = 'kin' | 'ember' | 'ember4' | 'ember5' | 'ember6' | 'ember7' | 'shade' | 'nomad';
 const isEmber = (o: DrawOutfit | SkinKind): o is 'ember' | 'ember4' | 'ember5' | 'ember6' | 'ember7' => o === 'ember' || o === 'ember7' || o === 'ember4' || o === 'ember5' || o === 'ember6';
-export const skinOf = (o: DrawOutfit): SkinKind => (isEmber(o) ? o : o === 'shade' || o === 'shade4' || o === 'shade5' || o === 'shade6' || o === 'shade7' ? 'shade' : 'kin');
-const SKIN_KEY: Record<SkinKind, string> = { kin: '', ember: 'E', ember4: 'E4', ember5: 'E5', ember6: 'E6', ember7: 'E7', shade: 'Sh' };
+export const skinOf = (o: DrawOutfit): SkinKind => (isEmber(o) ? o : o === 'shade' || o === 'shade4' || o === 'shade5' || o === 'shade6' || o === 'shade7' ? 'shade' : o === 'nomad' ? 'nomad' : 'kin');
+const SKIN_KEY: Record<SkinKind, string> = { kin: '', ember: 'E', ember4: 'E4', ember5: 'E5', ember6: 'E6', ember7: 'E7', shade: 'Sh', nomad: 'N0' };
 /** The Spiritcaller stands over everyone: first with her headdress twice as tall as a Kin, then (Elliott 2026-12-28: "like a giant") about a quarter taller than a Kin, the headdress over that. */
 export const SPIRIT_SCALE = 1.3;
 /** The top of her headdress over the ground (m), for what floats above her. */
@@ -314,6 +322,12 @@ for (const [k, wrapU, rough] of [['robeF', false, 0.92], ['robeB', false, 0.92],
 // The Owl Shade's (U30): as the Serpent's, in feathers.
 for (const [k, rough] of [['face', 0.85], ['cloak', 0.9], ['locks', 0.9], ['tunicF', 0.95], ['tunicB', 0.95], ['belt', 0.9], ['legwrap', 0.95], ['wrist', 0.9], ['dagger', 0.5], ['neck', 0.5], ['pouch', 0.85], ['cords', 0.9]] as const)
   GARMENTS['p_oshade' + k] = { c: `u30_${k}.png`, n: `u30_${k}_n.jpg`, tint: [1, 1, 1], rough, wrapU: false, wrapV: false };
+// The Wanderers' (U31, of no tribe): pelts in ash and smoke greys; one dark grey hide for straps, cords and linings.
+for (const [k, rough] of [['tunicF', 0.95], ['tunicB', 0.95], ['skirtF', 0.96], ['skirtB', 0.96], ['cloak1', 0.97], ['cloak2', 0.97], ['locks1', 0.97], ['locks2', 0.97], ['cords', 0.9], ['belt', 0.8], ['pouch', 0.88], ['wrist1', 0.9], ['wrist2', 0.9]] as const)
+  GARMENTS['p_n' + k] = { c: `u31_${k}.png`, n: `u31_${k}_n.jpg`, tint: [1, 1, 1], rough, wrapU: false, wrapV: false };
+GARMENTS.p_nneck = { c: 'u31_necklace.png', n: 'u31_necklace_n.jpg', tint: [1, 1, 1], rough: 0.5, wrapU: false, wrapV: false };
+GARMENTS.p_nfur = { c: 'u31_fur.jpg', n: 'u31_fur_n.jpg', tint: [0.95, 0.95, 0.95], rough: 0.97, wrapU: true, wrapV: true };
+GARMENTS.p_nhide = { c: 'u31_hide.jpg', n: 't5_suede_n.jpg', tint: [1, 1, 1], rough: 0.88, wrapU: true, wrapV: true };
 /** Pieces whose bright orange edges glow (they smoulder). */
 const GLOWS = new Set(['p_xkiltF', 'p_xkiltB', 'p_lemberkiltF', 'p_lemberkiltB', 'p_semberkiltF', 'p_semberkiltB', 'p_oemberkiltF', 'p_oemberkiltB']);
 /** What each of an outfit's looks wears in place of a piece (a person's own numbers pick the look): two tunics, three headbands. */
@@ -322,6 +336,7 @@ const SWAPS: Partial<Record<DrawOutfit, Record<string, (look: number) => string>
   kin4: { p_wfront1: (l) => `p_wfront${1 + (l % 2)}`, p_wback1: (l) => `p_wback${1 + (l % 2)}`, p_wband1: (l) => `p_wband${1 + (l % 3)}` },
   kin5: { p_lkinfront1: (l) => `p_lkinfront${1 + (l % 2)}`, p_lkinback1: (l) => `p_lkinback${1 + (l % 2)}`, p_lkinband1: (l) => `p_lkinband${1 + (l % 3)}` },
   kin6: { p_skinfront1: (l) => `p_skinfront${1 + (l % 2)}`, p_skinback1: (l) => `p_skinback${1 + (l % 2)}`, p_skinband1: (l) => `p_skinband${1 + (l % 3)}` },
+  nomad: { p_ncloak1: (l) => `p_ncloak${1 + (l % 2)}`, p_nlocks1: (l) => `p_nlocks${1 + ((l >> 1) % 2)}` },
   kin7: { p_okinfront1: (l) => `p_okinfront${1 + (l % 2)}`, p_okinback1: (l) => `p_okinback${1 + (l % 2)}`, p_okinband1: (l) => `p_okinband${1 + (l % 3)}` },
 };
 /** Pieces left as painted: bison fur, bone and rawhide are warm enough to be taken for the red dye. */
@@ -330,10 +345,15 @@ const UNDYED = new Set(['p_vcloak', 'p_vlocks', 'p_vneck', 'p_vtoggle', 'p_vpouc
   'p_owlcloak', 'p_owllocks', 'p_owlband', 'p_owltuft', 'p_owlneck', 'p_owlclaws', 'p_owlstrand', 'p_owlpouch', 'p_okinfront1', 'p_okinback1', 'p_okinfront2', 'p_okinback2', 'p_okinneck', 'p_okinpouch', 'p_okinwrist', 'p_oemberkiltF', 'p_oemberkiltB', 'p_oemberpouch', 'p_oemberankle', 'p_otruthneck1', 'p_otruthneck2', 'p_otruthstrand', 'p_otruthsleeve', 'p_otruthfeather',
   'p_oshadeface', 'p_oshadecloak', 'p_oshadelocks', 'p_oshadetunicF', 'p_oshadetunicB', 'p_oshadelegwrap', 'p_oshadedagger', 'p_oshadeneck', 'p_oshadepouch']);
 /** Outfits whose cloth swings (their files say how far below its fixing each point hangs). */
-const SWAYS = new Set<DrawOutfit>(['spirit', 'shield4', 'kin4', 'ember4', 'truth4', 'shade4', 'shield5', 'kin5', 'ember5', 'truth5', 'shade5', 'shield6', 'kin6', 'ember6', 'truth6', 'shade6', 'shield7', 'kin7', 'ember7', 'truth7', 'shade7']);
+const SWAYS = new Set<DrawOutfit>(['spirit', 'shield4', 'kin4', 'ember4', 'truth4', 'shade4', 'shield5', 'kin5', 'ember5', 'truth5', 'shade5', 'shield6', 'kin6', 'ember6', 'truth6', 'shade6', 'shield7', 'kin7', 'ember7', 'truth7', 'shade7', 'nomad']);
 /** Outfits with a dyed shoulder cloth, and with a dyed headband (the others wear a helmet or hood). */
 const SHAWL = new Set<Outfit>(['kin']);
 const HEADBAND = new Set<Outfit>(['kin', 'truth']);
+
+/** A person's hair value this much higher: grey hair (the Wanderers'). */
+export const GREY_HAIR = 2;
+/** The hair's colour: its own brown by the person's shade of it (0.75 to 1.25), or weathered grey. */
+const hairShade = (brown: N, hair: N): N => { const grey = step(GREY_HAIR, hair), k = hair.sub(grey.mul(GREY_HAIR)); return mix(brown, vec3(dot(brown, vec3(0.3, 0.6, 0.1))).mul(vec3(3.7, 3.6, 3.4)), grey).mul(k); };
 
 /** Logical bone rows per texel row of the bone texture (the clips outgrew WebGPU's 8192 rows). */
 const BONE_FOLD = 4;
@@ -909,6 +929,8 @@ export async function loadPeople(tribes: readonly number[] = [0, 1, 2, 3]): Prom
       // Step 13b: the Shade's ash-striped skin (near), and small for the crowd.
       L('headSh', `${w}_head_c_shade.jpg`, true), L('bodySh', `${w}_body_c_shade.jpg`, true),
       L('headSSh', `${w}_head_c_shade.jpg`, true, 512), L('bodySSh', `${w}_body_c_shade.jpg`, true, 512),
+      // The Wanderers', under road dust and ash.
+      ...(outfits.includes('nomad') ? [L('headN0', `${w}_head_c_nomad.jpg`, true), L('bodyN0', `${w}_body_c_nomad.jpg`, true), L('headSN0', `${w}_head_c_nomad.jpg`, true, 512), L('bodySN0', `${w}_body_c_nomad.jpg`, true, 512)] : []),
       L('eye', `${w}_eye.jpg`, true), L('hairAtlas', `${HAIR[w].atlas}_hair.png`, false),
       ...(outfits.includes('ember') ? [L('headE', `${w}_head_c_ember.jpg`, true), L('bodyE', `${w}_body_c_ember.jpg`, true), L('headSE', `${w}_head_c_ember.jpg`, true, 512)] : []),
       // Each tribe's own painted Emberthrowers (one pair of bump maps for all).
@@ -923,6 +945,7 @@ export async function loadPeople(tribes: readonly number[] = [0, 1, 2, 3]): Prom
     if (outfits.includes('ember')) T.bodySE = await emberSmallBody(w);
     // The body's ORM with the hide mask in its unused blue channel (one texture fewer in the near skin's shader).
     [T.bodyOrmH, T.bodyOrmHE] = await Promise.all([ormWithHide(`${w}_body_orm.jpg`, `${w}_body_hide.png`), ormWithHide(`${w}_body_orm.jpg`, `${w}_body_hide_ember.png`)]);
+    if (outfits.includes('nomad')) T.bodyOrmHN = await ormWithHide(`${w}_body_orm.jpg`, `${w}_body_hide_nomad.png`);
     for (const k of ['hairAtlas', 'brows', 'beard']) if (T[k]) T[k].wrapS = T[k].wrapT = THREE.ClampToEdgeWrapping;
     // U10: the Bison and Lion Spiritcallers' tattooed skins, and the hide mask of their much smaller outfit.
     if (w === 'woman') await Promise.all([...['', 'L', 'S', 'O'].map(async (x, t) => { T['bodySp' + t] = await tattooed(`woman_body_c_spirit2${x}.jpg`, 'woman_body_c.jpg'); }),
@@ -946,7 +969,7 @@ export async function loadPeople(tribes: readonly number[] = [0, 1, 2, 3]): Prom
       near: nearA.c, nearN: nearA.n!, crowd: crowdA?.c ?? nearA.c, cells, grid: nearA.grid,
       rough: list.map((m) => (GARMENTS[m] ?? GARMENTS.hide).rough),
       wrap: list.map((m) => { const L = GARMENTS[m] ?? GARMENTS.hide; return (L.wrapU ? 1 : 0) + (L.wrapV ? 2 : 0); }),
-      dye: list.map((m) => (spiritKeepsColour(m) || UNDYED.has(m) ? 0 : 1)),
+      dye: list.map((m) => (o === 'nomad' || spiritKeepsColour(m) || UNDYED.has(m) ? 0 : 1)),
       glow: list.some((m) => GLOWS.has(m)) ? list.map((m) => (GLOWS.has(m) ? 1 : 0)) : null,
       looks: swaps && list.flatMap((m) => Array.from({ length: LOOKS }, (_, l) => cells[swaps[m]?.(l) ?? m])),
     };
@@ -1210,6 +1233,8 @@ async function buildProps(outfits: readonly Outfit[]): Promise<{ props: Record<s
     shield: bake(sf), shieldFace: shieldFace(), drum: bake(drum.frame), drumFace: drum.face, rattle: makeRattle(), flame: makeFlameCards(), lantern: makeLantern(), lanternGlow: makeLanternGlow(),
     cord: colourOf(cord, new THREE.Color(0.32, 0.22, 0.13)), dust: colourOf(dust, new THREE.Color(1, 1, 1)),
   };
+  const stick = outfits.includes('nomad') ? await tex('u31_stick.png', true) : null;
+  if (stick) props.nomadStaff = staffGeometry();
   const [shieldT, drumT, rattleT] = await Promise.all([tex('t5_suede_c.jpg', true, 512), tex('u5_drum.png', true), tex('u5_rattle.png', true)]);
   for (const t of [drumT, rattleT]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   const faceTex: Record<string, THREE.Texture> = {};
@@ -1219,7 +1244,7 @@ async function buildProps(outfits: readonly Outfit[]): Promise<{ props: Record<s
     props[f.name] = f.shield ? shieldFace(BISON_SHIELD_R) : drum.face.clone();
     faceTex[f.name] = await tex(f.file, true);
   }));
-  return { props, propTex: { ...faceTex, shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
+  return { props, propTex: { ...faceTex, ...(stick ? { nomadStaff: stick } : {}), shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
 }
 
 /** Step 108: the four tribes' signs side by side (white, the shape in red), drawn once. */
@@ -1823,7 +1848,7 @@ export class PeopleView {
     let col: N = paint(cHead).mul(skin);
     col = mix(col, paint(cBody).mul(skin), step(0.5, pid));
     col = mix(col, cEye, step(1.5, pid));
-    col = mix(col, vec3(0.028, 0.018, 0.012).mul(sk.hair), step(2.5, pid));
+    col = mix(col, hairShade(vec3(0.028, 0.018, 0.012), sk.hair), step(2.5, pid));
     const dyeOn = SWAYS.has(o) ? fixedArray(A.dye.map((x) => x), 'float').element(int(cell)) : float(1);
     col = mix(col, recolour(gar.rgb, sk.tribe, dyeOn), step(3.5, pid));
     m.colorNode = wetColour(col, 0.22);
@@ -1894,7 +1919,7 @@ export class PeopleView {
     // Unreal normal maps are DirectX style (green down); the eyes keep their own normal.
     const n = mix(mix(texture(T['headN' + bumps], u).rgb, texture(T['bodyN' + bumps], u).rgb, isBody), vec3(0.5, 0.5, 1), isEye);
     m.normalNode = (tsl as any).normalMap(n, vec2(1, -1));
-    const orm = mix(texture(T.headOrm, u), texture(spiritTribe >= 0 ? T.bodyOrmHSp : ember ? T.bodyOrmHE : T.bodyOrmH, u), isBody);
+    const orm = mix(texture(T.headOrm, u), texture(spiritTribe >= 0 ? T.bodyOrmHSp : ember ? T.bodyOrmHE : kind === 'nomad' ? T.bodyOrmHN : T.bodyOrmH, u), isBody);
     m.roughnessNode = wetRough(mix(orm.g.max(0.45), float(0.25), isEye), 0.3);
     m.aoNode = mix(orm.r, float(1), isEye);
     m.metalnessNode = float(0);
@@ -1928,7 +1953,7 @@ export class PeopleView {
     if (T.brows) t = mix(t, texture(T.brows, u), step(4.5, part).mul(float(1).sub(step(5.5, part))));
     if (T.beard) t = mix(t, texture(T.beard, u), step(5.5, part));
     // Darker than the test page: the game's sun and sky are brighter, and dark hair read as grey.
-    const dark = vec3(0.012, 0.008, 0.005).mul(sk.hair), tip = vec3(0.04, 0.026, 0.016).mul(sk.hair);
+    const dark = hairShade(vec3(0.012, 0.008, 0.005), sk.hair), tip = hairShade(vec3(0.04, 0.026, 0.016), sk.hair);
     m.colorNode = veiled(mix(mix(dark, tip, t.r), dark, solid), sk.veil, sk.nrm);
     m.roughnessNode = float(0.82);
     m.maskNode = keep(sk.fade).and(smoothstep(0.04, 0.45, t.a).max(solid).greaterThan(0.3));
@@ -2008,6 +2033,7 @@ export class PeopleView {
     df.colorNode = recolour(texture(T.drumFace, uv()).rgb, propTribe());
     add('drumFace', df, 256, true, true);
     add('rattle', lit(T.rattle, true));
+    if (P.nomadStaff) add('nomadStaff', lit(T.nomadStaff));
     // Palm fire: three crossed additive cards, flickering (the test page's flame).
     const fm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const ph = attribute('color', 'vec3').x;
@@ -2109,7 +2135,10 @@ export class PeopleView {
 
   begin(dt: number): void {
     this.dtS = dt;
-    if (this.frameNo % 256 === 0) for (const [id, s] of this.sways) if (this.frameNo - s.seen > 60) this.sways.delete(id);
+    if (this.frameNo % 256 === 0) {
+      for (const [id, s] of this.sways) if (this.frameNo - s.seen > 60) this.sways.delete(id);
+      for (const [id, s] of this.laid) if (this.frameNo - s.seen > 60) this.laid.delete(id);
+    }
     this.jobN = 0;
     this.bodyN = 0;
     this.frameNo++;
@@ -2376,7 +2405,8 @@ export class PeopleView {
         }
       }
     }
-    if (it.outfit === 'shield4' || it.outfit === 'shield5' || it.outfit === 'shield6' || it.outfit === 'shield7') { hold('sword', 'sword'); hold('shieldBison', 'shield', BISON_SHIELD_OUT); hold(it.outfit === 'shield7' ? 'shieldFaceOwl' : it.outfit === 'shield6' ? 'shieldFaceSerpent' : it.outfit === 'shield5' ? 'shieldFaceLion' : 'shieldFaceBison', 'shield', BISON_SHIELD_OUT); }
+    if (it.outfit === 'nomad') this.nomadStaff(it);
+    else if (it.outfit === 'shield4' || it.outfit === 'shield5' || it.outfit === 'shield6' || it.outfit === 'shield7') { hold('sword', 'sword'); hold('shieldBison', 'shield', BISON_SHIELD_OUT); hold(it.outfit === 'shield7' ? 'shieldFaceOwl' : it.outfit === 'shield6' ? 'shieldFaceSerpent' : it.outfit === 'shield5' ? 'shieldFaceLion' : 'shieldFaceBison', 'shield', BISON_SHIELD_OUT); }
     else if (it.outfit === 'shield3') { hold('sword', 'sword'); hold('shield', 'shield'); hold('shieldFace', 'shield'); }
     else if (it.outfit === 'truth' || it.outfit === 'truth4' || it.outfit === 'truth5' || it.outfit === 'truth6' || it.outfit === 'truth7') { hold('rattle', 'sword'); hold('drum', 'shield'); hold(it.outfit === 'truth4' ? 'drumFaceBison' : it.outfit === 'truth5' ? 'drumFaceLion' : it.outfit === 'truth7' ? 'drumFaceOwl' : it.outfit === 'truth6' ? 'drumFaceSerpent' : 'drumFace', 'shield'); }
     // Step 119: a Shade fights with its dagger drawn.
@@ -2390,6 +2420,39 @@ export class PeopleView {
         this.put('flame', it, new THREE.Matrix4().compose(at, new THREE.Quaternion(), new THREE.Vector3(it.flame, it.flame, it.flame)));
       }
     }
+  }
+
+  /** The Wanderers' staffs: how far each has gone from the hand (0) to the ground beside them (1). */
+  private readonly laid = new Map<number, { k: number; seen: number }>();
+  private readonly sq = new THREE.Quaternion();
+  private readonly sp = new THREE.Vector3();
+  private readonly laidQ = new THREE.Quaternion().setFromRotationMatrix(STAFF_LAID);
+  private readonly laidP = new THREE.Vector3().setFromMatrixPosition(STAFF_LAID);
+  /** A Wanderer's staff: in the right hand in every clip that holds one, else laid down at their side. */
+  private nomadStaff(it: PeopleItem): void {
+    if (!this.props.has('nomadStaff')) return;
+    const file = this.a.sexes[it.sex].file.clips, holds = (clip: string): boolean => (file[clip] as any)?.prop?.kind === 'staff', id = it.id ?? -1;
+    const down = it.body || !holds(it.blend >= 0.5 ? it.clipB : it.clip) ? 1 : 0;
+    let s = this.laid.get(id);
+    if (!s || this.frameNo - s.seen > 30) this.laid.set(id, (s = { k: down, seen: 0 }));
+    else s.k = Math.min(1, Math.max(0, s.k + Math.sign(down - s.k) * (this.dtS / STAFF_LAY_S)));
+    s.seen = this.frameNo;
+    const k = s.k * s.k * (3 - 2 * s.k);
+    if (k >= 1) return this.put('nomadStaff', it, STAFF_LAID);
+    const B = this.inHand(it, 'hand_r', this.m4);
+    if (!B) return;
+    // (Between two clips that both hold it, the grip slides from one's to the other's.)
+    const a = holds(it.clip) ? it.clip : it.clipB, b = holds(it.clipB) ? it.clipB : it.clip, A = this.gripOf(it.sex, holds(a) ? a : 'nomad-rest'), G = this.gripOf(it.sex, holds(b) ? b : 'nomad-rest');
+    this.bpA.copy(A.p).lerp(G.p, it.blend);
+    nlerpQ(this.bqA.copy(A.q), G.q, it.blend);
+    B.multiply(this.bm.compose(this.bpA, this.bqA, A.s));
+    if (k > 0) {
+      B.decompose(this.sp, this.sq, this.bs);
+      this.sp.lerp(this.laidP, k);
+      nlerpQ(this.sq, this.laidQ, k);
+      B.compose(this.sp, this.sq, this.bs);
+    }
+    this.put('nomadStaff', it, B);
   }
 
   /** Step 13b: a held unit prop's frame in the world (the Spiritcaller's staff on the sword's bone), or null. */
