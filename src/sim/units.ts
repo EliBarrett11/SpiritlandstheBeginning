@@ -57,7 +57,8 @@ import { KIND_FOREST, KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
-import { BUILD, COMBAT, COMBAT2, EASE, ECONOMY, FOOD, FORMATION, HERD, HOME_WAR, PATHING, WAR } from './economy';
+import { BUILD, COMBAT, COMBAT2, EASE, ECONOMY, FOOD, FORMATION, HERD, HOME_WAR, KNOLLS, PATHING, WAR } from './economy';
+import { gradNoise } from './noise';
 import { CARRY_FOOD, CARRY_WOOD, FED_WELL, Food, GATHER_ENOUGH, GATHER_NONE, GATHER_PLENTY, HEAP_ID, HERD_ID, ROUTE_ID, STOCK_BOTH, type Grove, type GroveGround, type Heap, type Route } from './food';
 import { HERD_GRAZE, Herds, type Herd } from './herds';
 import { queueMaxOf, ringSpot } from './lodgeLine';
@@ -3799,11 +3800,11 @@ export class Units {
     this.towerZone.fill(0);
     // Step 50 (Elliott): each village's own area, worked out on its own: territories may overlap and are shared. Seeds
     // with a reach (grid steps): the Spirit Circle (the village centre) circleSteps, a Watch Tower towerAreaSteps, any
-    // other finished building areaSteps.
+    // other finished building areaSteps (step 216: a Storehouse too, so homes can be built beside food).
     const seeds: number[][] = Array.from({ length: V }, () => []);
     const ids: number[] = [];
     for (const b of this.buildings.list) {
-      if (b.state === DESTROYED || b.type === WOODPILE || b.type === STOREHOUSE) continue;
+      if (b.state === DESTROYED || b.type === WOODPILE) continue;
       if (b.progress < PROGRESS_FULL && (b.kin === 1 || (b.type !== CIRCLE && b.type !== CAMPFIRE))) continue;
       const v = this.villageOfSite(b);
       if (v < 0 || v >= V) continue;
@@ -5374,6 +5375,16 @@ export class Units {
     return this.tickNo - (this.homeFood.get(b.id) ?? -BUILD.homeHungryTicks) < BUILD.homeHungryTicks;
   }
 
+  /** Step 216: whether a home has fresh food: a Storehouse in reach with some in it, and a grove or herd that lives beside it. */
+  homeFresh(b: Building, v: number): boolean {
+    return this.food.on && this.freshAt(this.info(b).c) && !!this.homeStore(b, v);
+  }
+  /** Step 216: whether a grove (its ground still dry) or a herd's grazing place lies within a home's reach of a place. */
+  freshAt(c: readonly number[]): boolean {
+    const r = unitsFromCm(BUILD.homeReachCm) ** 2, g = this.graph;
+    return this.food.groves.some((o) => dist2(o.p, c) <= r && !this.deep(o.p, o.point)) || this.food.herds.list.some((h) => h.places.some((p) => g.d2(p, c) <= r));
+  }
+
   /** Step 201: whether a spirit fire of its tribe stands within reach of a home (lit only while the Spiritcaller lives). */
   homeFire(b: Building, v: number): boolean {
     const c = this.info(b).c, r = unitsFromCm(BUILD.homeReachCm);
@@ -5389,8 +5400,8 @@ export class Units {
   }
 
   /** Step 196: what a home's birth bar gains a second (of BUILD.birthFull) while it raises a child, in village v. */
-  birthGain(b: Building, v: number, state = this.homeState(b, v)): number {
-    return Math.trunc((BUILD.birthFull * FOOD.birthPct[this.food.fed[v]] * BUILD.homePct[state]) / (1000 * BUILD.childTicks[Units.livedSize(b)]));
+  birthGain(b: Building, v: number, state = this.homeState(b, v), fresh = this.homeFresh(b, v)): number {
+    return Math.trunc((BUILD.birthFull * FOOD.birthPct[this.food.fed[v]] * BUILD.homePct[state] * (fresh ? BUILD.freshPct : 100)) / (100000 * BUILD.childTicks[Units.livedSize(b)]));
   }
 
   /** Step 196: whether village v can have one more person: below its limit, with a free place in some home. */
@@ -6256,7 +6267,7 @@ export class Units {
       }
       if (this.canGrow(b)) {
         const full = BUILD.growTicks[b.size] * 100;
-        if (this.caredFor(b, v, state)) b.growT = Math.min(full, b.growT + 10 * BUILD.homeCare[HOME_THRIVING]);
+        if (this.caredFor(b, v, state)) b.growT = Math.min(full, b.growT + Math.trunc((BUILD.homeCare[HOME_THRIVING] * (this.homeFresh(b, v) ? BUILD.freshPct : 100)) / 10));
         else if (state === HOME_STRUGGLING) b.growT = Math.max(0, b.growT + 10 * BUILD.homeCare[HOME_STRUGGLING]);
         if (b.growT >= full && this.woods.wood[v & 3] - promised[v] >= BUILD.hutWood[b.size + 1]) {
           promised[v] += BUILD.hutWood[b.size + 1];
@@ -6675,11 +6686,11 @@ export class Units {
    * Step 204: by grid point, how many steps (up to EASE.keepSteps) it lies from ground that keeps its shape when slopes are
    * eased: water and its banks, cliffs, landmarks (standing rocks too), homes and the old stones.
    */
-  private fixedGround(keep: readonly V[]): Uint8Array {
+  private fixedGround(keep: readonly V[], homesToo = true): Uint8Array {
     const g = this.graph, out = new Uint8Array(g.count).fill(EASE.keepSteps), q: number[] = [];
     const things = [...keep, ...this.heads.list.map((h) => h.p), ...(this.hall ? [this.hall.p] : []), ...(this.sky ? [this.sky.p] : [])];
     const far = unitsFromCm(EASE.thingCm) ** 2, home = unitsFromCm(EASE.homeCm) ** 2;
-    const homes = this.terrain.villages.map((_, v) => this.villagePos(v));
+    const homes = homesToo ? this.terrain.villages.map((_, v) => this.villagePos(v)) : [];
     const B = this.boulders, rock = new Uint8Array(g.count);
     for (const s of landmarkSpots(this.terrain)) {
       const id = g.idOf[s.face][pointIndex(s.i, s.j)];
@@ -6758,6 +6769,48 @@ export class Units {
     this.paths.refreshPoints(moved);
   }
 
+  /**
+   * Step 216 (Elliott: a somewhat smaller start): low knolls rise in a ring round each start (KNOLLS), as part of the land:
+   * never under a building, in or by water, on a landmark, nor steeper than one can walk.
+   */
+  private raiseKnolls(sides: readonly number[], keep: readonly V[]): void {
+    const g = this.graph, fixed = this.fixedGround(keep, false), [a, b, c, d] = KNOLLS.ringCm.map(unitsFromCm), off = unitsFromCm(KNOLLS.buildingCm) ** 2;
+    const built = this.buildings.list.filter((x) => x.state !== DESTROYED).map((x) => this.info(x).c);
+    const up = new Map<number, number>();
+    for (const v of sides) {
+      const at = this.villagePos(v);
+      for (const [p, far] of Spells.disc(g, g.nearest(at, g.locate(at)), at, d)) {
+        if (far <= a || !fixed[p]) continue;
+        const pos: V = [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]];
+        if (built.some((x) => dist2(x, pos) < off)) continue;
+        const ring = far < b ? Math.trunc(((far - a) * 1000) / (b - a)) : far > c ? Math.trunc(((d - far) * 1000) / (d - c)) : 1000;
+        const part = Math.min(smooth1000(Math.max(0, ring)), Math.trunc((fixed[p] * 1000) / EASE.keepSteps));
+        // (The noise runs to about 20000 either way: a third of the ground stays as it is.)
+        const n = Math.max(0, Math.min(14000, gradNoise(pos[0], pos[1], pos[2], unitsFromCm(KNOLLS.cellCm), 216 + v) + 4000));
+        const h = Math.trunc((Math.trunc((KNOLLS.highCm * n) / 14000) * part) / 1000);
+        if (h > 0) up.set(p, Math.max(h, up.get(p) ?? 0));
+      }
+    }
+    // Lower where a slope would come out too steep to climb with ease.
+    const stepCm = Math.trunc((this.cell * 100) / unitsFromCm(100));
+    for (let k = 0; k < 6; k++) {
+      const less = new Map<number, number>();
+      for (const [p, h] of up)
+        for (let e = g.nStart[p]; e < g.nStart[p + 1]; e++) {
+          const q = g.nList[e], was = Math.abs(this.heightAt(p) - this.heightAt(q)), now = Math.abs(this.heightAt(p) + h - this.heightAt(q) - (up.get(q) ?? 0));
+          if (now > was && now * 1000 > KNOLLS.maxGrade * stepCm) less.set(p, (h * 6) / 10 | 0);
+        }
+      if (!less.size) break;
+      for (const [p, h] of less) up.set(p, h);
+    }
+    for (const [p, h] of up) this.putHeight(p, this.heightAt(p) + h);
+    this.paths.refreshPoints([...up.keys()]);
+    this.rebuildAreas(new Set(up.keys()));
+    for (const v of sides) this.knollSpots.push(this.villagePos(v));
+  }
+  /** Step 216: the starts with knolls round them (KNOLLS.ringCm): the renderer draws the ground there again. */
+  readonly knollSpots: V[] = [];
+
   /** Step 204: the loose boulders taken away beside food (numbers in the boulder list; the renderer hides them). */
   readonly clearedStones: number[] = [];
 
@@ -6833,6 +6886,7 @@ export class Units {
       terrainAt: (p) => this.terrain.terrainAt(this.graph.face[p], this.graph.idx[p]),
       heightAt: (p) => this.heightAt(p),
     };
+    this.raiseKnolls(sides, keep);
     const fixed = this.fixedGround(keep), room = this.buildingRoom(fixed), eased = new Set<number>();
     this.food.place(sides, ground);
     this.food.herds.place(sides, {
@@ -6892,6 +6946,11 @@ export class Units {
   grovesNear(b: Building): Grove[] {
     const c = this.info(b).c, r = unitsFromCm(FOOD.autoCm);
     return this.food.groves.filter((g) => dist2(g.p, c) <= r * r);
+  }
+
+  /** Step 216: the herds its Kin hunt from this Storehouse. */
+  herdsNear(b: Building): Herd[] {
+    return this.food.herds.list.filter((h) => this.herdBy(h, this.info(b).drop));
   }
 
   private readonly foodSpace = (st: Store): boolean => st.food && this.food.stored(st.id) < FOOD.storeMax;
@@ -6982,7 +7041,7 @@ export class Units {
       const at = meat?.p ?? h.p, st = this.nearStore(v, at, this.foodSpace);
       if (!st || (only && st.id !== only.id)) continue;
       const back = isqrt(dist2(st.drop, at));
-      if (back > reach) continue;
+      if (back > reach && !this.herdBy(h, st.drop)) continue;
       const d = back + isqrt(dist2(u.p, at));
       if (d < bd) {
         bd = d;
@@ -6990,6 +7049,12 @@ export class Units {
       }
     }
     return hunt ?? best;
+  }
+
+  /** Step 216: whether one of a herd's grazing places lies in reach of a Storehouse at `p`: its Kin then hunt it at all three. */
+  herdBy(h: Herd, p: readonly number[]): boolean {
+    const r = unitsFromCm(FOOD.autoCm) ** 2;
+    return h.places.some((x) => this.graph.d2(x, p) <= r);
   }
 
   /** A Kin of its own mind goes for food there; false with nowhere to go. */

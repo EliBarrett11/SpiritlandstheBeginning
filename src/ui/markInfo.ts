@@ -6,7 +6,7 @@
 import type { World } from '../sim';
 import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, DESTROYED, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { BUILD, FOOD, HERD, WAR } from '../sim/economy';
-import { CARRY_FOOD, CARRY_WOOD, FED_HUNGRY, FED_WELL, type Grove, type Heap } from '../sim/food';
+import { CARRY_FOOD, CARRY_WOOD, FED_HUNGRY, FED_WELL, HERD_ID, type Grove, type Heap } from '../sim/food';
 import { Herds, type Herd } from '../sim/herds';
 import { MANA, Spells } from '../sim/spells';
 import { ALIVE, CALLER, DEAD, DROWNED, EVE_INSIDE, KIN, ORDER_CHOP, unitsFromCm, type Unit } from '../sim/units';
@@ -59,7 +59,7 @@ function siteMark(w: World, b: Building): MarkSpec {
 function hutMark(w: World, b: Building): MarkSpec {
   const U = w.units, v = U.villageOfSite(b), cap = U.capOf(b), well = U.food.fed[v] === FED_WELL;
   const folk = U.list.filter((u) => u.homeId === b.id && u.type === KIN && u.state !== DEAD && u.state !== DROWNED).sort((x, y) => x.role - y.role || x.id - y.id);
-  const state = U.homeState(b, v), ate = U.homeFed(b, v), lit = U.homeLit(b, v), free = Math.max(0, cap - folk.length), raises = U.raises(b, v), grow = U.canGrow(b), staying = U.staying(b.id);
+  const state = U.homeState(b, v), ate = U.homeFed(b, v), lit = U.homeLit(b, v), fresh = U.homeFresh(b, v), free = Math.max(0, cap - folk.length), raises = U.raises(b, v), grow = U.canGrow(b), staying = U.staying(b.id);
   const secs = Math.max(0, Math.ceil((BUILD.birthFull - b.birthT) / Math.max(1, U.birthGain(b, v))));
   const care = grow ? Math.min(100, Math.floor(b.growT / BUILD.growTicks[b.size])) : 100;
   const work = workLine(w, b);
@@ -77,7 +77,7 @@ function hutMark(w: World, b: Building): MarkSpec {
   } else if (!lit) {
     foot = U.homeFire(b, v) ? 'Its fire is out until your Spiritcaller returns' : `Children come at half speed: it needs a Campfire within ${BUILD.homeReachCm / 100} m`;
     tone = 'warn';
-  } else if (raises) foot = well ? 'Raising a child, faster for being well fed' : 'Raising a child';
+  } else if (raises) foot = fresh ? 'Raising a child, faster for its fresh food' : well ? 'Raising a child, faster for being well fed' : 'Raising a child';
   else if (free && U.population[v] >= U.popCap) foot = 'The tribe is as large as it can be';
   else if (free) {
     foot = 'A child needs two people living here';
@@ -85,7 +85,7 @@ function hutMark(w: World, b: Building): MarkSpec {
   } else if (care >= 100 && grow) {
     foot = 'Ready to grow: it waits for wood';
     tone = 'warn';
-  } else foot = grow ? 'Full and cared for: growing bigger' : 'Full, and as large as a home gets';
+  } else foot = grow ? fresh ? 'Full and cared for: growing faster on fresh food' : 'Full and cared for: growing bigger' : 'Full, and as large as a home gets';
   const actions: MarkAction[] = staying ? [{ id: 'out', label: 'All out', face: ICON_KIN, tip: guards ? 'Its guards and everyone you sent inside come out' : 'Everyone you sent inside comes out' }] : [];
   return {
     title: `${['Small', 'Medium', 'Large'][b.fromSize >= 0 ? b.fromSize : b.size]} home`,
@@ -98,6 +98,7 @@ function hutMark(w: World, b: Building): MarkSpec {
     needs: [
       { icon: ICON_FOOD, on: ate, l: ate ? 'Fed' : 'No food', tip: `Food comes from the nearest Storehouse within ${Math.round(BUILD.homeReachCm / 100)} m. Your first ${U.selfFed()} people feed themselves` },
       { icon: ICON_FIRE, on: lit, l: lit ? 'Lit' : 'Unlit', tip: `A Spirit Circle or Campfire within ${Math.round(BUILD.homeReachCm / 100)} m lights it, while your Spiritcaller lives` },
+      ...(fresh ? [{ icon: ICON_HERD, on: true, l: 'Fresh food', tip: `A grove or herd within ${Math.round(BUILD.homeReachCm / 100)} m: children come and the home grows ${BUILD.freshPct - 100}% faster` }] : []),
     ],
   };
 }
@@ -156,7 +157,7 @@ function lodgeMark(w: World, b: Building): MarkSpec {
 
 function storeMark(w: World, b: Building, trade?: TradeWatch): MarkSpec {
   const U = w.units, v = U.villageOfSite(b), food = U.food.stored(b.id), wood = w.woods.pile.get(b.id) ?? 0, work = workLine(w, b);
-  const near = U.grovesNear(b), ids = new Set(near.map((g) => g.id));
+  const herds = U.herdsNear(b), near = [...U.grovesNear(b), ...herds], ids = new Set([...U.grovesNear(b).map((g) => g.id), ...herds.map((h) => HERD_ID + h.id)]);
   const hands = U.list.filter((u) => u.village === v && u.grove > 0 && ids.has(u.grove)).length;
   const r = U.food.routes.get(b.id), stores = U.stores[v] ?? [], to = r && stores.find((s) => s.id === r.to);
   let foot = work.text;
@@ -169,7 +170,7 @@ function storeMark(w: World, b: Building, trade?: TradeWatch): MarkSpec {
     if (U.food.fed[v] === FED_HUNGRY) foot = 'Your tribe is hungry: bring food here';
     else if (!food) foot = `No food here for the ${some(homesInReach(w, v, U.info(b).c), 'home')} in reach`;
     else if (eat) foot = `All your food feeds ${eat} people for ${lasts >= 1 ? some(lasts, 'minute') : 'less than a minute'}`;
-    else foot = near.length ? `${some(near.length, 'food source')} and ${some(homesInReach(w, v, U.info(b).c), 'home')} in reach` : 'No fruit in reach: Kin bring it from further off when told to';
+    else foot = near.length ? `${some(near.length, 'food source')} and ${some(homesInReach(w, v, U.info(b).c), 'home')} in reach` : 'No fruit or herd in reach: Kin bring it from further off when told to';
   }
   const route: MarkAction[] = r ? [
     { id: `route${CARRY_FOOD | CARRY_WOOD}`, label: 'Send both', face: ICON_GOODS, on: r.what === (CARRY_FOOD | CARRY_WOOD), off: !to?.food },
@@ -299,7 +300,7 @@ export function personMark(u: Unit): MarkSpec {
 /** Whether a Storehouse of the tribe has a food source in reach (step 194: the one it starts with seldom has). */
 export const foodInReach = (w: World, v: number): boolean => (w.units.stores[v] ?? []).some((s) => {
   const b = s.food && w.units.building(s.id);
-  return !!b && w.units.grovesNear(b).length > 0;
+  return !!b && w.units.grovesNear(b).length + w.units.herdsNear(b).length > 0;
 });
 
 export function groveMark(w: World, v: number, name: string, g: Grove): MarkSpec {

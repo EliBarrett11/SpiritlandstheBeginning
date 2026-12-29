@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { CAMPFIRE, CIRCLE, HUT, STOREHOUSE, type Building } from '../src/sim/buildings';
 import { CARRY_FOOD } from '../src/sim/food';
-import { unitsFromCm, type Unit } from '../src/sim/units';
+import { KIN, unitsFromCm, type Unit } from '../src/sim/units';
 import { buildingMark, homesLacking, lackingAt } from '../src/ui/markInfo';
 import { TradeWatch, tradeText } from '../src/ui/tradeWatch';
 
@@ -26,8 +26,9 @@ export function build(w: World, type: number, p: readonly number[], lo: number, 
     const d = g.d2(k, p);
     if (d < unitsFromCm(lo) ** 2 || d > unitsFromCm(hi) ** 2) continue;
     const s = { face: g.face[k], i: g.idx[k] % side, j: Math.trunc(g.idx[k] / side) };
-    if (U.canPlaceHut(0, s.face, s.i, s.j, 0, type) !== 'ok') continue;
-    w.issue({ kind: 'placeHut', village: 0, ...s, facing: 0, ids: [], type });
+    const facing = [0, 2, 4, 6].find((f) => U.canPlaceHut(0, s.face, s.i, s.j, f, type) === 'ok');
+    if (facing === undefined) continue;
+    w.issue({ kind: 'placeHut', village: 0, ...s, facing, ids: [], type });
     w.step();
     const b = w.buildings.list[w.buildings.list.length - 1];
     w.issue({ kind: 'advance', id: b.id, amount: 1000 });
@@ -91,4 +92,58 @@ describe('step 216: what a trade route carries', () => {
     for (let k = 0; k < 700; k += 10) { U.food.stock.set(out.id, 0); run(w, 10); T.update(w, 0); }
     expect(T.trade(w, route)).toMatchObject({ food: 0, raided: false });
   }, 30_000);
+});
+
+describe('step 216: fresh food', () => {
+  it('a home beside a grove, fed from a Storehouse, raises children and grows half as fast again', () => {
+    const w = match(12), U = w.units, own = U.food.groves.find((g) => g.owner === 0)!;
+    const store = build(w, STOREHOUSE, own.p, 1700, 2700);
+    run(w, 30); // (Its land becomes the tribe's.)
+    const home = build(w, HUT, own.p, 1000, 4400), fire = build(w, CAMPFIRE, U.info(home).c, 0, 4000), base = mine(w, HUT)[0];
+    expect(U.homeFire(home, 0)).toBe(true);
+    expect(fire.id).toBeGreaterThan(0);
+    U.food.stock.set(store.id, 0);
+    expect(U.homeFresh(home, 0)).toBe(false);
+    for (const s of mine(w, STOREHOUSE)) U.food.stock.set(s.id, 60);
+    expect(U.homeFresh(home, 0)).toBe(true);
+    expect(U.homeFresh(base, 0)).toBe(false);
+    const full = U.birthGain(base, 0, 2);
+    expect(U.birthGain(home, 0, 2) / full).toBeCloseTo(1.5, 2);
+    // Care: both full of people.
+    const care = (b: Building): number => {
+      const was = b.growT;
+      for (let t = 0; t < 10; t++) { U.food.stock.set(store.id, 60); w.step(); }
+      return b.growT - was;
+    };
+    const folk = U.list.filter((u) => u.village === 0 && u.type === KIN);
+    folk.forEach((u, k) => { u.homeId = k < 5 ? home.id : k < 10 ? base.id : 0; });
+    w.step();
+    while ((w.tick % 10) !== 5) w.step();
+    U.residents.set(home.id, 5);
+    U.residents.set(base.id, 5);
+    expect(U.caredFor(home, 0)).toBe(true);
+    expect(care(home)).toBe(1500);
+    expect(U.caredFor(base, 0)).toBe(true);
+    expect(care(base)).toBe(1000);
+  }, 30_000);
+});
+
+describe('step 216: herds and the land at the start', () => {
+  it('a Storehouse that reaches one of a herd’s places hunts it at all three, which lie close together', () => {
+    for (const seed of [1, 4]) {
+      const U = match(8, 4, seed).units, g = U.graph;
+      expect(U.food.herds.list.length).toBeGreaterThan(0);
+      for (const h of U.food.herds.list) {
+        for (const a of h.places) for (const b of h.places) expect(g.d2(a, [g.pos[b * 3], g.pos[b * 3 + 1], g.pos[b * 3 + 2]])).toBeLessThanOrEqual(unitsFromCm(2601) ** 2);
+        expect(U.herdBy(h, [g.pos[h.places[2] * 3], g.pos[h.places[2] * 3 + 1], g.pos[h.places[2] * 3 + 2]])).toBe(true);
+      }
+      // One of them grazes beside a shared grove.
+      const near = U.food.herds.list.filter((h) => U.food.groves.some((o) => o.owner < 0 && g.d2(h.places[0], o.p) <= unitsFromCm(4600) ** 2));
+      expect(near.length).toBeGreaterThan(0);
+      // Knolls stand round the start, and everyone can still walk out over them.
+      const c = U.villagePos(0), can = U['paths'].reachFrom(g.nearest(c, g.locate(c))) as Uint8Array;
+      expect(U.knollSpots.length).toBe(2);
+      expect(can[U.food.groves.find((o) => o.owner === 0)!.point]).toBe(1);
+    }
+  }, 60_000);
 });

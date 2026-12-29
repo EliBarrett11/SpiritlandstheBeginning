@@ -163,6 +163,9 @@ export const BUILD = {
   homePct: [25, 50, 100] as const,
   homeCare: [-25, 0, 100] as const,
   homeHungryTicks: 300,
+  /** Step 216 (Elliott: a reason to settle): a home fed from a Storehouse, with a grove or a herd's grazing place within
+   *  homeReachCm of it, has fresh food: per cent of the speed its children come at, and of the care it gains. */
+  freshPct: 150,
   /** Step 201: per cent more mana from people who live in a small, medium and large home; per cent of a tribe's mana its
    *  fires take while they light a home; and how many times as fast people heal inside, by the home's size. */
   homeManaPct: [0, 10, 25] as const,
@@ -228,6 +231,23 @@ export const EASE = {
   /** Loose boulders this near are taken away, but for one in stoneKept. */
   stoneCm: 3200,
   stoneKept: 6,
+} as const;
+
+/**
+ * Step 216 (Elliott: the start stays the main base, but a somewhat smaller one): as a match with food begins, low knolls
+ * rise round each start, so less of the land there is flat enough for homes. One can still walk over them.
+ */
+export const KNOLLS = {
+  /** Where they stand: from the first distance of a Spirit Circle rising to full height at the second, and sinking from
+   *  the third to nothing at the fourth. */
+  ringCm: [2600, 3200, 5200, 6400] as readonly number[],
+  /** How far apart they lie, and how high they would get if no slope came out too steep (most are 1 to 4 m). */
+  cellCm: 1300,
+  highCm: 1000,
+  /** Nothing moves within this of a building. */
+  buildingCm: 700,
+  /** No slope is made steeper than this (per mille; one can walk up 700). */
+  maxGrade: 650,
 } as const;
 
 /**
@@ -358,10 +378,13 @@ export const HERD = {
   aloneCm: 20000,
   apartCm: 4000,
   minHeightCm: 60,
+  /** Step 216 (Elliott: contested places worth settling): one herd grazes beside each shared grove first, this near it
+   *  (nearest, furthest), where there is most room. */
+  besideCm: [2500, 4500] as const,
   /** Its grazing places: how many, the nearest and furthest two of them lie apart, how much more uneven the others may lie,
    *  and how far they keep from groves. */
   places: 3,
-  legCm: [2200, 5000] as const,
+  legCm: [1400, 2600] as const,
   placePct: 20,
   groveCm: 1500,
   /** The most grid points looked at for a way between two places; ground lower than this is no way for it. */
