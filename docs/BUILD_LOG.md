@@ -20,7 +20,7 @@ Elliott: "players should have the option to start a game with only the stone cir
 
 **Tests:** new `test/setup221.test.ts`; `test/front103.test.ts` updated. The full tests on this, step 227 and main's step 226 together: 226 of 226 files, 1,387 of 1,387 tests (10a, 10b and 12a, the speed tests known to miss their 4 ms on the cloud machine, were left out). Looked at in the built game on the software GPU. No speed run.
 
-DUELS_HERE
+Hard against Easy from the Spirit Circle again on the joined rules (seeds 1, 3, 5, 30 minutes): Hard ahead on 3 of 3, one won outright.
 
 **Time report** (minutes, a rough guess)
 
