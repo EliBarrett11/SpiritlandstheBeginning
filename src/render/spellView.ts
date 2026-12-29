@@ -46,6 +46,7 @@ import type { FireFx } from './fire';
 import type { FireSource } from './fireLight';
 import type { CallerView } from './caller';
 import { volcanic } from './volcanic';
+import type { SeenGround } from './lastSeen';
 
 const REDO_MS = 130;
 const GRASS_MS = 1000;
@@ -108,6 +109,9 @@ export interface SpellViewDeps {
   ground: (x: number, y: number, z: number) => number;
   /** Redraw one face's region (grid box) of the ground; returns the spot it covers (world, m). */
   redoRegion: (face: number, i0: number, j0: number, i1: number, j1: number) => { x: number; y: number; z: number; r: number };
+  /** Step 219: the ground the player has seen change (left out: all of the rules' changes), and its lava, rock and mire. */
+  edits?: { readonly face: number; readonly i0: number; readonly j0: number; readonly i1: number; readonly j1: number }[];
+  lava?: SeenGround;
   /** Stand trees and boulders on the ground again near a spot; place grass, plants and stones again. */
   reground: (x: number, y: number, z: number, r: number) => void;
   replant: (x: number, y: number, z: number, r: number) => void;
@@ -253,21 +257,27 @@ export class SpellView {
     });
   }
 
+  /** Step 219: the coast round a spot is baked again, one a frame: ground that changed out of sight has now been seen. */
+  rebake(dir: number[], r: number): void {
+    this.seaQueue.push({ dir, r, lakes: true }, { dir, r, lakes: false });
+  }
+
   /** alpha: how far into the next rules tick this frame is (0..1). */
   update(now: number, dt: number, tick: number, fireSrc: FireSource[], alpha = 0.5): void {
     this.time += dt;
     const W = this.d.world;
     const S = W.units.spells;
     // ---- ground redo
-    if (S.edits.length && now - this.redoAt > REDO_MS) {
+    const edits = this.d.edits ?? S.edits;
+    if (edits.length && now - this.redoAt > REDO_MS) {
       const t0 = performance.now();
       const box = new Map<number, number[]>();
-      for (const e of S.edits) {
+      for (const e of edits) {
         const b = box.get(e.face);
         if (!b) box.set(e.face, [e.i0, e.j0, e.i1, e.j1]);
         else b.splice(0, 4, Math.min(b[0], e.i0), Math.min(b[1], e.j0), Math.max(b[2], e.i1), Math.max(b[3], e.j1));
       }
-      S.edits.length = 0;
+      edits.length = 0;
       for (const [face, [i0, j0, i1, j1]] of box) {
         const spot = this.d.redoRegion(face, i0, j0, i1, j1);
         this.regroundSpots.push(spot);
@@ -285,7 +295,7 @@ export class SpellView {
     }
     const ending = S.finished.length && S.finished[S.finished.length - 1].id !== this.lastFinishedId;
     // Trees and boulders follow the ground every REGROUND_MS and at the end (each time re-sends every tree's place).
-    if (this.regroundSpots.length && (now - this.regroundAt > REGROUND_MS || (ending && !S.edits.length))) {
+    if (this.regroundSpots.length && (now - this.regroundAt > REGROUND_MS || (ending && !edits.length))) {
       let sx = 0, sy = 0, sz = 0;
       for (const p of this.regroundSpots) {
         sx += p.x; sy += p.y; sz += p.z;
@@ -298,13 +308,13 @@ export class SpellView {
       this.regroundSpots.length = 0;
       this.regroundAt = now;
     }
-    if (this.grassSpots.length && (now - this.grassAt > GRASS_MS || (ending && !S.edits.length))) {
+    if (this.grassSpots.length && (now - this.grassAt > GRASS_MS || (ending && !edits.length))) {
       for (const p of this.grassSpots) this.d.replant(p.x, p.y, p.z, p.r + 6);
       this.grassSpots.length = 0;
       this.grassAt = now;
     }
     // ---- the sea follows the coast
-    if (ending && !S.edits.length) {
+    if (ending && !edits.length) {
       for (const f of S.finished) {
         if (f.id <= this.lastFinishedId) continue;
         // The lakes (not after a mountain: it makes no water), then the re-bake: one a frame.
@@ -351,7 +361,9 @@ export class SpellView {
     this.prayers(dt);
     // ---- lava
     const t0 = performance.now();
-    volcanic.update(now, S.lavaVersion, W.units.graph.pos, S.rock, S.lava.heat, LAND.lava.heat, S.rockPts, S.mire, S.mirePts);
+    const L = this.d.lava;
+    if (L) volcanic.update(now, L.version, W.units.graph.pos, L.rock, L.heat, LAND.lava.heat, L.rockPts, L.mire, L.mirePts);
+    else volcanic.update(now, S.lavaVersion, W.units.graph.pos, S.rock, S.lava.heat, LAND.lava.heat, S.rockPts, S.mire, S.mirePts);
     this.lavaWorst = Math.max(this.lavaWorst, performance.now() - t0);
     this.lavaFx(dt, fireSrc);
     this.mireFx(dt);

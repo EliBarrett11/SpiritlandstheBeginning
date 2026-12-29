@@ -283,7 +283,7 @@ export const foodInReach = (w: World, v: number): boolean => (w.units.stores[v] 
 });
 
 export function groveMark(w: World, v: number, name: string, g: Grove): MarkSpec {
-  const reach = (w.units.stores[v] ?? []).some((s) => s.food && w.units.building(s.id) && w.units.grovesNear(w.units.building(s.id)!).includes(g));
+  const reach = (w.units.stores[v] ?? []).some((s) => s.food && w.units.building(s.id) && w.units.grovesNear(w.units.building(s.id)!).some((o) => o.id === g.id));
   return {
     title: name, ring: { icon: ICON_FOOD, v: `${g.food}`, part: (g.food * 100) / Math.max(1, g.max), tint: 'food' },
     foot: g.bare ? 'Picked bare: it grows back slowly' : reach ? 'Idle Kin gather it for your Storehouse' : w.units.hasStorehouse(v) ? 'Right-click it with Kin, or build a Storehouse close by' : 'Build a Storehouse close by to gather it',
