@@ -4,6 +4,48 @@ Newest entry at the top.
 
 ---
 
+## Step 241: Watch Towers call their own watch, and keep it (2026-12-29)
+
+Elliott: a Watch Tower should find the nearest unit of each type and have it come by itself, as lodges do; and units in towers
+should be selectable only from the tower, so that they don't leave it when nearby units are picked for a fight.
+
+- **Click a finished Watch Tower:** a ring for each kind floats over it (Shieldbearer, Emberthrower, Truthsinger, Shade,
+  Spiritcaller). One click and the nearest idle one that can walk there comes and climbs up; with none idle, the nearest busy
+  one that isn't fighting. A Shade in disguise or on Lookout counts as busy. Greyed out: nobody of that kind is free.
+- **Taking over:** call another kind and whoever is up stays until the new one is at the door, then comes down.
+- **Come down** empties the tower; **Call back** stops whoever is on the way.
+- **Chosen only from the tower:** clicks, boxes, double-clicks, army badges, unit banners, "whole army" and numbered groups
+  pass over someone who is up. The lit ring of the tower ("Choose") chooses them. Whoever climbs up also drops out of the
+  selection. The Spiritcaller can still be chosen with their own banner, F4 or a spell stone, since casting needs it.
+- Right-clicking a tower works as before. Kin still can't man a tower.
+
+This changes the rules: old saves end, and online both players need this version.
+
+Code: `towerCall`, `towerOut`, `towerPick`, `leaveTower` in `src/sim/units.ts`; `towerActions` in `src/ui/markInfo.ts`; `towerAct` in
+`src/input/buildMode.ts`; `pickable`, `leaveWatch` in `src/input/orders.ts`. Tests: `test/tower241.test.ts`; try-out: `tools/look-241.mjs`.
+
+**Tests:** new and nearby tests pass; the full run was still going when this was joined into step 242.
+
+**Time report** (minutes, about): reading and planning 5, coding 5, tests 50, look in the game 15, shader check 35; total 110.
+Lost time: the shader check runs this cloud machine out of memory (see step 240).
+
+## Step 240: Whirlwind's new look (2026-12-29)
+
+Elliott approved the look. Drawing and sound only: the rules are untouched.
+
+- The storm is a body of turning dust: a cloud sinks, dust climbs to meet it, in the colours of the land it crosses. Now and then
+  the dust draws together into a dancer with a carved mask, always at its end, when she bows and it comes apart.
+- Grass and trees lean in to it, it leaves a scar that slowly heals (foam over water), and what it tears up rains down.
+- New sounds: it comes, a home is torn at, all it carried comes down.
+
+Code: `src/render/wind*.ts` (`windWorld.ts` first; `windFx.ts` is gone), `WIND_LOOK` in `spellLooks.ts`. Tests: `test/whirlwind240.test.ts`.
+
+**Tests:** run together with step 241. The shader check on the software GPU: no shader reads more than 16 textures. Chrome took them all
+on planets with the first five terrains and with two of the later ones; with the last three the browser ran out of memory on this
+machine before it was done, and the version before does the same here.
+
+---
+
 ## Step 239: a darker fog of war (2026-12-29)
 
 Elliott: "I'll prefer our usual fog but just darker in colour like most RTS games use." (He first asked about rolling
