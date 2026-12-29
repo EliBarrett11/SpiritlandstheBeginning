@@ -25,10 +25,10 @@ export const EFFECTS = {
   // Step 214: quiet work, close by.
   pluck: e(3, -11, 35, 0.12, 3), carve: e(2, -11, 35, 0.15, 2), logdown: e(3, -8, 50, 0.1, 3), basket: e(2, -11, 35, 0.12, 2), hollow: e(3, -9, 45, 0.15, 2), hide: e(2, -9, 45, 0.2, 2),
   // Canoes and balloons.
-  paddle: e(3, -11, 45, 0.15, 3), beach: e(1, -8, 70, 0.6, 2), burner: e(2, -8, 90, 0.6, 2), settle: e(1, -7, 80, 0.6, 2), aboard: e(2, -8, 55, 0.15, 3), wreckcanoe: e(1, -2, 120, 0.5, 2), wreckballoon: e(1, -2, 120, 0.5, 2),
+  paddle: e(3, -11, 45, 0.15, 3), beach: e(1, -8, 70, 0.6, 2), burner: e(2, -5, 90, 0.6, 2), settle: e(1, -7, 80, 0.6, 2), aboard: e(2, -8, 55, 0.15, 3), wreckcanoe: e(1, -2, 120, 0.5, 2), wreckballoon: e(1, -2, 120, 0.5, 2),
   // Their life at home.
-  spar: e(4, -13, 40, 0.12, 3), born: e(1, -11, 30, 1, 1), grown: e(1, -6, 90, 0.5, 2), hidein: e(1, -7, 70, 0.4, 2), hideout: e(1, -9, 60, 0.6, 2),
-  prayer: e(2, -11, 45, 2, 2), dance: e(2, -9, 60, 2, 1), camp: e(2, -11, 45, 5, 1), greet: e(1, -6, 80, 0.5, 2), hooves: e(1, -5, 110, 2, 2), chant: e(2, -5, 110, 2, 2),
+  spar: e(4, -11, 40, 0.12, 3), born: e(1, -11, 30, 1, 1), grown: e(1, -6, 90, 0.5, 2), hidein: e(1, -7, 70, 0.4, 2), hideout: e(1, -9, 60, 0.6, 2),
+  prayer: e(2, -11, 45, 2, 2), dance: e(2, -9, 60, 2, 1), camp: e(2, -11, 45, 5, 1), greet: e(1, -6, 80, 0.5, 2), hooves: e(1, -2, 110, 2, 2), chant: e(2, -5, 110, 2, 2),
   // Feet (near ones only).
   step: e(5, -21, 14, 0.05, 5), wade: e(3, -11, 25, 0.08, 4),
   // Fights.
@@ -43,7 +43,7 @@ export const EFFECTS = {
   swarm: e(1, -3, 90, 0.5, 2), bolt: e(2, -1, 170, 0.2, 3), spear: e(2, 3, 260, 0.2, 2), star: e(1, 1, 260, 0.5, 1), bless: e(2, -4, 140, 0.3, 2),
   curse: e(2, -2, 150, 0.3, 2), leap: e(1, -3, 140, 0.3, 2), roar: e(2, 0, 220, 1, 2), great: e(1, 2, 0, 4, 1), swayed: e(1, -2, 90, 0.4, 2), swoop: e(1, 1, 220, 0.6, 2),
   // The player's own hand, and news.
-  click: e(2, -16, 0, 0.04, 2), pick: e(2, -14, 0, 0.08, 1), go: e(2, -9, 0, 0.1, 1), fight: e(2, -11, 0, 0.1, 1), work: e(2, -9, 0, 0.1, 1), place: e(1, -6, 0, 0.1, 1), nope: e(1, -10, 0, 0.25, 1), charged: e(1, -17, 0, 1.5, 1), greatready: e(1, -9, 0, 2, 1),
+  click: e(2, -16, 0, 0.04, 2), pick: e(2, -14, 0, 0.08, 1), go: e(2, -9, 0, 0.1, 1), fight: e(2, -11, 0, 0.1, 1), work: e(2, -9, 0, 0.1, 1), place: e(1, -6, 0, 0.1, 1), nope: e(1, -4, 0, 0.25, 1), charged: e(1, -17, 0, 1.5, 1), greatready: e(1, -9, 0, 2, 1),
   // News, each to be known without reading it (step 213). Horns are for an attack (warn) and for victory alone.
   good: e(1, -11, 0, 2, 1), note: e(1, -6, 0, 2, 1), warn: e(2, -2, 0, 5, 1), omen: e(1, 0, 0, 5, 1), herfall: e(1, 0, 0, 2, 1), herback: e(1, -2, 0, 2, 1), shehere: e(1, -2, 0, 5, 1),
   homesfull: e(1, -9, 0, 2, 1), bowl: e(1, -8, 0, 2, 1), fed: e(1, -6, 0, 2, 1), dusk: e(1, -4, 0, 5, 1), arms: e(1, -6, 0, 1, 1), craft: e(1, -3, 0, 1, 1), skycrack: e(2, -3, 0, 2, 1), hatch: e(1, -3, 0, 5, 1), won: e(1, 0, 0, 5, 1), lost: e(1, -2, 0, 5, 1),
