@@ -5,6 +5,8 @@ import type { World } from '../sim';
 import { HEAP_ID, HERD_ID, type Grove, type Heap } from '../sim/food';
 import type { Herd } from '../sim/herds';
 import { isGreat, SPELLS } from '../sim/spells';
+import { HEAD_RULES } from '../sim/heads';
+import { atSite, walkTo } from '../ui/markInfo';
 import { ALIVE, CALLER, DEAD, DOWN, DROWNED, isWarrior, KIN, ORDER_CAST, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, unitsFromCm, type Unit } from '../sim/units';
 import { crackingText } from '../ui/skyText';
 import { queueMaxOf } from '../sim/lodgeLine';
@@ -21,7 +23,7 @@ import { CURSOR_ATTACK, CURSOR_BOARD, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE, CU
 
 const NOBODY: ReadonlySet<number> = new Set();
 /** Step 144: hover orders that show the plain pointer. */
-const GOODS_ORDERS: ReadonlySet<string> = new Set(['Gather food', 'Hunt', 'Fetch']);
+const GOODS_ORDERS: ReadonlySet<string> = new Set(['Gather food', 'Hunt', 'Fetch', 'Pray', 'Be blessed']);
 
 /** Step 10b: an order button waiting for a click (Move, Chop; the warriors' Attack, Attack-move, Guard). */
 export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'patrol' | 'repair' | 'fire' | 'mark';
@@ -119,7 +121,7 @@ export class OrderInput {
     /** Step 16a: the vessel under a screen point (id, -1 none); your finished Dock or Balloon Hut under it (Kin make vessels there). */
     vesselAt: (_x: number, _y: number): number => 0,
     yardAt: (_x: number, _y: number): { id: number; type: number } | null => null,
-    /** Step 62: the Watcher Head under a screen point (its id), or -1 (Kin right-click it to pray there). */
+    /** Step 62: the Watcher Head under a screen point (its id), or -1 (step 217: anyone right-clicks it to pray there). */
     headAt: (_x: number, _y: number): number => -1,
     /** Step 64: whether a screen point is on the Hall of the First Ones (your Spiritcaller right-clicks it to pray there). */
     hallAt: (_x: number, _y: number): boolean => false,
@@ -696,10 +698,10 @@ export class OrderInput {
       const H = this.world.units.hall;
       if (H && H.used[PLAYER_VILLAGE]) this.no('Your tribe has already been blessed at the Hall of the First Ones');
       else {
-        this.world.issue({ kind: 'hallPray', id: her[0] });
+        this.toHall(her[0]);
         if (given(her)) return true;
       }
-    }
+    } else if (!want && !her.length && this.hooks.hallAt(x, y)) this.say('Only your Spiritcaller can be blessed at the Hall of the First Ones');
     // Step 65: the Sky Stone: the Kin go and hammer at it (it breaks open in the end).
     if (!want && this.hooks.skyAt(x, y)) {
       // Step 133: say what happens (the work takes minutes, and only Kin can do it).
@@ -711,20 +713,13 @@ export class OrderInput {
         if (given(hands)) return true;
       }
     }
-    // Step 62: a Watcher Head: the Kin kneel and pray there (it gives a spell charge); not while it sleeps.
-    if (!want && kinIds.length) {
-      const head = this.hooks.headAt(x, y);
-      if (head >= 0) {
-        const H = this.world.units.heads, h = H.list[head];
-        if (h && !H.awake(h)) this.no(`The Watcher Head sleeps (it wakes in ${Math.max(1, Math.ceil((h.sleepUntil - this.world.tick) / 600))} min)`);
-        else {
-          this.world.issue({ kind: 'worship', ids: kinIds, head, queue });
-          // Step 208: a great spell is not handed over whole.
-          const s = h ? H.showing(h) : -1;
-          if (s >= 0 && isGreat(s)) this.say(`This head gives a quarter of the mana for ${SPELLS[s].name}`);
-        }
-        if (given(kinIds)) return true;
-      }
+    // Step 62: a Watcher Head: they kneel and pray there (it gives a spell charge); not while it sleeps. Step 217
+    // (Elliott): anyone can, not only Kin.
+    const head = want ? -1 : this.hooks.headAt(x, y);
+    if (head >= 0) {
+      const all = ids.filter((id) => !aboard.includes(id));
+      this.toHead(head, all, queue);
+      if (given(all)) return true;
     }
     // Step 12a: your Spirit Circle: the Kin pray there.
     if (!want && kinIds.length && this.onCircle(x, y)) {
@@ -817,6 +812,60 @@ export class OrderInput {
     } else this.world.issue({ kind: 'moveUnits', ids: rest, target, queue });
     this.kin.markTarget(g);
     return true;
+  }
+
+  /** Step 217: people sent to pray at a Watcher Head: says why not when it sleeps, or when they cannot walk there. */
+  toHead(head: number, ids: readonly number[], queue: boolean): void {
+    const U = this.world.units, H = U.heads, h = H.list[head];
+    if (!h || !ids.length) return;
+    if (!H.awake(h)) return this.no(`The Watcher Head sleeps (it wakes in ${Math.max(1, Math.ceil((h.sleepUntil - this.world.tick) / 600))} min)`);
+    const land = queue ? null : walkTo(this.world, h.point);
+    const go = ids.filter((id) => { const u = U.byId(id); return !!u && (!land || land[u.point] === 1 || u.floatT > this.world.tick); });
+    if (!go.length) return this.no('There is no way to that Watcher Head on foot: go by canoe or balloon, or raise a path to it');
+    this.world.issue({ kind: 'worship', ids: go, head, queue });
+    // Step 208: a great spell is not handed over whole.
+    const s = H.showing(h), n = go.length;
+    this.say(`${n === 1 ? 'One goes' : `${n} go`} to pray for ${isGreat(s) ? 'a quarter of the mana for ' : ''}${SPELLS[s].name}${n < ids.length ? ` (${ids.length - n} cannot walk there)` : ''}`);
+  }
+
+  /** Step 217: your Spiritcaller sent to pray at the Hall: its rock is too steep to walk up, and that is said. */
+  private toHall(id: number): void {
+    const u = this.world.units.byId(id), H = this.world.units.hall;
+    if (!u || !H) return;
+    this.world.issue({ kind: 'hallPray', id });
+    if (walkTo(this.world, H.point)[u.point] !== 1 && u.floatT <= this.world.tick) this.say('The rock of the Hall is too steep to climb: get up there by balloon, Spirit Step or Rising Path');
+  }
+
+  /** Step 217: the rings under a clicked Watcher Head or the Hall: the nearest idle Kin sent there, everyone called back, your Spiritcaller sent. */
+  siteAct(site: string, id: string): void {
+    const U = this.world.units;
+    if (id === 'hall') {
+      const her = U.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE && !u.phantomT);
+      if (!her) this.no('Your Spiritcaller is not here now');
+      else if (her.vessel) this.no('Your Spiritcaller is aboard: land first');
+      else this.toHall(her.id);
+      return;
+    }
+    const h = U.heads.list[Number(site.slice(1))];
+    if (!h) return;
+    if (id === 'headback') {
+      const there = atSite(this.world, PLAYER_VILLAGE, HEAD_RULES.idBase + h.id), kin = there.filter((u) => u.type === KIN && !isWarrior(u)).map((u) => u.id), others = there.filter((u) => !kin.includes(u.id)).map((u) => u.id);
+      if (kin.length) this.world.issue({ kind: 'wander', ids: kin, on: true });
+      if (others.length) this.world.issue({ kind: 'stop', ids: others });
+      return;
+    }
+    const d = (u: Unit): number => (u.p[0] - h.p[0]) ** 2 + (u.p[1] - h.p[1]) ** 2 + (u.p[2] - h.p[2]) ** 2;
+    const idle = U.list.filter((u) => this.idleKin(u)), land = walkTo(this.world, h.point), can = idle.filter((u) => land[u.point] === 1);
+    if (!idle.length) return this.no('No idle Kin: choose anyone and right-click the Watcher Head');
+    this.toHead(h.id, (can.length ? can : idle).sort((a, b) => d(a) - d(b) || a.id - b.id).slice(0, id === 'head5' ? 5 : 1).map((u) => u.id), false);
+  }
+
+  /** Step 217: whether the selected people have business at an ancient site ('w' and a head's id, or 'hall'): the word beside the mouse. */
+  siteOrder(site: string): '' | 'Pray' | 'Be blessed' {
+    const U = this.world.units, able = this.movers().filter((id) => !U.byId(id)?.vessel);
+    if (site === 'hall') return U.hall && !U.hall.used[PLAYER_VILLAGE] && able.some((id) => U.byId(id)?.type === CALLER) ? 'Be blessed' : '';
+    const h = U.heads.list[Number(site.slice(1))];
+    return h && able.length && U.heads.awake(h) ? 'Pray' : '';
   }
 
   /** Step 152: your Spiritcaller, if she is under a screen point (within 30 px of her middle). */

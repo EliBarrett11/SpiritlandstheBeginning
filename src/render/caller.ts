@@ -13,7 +13,6 @@ import { applyLayers, applyLook, blendPose, halfToFloat, skeleton, type KinAnim,
 import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_ATTACK, type Unit } from '../sim/units';
-import { HALL_RULES } from '../sim/hall';
 import { SPHERE_UNITS } from '../sim/cube';
 import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_DRAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 import { WAR_BEATS } from './warFx';
@@ -871,8 +870,8 @@ export class CallerView implements Fighters {
       }
       c.stateT = Math.max(0, u.stateT - alpha);
       c.wading = u.wading && u.state === ALIVE;
-      // Step 64: kneeling in prayer at the Hall of the First Ones.
-      const hallPraying = u.state === ALIVE && u.order === ORDER_ACT && u.act === DO_PRAY && u.acting && u.actId === HALL_RULES.actId;
+      // Step 64: kneeling in prayer at the Hall of the First Ones (step 217: or at a Watcher Head).
+      const hallPraying = u.state === ALIVE && u.order === ORDER_ACT && u.act === DO_PRAY && u.acting;
       if (hallPraying && c.act?.name !== 'prayer' && this.clip.prayer) this.play(u.id, 'prayer');
       else if (!hallPraying && c.act?.name === 'prayer') { this.crossFrom(c); c.act = null; }
       c.seen = this.frameNo;

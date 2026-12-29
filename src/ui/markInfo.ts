@@ -8,11 +8,14 @@ import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, HUT, isKinMade, isLodge, isYard,
 import { BUILD, FOOD, HERD, WAR } from '../sim/economy';
 import { CARRY_FOOD, CARRY_WOOD, FED_HUNGRY, FED_WELL, type Grove, type Heap } from '../sim/food';
 import { Herds, type Herd } from '../sim/herds';
-import { MANA, Spells } from '../sim/spells';
-import { ALIVE, CALLER, DEAD, DROWNED, EVE_INSIDE, KIN, ORDER_CHOP, unitsFromCm, type Unit } from '../sim/units';
+import { HALL_RULES, isBlessed, type Hall } from '../sim/hall';
+import { HEAD_RULES, prayerNeed, prayerSeconds, type WatcherHead } from '../sim/heads';
+import { isGreat, MANA, Spells, SPELLS } from '../sim/spells';
+import { ALIVE, CALLER, DEAD, DO_PRAY, DROWNED, EVE_INSIDE, KIN, ORDER_ACT, ORDER_CHOP, unitsFromCm, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
-import { ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
+import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
 import { buildingInfo, unitInfo } from './inspect';
+import { spellGlyph } from './spellBar';
 import type { MarkAction, MarkSpec } from './marks';
 import { yardInfo } from './yardInfo';
 import { boarding } from '../input/vesselPick';
@@ -262,6 +265,74 @@ export function buildingMark(w: World, b: Building, dye: string): MarkSpec {
     if (out && !spec.tone) spec.tone = 'warn';
   } else if (b.type === WOODPILE) spec.ring = { icon: ICON_WOOD, v: String(w.woods.pile.get(b.id) ?? 0), part: 100, tint: 'wood' };
   return spec;
+}
+
+// ---------------------------------------------------------------- step 217: the ancient sites
+/** Everyone of a tribe's who prays at a Watcher Head or the Hall (its actId), or is on the way there. */
+export const atSite = (w: World, v: number, actId: number): Unit[] => w.units.list.filter((u) => u.village === v && u.state === ALIVE && u.order === ORDER_ACT && u.act === DO_PRAY && u.actId === actId);
+
+/** From where someone can walk to a point (by grid point, 1: they can). Kept until the land moves. */
+const walks = new WeakMap<World, Map<number, { land: number; at: number; seen: Uint8Array }>>();
+export function walkTo(w: World, point: number): Uint8Array {
+  let m = walks.get(w);
+  if (!m) walks.set(w, (m = new Map()));
+  const had = m.get(point);
+  if (had && had.land === w.terrain.version && w.tick - had.at < 100) return had.seen;
+  const seen = w.units.paths.reachFrom(point);
+  m.set(point, { land: w.terrain.version, at: w.tick, seen });
+  return seen;
+}
+
+/** A Watcher Head: the spell it offers, how far the prayer is, who prays, and what comes next. */
+export function headMark(w: World, v: number, h: WatcherHead, seen: boolean): MarkSpec {
+  const title = 'Watcher Head', H = w.units.heads, R = HEAD_RULES;
+  if (!seen) return { title, foot: 'Out of sight now. Right-click it with anyone chosen to pray there' };
+  if (!H.awake(h)) {
+    const secs = Math.max(0, Math.ceil((h.sleepUntil - w.tick) / 10));
+    return { title, sub: 'Asleep', ring: { icon: ICON_TIME, v: clock(secs), part: 100 - (secs * 1000) / R.sleepTicks, tint: 'gold' }, foot: 'It wakes with three new spells' };
+  }
+  const spell = H.showing(h), S = SPELLS[spell], need = prayerNeed(spell), got = Math.min(need, h.progress[v] ?? 0);
+  const there = atSite(w, v, R.idBase + h.id), n = there.filter((u) => u.acting).length, coming = there.length - n;
+  const rival = h.praying.some((k, t) => t !== v && k > 0), part = Math.floor((got * 100) / need);
+  const gives = isGreat(spell) ? `a quarter of the mana for ${S.name}` : `one charge of ${S.name}`;
+  let foot = `Right-click it with anyone chosen: prayer gives ${gives}`, tone: MarkSpec['tone'];
+  if (rival) {
+    foot = n ? 'Another tribe prays here too: it fills for nobody' : 'Another tribe is praying here';
+    tone = 'bad';
+  } else if (n) foot = `Gives ${gives}${n < R.capKin ? '. More people, sooner' : ''}`;
+  else if (coming) foot = `${some(coming, 'person is', 'people are')} on the way`;
+  return {
+    title, sub: S.name,
+    left: { icon: ICON_PRAY, v: n > R.capKin ? String(n) : `${n} of ${R.capKin}`, l: n > R.capKin ? `praying, ${R.capKin} count` : coming && n ? `praying, ${coming} coming` : 'praying' },
+    ring: { icon: glyphIcon(spellGlyph(S.name)), v: `${part}%`, part, tint: rival && n ? 'bad' : 'spirit' },
+    right: { icon: ICON_TIME, v: rival && n ? 'waits' : clock(prayerSeconds(need, got, n || R.refKin)), l: n ? 'left' : `with ${R.refKin} people` },
+    pips: { icon: ICON_MANA, on: R.perWake - h.done, of: R.perWake, l: `${R.perWake - h.done === 1 ? 'spell' : 'spells'} left` },
+    foot, tone,
+    actions: [
+      { id: 'head1', label: 'Send one', face: '+', tip: 'The nearest idle Kin goes to pray here' },
+      { id: 'head5', label: 'Five more', face: ICON_PRAY, tip: 'The five nearest idle Kin go to pray here' },
+      ...(there.length ? [{ id: 'headback', label: 'All back', face: ICON_STOP, tip: 'Everyone you sent here stops praying' }] : []),
+    ],
+  };
+}
+
+/** The Hall of the First Ones: what its blessing gives, and how the prayer goes. */
+export function hallMark(w: World, v: number, H: Hall, seen: boolean): MarkSpec {
+  const R = HALL_RULES, title = 'Hall of the First Ones';
+  const left = { icon: ICON_KIN, v: `+${R.speedPct - 100}%`, l: 'speed' }, right = { icon: ICON_EYE, v: `+${R.rangePct - 100}%`, l: 'spell reach' };
+  if (H.used[v]) {
+    const on = isBlessed(H, v, H.blessed[v]) && w.units.byId(H.blessed[v])?.state === ALIVE;
+    return { title, left, right, ring: { icon: ICON_PRAY, v: on ? 'blessed' : 'given', part: on ? 100 : 0, tint: 'gold' }, foot: on ? 'Your Spiritcaller is blessed until they fall' : 'Your tribe was blessed here. It is given once a match' };
+  }
+  const got = H.prayer[v] ?? 0, there = atSite(w, v, R.actId).length > 0, secs = Math.ceil((R.prayTicks - got) / 10);
+  const rival = seen && H.prayer.some((p, t) => t !== v && p > 0);
+  return {
+    title, sub: 'Blesses one Spiritcaller of each tribe', left, right,
+    ring: { icon: ICON_PRAY, v: clock(secs), part: (got * 100) / R.prayTicks, tint: 'gold' },
+    foot: got ? 'Your Spiritcaller prays: leaving starts it over' : there ? 'Your Spiritcaller is on the way' : rival ? 'Another Spiritcaller is praying here' : `Right-click it with your Spiritcaller. The blessed also take ${100 - R.hurtPct}% less harm`,
+    tone: !got && rival ? 'bad' : undefined,
+    actions: there ? [] : [{ id: 'hall', label: 'Send your Spiritcaller', face: ICON_PRAY, tip: 'Your Spiritcaller goes to the altar to pray' }],
+  };
 }
 
 /** Another tribe's building that the player has found; the clicked one also says what it is for. */
