@@ -45,6 +45,7 @@ import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighti
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { TorchPostView } from './render/torchPosts';
 import { CombatFx } from './render/combatFx';
+import { RazeFx } from './render/razeFx';
 import { DizzyFx } from './render/dizzyFx';
 import { TerritoryBorder } from './render/territoryBorder';
 import { CombatOverlay } from './ui/combatOverlay';
@@ -717,6 +718,11 @@ async function boot(): Promise<void> {
   budget.register('Attack pings', 0.1);
   const combatFx = new CombatFx(kin.fire, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(combatFx.mesh);
+  // Step 229: splinters, dust and falling pieces of buildings under attack (only what the player can see).
+  budget.register('Broken buildings', 0.2);
+  let placeSeen: (x: number, y: number, z: number) => boolean = () => true;
+  const razeFx = new RazeFx(kin.fire, huts, (x, y, z) => heightField.groundDir(x, y, z), (x, y, z) => placeSeen(x, y, z));
+  scene.add(razeFx.mesh);
   // Step 49 (Elliott): dizzy stars over the nearly dead.
   const dizzyFx = new DizzyFx();
   scene.add(dizzyFx.mesh);
@@ -1650,6 +1656,10 @@ async function boot(): Promise<void> {
       const d = new THREE.Vector3(at[0], at[1], at[2]).normalize();
       combatUi.ping(d.multiplyScalar(R + heightField.groundDir(d.x, d.y, d.z)), performance.now() / 1000);
     },
+    (at) => {
+      const d = new THREE.Vector3(at[0], at[1], at[2]).normalize();
+      return cam.rig.altitude < 160 && onScreen(d.multiplyScalar(R + heightField.groundDir(d.x, d.y, d.z)), cam.camera, 0.95);
+    },
   );
   // Step 197: the world's sounds follow the camera: its height, the land, water, weather, light and fires there.
   budget.register('Sound', 0.15);
@@ -1739,9 +1749,12 @@ async function boot(): Promise<void> {
   // Step 133: a spell shakes the screen only where the player can see it happen.
   shakeGate.felt = (at) => (onScreen(at, cam.camera) && (!fogMap || fogMap.at(at.x, at.y, at.z) > 0.9) ? 1 : 0);
   if (viewMode || unitView) alerts.el.style.display = 'none';
+  if (fogMap) placeSeen = (x, y, z) => fogMap.at(x, y, z) > 0.9;
   const playerTribe = PLAYER_VILLAGE % 4;
   let fogMinimapAt = -1e9;
   if (fogMap) minimap.fogAt = (x, y, z) => fogMap.at(x, y, z);
+  /** Step 229: a building of yours shows red on the map until it has been let be this long (ticks). */
+  const HIT_TICKS = 40;
   const mapDots = (): MapDot[] => {
     const out: MapDot[] = [];
     // Step 154: enemies your Shades have marked show wherever they are.
@@ -1754,7 +1767,7 @@ async function boot(): Promise<void> {
       // (Step 182: a Spirit Circle too is its village's.)
       const home = world.units.villageOfSite(b), t = home >= 0 ? home % 4 : -1;
       if (t !== playerTribe && !known(b.face, b.i, b.j)) continue;
-      out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building', mine: home === PLAYER_VILLAGE, type: b.type, done: b.progress >= PROGRESS_FULL, store: b.type === STOREHOUSE });
+      out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building', mine: home === PLAYER_VILLAGE, type: b.type, done: b.progress >= PROGRESS_FULL, store: b.type === STOREHOUSE, hit: home === PLAYER_VILLAGE && (b.fire > 0 || world.tick - (world.units.buildingHurt.get(b.id) ?? -1e9) < HIT_TICKS) });
     }
     for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) out.push({ p: o.p, tribe: -1, kind: 'food', type: MARK_FOOD });
     for (const h of world.units.food.heaps) if (!fogMap || world.vision.sees(playerTribe, h.point)) out.push({ p: h.p, tribe: -1, kind: 'goods', type: MARK_GOODS });
@@ -3658,6 +3671,8 @@ async function boot(): Promise<void> {
       combatFx.body = kin.fireBody;
       combatFx.update(world.units.balls, world.units.impacts, world.tick, alpha, cam.camera, unitDt);
       budget.report('Fight fire', combatFx.ms);
+      razeFx.update(world, cam.camera, unitDt);
+      budget.report('Broken buildings', razeFx.ms);
       dizzyFx.update(world.units.list, (u) => world.units.hpMax(u), (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out), cam.camera, now / 1000);
       budget.report('Dizzy stars', dizzyFx.ms);
       budget.measure('Territory border', () => territoryBorder.update(build.placing, world.units.graph, world.units.zone, PLAYER_VILLAGE, PLAYER_VILLAGE % 4, world.units.zoneKey, now / 1000));

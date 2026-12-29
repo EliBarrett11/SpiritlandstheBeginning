@@ -20,6 +20,8 @@ export interface MapDot {
   done?: boolean;
   store?: boolean;
   lost?: boolean;
+  /** Step 229: a building of yours under attack or on fire. */
+  hit?: boolean;
 }
 
 type Place = (p: readonly number[]) => { x: number; y: number; inside: boolean };
@@ -458,6 +460,19 @@ export class Minimap {
     };
     if (this.big) this.bigDots(dots, P, h);
     else this.smallDots(dots, P, h);
+    // Step 229: your buildings under attack pulse red until they are let be.
+    for (const d of dots) {
+      const q = d.hit ? P(d.p) : null;
+      if (!q?.inside) continue;
+      const beat = 0.5 + 0.5 * Math.sin(this.nowMs / 110), r = this.big ? 13 : 5.5;
+      g.fillStyle = `rgba(255,48,28,${(0.25 + 0.5 * beat).toFixed(2)})`;
+      g.strokeStyle = '#ff3a22';
+      g.lineWidth = this.big ? 2.5 : 1.6;
+      g.beginPath();
+      g.arc(q.x, q.y, r + beat * (this.big ? 5 : 3), 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
     // Step 17d: alert flashes: two rings closing in on the place, then fading. Step 102: longer, with a bright spot in
     // the middle that blinks, and one beyond the map's rim (the far side) as an arrow on the rim pointing the way.
     for (let k = this.pings.length - 1; k >= 0; k--) {

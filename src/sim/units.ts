@@ -10959,6 +10959,9 @@ export class Units {
   private readonly bRad = new Map<number, number>();
   /** Each building's last tick hit (the interface's under-attack ping). */
   readonly buildingHurt = new Map<number, number>();
+  /** Step 229: what struck buildings in the last second, for drawing only: no rule reads it. The tick, the building, where it
+   *  came from (null: from nowhere, as an earthquake), how much of the building's health it took (per 1000), and what it was. */
+  readonly struckB: { at: number; b: number; from: readonly number[] | null; cost: number; how: 'blow' | 'fire' | 'spell' | 'inside' }[] = [];
 
   /** Full health. */
   hpMax(u: Unit): number {
@@ -11464,12 +11467,14 @@ export class Units {
   }
 
   /** Damage to a building (in health points of its type). */
-  private hurtBuilding(b: Building, dmg: number): void {
+  private hurtBuilding(b: Building, dmg: number, from: readonly number[] | null = null, how: 'blow' | 'fire' | 'spell' = 'spell'): void {
     const hp = COMBAT.buildingHp[b.type] ?? 0;
     if (!hp || dmg <= 0) return;
     if (b.village >= 0 && this.spells.zones.length && this.spells.inZone(SPELL_HAVEN, b.village, this.info(b).c)) dmg = Math.max(1, Math.trunc((dmg * LAND.haven.keepPct) / 100));
-    this.buildings.apply({ kind: 'hurt', id: b.id, amount: Math.max(1, Math.trunc((dmg * HEALTH_FULL + hp - 1) / hp)) });
+    const cost = Math.max(1, Math.trunc((dmg * HEALTH_FULL + hp - 1) / hp));
+    this.buildings.apply({ kind: 'hurt', id: b.id, amount: cost });
     this.buildingHurt.set(b.id, this.tickNo);
+    this.struckB.push({ at: this.tickNo, b: b.id, from: from && [from[0], from[1], from[2]], cost, how });
   }
 
   private stopChant(s: Unit): void {
@@ -11959,9 +11964,10 @@ export class Units {
       // Step 205: fireballs do nothing to a home with people in it (its guards know it was hit): it is stormed first.
       if (this.capOf(b) && this.list.some((w) => w.state === ALIVE && this.homeInside(w) === b.id)) {
         this.buildingHurt.set(b.id, T);
+        this.struckB.push({ at: T, b: b.id, from: ball.from, cost: 0, how: 'fire' });
         continue;
       }
-      this.hurtBuilding(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuildingPct * ball.pct) / 10000));
+      this.hurtBuilding(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuildingPct * ball.pct) / 10000), ball.from, 'fire');
       // Step 136: fireballs wear it down first; it only catches fire once badly damaged.
       if (isKinBuilt(b.type) && b.health * 100 <= HEALTH_FULL * COMBAT.ballBurnPct) this.buildings.apply({ kind: 'burn', id: b.id });
     }
@@ -12200,6 +12206,7 @@ export class Units {
   private landBlows(): void {
     const T = this.tickNo;
     while (this.struck.length && this.struck[0].at < T - 10) this.struck.shift();
+    while (this.struckB.length && this.struckB[0].at < T - 10) this.struckB.shift();
     let w = 0;
     for (const h of this.blows) {
       if (h.at > T) {
@@ -12221,7 +12228,7 @@ export class Units {
         }
       } else {
         const b = this.building(h.b);
-        if (this.hittable(b)) this.hurtBuilding(b, Math.max(1, Math.trunc((h.dmg * COMBAT.meleeBuildingPct) / 100)));
+        if (this.hittable(b)) this.hurtBuilding(b, Math.max(1, Math.trunc((h.dmg * COMBAT.meleeBuildingPct) / 100)), a.p, 'blow');
       }
     }
     this.blows.length = w;
@@ -12617,6 +12624,7 @@ export class Units {
       if (T < S.next) continue;
       S.next = T + H.stormTicks;
       this.buildingHurt.set(id, T);
+      this.struckB.push({ at: T, b: id, from: null, cost: 0, how: 'inside' });
       this.driveOut(folk[0], b, u);
     }
   }

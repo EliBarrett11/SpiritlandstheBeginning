@@ -4,7 +4,7 @@
  * what was there already.
  */
 import type { World } from '../sim';
-import { BALLOON_HUT, DESTROYED, PROGRESS_FULL, type Building } from '../sim/buildings';
+import { BALLOON_HUT, DESTROYED, HEALTH_FULL, PROGRESS_FULL, type Building } from '../sim/buildings';
 import { pointIndex } from '../sim/cube';
 import { ECONOMY } from '../sim/economy';
 import { SPELLS, SPELL_BIND, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_DRAKE, SPELL_EMBERS, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_SPEAR, SPELL_STEP, SPELL_SUN, SPELL_SWARM, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELL_WIND } from '../sim/spells';
@@ -37,12 +37,14 @@ export const SPELL_WORDS: Readonly<Record<number, Word>> = {
 const AGAIN = { earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
 /** Step 215: the same for what people, herds and vessels go on doing (ticks). */
 const EVERY = { pluck: 24, make: 17, paddle: 11, burner: 75, chant: 46, spar: 23, prayer: 50, dance: 32, camp: 95, hooves: 32 } as const;
+/** Step 229: how often one about to fall creaks (ticks). */
+const CREAK = 21;
 /** One stroke of the hammer or the levelling jump, ticks. */
 const HAMMER = 13, JUMP = 8;
 
 interface WasUnit { state: number; cast: number; spell: number; at: P; conv: number; lighting: number; log: number; basket: number; vessel: number; hid: boolean; role: number }
 interface WasVessel { speed: number; gone: number; grounded: boolean; crew: boolean; fresh: boolean }
-interface WasBuilding { done: boolean; gone: boolean; fire: boolean; hot: boolean }
+interface WasBuilding { done: boolean; gone: boolean; fire: boolean; hot: boolean; worn: number }
 
 /** Step 213: every other blow at a Shieldbearer from the front is met by the shield. */
 function onShield(a: Unit | undefined, t: Unit, h: { at: number; shove: boolean }): boolean {
@@ -221,16 +223,19 @@ export class Happenings {
   private places(T: number, since: number, tell: (what: EffectName, at: P, sees?: boolean) => void): void {
     const w = this.world, W = w.units.woods;
     for (const b of w.buildings.list) {
-      const now = { done: b.progress >= PROGRESS_FULL, gone: b.state === DESTROYED, fire: b.fire > 150, hot: b.fire > 0 }, p = this.buildings.get(b.id);
+      const now = { done: b.progress >= PROGRESS_FULL, gone: b.state === DESTROYED, fire: b.fire > 150, hot: b.fire > 0, worn: Math.floor((HEALTH_FULL - (b.health ?? HEALTH_FULL)) / 250) }, p = this.buildings.get(b.id);
       if (p) {
         if (now.gone && !p.gone) tell('collapse', this.spot(b));
         else if (now.done && !p.done && !now.gone && !this.news(b)) tell(b.size > 0 ? 'grown' : 'raised', this.spot(b));
+        // Step 229: each stage of damage is heard to give way; one about to fall creaks while it is struck.
+        else if (!now.gone && now.worn > p.worn) tell('giveway', this.spot(b));
+        if (!now.gone && now.worn >= 3 && T - (w.units.buildingHurt.get(b.id) ?? -1e9) < 40 && (T + b.id * 13) % CREAK < Math.min(CREAK, T - since)) tell('creak', this.spot(b));
         if (now.fire && !p.fire && !now.gone) tell('alight', this.spot(b));
         if (p.hot && !now.hot && !now.gone) tell('doused', this.spot(b));
         // (It burns on, each at its own time.)
         if (now.fire && p.fire && !now.gone && (T + b.id * 17) % AGAIN.burning < Math.min(AGAIN.burning, T - since)) tell('burning', this.spot(b));
       }
-      if (!p || p.done !== now.done || p.gone !== now.gone || p.fire !== now.fire || p.hot !== now.hot) this.buildings.set(b.id, now);
+      if (!p || p.done !== now.done || p.gone !== now.gone || p.fire !== now.fire || p.hot !== now.hot || p.worn !== now.worn) this.buildings.set(b.id, now);
     }
     for (const [id, hit] of w.units.buildingHurt) {
       if (hit < since || this.hewn.get(id) === hit) continue;
