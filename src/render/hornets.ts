@@ -54,7 +54,7 @@ export class Hornets {
   private readonly knots: THREE.Mesh;
 
   constructor() {
-    const shape = hornetGeometry(), small = hornetFar(), n = this.per * 2, h = Math.ceil(n / ROW), data = new Float32Array(ROW * h * 4);
+    const shape = hornetGeometry(6), small = hornetFar(), n = this.per * 2, h = Math.ceil(n / ROW), data = new Float32Array(ROW * h * 4);
     data.set(hornetPoints(hornetGeometry(14), this.per));
     this.points = new THREE.DataTexture(data, ROW, h, THREE.RGBAFormat, THREE.FloatType);
     this.points.needsUpdate = true;

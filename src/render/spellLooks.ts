@@ -534,7 +534,7 @@ export const SWARM_LOOK: LookValues = {
   hornets: 4200, // in one swarm, from the comb to the end
   size: 0.17, // m
   least: 0.0036, // m per metre of distance, the smallest one is drawn
-  closeM: 75, // m, nearer than this they are drawn in full
+  closeM: 48, // m, nearer than this they are drawn in full
   dart: 0.22, // m, how far each darts about
   sting: 1.5, // the light in their stings
   flash: 0.42, // the gold flash as a stream turns
