@@ -38,9 +38,15 @@ Elliott: "bring them up to the same quality as the other unit updates we did. Th
 
 **Pictures:** `docs/shots/step-210/`.
 
-**Tests:** TESTS_HERE
+**Tests:** full `npm test` with steps 209 and 211 joined: 1,332 passed, 2 failed at first. `wood.test.ts` missed its time limit while everything ran at once and passes alone; `tribe108.test.ts` held the old line for outlines and now also checks that Wanderers are of no tribe. The three timing files (`tick10a`, `tick10b`, `tick12a`) ran after them on their own: TICK_HERE New: `test/nomads.test.ts`. On maps 1 to 8 all 64 camps have their fire and all their pieces.
 
-TIME_HERE
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 25 | 10 | 10 | 35 | about 90 |
+
+Slowest: looking at the camps in the game (a minute to load each time).
 
 ---
 
