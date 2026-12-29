@@ -1,4 +1,4 @@
-/** Step 229 (Elliott 2026-12-29): buildings fall faster to weapons, and show it: they jolt away from each blow, sag, lean and come down. */
+/** Step 233 (Elliott 2026-12-29): buildings fall faster to weapons, and show it: they jolt away from each blow, sag, lean and come down. */
 import { describe, expect, it } from 'vitest';
 import { atRest, bend, CRASH_S, FALLS, newRaze, RAZE_MOST, stepRaze, strike, type Raze } from '../src/render/razing';
 import { jolted } from '../src/render/razeFx';
@@ -31,7 +31,7 @@ function raze(type: number, role: number, n = 10, each?: (w: World, b: Building)
   return { w, b, s: (w.tick - first) / 10 };
 }
 
-describe('step 229: how strong buildings are', () => {
+describe('step 233: how strong buildings are', () => {
   it('ten Shieldbearers fell an empty home in about 10 s; a tower, a lodge and the Spirit Circle take longer, in that order', () => {
     const [home, tower, lodge, circle] = [HUT, TOWER, LODGE_SHIELD, CIRCLE].map((t) => raze(t, ROLE_SHIELD).s);
     expect(home).toBeGreaterThan(8);
@@ -70,7 +70,7 @@ describe('step 229: how strong buildings are', () => {
   }, 60000);
 });
 
-describe('step 229: how they move', () => {
+describe('step 233: how they move', () => {
   const run = (r: Raze, s: number, damage: number, ruin = -1, each?: () => void): void => {
     for (let t = 0; t < s; t += 1 / 60) { stepRaze(r, 1 / 60, damage, ruin < 0 ? -1 : ruin + t, FALLS.home); each?.(); }
   };

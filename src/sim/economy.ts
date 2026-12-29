@@ -668,7 +668,7 @@ export const COMBAT = {
   /** Buildings' health by type (Hut, Campfire, Spirit Circle, woodpile (never hurt), four lodges, Watch Tower (step 16b: 900,
    *  so an outpost can be taken down),
    *  step 16a: Dock, Balloon Hut); melee does
-   *  meleeBuildingPct per cent of its damage to them (step 229: was 25; Elliott: 10 Shieldbearers fell an empty home in
+   *  meleeBuildingPct per cent of its damage to them (step 233: was 25; Elliott: 10 Shieldbearers fell an empty home in
    *  about 10 s). */
   buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000, 900, 800, 700, 800] as readonly number[],
   meleeBuildingPct: 80,

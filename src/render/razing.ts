@@ -1,5 +1,5 @@
 /**
- * Step 229 (Elliott: "clarity over when buildings are being attacked"; no health bars, so the building tells it): how a
+ * Step 233 (Elliott: "clarity over when buildings are being attacked"; no health bars, so the building tells it): how a
  * building moves under blows. Pure numbers (tested); buildings.ts draws them, razeFx.ts adds what flies off.
  *
  * A building stands on its foot and moves above it: `lean` is how far its parts shift per metre of height (across and
@@ -15,7 +15,7 @@ export const RAZE_RATE = 19;
 const RAZE_DAMP = 0.17;
 export const RAZE_MOST = 0.1;
 /** The lean of one that is about to fall. */
-const TIRED = 0.085;
+const TIRED = 0.2;
 /** Its fall: it sways back until SWAY_S, comes down until CRASH_S (seconds after the rules have it destroyed). */
 export const SWAY_S = 0.45;
 export const CRASH_S = 1.55;
@@ -72,7 +72,7 @@ export function strike(r: Raze, dx: number, dz: number, hard: number): void {
 }
 
 /** Whether nothing about it needs working out. */
-export const atRest = (r: Raze, damage: number, ruinS: number): boolean => ruinS < 0 && r.crush === 0 && damage < 2 && r.damage === damage && r.x === 0 && r.z === 0 && r.vx === 0 && r.vz === 0;
+export const atRest = (r: Raze, damage: number, ruinS: number): boolean => ruinS < 0 && r.crush === 0 && damage < 1.6 && r.damage === damage && r.x === 0 && r.z === 0 && r.vx === 0 && r.vz === 0;
 
 export function stepRaze(r: Raze, dt: number, damage: number, ruinS: number, shape: FallShape): void {
   if (atRest(r, damage, ruinS)) { r.leanX = r.leanZ = 0; return; }
@@ -88,7 +88,7 @@ export function stepRaze(r: Raze, dt: number, damage: number, ruinS: number, sha
   if (Math.hypot(r.x, r.z) < 2e-4 && Math.hypot(r.vx, r.vz) < 4e-3) r.x = r.z = r.vx = r.vz = 0;
   const w = Math.hypot(r.wx, r.wz) || 1, wx = r.wx / w, wz = r.wz / w;
   // From the second stage on it gives way, and in the third it creaks slowly to and fro.
-  const tired = Math.min(1, Math.max(0, r.damage - 2)) ** 2 * TIRED * (1 + 0.16 * Math.sin(r.t * 2.1));
+  const tired = Math.min(1, Math.max(0, r.damage - 1.6) / 2.2) ** 1.5 * TIRED * (1 + 0.16 * Math.sin(r.t * 2.1));
   let over = tired;
   r.crush = 0;
   if (ruinS >= 0) {

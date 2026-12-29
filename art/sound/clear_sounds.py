@@ -492,7 +492,7 @@ def sounds(m):
         return far(add((crumble(r, 0.5, 60, 200, 900, 0), 0, 0.8), (push(46, 0.06, 0.5, 2), 0.4, 2), (push(62, 0.05, 0.5, 2), 0.55, 1.3), (band(pink(r, len(t)), 60, 1400) * np.exp(-t / 0.5), 0.4, 0.9), (crumble(r, 2.4, 55, 200, 1500), 0.4, 1.2),
                        *((thock(r, 140, 1800, 0.05), 0.4 + a, r.uniform(0.4, 1)) for a in np.cumsum(r.uniform(0.05, 0.22, 8)))), r, 1.4, 2500, 0.3)
 
-    # ---- step 229: buildings under attack
+    # ---- step 233: buildings under attack
 
     def giveway(r, i):
         # Poles crack through, and a piece of the roof slides off and lands.

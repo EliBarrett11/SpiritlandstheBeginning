@@ -1,5 +1,5 @@
 /**
- * Step 229: what flies off a building under attack: splinters and dust at every blow, bits of roof and frame as it gives
+ * Step 233: what flies off a building under attack: splinters and dust at every blow, bits of roof and frame as it gives
  * way, and the cloud and the broken poles of its fall. The building's own movement is razing.ts and buildings.ts.
  *
  * The pieces are one instanced draw (poles, splinters, tufts of thatch: long thin boxes), worked out here only while they
@@ -18,7 +18,7 @@ const PIECES = 320;
 const BLOWS = 14;
 const FAR_M = 170;
 const DUST0 = new THREE.Color(0.4, 0.34, 0.26), DUST1 = new THREE.Color(0.55, 0.49, 0.41);
-const WOOD = new THREE.Color(0.33, 0.22, 0.13), PALE = new THREE.Color(0.62, 0.47, 0.28), STRAW = new THREE.Color(0.5, 0.4, 0.2), STONE = new THREE.Color(0.34, 0.32, 0.29), CHAR = new THREE.Color(0.06, 0.05, 0.045);
+const WOOD = new THREE.Color(0.13, 0.08, 0.045), PALE = new THREE.Color(0.32, 0.22, 0.12), STRAW = new THREE.Color(0.24, 0.18, 0.08), STONE = new THREE.Color(0.2, 0.19, 0.17), CHAR = new THREE.Color(0.06, 0.05, 0.045);
 
 /** The lean a blow gives a building that costs it `cost` of 1000 health: a light one is seen, a heavy one shakes it. */
 export const jolted = (how: 'blow' | 'fire' | 'spell' | 'inside', cost: number): number => (how === 'inside' ? 0.028 : Math.min(0.08, (how === 'fire' ? 0.034 : 0.022) + cost * 0.0006));

@@ -721,7 +721,7 @@ async function boot(): Promise<void> {
   budget.register('Attack pings', 0.1);
   const combatFx = new CombatFx(kin.fire, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(combatFx.mesh);
-  // Step 229: splinters, dust and falling pieces of buildings under attack (only what the player can see).
+  // Step 233: splinters, dust and falling pieces of buildings under attack (only what the player can see).
   budget.register('Broken buildings', 0.2);
   let placeSeen: (x: number, y: number, z: number) => boolean = () => true;
   const razeFx = new RazeFx(kin.fire, huts, (x, y, z) => heightField.groundDir(x, y, z), (x, y, z) => placeSeen(x, y, z));
@@ -1813,7 +1813,7 @@ async function boot(): Promise<void> {
   const playerTribe = PLAYER_VILLAGE % 4;
   let fogMinimapAt = -1e9;
   if (fogMap) minimap.fogAt = (x, y, z) => fogMap.at(x, y, z);
-  /** Step 229: a building of yours shows red on the map until it has been let be this long (ticks). */
+  /** Step 233: a building of yours shows red on the map until it has been let be this long (ticks). */
   const HIT_TICKS = 40;
   const mapDots = (): MapDot[] => {
     const out: MapDot[] = [];

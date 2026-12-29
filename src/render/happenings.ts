@@ -37,7 +37,7 @@ export const SPELL_WORDS: Readonly<Record<number, Word>> = {
 const AGAIN = { earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
 /** Step 215: the same for what people, herds and vessels go on doing (ticks). */
 const EVERY = { pluck: 24, make: 17, paddle: 11, burner: 75, chant: 46, spar: 23, prayer: 50, dance: 32, camp: 95, hooves: 32 } as const;
-/** Step 229: how often one about to fall creaks (ticks). */
+/** Step 233: how often one about to fall creaks (ticks). */
 const CREAK = 21;
 /** One stroke of the hammer or the levelling jump, ticks. */
 const HAMMER = 13, JUMP = 8;
@@ -230,7 +230,7 @@ export class Happenings {
       if (p) {
         if (now.gone && !p.gone) tell('collapse', this.spot(b));
         else if (now.done && !p.done && !now.gone && !this.news(b)) tell(b.size > 0 ? 'grown' : 'raised', this.spot(b));
-        // Step 229: each stage of damage is heard to give way; one about to fall creaks while it is struck.
+        // Step 233: each stage of damage is heard to give way; one about to fall creaks while it is struck.
         else if (!now.gone && now.worn > p.worn) tell('giveway', this.spot(b));
         if (!now.gone && now.worn >= 3 && T - (w.units.buildingHurt.get(b.id) ?? -1e9) < 40 && (T + b.id * 13) % CREAK < Math.min(CREAK, T - since)) tell('creak', this.spot(b));
         if (now.fire && !p.fire && !now.gone) tell('alight', this.spot(b));

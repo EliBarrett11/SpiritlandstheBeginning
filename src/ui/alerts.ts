@@ -1,6 +1,6 @@
 /**
  * Step 17d: the alert feed. A short column of notes beside the left panel for what a player must not miss:
- *  - your people or a building under attack (one note a place every 10 s; places within 30 m count as one; step 229:
+ *  - your people or a building under attack (one note a place every 10 s; places within 30 m count as one; step 233:
  *    people and buildings each by themselves, and a building off the screen is told by a drum);
  *  - a building of yours finished; warriors ready from a lodge;
  *  - step 133: an enemy's big spell as it is cast (a large warning when it falls near you); the Sky Stone cracking and its
@@ -100,7 +100,7 @@ export class AlertFeed {
     /** Step 133: whether the player sees a place now, and an arrow on the screen's edge towards one. */
     private readonly seesAt: (p: readonly number[]) => boolean = () => true,
     private readonly point: (at: V3) => void = () => {},
-    /** Step 229: whether the player is looking at a place now, near enough to see what happens there. */
+    /** Step 233: whether the player is looking at a place now, near enough to see what happens there. */
     private readonly looksAt: (at: V3) => boolean = () => false,
   ) {
     this.warnEl.className = 'spell-warning';

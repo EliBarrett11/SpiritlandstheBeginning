@@ -20,7 +20,7 @@ export interface MapDot {
   done?: boolean;
   store?: boolean;
   lost?: boolean;
-  /** Step 229: a building of yours under attack or on fire. */
+  /** Step 233: a building of yours under attack or on fire. */
   hit?: boolean;
 }
 
@@ -460,7 +460,7 @@ export class Minimap {
     };
     if (this.big) this.bigDots(dots, P, h);
     else this.smallDots(dots, P, h);
-    // Step 229: your buildings under attack pulse red until they are let be.
+    // Step 233: your buildings under attack pulse red until they are let be.
     for (const d of dots) {
       const q = d.hit ? P(d.p) : null;
       if (!q?.inside) continue;

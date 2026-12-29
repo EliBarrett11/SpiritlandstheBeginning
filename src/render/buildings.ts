@@ -98,7 +98,7 @@ interface Shown extends HutTarget {
   up: THREE.Vector3;
   z: THREE.Vector3;
   seed: number;
-  /** Step 229: how it moves under blows and comes down. */
+  /** Step 233: how it moves under blows and comes down. */
   raze: Raze;
 }
 
@@ -147,7 +147,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const X: N = iX.xyz, Y: N = iY.xyz;
   const Z: N = cross(X, Y);
   const toW = (v: N): N => X.mul(v.x).add(Y.mul(v.y)).add(Z.mul(v.z));
-  // Step 229: 1000 on top of the ruin's seconds: beaten down, not burnt (it lies broken, not charred).
+  // Step 233: 1000 on top of the ruin's seconds: beaten down, not burnt (it lies broken, not charred).
   const beatenV = step(500, iS.w);
   const p = iS.x, ruin = iS.w.sub(beatenV.mul(1000));
   const down = iY.w;
@@ -164,13 +164,13 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const ease = bk.mul(bk).mul(bk).mul(2.70158).add(bk.mul(bk).mul(1.70158)).add(1);
   const pivot: N = kB.xyz;
   const lp0: N = pivot.add(pos.sub(pivot).mul(ease));
-  // Destroyed: it comes down in a heap (step 229, razing.ts), then sinks away over about a minute (not the ash).
+  // Destroyed: it comes down in a heap (step 233, razing.ts), then sinks away over about a minute (not the ash).
   const ruined = step(0, ruin);
   // Damaged: the higher, the more it sags out of shape, in soft waves, so that nothing comes loose from its neighbour.
   const hurt = smoothstep(0.6, 3.4, iS.y).mul(float(1).sub(iW.z));
   const sag = valueNoise3(lp0.mul(0.55).add(dot(iO.xyz, vec3(0.37, 0.21, 0.13)))).sub(0.5);
   const up1 = clamp(lp0.y.sub(0.9), 0, 5);
-  const yS = lp0.y.sub(up1.mul(hurt).mul(sag.add(0.5)).mul(0.26));
+  const yS = lp0.y.sub(up1.mul(hurt).mul(smoothstep(0.35, 0.75, sag.add(0.5))).mul(0.42));
   const sinkAway = smoothstep(10, 62, ruin).mul(ruined).mul(float(1).sub(isKind(kind, KIND.ash))).mul(2.6);
   // Plan stretched to the plot, and bent down with the planet's curve (the plot is level on the sphere).
   const kq = floor(iT.w.div(10));
@@ -178,9 +178,9 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   // Step 50: a big lodge grows taller above its door (the door stays one person tall).
   const kY = kq.div(100).add(1);
   const yT = mix(yS, float(LODGE_DOOR_TOP).add(yS.sub(LODGE_DOOR_TOP).mul(kY)), step(float(LODGE_DOOR_TOP), yS));
-  const crook = up1.mul(hurt).mul(sag).mul(0.3);
+  const crook = up1.mul(hurt).mul(sag).mul(0.42);
   const px0 = lp0.x.add(crook).mul(sx), pz0 = lp0.z.sub(crook).mul(sz);
-  // Step 229: it leans and is crushed above its foot (razing.ts, bend). In the heap some parts stick up and lie askew: by
+  // Step 233: it leans and is crushed above its foot (razing.ts, bend). In the heap some parts stick up and lie askew: by
   // where each part grows from, so a part keeps together.
   const own = valueNoise3(pivot.mul(1.9).add(3.7));
   const above = max(yT.sub(FOOT_M), 0);
@@ -215,7 +215,8 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const vC = varying(kC);
   const vNo = varying(vec4(normalize(toW(nrm)), iT.z));
   const vTa = varying(vec4(normalize(toW(tan)), iT.y));
-  const vS = varying(iS);
+  // (Step 233: what is hung on last, banners and signs, and what has no cover, stones and fires, isn't torn open.)
+  const vS = varying(vec4(iS.x, iS.y.mul(step(kA.z, float(1.001))).mul(float(1).sub(iW.w)), iS.z, iS.w));
   const vLocal = vL.xyz, vB = vL.w, vUv = vU.xy, vTribe = vU.z, vSeed = vU.w;
   const vA = vK;
   const vUpDotSun = vK.w;
@@ -397,6 +398,17 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const Bn: N = cross(Nn, Tn);
   const strength = mix(mix(float(1), float(0.5), max(cloth, isKind(fragKind, KIND.dark))), float(0), artK);
   const nW: N = normalize(Tn.mul(nt.x.mul(strength)).add(Bn.mul(nt.y.mul(strength))).add(Nn));
+  // Step 233: from the second stage on the cover is torn open: the thatch courses are gone there, and the shell, hides and
+  // walls behind show the dark inside with the poles of the frame across it. Few and big, with a ragged, pale broken lip.
+  const torn = smoothstep(0.75, 3.1, fdmg);
+  const rent = valueNoise3(vLocal.mul(0.95).add(vSeed.mul(9.7))).mul(0.78).add(valueNoise3(vLocal.mul(4.2).add(vSeed)).mul(0.22));
+  const covers = max(max(max(thatchyF(fragKind), paintedK), artK), isWall.mul(step(0.35, vLocal.y)));
+  const gone = torn.mul(0.48).sub(rent).add(step(0.8, fdmg).mul(0.02));
+  const open = step(0, gone).mul(covers);
+  const poles = smoothstep(0.2, 0.1, abs(fract(atan(vLocal.z, vLocal.x).mul(3.4)).sub(0.5)));
+  const inside = mix(vec3(0.012, 0.009, 0.007), vec3(0.17, 0.11, 0.065), poles);
+  col = mix(col, inside, open);
+  col = mix(col, vec3(0.36, 0.27, 0.15), smoothstep(-0.028, -0.004, gone).mul(float(1).sub(step(0, gone))).mul(covers).mul(torn).mul(0.75));
   // Step 101: roofs and walls darken and shine in the rain.
   mat.colorNode = Fn(() => dusted(wetColour(col), dot(nW, normalize(tsl.positionWorld))))();
   mat.emissiveNode = emissive;
@@ -404,10 +416,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   mat.normalNode = transformNormalToView(nW);
   mat.opacityNode = alpha;
   // (Thrown away here, not through alpha: alpha to coverage would make the kept pixels of a cut-out half clear.)
-  // Step 229: from the second stage on, holes go right through: thatch, hides and walls torn open to the frame.
-  const torn = fdmg.min(3.2).sub(1.35).max(0);
-  const open = max(max(step(scorchN, torn.mul(0.165)).mul(max(thatchyF(fragKind), paintedK)), step(patch, torn.mul(0.13)).mul(isWall).mul(step(0.35, vLocal.y))), 0);
-  mat.maskNode = keep.greaterThan(0.5).and(open.lessThan(0.5));
+  mat.maskNode = keep.greaterThan(0.5).and(open.mul(isCard).lessThan(0.5));
   if (draw === 'decal') {
     mat.transparent = true;
     mat.depthWrite = false;
@@ -624,7 +633,7 @@ export class BuildingView {
         s.shownSize = t.size;
         s.shownP = 0;
       }
-      // (Step 229: burning as it comes down, it lies charred; a vessel falls apart as it always did.)
+      // (Step 233: burning as it comes down, it lies charred; a vessel falls apart as it always did.)
       if (t.ruinS < 0 || t.moving) s.raze.burnt = t.fire > 0.15 || !!t.moving;
       Object.assign(s, t, { origin: s.origin, x: s.x, up: s.up, z: s.z });
     }
@@ -646,7 +655,7 @@ export class BuildingView {
   /** Step 32: Earthshakes under way (where, reach m, strength 0..1): buildings in them rock and jolt (drawn only). */
   quakes: { at: THREE.Vector3; r: number; k: number }[] = [];
   /**
-   * Step 229: something struck a building: it jolts away from there (from: in the world; null: from nowhere). hard: the lean
+   * Step 233: something struck a building: it jolts away from there (from: in the world; null: from nowhere). hard: the lean
    * it swings to, m per m of height. Tells where on its wall it was struck (out: world, `up` m high), or null if it isn't there.
    */
   jolt(key: number, from: THREE.Vector3 | null, hard: number, up: number, out: THREE.Vector3): THREE.Vector3 | null {
@@ -665,7 +674,7 @@ export class BuildingView {
     return s.type === 8 ? 1.5 : s.type === 2 ? 3.6 : isLodgeT(s.type) ? (s.type === 7 ? 2.6 : 4.4) : s.type === 1 ? 1 : (s.type ?? 0) === 0 && s.size === 0 ? 2.4 : 3.2;
   }
 
-  /** Step 229: what gave way since it was last asked (razeFx.ts): a stage of damage reached, a fall begun, or the crash. */
+  /** Step 233: what gave way since it was last asked (razeFx.ts): a stage of damage reached, a fall begun, or the crash. */
   readonly broke: { what: 'stage' | 'sway' | 'crash'; stage: number; at: THREE.Vector3; up: THREE.Vector3; x: THREE.Vector3; z: THREE.Vector3; key: number; r: number; tall: number; type: number; lean: { x: number; z: number }; burnt: boolean }[] = [];
   private tell(s: Shown, what: 'stage' | 'sway' | 'crash'): void {
     if (this.broke.length > 40) this.broke.shift();
@@ -806,7 +815,7 @@ export class BuildingView {
     // Step 50: iT.w packs the plan stretch across (under 10) and the lodge's height stretch over its door, in hundredths
     // above 1, times 10.
     A[o + 19] = s.scale[0] + 10 * Math.round(((s.scale[2] ?? 1) - 1) * 100);
-    A[o + 20] = s.raze.leanX; A[o + 21] = s.raze.leanZ; A[o + 22] = s.raze.crush; A[o + 23] = 0;
+    A[o + 20] = s.raze.leanX; A[o + 21] = s.raze.leanZ; A[o + 22] = s.raze.crush; A[o + 23] = s.type === 1 || s.type === 2 ? 1 : 0;
     b.n++;
   }
 
@@ -1022,7 +1031,7 @@ class HutFx {
     const FA = this.flames.a.array as Float32Array, FB = this.flames.b.array as Float32Array;
     const local = new THREE.Vector3();
     const toWorld = (s: Shown, p: readonly number[], out: THREE.Vector3): THREE.Vector3 => {
-      // (Step 229: they go with the building as it leans and falls.)
+      // (Step 233: they go with the building as it leans and falls.)
       const q = this.q;
       q.x = p[0] * s.scale[0]; q.y = stretchY(p[1], s.scale[2]); q.z = p[2] * s.scale[1];
       bend(q, s.raze);

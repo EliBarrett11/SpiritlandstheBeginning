@@ -11052,7 +11052,7 @@ export class Units {
   private readonly bRad = new Map<number, number>();
   /** Each building's last tick hit (the interface's under-attack ping). */
   readonly buildingHurt = new Map<number, number>();
-  /** Step 229: what struck buildings in the last second, for drawing only: no rule reads it. The tick, the building, where it
+  /** Step 233: what struck buildings in the last second, for drawing only: no rule reads it. The tick, the building, where it
    *  came from (null: from nowhere, as an earthquake), how much of the building's health it took (per 1000), and what it was. */
   readonly struckB: { at: number; b: number; from: readonly number[] | null; cost: number; how: 'blow' | 'fire' | 'spell' | 'inside' }[] = [];
 
