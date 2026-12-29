@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EASE, FOOD } from '../src/sim/economy';
+import { EASE, FOOD, KNOLLS } from '../src/sim/economy';
 import { World } from '../src/sim/world';
 import { landmarkSpots } from '../src/sim/ease';
 import { unitsFromCm } from '../src/sim/units';
@@ -45,6 +45,7 @@ describe('step 204: open ground near food', () => {
       const far = unitsFromCm(EASE.outerCm + 100), cell = Math.sqrt(g.d2(0, [g.pos[3], g.pos[4], g.pos[5]]));
       const marks = landmarkSpots(a.terrain).map((s) => ({ r: s.r * cell, p: g.idOf[s.face][s.j * Math.round(Math.sqrt(g.idOf[0].length)) + s.i] }));
       expect(b.units.easedSpots.length).toBe(b.units.food.groves.length + b.units.food.herds.list.length);
+      const near = (d: number): boolean => d >= unitsFromCm(KNOLLS.ringCm[0]) ** 2 && d <= unitsFromCm(KNOLLS.ringCm[3] + 100) ** 2;
       let moved = 0;
       for (let p = 0; p < g.count; p++) {
         const was = (a.units as any).heightAt(p), now = (b.units as any).heightAt(p);
@@ -52,8 +53,9 @@ describe('step 204: open ground near food', () => {
         moved++;
         expect(was).toBeGreaterThanOrEqual(FOOD.minHeightCm);
         expect(now).toBeGreaterThanOrEqual(FOOD.minHeightCm);
-        expect(b.units.easedSpots.some((c) => g.d2(p, c) <= far * far)).toBe(true);
-        for (const v of [0, 1]) expect(g.d2(p, a.units.villagePos(v))).toBeGreaterThanOrEqual(unitsFromCm(EASE.homeCm) ** 2);
+        // (Step 216: or on the knolls round a start.)
+        expect(b.units.easedSpots.some((c) => g.d2(p, c) <= far * far) || [0, 1].some((v) => near(g.d2(p, a.units.villagePos(v))))).toBe(true);
+        for (const v of [0, 1]) if (b.units.easedSpots.some((c) => g.d2(p, c) <= far * far)) expect(g.d2(p, a.units.villagePos(v))).toBeGreaterThanOrEqual(unitsFromCm(EASE.homeCm) ** 2);
         for (const m of marks) expect(g.d2(p, [g.pos[m.p * 3], g.pos[m.p * 3 + 1], g.pos[m.p * 3 + 2]])).toBeGreaterThan(m.r * m.r);
       }
       expect(moved).toBeGreaterThan(100);

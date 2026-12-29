@@ -21,7 +21,7 @@ try {
   browser = launched.browser;
   // 12 + 344 stand-ins; 6 more small Huts and 44 more Kin for the player below: 400 units, 56 of them the player's
   // (housing 36 at first, 68 once the 8 sites are built, so births start as they finish).
-  const { page, errors } = await openGame(browser, 'perf=1&start=match&standins=356&edge=0');
+  const { page, errors } = await openGame(browser, 'perf=1&start=match&village=small&standins=356&edge=0');
   await page.evaluate(() => {
     const g = window.__game;
     g.setClock(10, 0);

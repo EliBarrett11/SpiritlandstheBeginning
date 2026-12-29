@@ -175,7 +175,7 @@ try {
   await gpuPage.close();
 
   if (want('clicks') || want('train') || want('shots')) {
-    const { page, close } = await open(browser, 'start=match&perf=0&edge=0');
+    const { page, close } = await open(browser, 'start=match&village=small&perf=0&edge=0');
     const lodges = await village(page);
     if (lodges.length !== 4 || !lodges.every((l) => l.ready)) failures.push(`lodges: ${JSON.stringify(lodges.map((l) => [l.type, l.ready]))}`);
 
@@ -299,7 +299,7 @@ try {
 
   // ---- Video ----
   if (want('video')) {
-    const { page, close, mark } = await open(browser, 'start=match&perf=0&edge=0', 'video-train-queue.webm');
+    const { page, close, mark } = await open(browser, 'start=match&village=small&perf=0&edge=0', 'video-train-queue.webm');
     const lodges = await village(page);
     const l = lodges.find((x) => x.type === 4);
     await viewLodge(page, l, 17, 30, 2);

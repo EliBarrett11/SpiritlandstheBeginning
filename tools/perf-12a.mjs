@@ -19,7 +19,7 @@ try {
   // 12 own + 268 stand-ins in the other villages; 120 more Kin for the player: 400 (and the 4 Spiritcallers).
   // Each time and zoom gets a fresh scene (the spells change the ground for good).
   const scene = async () => {
-  const { page, errors } = await openGame(browser, 'perf=1&start=match&standins=280&edge=0');
+  const { page, errors } = await openGame(browser, 'perf=1&start=match&village=small&standins=280&edge=0');
   await page.evaluate(() => {
     const g = window.__game;
     g.setClock(10, 0);

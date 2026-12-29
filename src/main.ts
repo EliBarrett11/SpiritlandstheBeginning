@@ -83,7 +83,9 @@ import { wearTribe } from './ui/banners';
 import { applyFit } from './ui/fit';
 import { foodLow } from './ui/hud';
 import { dayText, MapPanel } from './ui/mapPanel';
-import { homesInReach, homesState, personMark } from './ui/markInfo';
+import { homesInReach, homesLacking, homesState, lackingAt, personMark } from './ui/markInfo';
+import { TradeWatch } from './ui/tradeWatch';
+import { ICON_FIRE, ICON_STORE } from './ui/icons';
 import { StockSigns, WorldMarks, type MarkWant, type StockSign } from './ui/marks';
 import { loading } from './ui/loading';
 import { clockOf, MatchScreens } from './ui/matchScreens';
@@ -91,7 +93,7 @@ import { OnlineMatch } from './ui/onlineMatch';
 import { lobbyUrl } from './ui/lobby';
 import { OnlineGame } from './net/onlineGame';
 import { online } from './net/session';
-import { newLuck, POP_LIMITS, readSetup, rivalsOf, START_SIZES } from './ui/matchSetup';
+import { newLuck, POP_LIMITS, readSetup, rivalsOf, startOf, START_SIZES } from './ui/matchSetup';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
@@ -159,7 +161,7 @@ import { VesselView } from './render/vesselView';
 import { VesselRings } from './render/vesselRings';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
-import { BUILD, EASE, FOOD } from './sim/economy';
+import { BUILD, EASE, FOOD, KNOLLS } from './sim/economy';
 import { FED_HUNGRY } from './sim/food';
 import { SecretCards } from './ui/secrets';
 import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, onSphere, type Unit } from './sim/units';
@@ -599,7 +601,8 @@ async function boot(): Promise<void> {
   // Step 103: the title and the match setup come before this file is loaded (src/ui/front.ts); the choices are in the
   // address (?seed, ?ai, ?rival, ?fog, ?village, ?speed ...), so Restart and Leave keep them.
   const setup = readSetup(params);
-  const startSize = START_SIZES[setup.start];
+  // (Step 221: the test ranges keep a village with homes.)
+  const start = spellTestOn && !params.has('village') ? 1 : setup.start, startSize = START_SIZES[start];
   /** Step 102: the difficulty being played; true while a saved match is played forward. */
   let levelNow = aiLevel, resuming = false;
   /**
@@ -657,10 +660,10 @@ async function boot(): Promise<void> {
   if (net) { /* (Step 160: OnlineGame sets the villages up, the same in every player's game.) */ }
   else if (startMode === 'match') {
     const own = Math.min(startSize.kin, standInCount);
-    world.issue({ kind: 'setupVillage', village: me, huts: own > 0 ? startSize.huts : 0, kin: own, wood: startSize.wood });
+    world.issue(startOf(me, start, own));
     // Step 15a: each computer rival's village starts like yours. Outside a real match (and for tools that ask for a
     // crowd with ?standins=) the rest of the stand-ins live in the villages not playing.
-    for (const v of rivalVillages) world.issue({ kind: 'setupVillage', village: v, huts: startSize.huts, kin: startSize.kin, wood: startSize.wood });
+    for (const v of rivalVillages) world.issue(startOf(v, start));
     const rest = inMatch && params.get('standins') === null ? 0 : standInCount - own - rivalVillages.length * startSize.kin;
     const homes = others.filter((v) => !rivalVillages.includes(v));
     for (let k = 0; k < homes.length && rest > 0; k++) {
@@ -981,6 +984,8 @@ async function boot(): Promise<void> {
   const foodSigns = new FoodSigns((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(foodSigns.group);
   let sources: FoodSource[] | null = null;
+  /** Step 216: herds the player has ever found: their grazing places are known from then on. */
+  const herdsFound = new Set<number>();
   const lookForFood = (): void => {
     if (!build.placing || build.placeType !== STOREHOUSE || !world.units.food.on) {
       sources = null;
@@ -992,7 +997,13 @@ async function boot(): Promise<void> {
     const near = (p: readonly number[]): boolean => !!at && Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) <= reach;
     sources = [];
     for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) sources.push({ id: `g${o.id}`, p: o.p, food: o.food, herd: false, near: near(o.p) });
-    for (const [id, h] of herdMemory.sights) sources.push({ id: `h${id}`, p: h.p, food: -1, herd: true, near: near(h.p) });
+    // Step 216: a herd's grazing places, all lit when one of them is in reach: Kin then hunt it at every one.
+    for (const id of herdMemory.sights.keys()) herdsFound.add(id);
+    for (const h of world.units.food.herds.list) {
+      if (!herdsFound.has(h.id)) continue;
+      const places = h.places.map((p) => [G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]]), lit = places.some(near);
+      places.forEach((p, n) => sources!.push({ id: `h${h.id}.${n}`, p, food: -1, herd: true, near: lit, of: `h${h.id}` }));
+    }
   };
   build.tipMore = () => {
     // Step 201: the homes a fire or a Storehouse here would serve.
@@ -1002,8 +1013,13 @@ async function boot(): Promise<void> {
       const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, n = homesInReach(world, PLAYER_VILLAGE, [G.pos[k], G.pos[k + 1], G.pos[k + 2]]);
       homes = ` · ${n || 'no'} ${n === 1 ? 'home' : 'homes'} in reach`;
     }
+    // Step 216: what a home here would lack.
+    if (build.placing && g && g.result === 'ok' && t === HUT) {
+      const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, at = [G.pos[k], G.pos[k + 1], G.pos[k + 2]], no = lackingAt(world, PLAYER_VILLAGE, at);
+      homes = `${world.units.food.on && world.units.freshAt(at) ? ' · beside food: grows faster' : ''}${no ? ` · ${no}` : ''}`;
+    }
     if (!sources) return homes;
-    const n = sources.filter((q) => q.near).length;
+    const n = new Set(sources.filter((q) => q.near).map((q) => q.of ?? q.id)).size;
     return ` · ${n ? `${n} food ${n === 1 ? 'source' : 'sources'} in reach` : 'no food in reach'}${homes}`;
   };
   const secretCards = new SecretCards(world, TRIBE_MARK);
@@ -1078,6 +1094,9 @@ async function boot(): Promise<void> {
   const marks = new WorldMarks((_key, id) => build.act(id));
   const stock = new StockSigns();
   const signs: StockSign[] = [];
+  // Step 216: what the trade routes carry, and which homes lack a fire or a Storehouse (looked at twice a second).
+  const trade = (build.trade = new TradeWatch());
+  let needs: { id: string; dir: readonly number[]; icons: string[]; note: string }[] = [], needsAt = -1e9;
   const signAt = new Map<string, THREE.Vector3>();
   const signPos = (id: string, p: readonly number[], up: number): THREE.Vector3 => {
     const v = signAt.get(id) ?? new THREE.Vector3();
@@ -1094,7 +1113,24 @@ async function boot(): Promise<void> {
       if (!b) continue;
       signs.push({ id: `s${st.id}`, at: signPos(`s${st.id}`, hutFrame(b).dir, st.food ? 5.4 : 2.4), food: st.food && F.on ? F.stored(st.id) : null, wood: world.woods.pile.get(st.id) ?? 0, off: marks.shows(`b${st.id}`) });
     }
-    for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: q.herd ? null : q.food, wood: null, off: false, kind: q.near ? 'near' : 'far', note: q.herd ? 'Herd' : undefined });
+    trade.update(world, PLAYER_VILLAGE);
+    for (const r of F.routes.values()) {
+      if (r.village !== PLAYER_VILLAGE) continue;
+      const S = world.units.stores[r.village] ?? [], a = S.find((s) => s.id === r.from)?.drop, b = S.find((s) => s.id === r.to)?.drop, t = trade.trade(world, r);
+      if (!a || !b || (!t.food && !t.wood && !t.raided)) continue;
+      signs.push({ id: `t${r.from}`, at: signPos(`t${r.from}`, [a[0] + b[0], a[1] + b[1], a[2] + b[2]], 3), food: t.food || null, wood: t.wood || null, off: false, kind: t.raided ? 'raid' : 'trade', note: t.raided ? 'under attack' : 'a minute' });
+    }
+    const nowS = performance.now() / 1000;
+    if (nowS - needsAt > 0.5) {
+      needsAt = nowS;
+      const lack = homesLacking(world, PLAYER_VILLAGE);
+      needs = [...new Set([...lack.fire, ...lack.store])].map((b) => {
+        const f = lack.fire.includes(b), s = lack.store.includes(b);
+        return { id: `b${b.id}`, dir: hutFrame(b).dir, icons: [...(f ? [ICON_FIRE] : []), ...(s ? [ICON_STORE] : [])], note: f && s ? 'No fire or Storehouse' : f ? 'No fire' : 'No Storehouse' };
+      });
+    }
+    for (const q of needs) signs.push({ id: `n${q.id}`, at: signPos(`n${q.id}`, q.dir, 5), food: null, wood: null, off: marks.shows(q.id), kind: 'need', icons: q.icons, note: q.note });
+    for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: q.herd ? null : q.food, wood: null, off: false, kind: q.near ? 'near' : 'far', note: q.herd ? 'Herd grazes here' : undefined });
     stock.update(signs, cam.camera);
   };
   // Step 11a: the under-attack ping at the screen's edge.
@@ -1551,7 +1587,7 @@ async function boot(): Promise<void> {
     if (easedShown || !world.units.easedSpots.length) return;
     easedShown = true;
     const r = EASE.outerCm / 100 + 6;
-    const spots = world.units.easedSpots.map((p) => {
+    const spots = [...world.units.easedSpots.map((p) => [p, r] as const), ...world.units.knollSpots.map((p) => [p, KNOLLS.ringCm[3] / 100 + 6] as const)].map(([p, r]) => {
       const l = Math.hypot(p[0], p[1], p[2]), h = R + heightField.groundDir(p[0] / l, p[1] / l, p[2] / l);
       return { x: (p[0] / l) * h, y: (p[1] / l) * h, z: (p[2] / l) * h, r };
     });

@@ -20,7 +20,7 @@ try {
     page.on('request', (r) => { if (r.resourceType() === 'fetch') files.push(decodeURI(new URL(r.url()).pathname).slice(new URL(BASE_URL).pathname.length)); });
     // (?preload=0: the game asks for each file itself, in the order it needs them.)
     const loaded = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[loading] callers'), timeout: 180000 });
-    await page.goto(`${BASE_URL}?gfx=ultra&start=match&preload=0&${q}`);
+    await page.goto(`${BASE_URL}?gfx=ultra&start=match&village=small&preload=0&${q}`);
     await loaded;
     if (seen.length < PAIRS.length) seen.push(new Set(files));
     for (const f of files) {

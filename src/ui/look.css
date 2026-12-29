@@ -309,6 +309,9 @@
 .food-sign.far { opacity: 0.8; }
 .lk .food-sign.near, .lk .food-sign.near .s-food { color: #ffd27a; }
 .food-sign.near .ic { filter: drop-shadow(0 0 5px #ffab45) drop-shadow(0 1px 3px rgba(16, 8, 3, 0.85)); }
+.lk .food-sign.need { color: #ffc27a; }
+.lk .food-sign.need small, .lk .food-sign.trade small { font-size: 16px; }
+.lk .food-sign.raid, .lk .food-sign.raid span { color: #ff8568; }
 
 /* words by the mouse, and what the game says: no boxes either */
 .plot-tip, .plot-tip.ok, .order-tag, .spell-aim-bonus, .hud-say { font-family: 'Alegreya Sans', sans-serif; font-weight: 700; font-size: 18px; line-height: 1.15; padding: 4px 10px; background: none; border: none; box-shadow: none; text-shadow: var(--shade); isolation: isolate; }

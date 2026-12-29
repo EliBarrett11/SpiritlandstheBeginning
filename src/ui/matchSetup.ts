@@ -38,7 +38,7 @@ export interface MatchSetup {
   /** Step 100: the weather: 0 Off, 1 Calm, 2 Wild. */
   weather: number;
   fog: boolean;
-  /** 0 Standard start, 1 Large (START_SIZES). */
+  /** Step 221: 0 the Spirit Circle only, 1 a small village, 2 a large one (START_SIZES). */
   start: number;
   /** Game speed at the start (1, 2 or 4). */
   speed: number;
@@ -46,10 +46,17 @@ export interface MatchSetup {
   planet: PlanetSettings;
 }
 
+/** Step 221 (Elliott): what every tribe starts with, by default only its Spirit Circle: the logs make its first three Huts. */
 export const START_SIZES = [
-  { name: 'Standard', kin: 16, huts: 4, wood: 5 },
-  { name: 'Large', kin: 24, huts: 6, wood: 20 },
+  { name: 'Spirit Circle only', key: 'circle', kin: 16, huts: 0, wood: 15, store: 0 },
+  { name: 'Small village', key: 'small', kin: 16, huts: 4, wood: 5, store: 1 },
+  { name: 'Large village', key: 'large', kin: 24, huts: 6, wood: 20, store: 1 },
 ] as const;
+/** The rules' command that sets up village v so (kin: fewer people, for tools). */
+export const startOf = (v: number, start: number, kin: number = START_SIZES[start].kin): { kind: 'setupVillage'; village: number; huts: number; kin: number; wood: number; store: number } => {
+  const s = START_SIZES[start];
+  return { kind: 'setupVillage', village: v, huts: kin > 0 ? s.huts : 0, kin, wood: s.wood, store: s.store };
+};
 /** Step 43: the population limits on offer (people per tribe). */
 export const POP_LIMITS = [50, 100, 150, 200] as const;
 /** Step 196: the limit a new match starts from: larger tribes with one rival, 100 with more. */
@@ -88,7 +95,7 @@ export function readSetup(q: URLSearchParams): MatchSetup {
     wild: oneOf('wild', [0, 1, 2, 3], WILD_NORMAL),
     weather: oneOf('weather', [0, 1, 2], WEATHER_CALM),
     fog: q.get('fog') !== '0',
-    start: q.get('village') === 'large' ? 1 : 0,
+    start: Math.max(0, START_SIZES.findIndex((x) => x.key === q.get('village'))),
     speed: oneOf('speed', SPEEDS, 1),
     planet: parsePlanetCode(q.get('land') ?? '')?.settings ?? CLASSIC,
   };
@@ -116,10 +123,28 @@ export function setupUrl(href: string, c: MatchSetup, start: boolean): string {
   put('wild', c.wild, c.wild === WILD_NORMAL);
   put('weather', c.weather, c.weather === WEATHER_CALM);
   put('fog', 0, c.fog);
-  put('village', 'large', c.start === 0);
+  put('village', START_SIZES[c.start].key, c.start === 0);
   put('speed', c.speed, c.speed === 1);
   put('land', settingsCode(c.planet), isClassic(c.planet));
   u.searchParams.delete('title');
   put('start', 'match', !start);
   return u.toString();
+}
+
+/** Step 221: the choices of the last match, kept for the next (an address with choices of its own comes first). */
+const LAST = 'spiritlands.setup.v1';
+const KEYS = ['seed', 'ai', 'ways', 'rival', 'tribe', 'ais', 'rivals', 'pop', 'wild', 'weather', 'fog', 'village', 'speed', 'land'];
+export function rememberSetup(c: MatchSetup, store: Pick<Storage, 'setItem'> = localStorage): void {
+  try {
+    store.setItem(LAST, new URL(setupUrl('https://x.test/', { ...c, luck: 0 }, false)).search);
+  } catch { /* private mode etc. */ }
+}
+export function openingSetup(search: string, store: Pick<Storage, 'getItem'> = localStorage): MatchSetup {
+  const q = new URLSearchParams(search);
+  if (KEYS.some((k) => q.has(k))) return readSetup(q);
+  try {
+    return readSetup(new URLSearchParams(store.getItem(LAST) ?? ''));
+  } catch {
+    return readSetup(q);
+  }
 }

@@ -96,11 +96,10 @@ describe('step 144: groves', () => {
 });
 
 describe('step 144: the Storehouse', () => {
-  it('may stand away from home, not on another tribe’s land, and opens no land to build on', () => {
+  it('may stand away from home, not on another tribe’s land, and (step 216) opens the land round it for homes', () => {
     const w = match(1);
     const g = own(w);
     const U = w.units;
-    // Not one more place for a Hut round it than before.
     const G = U.graph, N1 = Math.round(Math.sqrt(w.terrain.heights[0].length));
     const plots = (): string[] => {
       const out: string[] = [];
@@ -111,8 +110,8 @@ describe('step 144: the Storehouse', () => {
     const b = storeBy(w, g);
     run(w, 30);
     const after = plots();
-    expect(after).toContain('area');
-    after.forEach((r, k) => { if (r === 'ok') expect(before[k]).toBe('ok'); });
+    const n = (l: string[]): number => l.filter((r) => r === 'ok').length;
+    expect(n(after)).toBeGreaterThan(n(before));
     const c = w.terrain.villages[1];
     let refused = 0;
     for (let d = 5; d < 12; d++) if (U.canPlaceHut(0, c.face, c.i + d, c.j, 0, STOREHOUSE) === 'area') refused++;

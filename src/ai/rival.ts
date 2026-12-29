@@ -223,6 +223,10 @@ const FOUND_TICKS = 2400;
 const STORE_CREW = 3;
 /** Step 201: this many homes with no Storehouse in reach get one of their own. */
 const STORE_HOMES = 3;
+/** Step 216 (Elliott: homes by food grow faster, but must be defended): from so many people on it settles beside its food,
+ *  this many homes round each Storehouse there, by difficulty (Easy mostly stays at home). */
+const SETTLE_PEOPLE = [60, 34, 24] as const;
+const SETTLE_HOMES = [2, 6, 10] as const;
 /** Step 159: a Mist Veil is for at least this many of a wave, with the enemy seen within this of it (cm). */
 const VEIL_WAVE = 5;
 const VEIL_AHEAD_CM = 4000;
@@ -605,7 +609,7 @@ export class Rival {
     if (this.level === EASY || m.warriors.length < GUARD_LEAST || w.tick % 300 >= this.tune.thinkTicks) return;
     const mine = U.list.filter((u) => u.village === this.village && u.state === ALIVE && u.order === ORDER_STAY && isWarrior(u));
     if (mine.length >= Math.trunc(m.warriors.length / 6)) return;
-    const foe = U.villagePos(this.foe), posts = this.outposts().map((o) => this.bPos(o));
+    const foe = U.villagePos(this.foe), posts = [...this.outposts(), ...this.settlements()].map((o) => this.bPos(o));
     const away = (b: Building): number => (posts.some((p) => d2(p, this.bPos(b)) < r2(OUTPOST_DEFEND_CM)) ? 0 : 1);
     const b = this.ownBuildings()
       .filter((x) => U.capOf(x) > 0 && x.fire === 0 && !U.guards(x.id))
@@ -697,6 +701,12 @@ export class Rival {
     return this.ownBuildings()
       .filter((b) => b.type === TOWER && b.progress >= PROGRESS_FULL && d2(this.bPos(b), home) > r2(OUTPOST_CM))
       .sort((a, b) => d2(this.bPos(a), foe) - d2(this.bPos(b), foe) || a.id - b.id);
+  }
+
+  /** Step 216: its finished Storehouses by a grove or herd, away from home. */
+  private settlements(): Building[] {
+    const U = this.world.units, home = U.villagePos(this.village);
+    return this.ownBuildings().filter((b) => b.type === STOREHOUSE && b.progress >= PROGRESS_FULL && d2(this.bPos(b), home) > r2(OUTPOST_CM) && U.freshAt(U.info(b).c));
   }
 
   /** Its forward base: the outpost nearest its foe, if it is nearer the foe than home is. */
@@ -1054,7 +1064,10 @@ export class Rival {
         }
       }
     }
-    const spot = type === TOWER ? this.towerPlot() : type === DOCK ? this.dockPlot() : this.findPlot(type, anchor);
+    // Step 216: every other Hut goes beside its food, where children come faster.
+    if (type === HUT && !anchor && (huts % 2 === 0 || this.level === HARD) && U.population[v] >= SETTLE_PEOPLE[this.level])
+      anchor = this.settlements().find((s) => own.filter((b) => b.type === HUT && d2(this.bPos(b), this.bPos(s)) < r2(BUILD.homeReachCm)).length < SETTLE_HOMES[this.level]) ?? null;
+    const spot = type === TOWER ? this.towerPlot() : type === DOCK ? this.dockPlot() : this.findPlot(type, anchor) ?? (type === HUT && anchor ? this.findPlot(type) : null);
     if (type === DOCK) this.dockAt = this.world.tick;
     if (!spot) return;
     this.world.issue({ kind: 'placeHut', village: v, face: spot.face, i: spot.i, j: spot.j, facing: spot.facing, ids: [], type });
