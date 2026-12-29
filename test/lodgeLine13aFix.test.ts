@@ -70,7 +70,9 @@ describe('13a-fix: the line rings the lodge', () => {
       // Step 50: the bigger plots change which spot comes first, so take the first spot facing straight (seed 1) or
       // a corner (seed 2).
       let s = lodgeSpot(w, type);
-      for (let k = 1; (s.facing & 1) !== (seed === 2 ? 1 : 0); k++) s = lodgeSpot(w, type, 0, k);
+      // (Step 242: map 2's village fills the ground over the join too: a plot with room for the whole ring round it.)
+      const tight = (q: typeof s): boolean => w.buildings.list.some((b) => b.face === q.face && Math.max(Math.abs(b.i - q.i), Math.abs(b.j - q.j)) < 8);
+      for (let k = 1; (s.facing & 1) !== (seed === 2 ? 1 : 0) || tight(s); k++) s = lodgeSpot(w, type, 0, k);
       const nb = w.buildings.list.length;
       w.issue({ kind: 'place', ...s, progress: 1000, type });
       w.step();

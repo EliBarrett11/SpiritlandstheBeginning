@@ -1,7 +1,7 @@
 /** Step 242 (Elliott, after the first online match): plots across the joins of the planet's faces, and slopes the Kin flatten first. */
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
-import { BUILDING_RULES, foldSpot, HUT, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, typeCells, type Building } from '../src/sim/buildings';
+import { BUILDING_RULES, CAMPFIRE, CIRCLE, WOODPILE, foldSpot, HUT, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, typeCells, type Building } from '../src/sim/buildings';
 import { copiesOf, cubePos, foldCell, foldDir, foldPoint, spherifyInt } from '../src/sim/cube';
 import { GRID_N } from '../src/sim/planetConstants';
 import { PATHING } from '../src/sim/economy';
@@ -92,6 +92,15 @@ describe('step 242: the grid goes on over the joins', () => {
     }
     expect(across).toBeGreaterThan(0);
   }, 60000);
+});
+
+describe('step 242: villages on a join', () => {
+  it('every village starts with its Campfire, Spirit Circle and woodpile (map 2 had no Campfires)', () => {
+    for (const seed of [2, 5, 6]) {
+      const w = new World(seed);
+      for (let v = 0; v < 4; v++) for (const type of [CAMPFIRE, CIRCLE, WOODPILE]) expect(w.buildings.list.some((b) => b.type === type && w.units.villageOfSite(b) === v), `map ${seed} village ${v} type ${type}`).toBe(true);
+    }
+  });
 });
 
 describe('step 242: slopes', () => {

@@ -20,6 +20,7 @@ Kin flatten the land with their jumps first?
 - **The plot under the mouse** moves to the nearest spot that fits within two steps (as the Dock's did, further), and keeps facing the
   same way over a join. It says when the Kin will flatten a slope first.
 - **Clearer words** when a spot is refused.
+- **Found on the way:** a village right on a join started without its Campfire (both sides on map 2). Fixed.
 - Rivals and starting villages use the ground over a join too. Maps are laid out by the gentle-ground rule as before.
 - Trees and rocks on the banks move with the ground. The ground's redraw by a join costs half of what it did (the list of ghost points
   is kept).
@@ -42,6 +43,8 @@ Kin flatten the land with their jumps first?
 | **Total** | **about @@TOTAL@@** |
 
 Slow part: the cloud browser and the full tests. The first look waited on people files that had not been copied (`npm run people`).
+---
+
 ## Step 241: Watch Towers call their own watch, and keep it (2026-12-29)
 
 Elliott: a Watch Tower should find the nearest unit of each type and have it come by itself, as lodges do; and units in towers

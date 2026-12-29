@@ -936,13 +936,14 @@ export class Buildings {
           const [di, dj] = FACING_DIRS[facing];
           // The plot is ring cells out the other way from the facing (it faces back to the centre).
           const ci = v.i - di * ring, cj = v.j - dj * ring;
+          // (Its anchor must lie on the face; the dance ground may go over a join.)
           if (ci < 0 || cj < 0 || ci > N || cj > N) continue;
           const cells = squareCells(ci, cj, CAMPFIRE_CELLS);
           const dance = squareCells(ci + 2 * di, cj + 2 * dj, 2);
           if (this.checkCells(f, cells, false, true).result !== 'ok' || !this.free(f, dance)) continue;
           const c = this.checkCells(f, cells, false, true);
           fire = this.build(CAMPFIRE, { face: f, i: ci, j: cj, facing, progress: PROGRESS_FULL }, c);
-          for (let k = 0; k < dance.length; k += 2) this.occupied[f][cellKey(dance[k], dance[k + 1])] = fire.id;
+          for (let k = 0; k < dance.length; k += 2) this.take(f, dance[k], dance[k + 1], fire.id);
           break;
         }
         if (fire) break;
@@ -980,12 +981,11 @@ export class Buildings {
     return this.takenAt(face, i, j) !== 0;
   }
 
-  /** True if no cell of the list is taken, blocked or off the face. */
+  /** True if no cell of the list is taken, blocked or by a corner of the cube. */
   private free(face: number, cells: readonly number[]): boolean {
     for (let k = 0; k < cells.length; k += 2) {
       const i = cells[k], j = cells[k + 1];
-      if (i < 1 || j < 1 || i > N - 2 || j > N - 2) return false;
-      if (this.occupied[face][cellKey(i, j)] || this.blocked[face][cellKey(i, j)]) return false;
+      if (offOne(i, j) || this.takenAt(face, i, j) || this.blockAt(face, i, j)) return false;
     }
     return true;
   }
