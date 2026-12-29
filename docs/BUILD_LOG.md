@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 230: nobody walks into the sea on a long walk (2026-12-29)
+## Step 232 (built as 230): nobody walks into the sea on a long walk (2026-12-29)
 
 People sent far away could go straight over cliffs and into deep water. Four causes, all in the rules:
 
@@ -18,6 +18,30 @@ With no way on foot, people walk towards the place, stop where the water gets de
 **Signs over homes** (Elliott: no text above huts, a small icon or effect instead): one small glowing icon, a fire for no spirit fire in reach, a basket for no food (no Storehouse in reach, or an empty one). The words are on the card when a home is hovered or chosen, and in the news.
 
 **Measured:** groups of 16 sent 300 to 700 m. Maps 3 and 5 before: 16 of 128 got there and 22 drowned. Now on maps 3, 8 and 9, 176 of 192 got there, and nobody drowned on any map tried; the other 16 jam on a mountain of map 9, as before this step. On map 5 there is no safe way, and they stop. 200 people ordered at once, together or one by one: paths as fast as before (all within 7 ticks), and no more than 2,500 points a tick. Hard against Easy, 25 minutes on maps 1 and 2: Hard far ahead, losing 26 and 11 people.
+
+## Step 231 (built as 220): a rainbow that belongs there (2026-12-29)
+
+Elliott: "The rainbow looks really bad and out of place, it needs a big visual update, it also rotates to face the camera which looks funny." Only the look: no rule changes, saved matches go on.
+
+- **It stays put.** Each rainbow stands in one place, in the sunlit edge of a thunderstorm's rain, and never turns with the camera. It fades in and out over 7 s, goes when its storm has left it behind or the sun has moved round, and the next one (20 s later at the earliest) stands somewhere else.
+- **It looks like a real one:** a thin, soft band with red outside and violet inside, brighter sky within it, a faint second bow outside with its colours the other way round, less than half a circle, leaning back as the sun climbs. Parts of it are stronger where the showers are.
+- **It sits in the land:** its feet melt into the mist over hills and water (it reads the ground's height), it thins out as the camera comes near, and hills, trees and huts stand in front of it.
+- **As with a real one, it is seen only with the sun more or less behind you:** from the far side there is nothing. A low sun turns it golden.
+- **Also fixed:** the old one was drawn into the depth picture, so the haze, clouds and soft shading took it for something solid.
+
+Code: `src/render/rainbow.ts` (new, out of `stormFx.ts`); tools: `__game.weather.rainbow()`, `tools/look-220.mjs`.
+
+**Tests:** new `test/rainbow220.test.ts`: it does not move whatever the camera does, fades and rests, and is not there by night, without rain or from the planet view. The full tests before joining steps 223 to 229: 1,363 of 1,363. The three speed tests (10a, 10b, 12a) missed their limits on the cloud machine, which is slow; the rules were not touched. After joining: types and the weather, storm and rainbow tests. Drawn on the software GPU in WebGPU (High) without errors.
+
+**Pictures:** `shots/step-220` in the project's files, with a clip circling it. Elliott saw them and chose "Put it live". Not measured on a real graphics card: F3 in a storm.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 10 | 20 | 55 | 5 | about 95 |
+
+Most of it went on pictures: 5 to 17 seconds a frame on the software GPU.
 
 ## Step 229 (built as 219): the fog of war shows only what your tribe knows (2026-12-29)
 

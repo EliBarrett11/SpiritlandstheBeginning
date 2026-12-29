@@ -1,6 +1,6 @@
 /**
  * Step 156: thunderstorms: the lightning and the rainbow after. (The dark cloud, the rain and the wind are the front's
- * own: weather.ts, clouds.ts, rainFx.ts.)
+ * own: weather.ts, clouds.ts, rainFx.ts; the rainbow: rainbow.ts.)
  *
  * Lightning must never be mistaken for a Sky Spear: most of it stays inside the cloud (a flash that lights the cloud and
  * the land under it), and a bolt only ever comes down on the open sea or a high peak, away from people and buildings.
@@ -9,6 +9,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
+import { RainbowView } from './rainbow';
 import { uFlash } from './weather';
 import { depthIn, type FrontNow } from './weatherLook';
 
@@ -28,7 +29,6 @@ const CLOUD_M = 46;
 const SEA_M = -2, PEAK_M = 28, CLEAR_M = 32;
 /** The most points of a bolt with its forks, and their ribbon's quads. */
 const SEGMENTS = 160;
-const BOW_M = 46;
 
 /** How bright a flash is `t` seconds after it began, 0..1. */
 export function flashAt(t: number): number {
@@ -58,8 +58,7 @@ export class StormView {
   private readonly a: THREE.InstancedBufferAttribute;
   private readonly b: THREE.InstancedBufferAttribute;
   private readonly uBolt = uniform(0);
-  private readonly bow: THREE.Mesh;
-  private readonly uBow = uniform(0);
+  readonly bow: RainbowView;
   private wait = 1.5;
   private t = FLASH_S;
   private strikes = false;
@@ -70,9 +69,8 @@ export class StormView {
   private readonly tmp = new THREE.Vector3();
   private readonly e1 = new THREE.Vector3();
   private readonly e2 = new THREE.Vector3();
-  private readonly basis = new THREE.Matrix4();
 
-  constructor(private readonly h: StormHooks) {
+  constructor(private readonly h: StormHooks, heights: THREE.CubeTexture) {
     this.group.name = 'storm';
     // The bolt: camera-facing ribbons, one per stretch (instances: start xyz + width, end xyz + width).
     const g = new THREE.InstancedBufferGeometry();
@@ -100,22 +98,10 @@ export class StormView {
     this.bolt.name = 'storm bolt';
     this.bolt.renderOrder = 7;
 
-    // The rainbow: a flat arch that always faces the camera, as a real one does.
-    const ring = new THREE.RingGeometry(BOW_M * 0.86, BOW_M * 1.02, 72, 1, 0, Math.PI);
-    const mb = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    mb.name = 'rainbow';
-    const p: N = varying(positionGeometry.xy);
-    const r = (TSL as any).length(p).div(BOW_M).sub(0.86).div(0.16);
-    const band = (c: number, w: number): N => smoothstep(w, 0, abs(r.sub(c)));
-    // Violet inside, red outside.
-    const colour = vec3(band(0.76, 0.24).add(band(0.12, 0.16).mul(0.45)), band(0.52, 0.24), band(0.25, 0.24));
-    const feet = smoothstep(0.02, 0.45, p.y.div(BOW_M));
-    mb.colorNode = vec4(colour.mul(feet).mul(this.uBow), 1);
-    this.bow = new THREE.Mesh(ring, mb);
-    this.bow.name = 'rainbow';
-    this.bow.renderOrder = 7;
-    this.bow.matrixAutoUpdate = false;
-    for (const o of [this.bolt, this.bow]) { o.frustumCulled = false; o.visible = false; this.group.add(o); }
+    this.bolt.frustumCulled = false;
+    this.bolt.visible = false;
+    this.bow = new RainbowView(h, heights);
+    this.group.add(this.bolt, this.bow.mesh);
   }
 
   /** Step 197: called at each flash (its thunder). */
@@ -127,7 +113,7 @@ export class StormView {
   update(fronts: readonly FrontNow[], focus: THREE.Vector3, camera: THREE.Vector3, sun: THREE.Vector3, light: number, flashes: boolean, dt: number): void {
     const storms = fronts.filter((f) => f.storm > 0.35);
     this.lightning(storms, focus, camera, light, flashes, dt);
-    this.rainbow(storms, focus, camera, sun);
+    this.bow.update(storms, focus, camera, sun, dt);
   }
 
   private lightning(storms: readonly FrontNow[], focus: THREE.Vector3, camera: THREE.Vector3, light: number, flashes: boolean, dt: number): void {
@@ -219,39 +205,13 @@ export class StormView {
     }
   }
 
-  /** A rainbow behind the storm nearest the spot looked at, where the sun shines again on the last of its rain. */
-  private rainbow(storms: readonly FrontNow[], focus: THREE.Vector3, camera: THREE.Vector3, sun: THREE.Vector3): void {
-    let k = 0;
-    const d = this.tmp;
-    if (storms.length) {
-      const look = focus.toArray();
-      const f = storms.reduce((a, b) => (depthIn(a, look) >= depthIn(b, look) ? a : b));
-      d.fromArray(f.dir).addScaledVector(this.e1.fromArray(f.way), -(f.radiusM * 0.92) / PLANET_RADIUS_M).normalize();
-      const up = sun.dot(d);
-      // The sun must be up but not high (a real one sinks below the land once the sun stands above 42 degrees; ours stays a little longer).
-      const low = Math.min(1, Math.max(0, (up - 0.08) / 0.15)) * Math.min(1, Math.max(0, (0.95 - up) / 0.25));
-      const others = 1 - Math.min(1, Math.max(0, camera.length() - PLANET_RADIUS_M - 260) / 120);
-      k = low * others * Math.min(1, (f.storm - 0.35) / 0.4);
-      if (k > 0.01) k *= this.h.rain(d);
-    }
-    this.uBow.value = k * 0.34;
-    this.bow.visible = k > 0.01;
-    if (!this.bow.visible) return;
-    const e3 = this.e2.copy(camera).addScaledVector(d, -camera.dot(d)).normalize();
-    this.e1.crossVectors(d, e3);
-    const h = Math.max(0, this.h.ground(d.x, d.y, d.z));
-    this.basis.makeBasis(this.e1, d, e3).setPosition(d.x * (PLANET_RADIUS_M + h), d.y * (PLANET_RADIUS_M + h), d.z * (PLANET_RADIUS_M + h));
-    this.bow.matrix.copy(this.basis);
-    this.bow.matrixWorldNeedsUpdate = true;
-  }
-
   /** Tools: a flash now; `hold` keeps it at its brightest until the next call (for pictures on a slow machine). */
   flashNow(hold = false): void {
     this.wait = 0;
     this.t = FLASH_S;
     this.held = hold;
   }
-  get info(): { flash: number; bolt: boolean; rainbow: number } {
-    return { flash: uFlash.value.w, bolt: this.bolt.visible, rainbow: this.uBow.value };
+  get info(): { flash: number; bolt: boolean; rainbow: RainbowView['info'] } {
+    return { flash: uFlash.value.w, bolt: this.bolt.visible, rainbow: this.bow.info };
   }
 }
