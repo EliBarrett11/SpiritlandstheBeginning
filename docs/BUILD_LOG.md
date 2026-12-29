@@ -4,6 +4,31 @@ Newest entry at the top.
 
 ---
 
+## Step 217: worship at the ancient sites (2026-12-29)
+
+Elliott: "Stoneheads are not working correctly, they can't be easily selected to worship with any units. They need a UI display update that matches our buildings. The same for the Shaman temple structure." (Taken to be the Hall of the First Ones.)
+
+**What was wrong:** only Kin could pray at a Watcher Head, on purpose since step 62, and nothing said so: anyone else just walked there. Only the stone itself took the click, and a click never chose the head.
+
+- **Anyone can pray at a Watcher Head:** Kin, every kind of warrior and the Spiritcaller, each counting as one (still ten at most). A warrior at prayer gets up to meet an enemy that comes near and kneels again after. When the head falls asleep they stand there, ready. Rivals still send only Kin.
+- **Easy to hit:** a click counts from the ring of light up to the floating spell, and within 24 px of it from far off. The mouse over it draws a gold line round it and says "Pray". People kneeling behind the stone are no longer picked through it. The Hall takes clicks on its rock too.
+- **Clicked like a building:** what floats over it stays, with gold rings: Send one, Five more, All back; for the Hall, Send your Spiritcaller.
+- **What floats over them** (`headMark`, `hallMark` in `src/ui/markInfo.ts`): the spell, how far the prayer is, how many pray, the time left, the spells left, and whether another tribe holds it up; asleep, when it wakes. The Hall: what its blessing gives and how the prayer goes. Out of sight, a head tells nothing of what goes on there.
+- **The spell over a head** is drawn in the same style (a notched ring and diamonds, no dark disc), and gives way to the words.
+- **Says why not:** asleep, no way there on foot (Watcher Heads across the sea), the Hall's rock too steep, or the Hall being for the Spiritcaller alone (its blessing is for one Spiritcaller, so that stays).
+
+The rules changed, so saved matches from before cannot be continued.
+
+**Tests:** new `test/worship217.test.ts`. The full tests: @@. Looked at in the built game on the software GPU (heads clicked from 22, 90 and 260 m up; no screenshots kept, no speed run).
+
+**For Elliott:** Earthshake, Rising Path and Level Ground have no sign of their own (a plain circle in the spell panel, so over a head too).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 3 | 20 | 8 | 2 | about 36 |
+
 ## Step 223: softer rain (2026-12-29)
 
 Elliott, after playing v215: "The rain sound needs to be softer and better quality." The old rain was a bright hiss with about 300 tiny tones in it every second, which fizzed like something frying.
