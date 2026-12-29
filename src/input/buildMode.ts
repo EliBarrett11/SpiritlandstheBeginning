@@ -82,6 +82,7 @@ export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
   if (u.order === ORDER_ACT && u.act === DO_PRAY) return u.acting ? 'Praying' : 'Going to pray';
   if (u.fireB) return u.errand === ERRAND_STEAL ? (u.acting ? 'Stealing secrets · disguised' : 'Going to steal secrets · disguised') : u.errand === ERRAND_MARK ? 'Getting near enough to mark' : u.acting ? 'Setting a fire' : 'Slipping round behind a building';
   if (u.bolt) return 'Unmasked: running for safety';
+  if (u.scout) return `Scouting by itself${u.disguisedAs >= 0 ? ' · disguised' : ''}`;
   if (u.lookout) return `${u.lookT < SCOUT.settleTicks ? 'Settling on lookout' : 'On lookout, hidden'}${u.disguisedAs >= 0 ? ' · disguised' : ''}`;
   if (u.order === ORDER_ATTACK && (u.foeU || u.foeB)) {
     const disg = u.role === ROLE_SHADE && u.disguisedAs >= 0 ? ' · disguised' : '';

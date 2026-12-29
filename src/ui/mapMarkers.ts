@@ -37,6 +37,9 @@ export interface MarkerUnit {
   feet: number[];
 }
 
+/** Step 246: enemies seen together. */
+export interface SeenBand { readonly ids: number[]; readonly tribe: number; readonly role: number; readonly caller: boolean }
+
 export interface MarkerSources {
   /** Screen points of the drawn (not hidden) people: Kin and warriors, and Spiritcallers. */
   people: () => MarkerUnit[];
@@ -47,6 +50,8 @@ export interface MarkerSources {
   /** Step 154: enemies your Shades have marked: feet (world, written into out), and whether the player sees them now. */
   marked?: (each: (id: number, feet: THREE.Vector3, seen: boolean) => void) => void;
   /** Standing buildings the player knows of: top (world, written into out), tribe, type, finished. */
+  /** Step 246: enemies a scout saw, no longer in sight: the place (world, written into out) and who. */
+  sightings?: (each: (at: THREE.Vector3, s: SeenBand) => void) => void;
   buildings: (each: (top: THREE.Vector3, tribe: number, type: number, done: boolean, mine: boolean, lost?: boolean) => void) => void;
 }
 
@@ -310,6 +315,16 @@ export class MapMarkers {
         if (lost) drawLost(g, bx, by, size, a);
       });
     }
+    // Step 246: enemies where a scout last saw them, once people are small enough on the screen to have markers.
+    this.src.sightings?.((at, s) => {
+      if (!this.unitsOn || behind([at.x, at.y, at.z])) return;
+      const fov = (camera as THREE.PerspectiveCamera).fov ?? 35, tall = (1.75 * H) / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2)) / Math.max(1, at.distanceTo(cam));
+      const a = Math.min(1, Math.max(0, (34 - tall) / 16));
+      const q = this.v.copy(at).project(camera);
+      if (a <= 0.02 || q.z > 1 || Math.abs(q.x) > 1.05 || Math.abs(q.y) > 1.05) return;
+      drawSighting(g, this, ((q.x + 1) / 2) * W, ((1 - q.y) / 2) * H, 18, s, a * 0.6);
+    });
+    g.globalAlpha = 1;
     // ---- people
     const draw = (p: MarkerUnit, kind: 'kin' | 'war' | 'caller', k = 1): void => {
       const look = this.src.look(p.id);
@@ -447,6 +462,26 @@ export class MapMarkers {
     g.globalAlpha = 1;
     return solo;
   }
+}
+
+/** Step 246: enemies last seen here, on either map: their faded shield (a bead for Kin, a crest for a Spiritcaller) and how many. */
+export function drawSighting(g: CanvasRenderingContext2D, art: Pick<MapMarkers, 'shield' | 'drawArmy'>, x: number, y: number, size: number, s: SeenBand, alpha: number): void {
+  g.globalAlpha = alpha;
+  if (!s.caller && s.role > 0 && s.ids.length >= ARMY_LEAST) art.drawArmy(g, { side: s.tribe * 2, ids: s.ids, x, y, role: s.role }, size, s.tribe, false, 0);
+  else if (s.caller || s.role > 0) {
+    const pic = art.shield(s.role, s.tribe, false, s.caller);
+    if (pic) g.drawImage(pic, x - size / 2, y - size / 2, size, size);
+  } else {
+    g.fillStyle = TRIBE_MARK[s.tribe & 3];
+    g.strokeStyle = INK_DARK;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(x, y, size * 0.24, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  }
+  drawLost(g, x, y, size, Math.min(1, alpha * 1.6));
+  g.globalAlpha = 1;
 }
 
 /** A question mark at a faded badge's corner: last seen here. */

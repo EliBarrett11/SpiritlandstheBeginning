@@ -401,6 +401,16 @@ export class PathFinder {
     return false;
   }
 
+  /** Step 246: whether a walker can take a step (neighbour entry k, from a), as a search counts it. */
+  walkableStep(a: number, k: number): boolean {
+    const b = this.g.nList[k];
+    return !this.blocked[b] && !this.edgeBlocked[k] && !this.steep(a, b, k) && !this.outOfDepth(a, b);
+  }
+  /** Step 246: whether a point is land, not water of any depth. */
+  isDry(p: number): boolean {
+    return this.wetAt(p) >= 0;
+  }
+
   /** Whether a step (neighbour entry k, from a to b) is too steep. */
   private steep(a: number, b: number, k: number): boolean {
     const dh = this.heightAt(b) - this.heightAt(a);
