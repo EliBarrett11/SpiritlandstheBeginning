@@ -26,6 +26,30 @@ Wasted: the game loads for 100 s and runs at a crawl on the software GPU; the fu
 
 ---
 
+## Step 224: the banners choose the nearest one, idle or busy (2026-12-29)
+
+Elliott: choosing units with the banners has been "immensely useful", but "it's missing the option to select the nearest unit instead of an idle one". No rule changes, so saved matches go on.
+
+- **Two stones beside the banners:** Idle only (as it was, and what a match begins with) and Idle or busy. The second makes a click on a banner choose the nearest one of that kind to the middle of the view, whatever they are doing.
+- **Right-click a banner:** always the nearest, idle or busy, without touching the stones.
+- Both work as the idle choice does: each click adds one more, Shift takes all of them, On screen keeps to those in view. After an order the next click starts a new group.
+- Not chosen this way: those aboard a canoe or balloon (click the vehicle) and those shut inside a Hut or a lodge.
+- When nobody is idle, the message says to right-click for a busy one. The controls page (F9) has both.
+
+**Code:** `src/input/bannerPick.ts` (whom a click takes, when it starts afresh: pure, tested), `bannerTap` in `src/input/orders.ts`, `src/ui/banners.ts`.
+
+**Tests:** new `test/banners224.test.ts`. It covers the choice itself and a real match's rules with busy and idle Kin. `npm test`, main part: 222 of 222 files, 1,342 tests passed and 20 skipped; six tests in the new file ran after it. The speed tests of 10a, 10b and 12a missed their 4 ms on the cloud machine, as before; nothing in `src/sim` or `src/ai` changed. The banners were clicked and looked at on a page of their own. **Not tried in the running game:** a match would not load on the cloud machine's software graphics (three tries). No speed run.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 1 | 16 | 13 | 1 | about 32 |
+
+Wasted: about 12 minutes waiting for the game to load without a graphics card.
+
+---
+
 ## Step 223: softer rain (2026-12-29)
 
 Elliott, after playing v215: "The rain sound needs to be softer and better quality." The old rain was a bright hiss with about 300 tiny tones in it every second, which fizzed like something frying.
@@ -42,6 +66,8 @@ Elliott heard the old beside the new on the sound page and said yes to going liv
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
 | 1 | 3 | 5 | 3 | 0 | about 12 |
+
+---
 
 ## Step 215: the sounds that were missing (2026-12-29)
 
