@@ -41,13 +41,13 @@ export interface Dancer { chest: P3; head: P3; look: P3; crown: P3; shoulders: [
 const add = (a: P3, b: P3, k = 1): P3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const unit = (a: P3): P3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
-/** How she stands: `t` s of dance; face: which way she looks (turn about the upright, 0 = along z); bow: 0..1. x to her left. */
-export function pose(t: number, face: number, bow: number): Dancer {
+/** How she stands: `t` s of dance; lift: how far up she looks (a turn); face: which way she looks (turn about the upright, 0 = along z); bow: 0..1. x to her left. */
+export function pose(t: number, face: number, bow: number, lift = 0): Dancer {
   const c = Math.cos(face), s = Math.sin(face), own = (x: number, y: number, z: number): P3 => [x * c + z * s, y, z * c - x * s];
   // Her body leans one way and then the other; in the bow it folds forward from the waist.
   const lean = 0.2 * Math.sin(t * 1.15) * (1 - bow), fold = 1.02 * smooth(0, 1, bow), up: P3 = [Math.sin(lean), Math.cos(fold) * Math.cos(lean), Math.sin(fold)];
   const at = (h: number, x = 0, z = 0): P3 => { const l = own(up[0] * h + x * Math.cos(lean), WAIST + up[1] * h - x * Math.sin(lean) - z * Math.sin(fold), up[2] * h + z * Math.cos(fold)); return l; };
-  const chest = at(3.7), head = at(7.05, 0, 0.25 + 0.3 * bow), nod = 0.5 * bow, ahead = own(0, -Math.sin(nod + fold * 0.5), Math.cos(nod + fold * 0.5)), side = own(1, 0, 0);
+  const chest = at(3.7), head = at(7.05, 0, 0.25 + 0.3 * bow), nod = 0.5 * bow - lift * (1 - bow), ahead = own(0, -Math.sin(nod + fold * 0.5), Math.cos(nod + fold * 0.5)), side = own(1, 0, 0);
   const crown = unit([ahead[1] * side[2] - ahead[2] * side[1], ahead[2] * side[0] - ahead[0] * side[2], ahead[0] * side[1] - ahead[1] * side[0]]);
   const shoulders: [P3, P3] = [at(4.75, 1.35), at(4.75, -1.35)], elbows: P3[] = [], hands: P3[] = [];
   for (const k of [1, -1] as const) {
@@ -71,10 +71,10 @@ export function ending(e: number): { bow: number; gone: number; cloud: number; f
 export const HANG_S = 0.75;
 
 /** What the land under it gives: dust's colour, a darker one for its depth (linear rgb), and how far it is water. */
-export interface Land { dust: P3; deep: P3; water: number; snow: number; grass: number }
+export interface Land { dust: P3; deep: P3; water: number; snow: number; grass: number; rock: number }
 export interface LandShares { sand: number; snow: number; ash: number; rock: number; red: number }
 const C = {
-  earth: [0.255, 0.19, 0.12], earthDeep: [0.062, 0.043, 0.027], sand: [0.68, 0.51, 0.31], sandDeep: [0.3, 0.2, 0.11], snow: [0.82, 0.88, 0.95], snowDeep: [0.33, 0.41, 0.52],
+  earth: [0.255, 0.19, 0.12], earthDeep: [0.062, 0.043, 0.027], sand: [0.68, 0.51, 0.31], sandDeep: [0.3, 0.2, 0.11], snow: [0.62, 0.68, 0.75], snowDeep: [0.24, 0.29, 0.36],
   ash: [0.2, 0.19, 0.185], ashDeep: [0.05, 0.047, 0.045], rock: [0.4, 0.38, 0.35], rockDeep: [0.14, 0.13, 0.12], red: [0.42, 0.19, 0.09], redDeep: [0.14, 0.055, 0.028], sea: [0.62, 0.76, 0.8], seaDeep: [0.09, 0.22, 0.27],
 } as const;
 export function landAt(h: number, w: LandShares): Land {
@@ -86,5 +86,5 @@ export function landAt(h: number, w: LandShares): Land {
   }) as P3;
   const dust = out(C.earth, C.sand, C.red, C.rock, C.ash, C.snow), deep = out(C.earthDeep, C.sandDeep, C.redDeep, C.rockDeep, C.ashDeep, C.snowDeep);
   for (let i = 0; i < 3; i++) { dust[i] += (C.sea[i] - dust[i]) * water; deep[i] += (C.seaDeep[i] - deep[i]) * water; }
-  return { dust, deep, water, snow: w.snow, grass: (1 - water) * (1 - Math.min(1, Math.max(w.sand, beach) + w.snow + w.ash + w.rock)) };
+  return { dust, deep, water, snow: w.snow, rock: w.rock, grass: (1 - water) * (1 - Math.min(1, Math.max(w.sand, beach) + w.snow + w.ash + w.rock)) };
 }

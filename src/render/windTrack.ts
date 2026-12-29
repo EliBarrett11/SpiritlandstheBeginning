@@ -21,7 +21,9 @@ export const STAYS_S = 9, HEALED_S = 34, FOAM_S = 5;
 /** How much of it is left, a seconds after the storm went over. */
 export const scarAt = (a: number, water: number): number => smooth(0, 0.7, a) * (water > 0.5 ? 1 - smooth(0.6, FOAM_S, a) : 1 - smooth(STAYS_S, HEALED_S, a));
 
-interface Cut { at: THREE.Vector3; age: number; water: number; size: number }
+const EARTH = [0.12, 0.092, 0.07];
+
+interface Cut { at: THREE.Vector3; age: number; water: number; size: number; soft: number }
 
 export class WindTrack {
   readonly mesh: THREE.Mesh;
@@ -44,16 +46,16 @@ export class WindTrack {
     const S: N = varying(attribute('aS', 'vec4')), C: N = varying(attribute('aC', 'vec3'));
     // S: along it (m), across (m), how much of it is left, water.
     const paint: N = Fn(() => {
-      const x: N = S.y, q: N = vec2(S.x.add(x.mul(x).mul(0.42)), x), rag: N = mx_noise_float(vec3(S.x.mul(0.55), x.mul(0.7), 3)).toVar();
+      const x: N = S.y, rag: N = mx_noise_float(vec3(S.x.mul(0.55), x.mul(0.7), 3)).toVar(), q: N = vec2(S.x.add(x.mul(x).mul(0.42)).add(rag.mul(1.1)), x);
       // Curved combings, as the storm's foot laid the grass over; crumbs of earth between.
-      const comb: N = mx_noise_float(vec3(q.x.mul(2.6), q.y.mul(0.75), 9)).toVar(), crumb: N = mx_noise_float(vec3(S.x.mul(7), x.mul(7), 1)).toVar();
-      const wide: N = smoothstep(2.6, 1.2, abs(x).add(rag.mul(0.9))).toVar(), bare: N = smoothstep(-0.25, 0.4, comb.add(wide.mul(0.35)).add(crumb.mul(0.35)).sub(0.12)).mul(wide).toVar();
+      const comb: N = mx_noise_float(vec3(q.x.mul(2.1), q.y.mul(0.9), 9)).toVar(), crumb: N = mx_noise_float(vec3(S.x.mul(7), x.mul(7), 1)).toVar();
+      const wide: N = smoothstep(2.6, 1.2, abs(x).add(rag.mul(0.9))).toVar(), bare: N = smoothstep(-0.75, 0.45, comb.add(wide.mul(0.35)).add(crumb.mul(0.35)).sub(0.12)).mul(wide).toVar();
       // It heals in patches, from its edges in.
       const left: N = smoothstep(0, 0.35, S.z.sub(rag.mul(0.25).add(0.3).mul(S.z.oneMinus()))).toVar();
-      const soil: N = C.mul(crumb.mul(0.5).add(comb.mul(0.45)).add(0.95)), land: N = bare.mul(left).mul(lookNum(WIND_LOOK, 'track'));
+      const soil: N = C.mul(crumb.mul(0.5).add(comb.mul(0.7)).add(0.9)), land: N = bare.mul(left).mul(lookNum(WIND_LOOK, 'track'));
       const swirl: N = mx_noise_float(vec3(q.x.mul(1.3), q.y.mul(1.9), S.z.mul(2))), foam: N = smoothstep(0.02, 0.4, swirl.add(crumb.mul(0.3)).add(S.z.mul(0.3))).mul(smoothstep(2.9, 1.4, abs(x).add(rag))).mul(S.z).mul(0.8);
       const a: N = mix(land, foam, S.w), col: N = mix(soil, vec3(0.8, 0.88, 0.9), S.w);
-      return vec4(col.mul(mistTint(max(this.light, float(0.06)))).mul(a), a);
+      return vec4(col.mul(mistTint(max(this.light, float(0.2)))).mul(a), a);
     })();
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     m.colorNode = paint.xyz; m.opacityNode = paint.w; m.fog = false; m.name = 'wind-track';
@@ -68,7 +70,7 @@ export class WindTrack {
     const last = this.cuts[this.cuts.length - 1];
     if (last && last.at.distanceTo(up) * R < STEP_M) return;
     if (this.cuts.length > LONG) return;
-    const i = this.cuts.push({ at: up.clone(), age: 0, water: land.water, size }) - 1, w = OVER + 1;
+    const i = this.cuts.push({ at: up.clone(), age: 0, water: land.water, size, soft: 1 - 0.75 * land.rock }) - 1, w = OVER + 1;
     if (i) for (const k of i === 1 ? [0, 1] : [i]) this.net(k, w, land);
   }
 
@@ -80,7 +82,9 @@ export class WindTrack {
       q.setLength(R + (h > 0 ? h + 0.05 : 0.22));
       this.pos.setXYZ(i * w + j, q.x, q.y, q.z);
       this.a.setXYZW(i * w + j, i * STEP_M, x / c.size, 0, h > 0 ? 0 : 1);
-      this.c.setXYZ(i * w + j, land.deep[0] * 0.5 + land.dust[0] * 0.38, land.deep[1] * 0.5 + land.dust[1] * 0.38, land.deep[2] * 0.5 + land.dust[2] * 0.38);
+      // (Under snow lies dark earth.)
+      const e = (k: number): number => (land.deep[k] * 0.5 + land.dust[k] * 0.38) * (1 - land.snow) + EARTH[k] * land.snow;
+      this.c.setXYZ(i * w + j, e(0), e(1), e(2));
     }
     this.pos.needsUpdate = this.c.needsUpdate = true;
   }
@@ -90,7 +94,7 @@ export class WindTrack {
     let any = false;
     for (const [i, c] of this.cuts.entries()) {
       c.age += dt;
-      const end = Math.min(1, i / 2, (this.cuts.length - 1 - i) / 2 + 0.2), k = scarAt(c.age, c.water) * end;
+      const end = Math.min(1, i / 2, (this.cuts.length - 1 - i) / 2 + 0.2), k = scarAt(c.age, c.water) * end * c.soft;
       if (k > 0.002) any = true;
       for (let j = 0; j <= OVER; j++) this.a.setZ(i * (OVER + 1) + j, k);
     }

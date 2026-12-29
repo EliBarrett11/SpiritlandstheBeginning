@@ -34,7 +34,7 @@ export class WindRibbons {
     const c = lookColour(WIND_LOOK.ribbonColour), I: N = varying(attribute('aI', 'vec4'));
     const paint: N = Fn(() => {
       const run: N = I.x.sub(this.t.mul(9)), n: N = mx_noise_float(vec3(run.mul(0.35), I.y.mul(2.6), I.w.mul(37))), fine: N = mx_noise_float(vec3(run.mul(0.9), I.y.mul(7), I.w.mul(11).add(5)));
-      const body: N = smoothstep(1, 0.25, abs(I.y).add(n.mul(0.35))), hair: N = smoothstep(0.05, 0.5, fine).mul(0.75).add(0.25);
+      const body: N = smoothstep(1, 0.05, abs(I.y).add(n.mul(0.5))), hair: N = smoothstep(-0.1, 0.5, fine.add(n.mul(0.4))).mul(0.85).add(0.15);
       const a: N = body.mul(hair).mul(I.z).mul(mix(float(lookNum(WIND_LOOK, 'ribbonNight')), float(lookNum(WIND_LOOK, 'ribbon')), smoothstep(0.1, 0.5, this.light))).clamp(0, 1);
       return vec4(vec3(c.r, c.g, c.b).mul(mistTint(this.light)).mul(a), a.mul(0.75));
     })();
@@ -56,8 +56,8 @@ export class WindRibbons {
       const a = p[Math.max(0, i - 1)], b = p[Math.min(ALONG, i + 1)], u = i / ALONG;
       if (i) far += p[i].distanceTo(p[i - 1]);
       this.d.copy(b).sub(a);
-      this.s.copy(eye).sub(p[i]).cross(this.d).normalize().multiplyScalar(half * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.7));
-      const k = there(u) * Math.min(1, u * 5) * Math.min(1, (1 - u) * 7);
+      this.s.copy(eye).sub(p[i]).cross(this.d).normalize().multiplyScalar(half * (0.06 + 0.94 * Math.sin(Math.PI * u)));
+      const k = there(u) * Math.min(1, u * 2.6) * Math.min(1, (1 - u) * 3.2);
       for (const e of [0, 1]) {
         const v = base + i * 2 + e, w = e * 2 - 1;
         this.pos.setXYZ(v, p[i].x + this.s.x * w, p[i].y + this.s.y * w, p[i].z + this.s.z * w);

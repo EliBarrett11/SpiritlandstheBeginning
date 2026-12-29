@@ -1308,32 +1308,10 @@ export class CallerView implements Fighters {
             }
           }
         } else if (windCast(c)) {
-          // Whirlwind: dust lifts at her feet and wind streaks curl round her as she spins; a gust leaves her hand.
-          const L = SPELL_LOOKS[SPELL_WIND];
-          const dust = lookColour(L.dustColour), streak = lookColour(L.streakColour);
+          // Whirlwind: the wind streams round her as she spins and leaves with her hand (windWorld.ts draws it).
           const spinning = smooth(WIND_SPIN[0] - 0.1, WIND_SPIN[0] + 0.1, a.t) * (1 - smooth(WIND_SPIN[1], WIND_SPIN[1] + 0.25, a.t));
           glow = 0.4 + 0.6 * spinning;
           light = 1 + 2 * spinning;
-          if (near) {
-            const lf = new THREE.Vector3().crossVectors(up, c.head).normalize();
-            const n = Math.ceil(dt * lookNum(L, 'castStreaks') * spinning);
-            for (let k = 0; k < n; k++) {
-              const ang = Math.random() * Math.PI * 2, rr = 0.6 + Math.random() * 0.7, h = 0.1 + Math.random() * 1.6;
-              const out = lf.clone().multiplyScalar(Math.cos(ang)).addScaledVector(c.head, Math.sin(ang));
-              const tan = lf.clone().multiplyScalar(-Math.sin(ang)).addScaledVector(c.head, Math.cos(ang));
-              fx.spawn(c.feet.clone().addScaledVector(out, rr).addScaledVector(up, h), tan.multiplyScalar(5 + Math.random() * 3).addScaledVector(up, 0.6), 0.35, 0.03, 0.05, streak.clone().multiplyScalar(0.9), 1.5, 0);
-            }
-            if (Math.random() < dt * lookNum(L, 'castDust') * spinning) {
-              const ang = Math.random() * Math.PI * 2;
-              const out = lf.clone().multiplyScalar(Math.cos(ang)).addScaledVector(c.head, Math.sin(ang));
-              fx.spawn(c.feet.clone().addScaledVector(out, 0.5).addScaledVector(up, 0.1), out.multiplyScalar(1.5).addScaledVector(up, 0.5), 1.2, 0.3, 0.6, dust.clone(), 1.2, 0.2);
-            }
-            if (!a.fired && tc >= 0) {
-              a.fired = true;
-              const dirTo = a.target ? a.target.clone().sub(c.palm).normalize() : c.head.clone();
-              for (let k = 0; k < 40; k++) fx.spawn(c.palm.clone(), dirTo.clone().multiplyScalar(8 + Math.random() * 6).add(new THREE.Vector3(rnd(1.5), rnd(1.5), rnd(1.5))), 0.45, 0.03, 0.1, streak.clone(), 2, 0);
-            }
-          }
         } else if (swarmCast(c)) {
           // Stinging Swarm: the bead smoulders a dull amber as she whirls it (the insects gather round it: swarmFx.ts),
           // a pulse as she thrusts and the ribbon leaves it.

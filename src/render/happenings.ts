@@ -310,7 +310,13 @@ export class Happenings {
     const bands = new Map<number, number[]>();
     for (const u of U.list) if (u.feverT > T && u.state === ALIVE && !u.inside && u.type !== CALLER) { const b = bands.get(u.feverT) ?? [0, 0, 0]; bands.set(u.feverT, b.map((x, i) => x + u.p[i])); }
     for (const [end, at] of bands) { const m = Math.ceil((end - T) / 60) - 1; once(m > 0 ? 'wardrum' : 'warlast', `${end}.${m}`, end - 60 * (m + 1), at); }
-    for (const s of U.winds) goesOn('twister', s.id, s.t0, s.until, s.p);
+    // Whirlwind: it rises, roars on its way (a home it tears at groans), and lets everything fall.
+    for (const s of U.winds) {
+      once('windrise', s.id, s.t0, s.p);
+      goesOn('twister', s.id, s.t0 + 14, s.until, s.p);
+      if (s.until - T <= 1) once('windfall', s.id, T, s.p);
+    }
+    if (U.winds.length) for (const h of U.struckB) if (h.how === 'spell') { const b = this.world.buildings.byId(h.b); if (b) once('windtear', `${h.b}.${Math.floor(h.at / 12)}`, h.at, U.info(b).c); }
     for (const d of U.drakes) goesOn('roar', d.id, 0, T + 100, d.p);
     for (const s of S.stars) { once('star', s.id, s.t0, s.at); once('blast', `s${s.id}`, s.lands - 1, s.at); }
     for (const s of S.spears) once('spear', s.id, s.tick, s.at);

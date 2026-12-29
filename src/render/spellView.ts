@@ -49,7 +49,7 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
 import { HALL_RULES } from '../sim/hall';
 import { ROLE_SHADE, ROLE_SHIELD, ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_WANDERER, ROLE_EMBER, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_DRAKE, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_WIND, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_DRAKE, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -558,6 +558,8 @@ export class SpellView {
   readonly embers: EmberFx;
   /** Whirlwind's look (src/render/windWorld.ts; drawn inside bolts.group). */
   readonly wind: WindWorld;
+  /** Those a Whirlwind has in the air (kin.ts; set by main.ts). */
+  blown: () => WindThrown[] = () => [];
   /** Homes struck up to this tick have shed their thatch. */
   private tornAt = 0;
   /** Call of Kin's look (src/render/callFx.ts; particles and light only). */
@@ -888,18 +890,17 @@ export class SpellView {
       left: (w.until - tick - alpha) / 10,
       last: (w.until - w.t0) / 10,
     }));
-    const gales: WindCast[] = [], torn8: WindHurt[] = [], blown: WindThrown[] = [];
+    const gales: WindCast[] = [], tornHomes: WindHurt[] = [];
     for (const u of U.list) {
       if (u.order === ORDER_CAST && u.spell === SPELL_WIND && u.castTick >= 0) gales.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: (tick + alpha - u.castTick) / 10, lands: SPELLS[SPELL_WIND].castTicks / 10 });
-      if (u.state === FLYING && u.knock === 3) { const at = this.d.callers.people?.flying(u.id); if (at) blown.push({ id: u.id, at }); }
     }
     if (tw.length) for (const h of U.struckB) {
       if (h.how !== 'spell' || h.at <= this.tornAt) continue;
       const b = this.d.world.buildings.byId(h.b);
-      if (b) torn8.push({ at: this.dirAt(U.info(b).c, new THREE.Vector3()), stone: b.type === 2 });
+      if (b) tornHomes.push({ at: this.dirAt(U.info(b).c, new THREE.Vector3()), stone: b.type === 2 });
     }
     this.tornAt = tick;
-    this.wind.update(dt * this.fxRate, this.d.camera, tw, gales, torn8, blown, fireSrc);
+    this.wind.update(dt * this.fxRate, this.d.camera, tw, gales, tornHomes, tw.length ? this.blown() : [], fireSrc);
     if (this.wind.blasts.length) this.bolts.others = [...this.bolts.others, ...this.wind.blasts];
     // Spirit Ward (step 30): the shimmer from her staff, the landing ring, each warded one's bubble, hits on them.
     const wards: WardNow[] = [], wCasts: WardCast[] = [], hits: WardHit[] = [];

@@ -216,8 +216,8 @@ export const WIND_LOOK: LookValues = {
   ochreColour: '#a8501c',
   // The storm.
   thick: 1.15,
-  sunlit: 1.15, // the side toward the sun
-  shaded: 0.4,
+  sunlit: 0.92, // the side toward the sun
+  shaded: 0.3,
   dancer: 1,
   nightGlow: 0.9,
   nightRim: 1.3,

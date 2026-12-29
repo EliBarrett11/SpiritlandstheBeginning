@@ -32,7 +32,7 @@ export interface WindThrown { id: number; at: THREE.Vector3 }
 /** When she lets the wind go (caller.ts: WIND_CUE), how long the ribbons take to the spot (s); beyond FAR_M nothing small is drawn. */
 const SEND_S = 0.92, RACE_S = 0.6, FAR_M = 170;
 const FACE = { face: 0, s: 0, t: 0 };
-const mixLand = (a: Land, b: Land, k: number): void => { for (let i = 0; i < 3; i++) { a.dust[i] += (b.dust[i] - a.dust[i]) * k; a.deep[i] += (b.deep[i] - a.deep[i]) * k; } a.water += (b.water - a.water) * k; a.snow += (b.snow - a.snow) * k; a.grass += (b.grass - a.grass) * k; };
+const mixLand = (a: Land, b: Land, k: number): void => { a.rock += (b.rock - a.rock) * k; for (let i = 0; i < 3; i++) { a.dust[i] += (b.dust[i] - a.dust[i]) * k; a.deep[i] += (b.deep[i] - a.deep[i]) * k; } a.water += (b.water - a.water) * k; a.snow += (b.snow - a.snow) * k; a.grass += (b.grass - a.grass) * k; };
 
 /** A rope of wind that winds up round the storm. */
 interface Rope { a: number; y: number; up: number; long: number; off: number; age: number; life: number; seed: number }
@@ -98,7 +98,7 @@ export class WindWorld {
   private land(u: THREE.Vector3): Land {
     const h = this.high(u), f = dirToFace(u.x, u.y, u.z, FACE), [e1, e2] = across(u), q = new THREE.Vector3();
     const slope = Math.max(...[e1, e2].map((e) => { q.copy(u).addScaledVector(e, 1.5 / R).normalize(); return Math.abs(this.high(q) - h) / 1.5; }));
-    return landAt(h, { sand: desertAt(f.face, f.s, f.t), snow: tundraAt(f.face, f.s, f.t), ash: ashAt(f.face, f.s, f.t), rock: smooth(0.7, 1.3, slope), red: 0 });
+    return landAt(h, { sand: desertAt(f.face, f.s, f.t), snow: 0.75 * tundraAt(f.face, f.s, f.t), ash: ashAt(f.face, f.s, f.t), rock: smooth(0.7, 1.3, slope), red: 0 });
   }
   private onGround(p: THREE.Vector3, h: number): THREE.Vector3 { p.normalize(); return p.multiplyScalar(R + Math.max(0, this.high(p)) + h); }
 
@@ -173,8 +173,9 @@ export class WindWorld {
     S.lean.lerp(w.dir.clone().multiplyScalar(S.e ? 0 : 3.6 * smooth(1, 3, S.t)), Math.min(1, dt * 0.9));
     if (!S.joined && S.t > FORM_S * 0.82) { S.joined = true; this.rings.push({ at: S.foot.clone(), age: 0 }); this.skirt(S, 34, 7, 2.1); }
     // She looks toward the one who watches, more or less, swaying as she turns.
-    const eye = camera.position.clone().sub(S.foot), want = Math.atan2(eye.dot(S.x), eye.dot(S.z)) + 0.6 * Math.sin(S.t * 0.9 + S.seed * 6) * (1 - S.bow);
-    S.face += Math.atan2(Math.sin(want - S.face), Math.cos(want - S.face)) * Math.min(1, S.k < 0.05 ? 1 : dt * 2.5);
+    const eye = camera.position.clone().sub(S.foot), want = Math.atan2(eye.dot(S.x), eye.dot(S.z)) + 0.35 * Math.sin(S.t * 0.9 + S.seed * 6) * (1 - S.bow);
+    const turned = Math.atan2(Math.sin(want - S.face), Math.cos(want - S.face)) * Math.min(1, S.k < 0.05 ? 1 : dt * 4), lift = 0.75 * Math.min(0.9, Math.max(0, Math.atan2(eye.dot(S.up) - 16 * S.size, Math.hypot(eye.dot(S.x), eye.dot(S.z)))));
+    S.face += turned;
     // Dry sparks, by night most of all.
     if (S.flash <= 0 && !S.e && S.t > 1.2 && Math.random() < dt * (0.35 + 1.7 * night)) {
       const a = Math.random() * 6.283, y = 2 + Math.random() * 16, r = 1 + 0.12 * y;
@@ -185,7 +186,7 @@ export class WindWorld {
     this.storm.put(i, {
       foot: S.foot, x: S.x, up: S.up, z: S.z, size: S.size, lean: [S.lean.dot(S.x), S.lean.dot(S.z)], snake: S.t * 0.8 + S.seed * 6, turn: S.turn, climb: S.climb,
       tip: form.tip, rise: form.rise + (S.t > 0.95 ? 99 : 0), cloud: form.cloud * end.cloud, dancer: S.k, gone: end.gone, light: day, land: S.low, high: S.high,
-      pose: pose(S.t, S.face, S.bow), seed: S.seed, flash: [S.spark.x, S.spark.y, S.spark.z, S.spark.w],
+      pose: pose(S.t, S.face, S.bow, lift), seed: S.seed, flash: [S.spark.x, S.spark.y, S.spark.z, S.spark.w],
     });
     const lit = lookNum(WIND_LOOK, 'sparkLight') * S.spark.w * night + 1.6 * night * form.cloud * (1 - end.gone);
     if (lit > 0.03) { const c = lookColour(WIND_LOOK.glowColour), p = S.foot.clone().addScaledVector(S.up, 2.4 * S.size); fireSrc.push({ x: p.x, y: p.y, z: p.z, r: c.r * lit, g: c.g * lit, b: c.b * lit, range: 16, seed: 9700 + i, flicker: 0 }); }
@@ -217,8 +218,8 @@ export class WindWorld {
 
   /** Ropes of wind that wind up round it. */
   private rope(S: Storm, dt: number, eye: THREE.Vector3): void {
-    if (S.e === 0 && S.t > 0.7 && S.ropes.length < 9 && Math.random() < dt * 5) S.ropes.push({ a: Math.random() * 6.283, y: 0.4 + Math.random() * 13, up: 2 + Math.random() * 3.5, long: 2.2 + Math.random() * 2.6, off: 0.15 + Math.random() * 0.9, age: 0, life: 1.6 + Math.random() * 1.6, seed: Math.random() });
-    const p = new THREE.Vector3(), out = new THREE.Vector3(), way = eye.clone().sub(S.foot).normalize();
+    if (S.e === 0 && S.t > 0.7 && S.ropes.length < 13 && Math.random() < dt * 8) S.ropes.push({ a: Math.random() * 6.283, y: 0.4 + Math.random() * 13, up: 1.5 + Math.random() * 5, long: 2.4 + Math.random() * 3.4, off: 0.15 + Math.random() * 0.9, age: 0, life: 1.6 + Math.random() * 1.6, seed: Math.random() });
+    const out = new THREE.Vector3(), way = eye.clone().sub(S.foot).normalize();
     for (let i = S.ropes.length - 1; i >= 0; i--) {
       const r = S.ropes[i];
       r.age += dt; r.a -= dt * 2.6 * S.pace;
@@ -229,8 +230,7 @@ export class WindWorld {
         q.copy(S.foot).addScaledVector(S.x, (Math.cos(a) * w + mx) * S.size).addScaledVector(S.z, (Math.sin(a) * w + mz) * S.size).addScaledVector(S.up, y * S.size);
       };
       // (Those behind it are hidden by it.)
-      this.ribbons.add(eye, r.seed, 0.3 * S.size, at, (u) => { const a = r.a - u * r.long; out.copy(S.x).multiplyScalar(Math.cos(a)).addScaledVector(S.z, Math.sin(a)); return k * 0.8 * smooth(-0.15, 0.45, out.dot(way)); });
-      void p;
+      this.ribbons.add(eye, r.seed, (0.1 + 0.28 * r.seed) * S.size, at, (u) => { const a = r.a - u * r.long; out.copy(S.x).multiplyScalar(Math.cos(a)).addScaledVector(S.z, Math.sin(a)); return k * 0.55 * smooth(-0.15, 0.45, out.dot(way)); });
     }
   }
 

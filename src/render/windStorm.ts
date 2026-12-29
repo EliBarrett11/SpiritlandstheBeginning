@@ -23,7 +23,7 @@ export const STORMS = 3;
 const HALF = 11.5, LOW = -1.5, TOP = 30.5;
 const STEPS = 64;
 /** The mask: how large (storm metres for one of its own), how far before the middle of her head. */
-const MASK_BIG = 1.55, MASK_OUT = 0.62;
+const MASK_BIG = 1.55, MASK_OUT = 0.8;
 
 export interface StormNow {
   /** Its foot on the ground, and its own axes (up is y). */
@@ -143,7 +143,7 @@ export class WindStorm {
             const base: N = mix(mix(c('claySkin'), c('woodColour'), max(smoothstep(0.025, 0.008, abs(wood.add(fine.mul(0.25)).add(0.02))).mul(0.6), smoothstep(0.42, 0.5, wood.add(fine.mul(0.5))))), c('ochreColour'), paint.mul(0.9)).mul(dark.mul(0.75).oneMinus()).mul(fine.mul(0.5).add(1));
             const ls: N = into(sun), open: N = dist(q.add(nn.mul(0.12))).div(0.12).clamp(0.25, 1);
             const lit: N = dot(nn, ls).max(0).mul(0.62).add(nn.y.mul(0.12).add(0.24).mul(open)).add(night.mul(nn.z.max(0)).mul(open).mul(0.75)).toVar();
-            clay.assign(base.mul(lit).mul(tint).mul(1.25).add(c('glowColour').mul(night).mul(nn.z.oneMinus().max(0).mul(0.16))));
+            clay.assign(base.mul(lit).mul(tint).mul(1.25).add(base.mul(c('rimColour')).mul(night).mul(lit).mul(0.42)).add(c('glowColour').mul(night).mul(nn.z.oneMinus().max(0).mul(0.16))));
           });
         });
       });
@@ -190,7 +190,7 @@ export class WindStorm {
           const clear: N = her.mul(smoothstep(WAIST - 0.5, WAIST + 1.5, p.y)).mul(smoothstep(21, 17, p.y)).mul(0.93);
           // Seen from above, what hangs over her is thin.
           const over0: N = above.mul(smoothstep(15, 20, p.y)).mul(her.mul(0.3).add(0.62)).oneMinus();
-          const dense: N = max(max(air0.mul(clear.oneMinus()).mul(over0), of), max(cl.mul(over0.mul(over0)), mist)).mul(u.k.y).toVar();
+          const dense: N = max(max(air0.mul(clear.oneMinus()).mul(over0), of), max(cl.mul(over0.mul(over0)).mul(smoothstep(1.5, 11, at)), mist)).mul(u.k.y).toVar();
           If(dense.greaterThan(0.015), () => {
             const stepLen: N = mix(float(0.52), float(0.3), smoothstep(0.2, 1.5, of)).toVar();
             // Light: which side of the column it is on, how deep in it lies, and the billows' own shade.
@@ -206,7 +206,7 @@ export class WindStorm {
             // By night: the moon along its edge, a cold glow deep inside, the flicker of dry sparks.
             const edge: N = smoothstep(0.55, 0.05, deepIn).mul(sideLit.mul(sideLit)), q3: N = p.sub(u.flash.xyz), fl: N = u.flash.w.div(dot(q3, q3).mul(0.35).add(1));
             col.addAssign(c('rimColour').mul(edge.mul(night).mul(num('nightRim') * 0.12)));
-            col.addAssign(c('glowColour').mul(night.mul(smoothstep(0.3, 1.9, deepIn)).mul(num('nightGlow') * 0.6).mul(smoothstep(24, 8, p.y)).add(isHer.mul(night).mul(0.05))));
+            col.addAssign(c('glowColour').mul(night.mul(smoothstep(0.2, 1.9, deepIn)).mul(lit.mul(lit).mul(1.5).add(0.12)).mul(num('nightGlow') * 0.6).mul(smoothstep(24, 8, p.y)).add(isHer.mul(night).mul(0.05))));
             col.addAssign(c('sparkColour').mul(fl).mul(num('sparks')));
             const gone: N = exp(dense.mul(stepLen).mul(-num('thick') * 1.5)).toVar();
             // The mask stands at its own depth in the dust.
