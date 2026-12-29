@@ -4,6 +4,28 @@ Newest entry at the top.
 
 ---
 
+## Step 233: attacks on buildings are clear, and weapons bring them down faster (2026-12-29)
+
+Elliott: "the destruction of buildings and clarity over when buildings are being attacked needs improvement. In the original buildings would shake when they were under attack". Then: "I would lean towards buildings being more quickly taken down by units ... 10s for 10 Shieldbearers to take down an empty home sounds right to me."
+
+- **Every blow shows:** the building jolts away from it and swings back, with dust and splinters. More attackers, more shaking.
+- **Damage in stages, no health bars:** holes torn in roof and walls down to the poles, growing as it weakens; it sags, then leans over and creaks.
+- **The fall:** it sways, buckles towards the side the blows drove it, and crashes in a cloud of dust. The heap lies there and sinks away over about a minute. A tower topples; the Spirit Circle's stones fall over. One that burned down lies charred.
+- **Away from the screen:** a drum, and the building pulses red on the map for as long as it is attacked or on fire (own buildings only). Where you are looking, you hear the blows themselves instead.
+- **New sounds**, all wood, none that ring: something giving way, a creak, the drum.
+- **Nothing is told of blows out of your tribe's sight.**
+- **Strength:** weapons and bare hands now do 80 per cent of their damage to buildings (it was 25): `COMBAT.meleeBuildingPct`. Emberthrowers, spells and storming a home with people inside are as before.
+
+RAZE_TABLE
+
+This changes the rules: matches saved before it can't be continued, and online both players need the new version.
+
+**Computer tribes** (from the Spirit Circle start, the same maps with the old and the new strength): Hard ahead of Easy on 6 of 6 maps with both. Won within 40 minutes: 2 now (20.8 and 27.3 minutes), 4 before (21.1, 26.9, 32.5, 34.3), so matches don't end sooner. The first building falls at the same minute as before. Early raids on a tribe that began with only its Spirit Circle (4 Shieldbearers at minute 5, 8 at minute 7, maps 1 to 4): one building lost in all eight raids together. (Measured before joining step 232.)
+
+TESTS_HERE
+
+---
+
 ## Step 232 (built as 230): nobody walks into the sea on a long walk (2026-12-29)
 
 People sent far away could go straight over cliffs and into deep water. Four causes, all in the rules:
