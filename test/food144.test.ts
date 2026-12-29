@@ -96,11 +96,10 @@ describe('step 144: groves', () => {
 });
 
 describe('step 144: the Storehouse', () => {
-  it('may stand away from home, not on another tribe’s land, and opens no land to build on', () => {
+  it('may stand away from home, not on another tribe’s land, and (step 216) opens the land round it for homes', () => {
     const w = match(1);
     const g = own(w);
     const U = w.units;
-    // Not one more place for a Hut round it than before.
     const G = U.graph, N1 = Math.round(Math.sqrt(w.terrain.heights[0].length));
     const plots = (): string[] => {
       const out: string[] = [];
@@ -111,11 +110,11 @@ describe('step 144: the Storehouse', () => {
     const b = storeBy(w, g);
     run(w, 30);
     const after = plots();
-    expect(after).toContain('area');
-    after.forEach((r, k) => { if (r === 'ok') expect(before[k]).toBe('ok'); });
+    const n = (l: string[]): number => l.filter((r) => r === 'ok').length;
+    expect(n(after)).toBeGreaterThan(n(before));
     const c = w.terrain.villages[1];
     let refused = 0;
-    for (let d = 5; d < 12; d++) if (U.canPlaceHut(0, c.face, c.i + d, c.j, 0, STOREHOUSE) === 'area') refused++;
+    for (let d = 5; d < 12; d++) for (const [i, j] of [[d, 0], [-d, 0], [0, d], [0, -d]]) if (U.canPlaceHut(0, c.face, c.i + i, c.j + j, 0, STOREHOUSE) === 'area') refused++;
     expect(refused).toBeGreaterThan(0);
     expect(U.stores[0].map((q) => q.id)).toEqual([U.piles[0]!.id, b.id]);
   }, 60000);
@@ -133,8 +132,9 @@ describe('step 144: the Storehouse', () => {
     let tree = -1, bd = Infinity;
     for (let t = 0; t < W.count; t++) {
       if (!W.room(t)) continue;
+      // (Not one right against its wall.)
       const d = dist(W.pos(t), U.stores[0][1].drop);
-      if (d < bd) { bd = d; tree = t; }
+      if (d > unitsFromCm(700) && d < bd) { bd = d; tree = t; }
     }
     w.issue({ kind: 'chop', ids: us.map((u) => u.id), tree });
     run(w, 1500);

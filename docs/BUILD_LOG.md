@@ -70,6 +70,23 @@ Elliott: "Oh and idle units nearby the Shaman should worship in her direction, s
 Wasted: the game loads for 100 s and runs at a crawl on the software GPU; the full tests took 14 minutes.
 
 ---
+## Step 226 (built as 216): reasons to settle beyond the start (2026-12-29)
+
+Elliott: "there's currently a bit too much available space around the start, meaning players may ignore building in other parts of the planet", herds make a Storehouse hard to place, and what homes need must be clearer. Then: homes grow faster beside food "but not only when beside food", no extra limits on where homes go, and a full tribe at a mature base is fine. So settling is a reward; staying at home loses nothing.
+
+- **Homes beside food:** within 45 m of a grove or a herd's grazing place, with a Storehouse in reach that holds food, children and growth come half as fast again (`BUILD.freshPct`). Homes fed by carriers keep the speed they had. The home's card says "Fresh food", and the spot says so while a Hut is placed.
+- **A Storehouse opens land** for about 20 m round it, so homes can stand by the food it was built for. Before, only Campfires, homes and warrior buildings did.
+- **Herds:** the three grazing places lie at most 26 m apart (they were up to 50), and a Storehouse that reaches one is hunted from at all three. One herd starts beside each shared grove. While a Storehouse is placed, the places of herds you have found are marked and lit when in reach.
+- **Space:** low hills round the starts (`KNOLLS`, made with the map; median 1.3 m, all walkable). Nothing forbids building.
+- **What homes lack:** a sign over homes with no fire or Storehouse, a warning in the news, the reason on the card, and the 45 m ring while placing a Campfire, Spirit Circle or Storehouse. The build menu explains the rule.
+- **Trade:** a Storehouse says what it sends and receives a minute and by how many carriers; a sign halfway along each route shows its load, or that it is under attack, which the news tells too (`src/ui/tradeWatch.ts`).
+- **Computer tribes** settle beside food: Hard from 24 people, Normal from 34, Easy from 60 (`SETTLE_PEOPLE`, `SETTLE_HOMES`).
+
+**Measured** (12 maps, small homes that fit): round the start (42 m) 37.5 before, 31.5 now; at a contested place with grove and herd a median of 28. Herds: before, 8 of 24 had no spot reaching all three places; now each has at least 22.
+
+Minutes to 100 people, a scripted player without enemies (seeds 1, 4, 7): staying home 16.3, 17.4, 18.5 (before this step 16.1, 17.2, 18.6); settling early 16.2, 13.8, 15.0.
+
+- **Found on the way:** a Hard tribe with a tower across a long cliff called its army back and forth to it; that walk is longer than one path search, so people went straight, over the cliff into the sea (62 drowned in one match). A forward base must now be within a 120 m walk (`FORWARD_WALK_CM`). The same can still happen to a player who orders a walk of more than about 150 m round water or cliffs.
 
 ## Step 224: the banners choose the nearest one, idle or busy (2026-12-29)
 

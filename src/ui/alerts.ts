@@ -15,12 +15,13 @@ import type { Building } from '../sim/buildings';
 import { TRIBE_NAMES } from '../sim/matchOptions';
 import { skyCracked } from '../sim/skystone';
 import { FED_HUNGRY } from '../sim/food';
-import { FOOD } from '../sim/economy';
+import { BUILD, FOOD } from '../sim/economy';
 import { VESSEL_NAMES } from '../sim/vessels';
 import { about, crackSeconds } from './skyText';
 import { secretTitle } from './secrets';
 import { ic, ICON_ATTACK, ICON_BALLOON, ICON_BUILD, ICON_CANOE, ICON_EMBER, ICON_FIRE, ICON_FOOD, ICON_HUT, ICON_MANA, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_TIME } from './icons';
-import { foodInReach, homesState } from './markInfo';
+import { foodInReach, homesLacking, homesState, lackingAt } from './markInfo';
+import { TradeWatch } from './tradeWatch';
 import { bigCast, spellWarning } from './spellWarn';
 import type { EffectName } from './effects';
 import { BUILDING_TYPE_NAMES, DESTROYED, PROGRESS_FULL, STOREHOUSE } from '../sim/buildings';
@@ -32,7 +33,7 @@ const SOUNDS: Readonly<Record<Kind, EffectName>> = { attack: 'warn', good: 'good
 
 /** Step 194: the sign beside a note, by what it speaks of. */
 const SIGNS: readonly [RegExp, string][] = [
-  [/homes?\b|births/i, ICON_HUT], [/food|hungry/i, ICON_FOOD], [/canoe/i, ICON_CANOE], [/balloon/i, ICON_BALLOON], [/under attack|has fallen/i, ICON_ATTACK],
+  [/spirit fire/i, ICON_FIRE], [/homes?\b|births|storehouse near/i, ICON_HUT], [/food|hungry/i, ICON_FOOD], [/canoe/i, ICON_CANOE], [/balloon/i, ICON_BALLOON], [/under attack|has fallen/i, ICON_ATTACK],
   [/shieldbearer/i, ICON_SHIELD], [/emberthrower/i, ICON_EMBER], [/truthsinger/i, ICON_SINGER], [/shade|stolen/i, ICON_SHADE], [/night/i, ICON_TIME],
   [/spiritcaller|mana|sky stone|starwyrm/i, ICON_MANA],
 ];
@@ -77,6 +78,9 @@ export class AlertFeed {
   private foodLowAt = -1e9;
   private wasHungry = false;
   private nightTold = false;
+  /** Step 216: homes told to lack a fire or a Storehouse ('f' or 's' and the id), and when the last such note came. */
+  private readonly lacksTold = new Set<string>();
+  private lacksAt = -1e9;
   /** Step 194: the tick the homes were last told to be nearly full (or full), and which of the two. */
   private homesAt = -1e9;
   private homesTold = '';
@@ -251,6 +255,26 @@ export class AlertFeed {
     else this.add('Every home is full, so no children come: build a Hut', at, 'attack', now, 'homesfull');
   }
 
+  /** Step 216 (Elliott): homes too far from a spirit fire or a Storehouse: said once for each, those found together in one note. */
+  private watchNeeds(me: number, now: number): void {
+    const T = this.world.tick;
+    // (Time to put one up beside new homes, and not one note a home.)
+    if (T < 900 || T - this.lacksAt < 300) return;
+    const lack = homesLacking(this.world, me), far = `within ${BUILD.homeReachCm / 100} m`;
+    for (const [k, homes] of [['s', lack.store], ['f', lack.fire]] as const) {
+      const ids = new Set(homes.map((b) => k + b.id));
+      for (const id of this.lacksTold) if (id[0] === k && !ids.has(id)) this.lacksTold.delete(id);
+      // (Not while one is being built there.)
+      const fresh = homes.filter((b) => !this.lacksTold.has(k + b.id) && lackingAt(this.world, me, this.world.units.info(b).c).includes(k === 'f' ? 'fire' : 'Storehouse'));
+      if (!fresh.length) continue;
+      for (const b of fresh) this.lacksTold.add(k + b.id);
+      this.lacksAt = T;
+      const n = fresh.length, who = `${n === 1 ? 'A home has' : `${n} homes have`} no`;
+      this.add(k === 'f' ? `${who} spirit fire: fewer children, and no growing. Build a Campfire ${far}` : `${who} Storehouse near: no food reaches ${n === 1 ? 'it' : 'them'}. Build one ${far}`, this.pos(fresh[0]), 'caller', now, 'bowl');
+      return;
+    }
+  }
+
   /** Step 157: night falls on your village: everyone sees less far. */
   private watchNight(me: number, now: number): void {
     const N = this.world.night;
@@ -286,7 +310,7 @@ export class AlertFeed {
     };
     for (const u of units.list) {
       if (u.village !== me || u.state !== ALIVE || u.role === ROLE_WANDERER) continue;
-      if (u.hurt >= 0 && T - u.hurt <= 5) attacked(u.p, u.type === CALLER ? 'Your Spiritcaller is under attack' : isWarrior(u) ? 'Your warriors are under attack' : u.basket || units.routeOf(u) ? 'Your carriers are under attack' : 'Your Kin are under attack');
+      if (u.hurt >= 0 && T - u.hurt <= 5) attacked(u.p, u.type === CALLER ? 'Your Spiritcaller is under attack' : isWarrior(u) ? 'Your warriors are under attack' : units.routeOf(u) ? `Your trade route is under attack: ${TradeWatch.ladenOn(w, u) ? 'a load dropped is anyone\'s to take' : 'its carriers need help'}` : u.basket ? 'Your carriers are under attack' : 'Your Kin are under attack');
     }
     for (const [id, hit] of units.buildingHurt) {
       if (T - hit > 5) continue;
@@ -304,6 +328,7 @@ export class AlertFeed {
     this.watchFood(me, now);
     this.watchNight(me, now);
     this.watchHomes(me, now);
+    this.watchNeeds(me, now);
     this.watchVessels(me, now);
     // Finished buildings.
     for (const b of w.buildings.list) {
