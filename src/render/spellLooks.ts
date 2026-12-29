@@ -186,7 +186,7 @@ export const CALL_LOOK: LookValues = {
   threadWide: 0.085, // m, half its width
   signFade: 1.8, // s after joining
   turnFlash: 0.8, // m
-  joinLight: 4.5,
+  joinLight: 3,
   stride: 0.6, // m between footprints
   printSize: 0.5, // m
   printLife: 4, // s

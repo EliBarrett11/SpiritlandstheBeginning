@@ -1575,7 +1575,7 @@ function calledSigns(mist: N, rim: N): N {
   const [q, r, s, t] = CALL_SIGN_COLOURS.map((h) => { const k = lookColour(h); return vec3(k.r, k.g, k.b); });
   const col = select(who.lessThan(0.5), q, select(who.lessThan(1.5), r, select(who.lessThan(2.5), s, t))), g = lookColour(CALL_LOOK.goldColour);
   const beat = sin(time.mul(5.5)).mul(0.15).add(0.9), left = smoothstep(1, 0.72, a);
-  return col.mul(sign.mul(1.1).add(rim.mul(0.3)).add(0.02)).mul(lit).mul(beat).add(vec3(g.r, g.g, g.b).mul(edge.mul(0.8).add(smoothstep(0.32, 0, d).mul(0.45)))).mul(left).mul(step(float(6.005), mist));
+  return col.mul(sign.mul(0.55).add(rim.mul(0.12))).mul(lit).mul(beat).add(vec3(g.r, g.g, g.b).mul(edge.mul(0.55).add(smoothstep(0.32, 0, d).mul(0.3)))).mul(left).mul(step(float(6.005), mist));
 }
 /** Step 159: someone under a Mist Veil: their colours wash out into the mist, most at the edges of the body. */
 function veiled(col: N, mist: N, n: N | null): N {
