@@ -13,7 +13,7 @@ Elliott: "bring them up to the same quality as the other unit updates we did. Th
 - **Camps** (`src/render/nomads.ts`): a small fire, a thin trail of smoke, a hide windbreak, beds and a bundle where a band rests. Nothing is laid on ground steeper than about 27 degrees.
 - **Faults found on the way, both also in the live game:** a match's first Wanderers never sat down (`takeRole` in `kin.ts` wiped their seat); Wanderers behind cover were outlined in the player's colour (now grey).
 
-**Speed**, Ultra, 2576 x 1317, two runs each against the live game: one camp 60 and 60 fps (live 60 and 60); 100 Wanderers close up 60 and 60 (live 60 and 60; graphics card 9.0 ms, live 9.2 to 9.4); about 200 v 200 without Wanderers 55.9 and 51.8 (live 56.2 and 54.9; graphics card equal), within the spread between runs.
+**Speed**, Ultra, 2576 x 1317, two runs each against the live game: one camp 60 and 60 fps (live 60 and 60); 100 Wanderers close up 60 and 60 (live 60 and 60; graphics card 9.0 ms, live 9.2 to 9.4); about 200 v 200 without Wanderers 55.9 and 51.8 (live 56.2 and 54.9; graphics card equal). Slower in both pairs, by 0.3 and 3.1 fps; the same version varies by up to 4 fps between runs, so probably noise, but two pairs do not prove it (this build also had the rules of step 208 in it).
 
 **Shaders:** `check:shaders` accepts all, ground 16 textures. **Site:** 965 MB of 1000 (about 20 MB of it is this step's).
 
