@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 219: the fog of war shows only what your tribe knows (2026-12-29)
+## Step 229 (built as 219): the fog of war shows only what your tribe knows (2026-12-29)
 
 Elliott, after playing v215: "The player can see what's in the fog before it's explored, unexplored areas should show the shape of the land and sea but not what's under the fog. Explored fog of war ... should show what's behind the fog as it was last seen."
 
@@ -20,6 +20,53 @@ Elliott, after playing v215: "The player can see what's in the fog before it's e
 **Tests:** new `test/fog219.test.ts` (8): a village never seen, the map's tones, buildings burned, built and grown out of sight, a felled tree, moved ground, the same match with and without the fog, and the memory's speed. The full tests, joined with steps 216 (settlements), 217, 221 and 223 to 225: 1,395 of 1,395; 10a, 10b and 12a miss their 4 ms on this slow machine (5 to 12 ms), as before. `npm run check:shaders`: all accepted, the ground still 16 textures on Ultra. Looked at in Chrome on a cloud machine on Low, by day and by night: `docs/shots/step-219/unexplored.png` and `last-seen.png`. No speed run on the graphics card.
 
 **For Elliott:** F3 shows a new line, "What was last seen" (target 0.2 ms). How bright the unexplored land is by day and by night is three colours at the top of `src/render/fogTint.ts`; say if it should be lighter or darker.
+
+---
+
+## Step 228 (built as 221): a simpler new match window, and starting with only the Spirit Circle (2026-12-29)
+
+Elliott: "players should have the option to start a game with only the stone circle built to begin with, and this should be the default option", and the setup window "is very cluttered and setting up a game is overwhelming". The design went to them first ("Perfect go for it!").
+
+- **Spirit Circle only (the default):** the Spirit Circle, the Shaman, 16 Kin and 15 logs on the woodpile, enough for three Huts. No homes, no Storehouse. The old start is now "Small village" (4 Huts, a Storehouse), and "Large village" stays. Every tribe in a match starts the same, online too.
+- **The window:** the planet on the left; beside it only your tribe, the rivals, how strong they are and what you start with. More options has the other seven choices, and what differs from normal is said beside its button. Change planet has the ready-made planets as small globes, Surprise me, the sliders and the planet code.
+- **The planet's picture** now shows each terrain in its own colour, and the tribes in theirs.
+- **Your last choices are kept** for the next match, on this computer.
+- Without a choice of rival distance, the rival is now the nearest one (it was the first other village).
+- Tools ask for the small village (`?village=small`), so their pictures and measurements stay comparable.
+- It changes the rules: matches saved before it can't be continued, and online both players need the new version.
+
+**Measured** (Normal computer tribes, four to a match, on each of the 21 ready-made planets, 8 minutes): from the Spirit Circle the first home stands after 0.7 to 1.5 minutes and homes for all usually after 2 to 4; the first child mostly comes one to two and a half minutes later than from a small village. Slowest: Dune World and Sun and Sand, where one tribe of four on each did not house everyone in 8 minutes. Hard against Easy from the Spirit Circle: Hard ahead on 7 of 7 maps (4 at 30 minutes, 3 at 25), two of them won outright.
+
+**Tests:** new `test/setup221.test.ts`; `test/front103.test.ts` updated. The full tests on this, step 227 and main's step 226 together: 226 of 226 files, 1,387 of 1,387 tests (10a, 10b and 12a, the speed tests known to miss their 4 ms on the cloud machine, were left out). Looked at in the built game on the software GPU. No speed run.
+
+Hard against Easy from the Spirit Circle again on the joined rules (seeds 1, 3, 5, 30 minutes): Hard ahead on 3 of 3, one won outright.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 12 | 14 | 25 | 6 | 4 | about 61 |
+
+Most of the time went on test runs, repeated because the settlement step and main moved under this one.
+
+## Step 227 (built as 216): reasons to settle beyond the start (2026-12-29)
+
+Elliott: "there's currently a bit too much available space around the start, meaning players may ignore building in other parts of the planet", herds make a Storehouse hard to place, and what homes need must be clearer. Then: homes grow faster beside food "but not only when beside food", no extra limits on where homes go, and a full tribe at a mature base is fine. So settling is a reward; staying at home loses nothing.
+
+- **Homes beside food:** within 45 m of a grove or a herd's grazing place, with a Storehouse in reach that holds food, children and growth come half as fast again (`BUILD.freshPct`). Homes fed by carriers keep the speed they had. The home's card says "Fresh food", and the spot says so while a Hut is placed.
+- **A Storehouse opens land** for about 20 m round it, so homes can stand by the food it was built for. Before, only Campfires, homes and warrior buildings did.
+- **Herds:** the three grazing places lie at most 26 m apart (they were up to 50), and a Storehouse that reaches one is hunted from at all three. One herd starts beside each shared grove. While a Storehouse is placed, the places of herds you have found are marked and lit when in reach.
+- **Space:** low hills round the starts (`KNOLLS`, made with the map; median 1.3 m, all walkable). Nothing forbids building.
+- **What homes lack:** a sign over homes with no fire or Storehouse, a warning in the news, the reason on the card, and the 45 m ring while placing a Campfire, Spirit Circle or Storehouse. The build menu explains the rule.
+- **Trade:** a Storehouse says what it sends and receives a minute and by how many carriers; a sign halfway along each route shows its load, or that it is under attack, which the news tells too (`src/ui/tradeWatch.ts`).
+- **Computer tribes** settle beside food: Hard from 24 people, Normal from 34, Easy from 60 (`SETTLE_PEOPLE`, `SETTLE_HOMES`).
+
+**Measured** (12 maps, small homes that fit): round the start (42 m) 37.5 before, 31.5 now; at a contested place with grove and herd a median of 28. Herds: before, 8 of 24 had no spot reaching all three places; now each has at least 22.
+
+Minutes to 100 people, a scripted player without enemies (seeds 1, 4, 7): staying home 16.3, 17.4, 18.5 (before this step 16.1, 17.2, 18.6); settling early 16.2, 13.8, 15.0.
+
+- **Found on the way:** a Hard tribe with a tower across a long cliff called its army back and forth to it; that walk is longer than one path search, so people went straight, over the cliff into the sea (62 drowned in one match). A forward base must now be within a 120 m walk (`FORWARD_WALK_CM`). The same can still happen to a player who orders a walk of more than about 150 m round water or cliffs.
+
 ## Step 226: worship at the ancient sites (2026-12-29; step 217 in the code)
 
 Elliott: "Stoneheads are not working correctly, they can't be easily selected to worship with any units. They need a UI display update that matches our buildings. The same for the Shaman temple structure." (Taken to be the Hall of the First Ones.)
@@ -43,9 +90,6 @@ The rules changed, so saved matches from before cannot be continued.
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
-| 15 | 40 | 35 | 15 | 10 | about 115 |
-
-The slow parts: the full tests take 15 minutes here and ran twice (once more after joining the other steps); a match in Chrome without a graphics card takes 1.5 minutes to load and 20 seconds a picture.
 | 3 | 3 | 20 | 8 | 2 | about 36 |
 
 ---
@@ -71,23 +115,6 @@ Elliott: "Oh and idle units nearby the Shaman should worship in her direction, s
 Wasted: the game loads for 100 s and runs at a crawl on the software GPU; the full tests took 14 minutes.
 
 ---
-## Step 226 (built as 216): reasons to settle beyond the start (2026-12-29)
-
-Elliott: "there's currently a bit too much available space around the start, meaning players may ignore building in other parts of the planet", herds make a Storehouse hard to place, and what homes need must be clearer. Then: homes grow faster beside food "but not only when beside food", no extra limits on where homes go, and a full tribe at a mature base is fine. So settling is a reward; staying at home loses nothing.
-
-- **Homes beside food:** within 45 m of a grove or a herd's grazing place, with a Storehouse in reach that holds food, children and growth come half as fast again (`BUILD.freshPct`). Homes fed by carriers keep the speed they had. The home's card says "Fresh food", and the spot says so while a Hut is placed.
-- **A Storehouse opens land** for about 20 m round it, so homes can stand by the food it was built for. Before, only Campfires, homes and warrior buildings did.
-- **Herds:** the three grazing places lie at most 26 m apart (they were up to 50), and a Storehouse that reaches one is hunted from at all three. One herd starts beside each shared grove. While a Storehouse is placed, the places of herds you have found are marked and lit when in reach.
-- **Space:** low hills round the starts (`KNOLLS`, made with the map; median 1.3 m, all walkable). Nothing forbids building.
-- **What homes lack:** a sign over homes with no fire or Storehouse, a warning in the news, the reason on the card, and the 45 m ring while placing a Campfire, Spirit Circle or Storehouse. The build menu explains the rule.
-- **Trade:** a Storehouse says what it sends and receives a minute and by how many carriers; a sign halfway along each route shows its load, or that it is under attack, which the news tells too (`src/ui/tradeWatch.ts`).
-- **Computer tribes** settle beside food: Hard from 24 people, Normal from 34, Easy from 60 (`SETTLE_PEOPLE`, `SETTLE_HOMES`).
-
-**Measured** (12 maps, small homes that fit): round the start (42 m) 37.5 before, 31.5 now; at a contested place with grove and herd a median of 28. Herds: before, 8 of 24 had no spot reaching all three places; now each has at least 22.
-
-Minutes to 100 people, a scripted player without enemies (seeds 1, 4, 7): staying home 16.3, 17.4, 18.5 (before this step 16.1, 17.2, 18.6); settling early 16.2, 13.8, 15.0.
-
-- **Found on the way:** a Hard tribe with a tower across a long cliff called its army back and forth to it; that walk is longer than one path search, so people went straight, over the cliff into the sea (62 drowned in one match). A forward base must now be within a 120 m walk (`FORWARD_WALK_CM`). The same can still happen to a player who orders a walk of more than about 150 m round water or cliffs.
 
 ## Step 224: the banners choose the nearest one, idle or busy (2026-12-29)
 
@@ -112,21 +139,6 @@ Elliott: choosing units with the banners has been "immensely useful", but "it's 
 Wasted: about 12 minutes waiting for the game to load without a graphics card.
 
 ---
-## Step 221: a simpler new match window, and starting with only the Spirit Circle (2026-12-29)
-
-Elliott: "players should have the option to start a game with only the stone circle built to begin with, and this should be the default option", and the setup window "is very cluttered and setting up a game is overwhelming". The design went to them first ("Perfect go for it!").
-
-- **Spirit Circle only (the default):** the Spirit Circle, the Shaman, 16 Kin and 15 logs on the woodpile, enough for three Huts. No homes, no Storehouse. The old start is now "Small village" (4 Huts, a Storehouse), and "Large village" stays. Every tribe in a match starts the same, online too.
-- **The window:** the planet on the left; beside it only your tribe, the rivals, how strong they are and what you start with. More options has the other seven choices, and what differs from normal is said beside its button. Change planet has the ready-made planets as small globes, Surprise me, the sliders and the planet code.
-- **The planet's picture** now shows each terrain in its own colour, and the tribes in theirs.
-- **Your last choices are kept** for the next match, on this computer.
-- Without a choice of rival distance, the rival is now the nearest one (it was the first other village).
-- Tools ask for the small village (`?village=small`), so their pictures and measurements stay comparable.
-- It changes the rules: matches saved before it can't be continued, and online both players need the new version.
-
-**Measured** (Normal computer tribes, four to a match, on each of the 21 ready-made planets, 8 minutes): from the Spirit Circle the first home stands after 0.7 to 1.5 minutes and homes for all usually after 2 to 4; the first child mostly comes one to two and a half minutes later than from a small village. Slowest: Dune World, where one tribe of four did not house everyone in 8 minutes. Hard against Easy from the Spirit Circle: Hard ahead on 7 of 7 maps (4 at 30 minutes, 3 at 25), two of them won outright.
-
-TESTS_HERE
 
 ## Step 223: softer rain (2026-12-29)
 

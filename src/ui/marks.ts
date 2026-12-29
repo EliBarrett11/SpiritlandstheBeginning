@@ -314,7 +314,7 @@ export class StockSigns {
       }
       if (!on) continue;
       const food = s.kind === 'near' || s.kind === 'far';
-      const k = z * Math.max(food ? 0.95 : 0.55, Math.min(1, 55 / d + 0.25)) * (s.kind === 'near' ? 1.5 : food ? 1.2 : s.kind ? 0.9 : 1);
+      const k = z * Math.max(food || s.kind === 'need' || s.kind === 'raid' ? 0.95 : 0.55, Math.min(1, 55 / d + 0.25)) * (s.kind === 'near' ? 1.5 : food || s.kind === 'need' || s.kind === 'raid' ? 1.2 : s.kind ? 0.9 : 1);
       q.el.style.transform = `translate(${(((p.x + 1) / 2) * W).toFixed(1)}px, ${(((1 - p.y) / 2) * H).toFixed(1)}px) translate(-50%, -100%) scale(${k.toFixed(3)})`;
     }
     for (const id of left) {
