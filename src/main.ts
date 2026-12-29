@@ -6,7 +6,7 @@ import { warmPipelines } from './render/warmup';
 import { EmptyMeshes } from './render/emptyMeshes';
 import './ui/style.css';
 import './ui/look.css';
-import { World, TICK_MS, DEFAULT_SEED } from './sim';
+import { World, TICK_MS, DEFAULT_SEED, type Command } from './sim';
 import { ASHLANDS, EMBERLEAF, CLASSIC, GREENWOOD, MIREFEN, parsePlanetCode, SALTSHORE, STONECROWN } from './sim/planetSettings';
 import { isElder, ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, CRAGBERRY, DROWNED, DRUMLEAF, EMBERWOOD, GOLDENOAK, KNOTWOOD, SALTPALM, SIGHWOOD, WEEPWILLOW, WINDPINE } from './sim/trees';
 import { createRenderer, probeChip } from './render/gpu';
@@ -53,9 +53,9 @@ import { campsSeen, HerdMemory } from './ui/herdMemory';
 import { HoverShape, logsTarget, treeTarget, type HoverTarget } from './render/hoverShape';
 import { AlertFeed } from './ui/alerts';
 import { sound } from './ui/sound';
-import { Happenings } from './render/happenings';
+import { Happenings, strokeOf } from './render/happenings';
 import { Hearing } from './render/hearing';
-import { type EffectName, reach } from './ui/effects';
+import { type EffectName, ORDER_SOUNDS, orderSound, type OrderSound, reach } from './ui/effects';
 import { CampfireFx, type CampfireSpot } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
@@ -897,7 +897,14 @@ async function boot(): Promise<void> {
   document.body.appendChild(debugLabel);
   applyFit();
   wearTribe(PLAYER_VILLAGE % 4);
-  const orders = new OrderInput(world, kin, cam, trees, orderMarkers, renderer.domElement, params.get('debug') === '1' || viewMode || unitView, (on) => {
+  // Step 213: the player's own orders are heard, by kind (the mouse and keys give theirs through this).
+  const byHand: World = Object.create(world, { issue: { value: (cmd: Command) => {
+    const s = orderSound(cmd.kind);
+    if (s && (!orderHeard || ORDER_SOUNDS.indexOf(s) < ORDER_SOUNDS.indexOf(orderHeard))) orderHeard = s;
+    return world.issue(cmd);
+  } } });
+  let orderHeard: OrderSound | null = null;
+  const orders = new OrderInput(byHand, kin, cam, trees, orderMarkers, renderer.domElement, params.get('debug') === '1' || viewMode || unitView, (on) => {
     debugLabel.style.display = on ? '' : 'none';
   });
   debugLabel.style.display = orders.debug && !viewMode && !unitView ? '' : 'none';
@@ -940,7 +947,7 @@ async function boot(): Promise<void> {
   budget.register('Tribe rings', 0.1);
   const towerRings = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(towerRings.mesh);
-  const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, hoverRing, renderer.domElement, settingsMenu);
+  const build = new BuildInput(byHand, kin, cam, orders, ghost, hutRing, hoverRing, renderer.domElement, settingsMenu);
   build.reach = towerRings;
   // Step 196: a figure on a home: the camera goes to that person, chosen when it is yours.
   build.flyToPerson = (u) => {
@@ -1670,15 +1677,20 @@ async function boot(): Promise<void> {
   const seesPlace = (p: readonly number[]): boolean => !fogMap || fogMap.at(p[0], p[1], p[2]) > 0.9;
   const happenings = new Happenings(world, (what, p) => soundOf(what, { x: p[0], y: p[1], z: p[2] }),
     (u) => !kin.hidden.has(u.id) && !callers.hidden.has(u.id), seesPlace,
-    (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2);
+    (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2,
+    (b) => alerts.tellsOf(b));
   const heardAt = new THREE.Vector3();
-  let pickedWas = '', placedWas = -1;
+  let pickedWas = new Set<number>(), placedWas = -1;
   const tellEffects = (): void => {
     if (loading.shown || net?.replaying) return;
     happenings.update();
-    const first = kin.selected.values().next().value, picked = `${kin.selected.size}.${first ?? ''}`;
-    if (picked !== pickedWas && first !== undefined) sound.effect('pick');
-    pickedWas = picked;
+    // (Someone newly picked: not when one of them dies.)
+    let more = false;
+    for (const id of kin.selected) if (!pickedWas.has(id)) more = true;
+    if (more) sound.effect('pick');
+    if (more || kin.selected.size !== pickedWas.size) pickedWas = new Set(kin.selected);
+    if (orderHeard) sound.effect(orderHeard);
+    orderHeard = null;
     // (A plot of yours put down.)
     let plots = 0;
     for (const b of world.buildings.list) if (b.village === PLAYER_VILLAGE) plots++;
@@ -1688,9 +1700,11 @@ async function boot(): Promise<void> {
   if (matchMode && !viewMode && !unitView) {
     sound.start();
     sound.ready();
-    kin.ordered = () => sound.effect('order');
-    kin.heard = soundOf;
-    alerts.heard = (kind) => sound.effect(kind === 'attack' ? 'warn' : kind === 'spell' ? 'omen' : kind === 'good' ? 'good' : 'note');
+    kin.heard = (what, at, id) => {
+      const u = what === 'hammer' ? world.units.byId(id) : undefined;
+      soundOf(u ? strokeOf(u, kin.treeFallen) : what, at);
+    };
+    alerts.heard = (what) => sound.effect(what);
   }
   // Step 133: a spell shakes the screen only where the player can see it happen.
   shakeGate.felt = (at) => (onScreen(at, cam.camera) && (!fogMap || fogMap.at(at.x, at.y, at.z) > 0.9) ? 1 : 0);
