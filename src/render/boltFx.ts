@@ -173,6 +173,9 @@ export class BoltFx {
     return out.addScaledVector(side, Math.cos(turn) * rad).addScaledVector(nrm, Math.sin(turn) * rad);
   }
 
+  /** Other spells' fronts through the grass this frame. */
+  others: readonly Blast[] = [];
+
   update(dt: number, camera: THREE.Camera, now: BoltNow[], fireSrc: FireSource[], casts: readonly BoltCast[] = []): void {
     this.time += dt;
     this.camPos.copy(camera.position);
@@ -463,7 +466,7 @@ export class BoltFx {
       if (s > 0.05) fireSrc.push({ x: h.at.x + h.up.x * 1.3, y: h.at.y + h.up.y * 1.3, z: h.at.z + h.up.z * 1.3, r: tint.r * s, g: tint.g * s, b: tint.b * s, range: t < lightT ? h.r * 4 + 6 : 5, flicker: 0, seed: 9000 + i });
       if (t >= stay && ks >= 1 && t > lightT) this.drop(h);
     }
-    setBlasts(blasts, camera);
+    setBlasts([...this.others, ...blasts], camera);
   }
 }
 

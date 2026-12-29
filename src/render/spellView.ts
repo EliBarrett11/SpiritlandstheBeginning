@@ -14,7 +14,7 @@
 import { BoltFx, type BoltCast, type BoltNow } from './boltFx';
 import { SpearFx, type SpearCast } from './spearFx';
 import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
-import { CallFx, type CallOrb, type Called } from './callFx';
+import { type CallCast, CallFx, type CallOrb, type Called } from './callFx';
 import { WindFx, type WindNow } from './windFx';
 import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
 import { LevelFx, type LevelCast, type LevelNow } from './levelFx';
@@ -39,7 +39,7 @@ import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_WANDERER, ROLE_EMBER, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BOLT, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_DRAKE, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_DRAKE, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -162,7 +162,8 @@ export class SpellView {
     this.bolts.group.add(this.embers.group);
     this.wind = new WindFx(d.fire, d.ground);
     this.bolts.group.add(this.wind.group);
-    this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100);
+    this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100, LAND.call.kneelTicks / 10);
+    this.bolts.group.add(this.call.group);
     this.ward = new WardFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.ward.group);
     this.mountain = new MountainFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
@@ -528,7 +529,7 @@ export class SpellView {
   readonly rise: RiseFx;
   private readonly wardSeen = new WeakSet<object>();
   private readonly orbFrom = new Map<number, THREE.Vector3>();
-  private readonly calling = new Set<number>();
+  private readonly calling = new Map<number, { at: number; by: number }>();
   private readonly _m = new THREE.Vector3();
   private readonly _n = new THREE.Vector3();
 
@@ -593,23 +594,26 @@ export class SpellView {
         this.orbFrom.set(o.id, from);
       }
       const to = this.dirAt(o.at, new THREE.Vector3());
-      orbs.push({ id: o.id, from, to, k: Math.min(1, Math.max(0, (tick + alpha - o.t0) / Math.max(1, o.lands - o.t0))) });
+      orbs.push({ id: o.id, from, to, k: Math.min(1, Math.max(0, (tick + alpha - o.t0) / Math.max(1, o.lands - o.t0))), time: (o.lands - o.t0) / 10 });
     }
     for (const id of this.orbFrom.keys()) if (!U.spells.orbs.some((o) => o.id === id)) this.orbFrom.delete(id);
-    const called: Called[] = [];
+    const called: Called[] = [], cCasts: CallCast[] = [], now28 = tick + alpha;
     for (const u of U.list) {
-      if (u.callT) {
-        this.calling.add(u.id);
-        const her = U.list.find((x) => x.type === CALLER && x.village === u.callV && x.state === ALIVE);
-        const hp = her ? this.d.callers.crystalOf(her.id) ?? this.dirAt(her.p, new THREE.Vector3()) : null;
-        called.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), her: hp, t: (LAND.call.kneelTicks - (u.callT - tick - alpha)) / 10, turned: false });
-      } else if (this.calling.has(u.id)) {
-        this.calling.delete(u.id);
-        if (u.state === ALIVE) called.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), her: null, t: 0, turned: true });
+      if (u.order === ORDER_CAST && u.spell === SPELL_CALL && u.castTick >= 0) {
+        const palm = this.d.callers.callHand(u.id);
+        if (palm) cCasts.push({ id: u.id, palm: palm.clone(), t: (now28 - u.castTick) / 10, cue: SPELLS[SPELL_CALL].castTicks / 10 });
       }
+      if (u.callT) this.calling.set(u.id, { at: u.callT, by: u.callV });
+      const c = this.calling.get(u.id);
+      if (!c) continue;
+      // (One who found no room in the tribe gets up a Wanderer still; a hut or the end of its glow ends it.)
+      if (now28 - c.at > 50 || u.state !== ALIVE || u.inside || (!u.callT && u.role === ROLE_WANDERER)) { this.calling.delete(u.id); continue; }
+      const her = u.callT ? U.list.find((x) => x.type === CALLER && x.village === c.by && x.state === ALIVE) : undefined;
+      called.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), her: her ? this.d.callers.crystalOf(her.id) ?? this.dirAt(her.p, new THREE.Vector3()) : null, tribe: c.by % 4, left: (c.at - now28) / 10 });
     }
-    if (this.calling.size > 400) this.calling.clear();
-    this.call.update(dt * this.fxRate, orbs, called, fireSrc);
+    for (const id of this.calling.keys()) if (!U.byId(id)) this.calling.delete(id);
+    this.call.update(dt * this.fxRate, this.d.camera, cCasts, orbs, called, fireSrc);
+    this.bolts.others = this.call.blasts;
     // Stinging Swarm (step 61): the knot round her bead as she whirls, the ribbon to the target from her thrust, the
     // swarm while the rules have it, and a knot round each head it panicked (near it).
     {

@@ -553,6 +553,51 @@ def slam(r):
     return far(add((drop, 0, 1.9), (ring(r, [51 * k, 83 * k, 139 * k, 233 * k], [0.6, 0.35, 0.18, 0.08], 2.0), 0, 1.3), (band(pink(r, n), 40, 500) * np.exp(-t / 0.2), 0, 1.4), (crack_, 0, 0.7), (crumble(r, 2.0, 30, 180, 1400), 0.1, 0.55)), r, 2.0, 1900, 0.35)
 
 
+def wings(r):
+    # A great soft bird goes over: slow feathered beats, a breath of air and a shimmer round it.
+    d = 3.6
+    t = secs(d)
+    parts = [(band(pink(r, len(t)), 500, 3000) * np.sin(np.pi * t / d) ** 2, 0, 0.12)]
+    at = 0.05
+    k = 0
+    while at < d - 0.6:
+        v = 0.65 + 0.35 * np.sin(np.pi * at / d)
+        parts.append((swish(r, 0.34, 130, 900, 0.42, 1.6), at, 1.5 * v))
+        parts.append((swish(r, 0.26, 700, 3200, 0.5, 2.2), at + 0.06, 0.35 * v))
+        at += r.uniform(0.43, 0.49)
+        k += 1
+    for i, m in enumerate((86, 81, 89, 84, 93)):
+        parts.append((ring(r, [hz(m), hz(m) * 2.76], [0.6, 0.2], 1.4, [1, 0.2]), 0.2 + i * r.uniform(0.5, 0.62), 0.07))
+    return far(add(*parts), r, 2.2, 3600, 0.4)
+
+
+def choir(r):
+    # Many low voices humming together, a drum beating under them like a heart.
+    d = 5.2
+    t = secs(d)
+    env = np.minimum(1, t / 0.9) * np.minimum(1, (d - t) / 1.8)
+    hum = voices(r, (45, 52, 57, 57, 64), d, 180, 700)[: len(t)] * env
+    high = voices(r, (69, 72), d, 300, 1200)[: len(t)] * np.minimum(1, np.maximum(0, t - 1.2) / 1.5) * np.minimum(1, (d - t) / 1.6)
+    parts = [(hum, 0, 0.16), (high, 0, 0.05), (swish(r, 0.9, 200, 2600, 0.2, 1.5), 0, 0.5)]
+    for i in range(4):
+        parts.append((drumhit(r, 52), 0.25 + i * 1.05, 0.55))
+        parts.append((drumhit(r, 47), 0.55 + i * 1.05, 0.34))
+    return far(add(*parts), r, 3.4, 2600, 0.5)
+
+
+def join(r):
+    # They stand up as one of the tribe: a warm chord opening upwards.
+    d = 2.9
+    t = secs(d)
+    parts = []
+    for i, m in enumerate((57, 64, 69, 73, 76)):
+        n = t[: int((d - i * 0.13) * SR)]
+        parts.append((voices(r, (m,), n[-1] + 1 / SR, 250, 1500)[: len(n)] * np.minimum(1, n / 0.25) * np.minimum(1, np.maximum(0, n[-1] - n) / 1.6), i * 0.13, 0.12))
+        parts.append((ring(r, [hz(m + 12), hz(m + 12) * 2.76, hz(m + 12) * 5.4], [0.8, 0.25, 0.08], 1.8, [1, 0.2, 0.06]), i * 0.13, 0.26))
+    parts.append((swish(r, 0.7, 500, 3500, 0.35, 1.8), 0, 0.3))
+    return far(add(*parts), r, 2.8, 4200, 0.5)
+
+
 def water(r):
     d = 4.5
     t = secs(d)
@@ -735,7 +780,7 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 1), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
            ("roar", roar, 2), ("great", great, 1), ("swayed", swayed, 1), ("click", click, 2), ("pick", pick, 2), ("order", order, 2), ("place", place, 1), ("good", good, 1), ("note", note_, 1), ("warn", warn, 2),
-           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("settle", settle, 2), ("grind", grind, 2), ("slam", slam, 2))
+           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("settle", settle, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2))
 
 
 def level(x, struck=False):

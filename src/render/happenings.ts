@@ -19,7 +19,7 @@ type P = readonly number[];
 export const LANDS: Readonly<Record<number, EffectName>> = {
   [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'water', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'earth', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
   [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'roar', [SPELL_WARD]: 'bless', [SPELL_VEIL]: 'bless', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
-  [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'curse', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'bless', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
+  [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'curse', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'choir', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
   [SPELL_STEP]: 'leap', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
 };
 /** What goes on for a while is sounded again this often (ticks; its files are a little longer). */
@@ -152,6 +152,9 @@ export class Happenings {
     };
     for (const b of U.balls) once('hurl', b.id, since + 1, b.from);
     for (const i of U.impacts) if (!i.breath) once('blast', `${i.at}.${i.p[0]}.${i.p[1]}`, i.at, i.p);
+    // Call of Kin: the spirit bird's wings, and those it called as they join.
+    for (const o of S.orbs) once('wings', o.id, o.t0, o.from);
+    for (const u of U.list) if (u.callT) once('join', `${u.callV}.${u.callT}`, u.callT - 1, u.p);
     for (const b of U.bolts) { once('bolt', b.id, b.t0, b.from); once('blast', `b${b.id}`, b.arrive - 1, b.to); }
     for (const s of U.swarms) goesOn('swarm', s.id, s.t0, s.until, s.at);
     for (const s of U.winds) goesOn('twister', s.id, s.t0, s.until, s.p);

@@ -152,32 +152,43 @@ export const EMBER_LOOK: LookValues = {
 /** Call of Kin (step 28): her cast, the slow golden orb and its threads, the wave, the called kneeling in light. */
 export const CALL_LOOK: LookValues = {
   // Colours.
-  goldColour: '#ffc85a', // soft gold: motes, threads, the wave
-  warmColour: '#fff0c8', // warm white: the orb's heart, flashes, the bead
-  deepColour: '#c87a1e', // the threads' cooler ends
-  // Cast.
-  riseRate: 70, // golden motes rising round her feet a second
-  ringRate: 50, // motes drifting out round her a second
-  // The orb.
-  orbSize: 0.32, // its heart (m)
-  haloSize: 1.1, // its soft halo (m)
-  arc: 0.16, // how high it arcs (share of the distance, at most arcMax m)
-  arcMax: 9,
-  threads: 3, // soft threads of light wound round it
-  threadRadius: 0.45, // how far they wind from it (m)
-  trailRate: 160, // trail motes a second (they linger behind it)
-  trailLife: 1.1,
-  orbLight: 40,
-  // The wave.
-  waveTime: 0.9, // seconds to spread to its edge
-  waveRate: 900, // motes a second along its ring
-  bloom: 1.6, // the bloom's flash size (m)
-  bloomLight: 90,
+  goldColour: '#ffa41f', // the light: feathers, signs, flowers, the ancestors
+  warmColour: '#ffe2a0', // its heart: quills, edges, sparks
+  deepColour: '#c2560a', // the feathers' edges, the threads' cooler ends
+  nightGlow: 0.62, // how much of its brightness is left in the dark
+  // Cast (caller.ts: the light at her feet).
+  riseRate: 60, // golden motes rising round her feet a second
+  ringRate: 40, // motes drifting out round her a second
+  gather: 22, // feathers that wind in to her hand
+  // The bird.
+  span: 3.6, // m from tip to tip
+  bird: 1.25, // how bright
+  beat: 2.1, // wing beats a second
+  shed: 20, // feathers left behind a second
+  birdLight: 34,
+  feather: 1.15, // how bright a loose feather is
+  // Where it lands.
+  burst: 190, // feathers thrown
+  landLight: 70,
+  waveTime: 1.1, // s for the wave to reach the edge
+  wave: 1.15,
+  marks: 0.85, // the ring of signs
+  bow: 0.85, // how far the grass bows
+  flowers: 230,
+  flowerSize: 0.42, // m tall
+  flowerStay: 7.5, // s
+  // The ancestors.
+  ringAt: 0.78, // of the call's radius
+  ancestor: 1.05,
   // The called.
-  columnRate: 40, // motes rising in each one's column a second
-  columnHeight: 2.4,
-  threadRate: 18, // spirit threads drifting from each to her a second
-  turnFlash: 0.9, // the flash as each one turns (m)
+  threadGlow: 1,
+  threadWide: 0.085, // m, half its width
+  signFade: 1.8, // s after joining
+  turnFlash: 0.8, // m
+  joinLight: 9,
+  stride: 0.6, // m between footprints
+  printSize: 0.42, // m
+  printLife: 4, // s
 };
 
 /** Whirlwind (step 29): her spin's wind and dust; the tornado's funnel, cloud, dust ring and debris. */

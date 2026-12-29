@@ -35,7 +35,7 @@ import { OUTFITS as ALL_TRIBES, punchStrikeFrame, logRestFrame, spiritKeepsColou
 import { tumbleRig, type TumbleRig } from './tumble';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
-import { FEVER_LOOK, GATHER_LOOK, HOST_LOOK, STEP_LOOK, VEIL_LOOK, WAR_LOOK, lookColour, lookNum } from './spellLooks';
+import { CALL_LOOK, FEVER_LOOK, GATHER_LOOK, HOST_LOOK, STEP_LOOK, VEIL_LOOK, WAR_LOOK, lookColour, lookNum } from './spellLooks';
 import { STAFF_FEATHERS } from './staff';
 import { crown, headband, owlHeaddress, shawl } from './tribeCloth';
 import { TRIBE_SIGNS } from './tribeSigns';
@@ -1556,7 +1556,26 @@ function skinned(read: N, cols: number, cloth: Cloth | null = null): Skinned {
 }
 /** Step 178: how sick they look (0..1): the part of the number over 5. */
 function sickly(mist: N): N {
-  return max(float(0), mist.sub(5.005)).min(float(1));
+  return max(float(0), mist.sub(5.005)).min(float(1)).mul(step(mist, 6.005));
+}
+/** The tribes' colours as light. */
+const CALL_SIGN_COLOURS = ['#ff4a2c', '#3f8cff', '#2fe08a', '#ffb81c'];
+/**
+ * Call of Kin: over 6, one of those called: signs in her tribe's colour (a whole number for each) spread over the body from
+ * the heart, then fade (callFx.ts calledGlow). Bands of peaks, dots and lines round limbs and body, on the body at rest.
+ */
+function calledSigns(mist: N, rim: N): N {
+  const c = max(float(0), mist.sub(6.005)).toVar(), who = c.floor(), a = c.sub(who).sub(0.015).div(0.96).toVar(), P = positionGeometry;
+  const reach = a.div(0.7).min(1).mul(1.75), d = vec3(P.x.mul(0.9), P.y.sub(1.28), P.z).length();
+  const lit = smoothstep(reach, reach.sub(0.3), d), edge = smoothstep(0.24, 0, abs(d.sub(reach))).mul(smoothstep(0.72, 0.6, a));
+  const row = P.y.mul(6.5), at = row.fract(), kind = row.floor().mod(3), w = P.x.add(P.z.mul(0.8)).mul(9);
+  const peak = abs(w.fract().sub(0.5)).mul(2), zig = smoothstep(0.17, 0.07, abs(at.sub(0.3).sub(peak.mul(0.4))));
+  const dots = smoothstep(0.24, 0.14, vec3(w.fract().sub(0.5), at.sub(0.5), 0).length()), line = smoothstep(0.1, 0.04, abs(at.sub(0.5)));
+  const sign = max(select(kind.lessThan(0.5), zig, select(kind.lessThan(1.5), dots, line)), smoothstep(0.06, 0.02, at));
+  const [q, r, s, t] = CALL_SIGN_COLOURS.map((h) => { const k = lookColour(h); return vec3(k.r, k.g, k.b); });
+  const col = select(who.lessThan(0.5), q, select(who.lessThan(1.5), r, select(who.lessThan(2.5), s, t))), g = lookColour(CALL_LOOK.goldColour);
+  const beat = sin(time.mul(5.5)).mul(0.15).add(0.9), left = smoothstep(1, 0.72, a);
+  return col.mul(sign.mul(1.5).add(rim.mul(0.55)).add(0.1)).mul(lit).mul(beat).add(vec3(g.r, g.g, g.b).mul(edge.mul(1.1).add(smoothstep(0.32, 0, d).mul(0.8)))).mul(left).mul(step(float(6.005), mist));
 }
 /** Step 159: someone under a Mist Veil: their colours wash out into the mist, most at the edges of the body. */
 function veiled(col: N, mist: N, n: N | null): N {
@@ -1582,7 +1601,8 @@ function fevered(mist: N, n: N | null): N {
     // (A Shadow Host's cold edges; step 166: and the light of those on a Spirit Step; over 4 in the ember of a Last Gathering.)
     .add(mix(vec3(l.r, l.g, l.b), vec3(l2.r, l2.g, l2.b), ember).mul(lookNum(STEP_LOOK, 'body')).add(mix(vec3(w.r, w.g, w.b), vec3(w2.r, w2.g, w2.b), ember).mul(rim).mul(lookNum(STEP_LOOK, 'bodyRim'))).mul(g))
     // (step 178: the sick: a slow, unwell green at their edges, swelling and sinking like a shallow breath.)
-    .add(vec3(sk.r, sk.g, sk.b).mul(sickly(mist)).mul(sin(time.mul(2.6)).mul(0.3).add(0.7)).mul(pow(rim, float(1.4)).mul(lookNum(FEVER_LOOK, 'bodyRim')).add(lookNum(FEVER_LOOK, 'bodyGlow'))));
+    .add(vec3(sk.r, sk.g, sk.b).mul(sickly(mist)).mul(sin(time.mul(2.6)).mul(0.3).add(0.7)).mul(pow(rim, float(1.4)).mul(lookNum(FEVER_LOOK, 'bodyRim')).add(lookNum(FEVER_LOOK, 'bodyGlow'))))
+    .add(n ? calledSigns(mist, rim) : vec3(0));
 }
 /** Dithered fade: f < 1.5 draws where noise < f; f >= 2 is the other half of a cross-fade (noise >= f - 2). */
 function keep(f: N): N {
