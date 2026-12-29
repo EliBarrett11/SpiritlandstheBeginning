@@ -29,7 +29,7 @@ const PROF: readonly (readonly [number, number])[] = [
   [0.352, 0.319], [0.316, 0.381], [0.341, 0.323], [0.361, 0.319], [0.385, 0.35], [0.368, 0.314], [0.354, 0.305], [0.341, 0.305], [0.336, 0.323], [0.343, 0.301], [0.389, 0.12],
 ];
 /** The staff: +Y up it, its origin where the hand holds it (m), textured with its painting. */
-export function staffGeometry(sides = 9): THREE.BufferGeometry {
+export function staffGeometry(sides = 10): THREE.BufferGeometry {
   const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
   // (The painting's own width at this length; the wood itself a little slimmer, so a hand closes round it.)
   const W = STAFF_LONG * (226 / 2134), at = PROF[14][0];
@@ -38,7 +38,8 @@ export function staffGeometry(sides = 9): THREE.BufferGeometry {
     for (let i = 0; i <= sides; i++) {
       const a = (i / sides) * Math.PI * 2;
       pos.push(x + Math.cos(a) * r, y, Math.sin(a) * r * 0.86);
-      uv.push(c + Math.cos(a) * w * 0.43, 0.004 + 0.992 * t);
+      // (Evenly round, there and back: a plain projection smears at the sides.)
+      uv.push(c + (Math.abs(1 - (i / sides) * 2) * 2 - 1) * w * 0.43, 0.004 + 0.992 * t);
       col.push(1.35, 1.35, 1.35);
     }
     if (k) for (let i = 0; i < sides; i++) {
@@ -125,7 +126,7 @@ export function breakGeometry(): THREE.BufferGeometry {
   const hide = new THREE.BufferGeometry();
   hide.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hide.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); hide.setIndex(idx); hide.computeVertexNormals();
   // (Patches of different hides, their seams dark.)
-  const out = [piece(hide, (x, y) => { const s = x / 0.52 + 0.12 * Math.sin(y * 5), k = Math.floor(s), seam = Math.min(1, Math.min(s - k, 1 - s + k) * 12), l = (0.42 + 0.3 * rand(k + 11)) * (0.45 + 0.55 * seam) * (0.75 + 0.3 * y); return [l * 1.02, l, l * 0.95]; })];
+  const out = [piece(hide, (x, y) => { const s = x / 0.52 + 0.12 * Math.sin(y * 5), k = Math.floor(s), seam = Math.min(1, Math.min(s - k, 1 - s + k) * 12), l = (0.42 + 0.3 * rand(k + 11)) * (0.45 + 0.55 * seam) * (0.75 + 0.3 * y); return [l * 0.74, l * 0.79, l * 0.82]; })];
   for (let k = 0; k < 4; k++) {
     const s = (k / 3) * 2 - 1, a = at(s, -0.1), b = at(s, 1.12 + 0.14 * rand(k));
     a.z -= 0.03; b.z -= 0.03;
@@ -151,12 +152,14 @@ export function bundleGeometry(): THREE.BufferGeometry {
 
 /** The rules' bands, as far as a camp needs them (src/sim/wild.ts). */
 export interface CampBand { readonly id: number; readonly ids: readonly number[]; readonly camp: readonly number[]; readonly state: number }
-interface Camp { key: string; dir: THREE.Vector3; seed: number; point: number; k: number; lives: boolean; seen: boolean; smokes: boolean; smoke: number; fire: THREE.Vector3; items: [string, THREE.Matrix4][] }
-const CAMPS = 40, REST = 0, PUFFS = 26, SMOKE_TALL = 17;
+interface Camp { key: string; dir: THREE.Vector3; seed: number; point: number; k: number; lives: boolean; seen: boolean; smokes: boolean; smoke: number; burns: boolean; fire: THREE.Vector3; items: [string, THREE.Matrix4][] }
+const CAMPS = 40, REST = 0, PUFFS = 34, SMOKE_TALL = 17;
 /** A camp is laid out in this long (s), and packed up in this long. */
 const GROW_S = 2.2, PACK_S = 1.3;
 /** Nobody of the band may be this near the fire's middle (m). */
 const FIRE_CLEAR = 0.85;
+/** Nothing is set down on ground steeper than this (the cosine of its slope): about 27 degrees. */
+const LEVEL = 0.89;
 
 export interface CampSource {
   bands(): readonly CampBand[];
@@ -174,6 +177,7 @@ export class NomadCamps {
   /** This frame's fires, for the flames and their crackling. */
   readonly fires: CampfireSpot[] = [];
   private readonly camps = new Map<string, Camp>();
+  private readonly turnQ = new THREE.Quaternion();
   private readonly mesh = new Map<string, THREE.InstancedMesh>();
   private readonly trail: { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute };
   private readonly night = tsl.uniform(0);
@@ -222,23 +226,25 @@ export class NomadCamps {
     const age: N = fract(c.z.div(PUFFS).add((seaTime as N).mul(1 / 15)).add(seed)), t: N = (seaTime as N);
     const flat: N = (uWind as N).sub(up.mul(dot(up, uWind)));
     const wind: N = normalize(flat.add(vec3(1e-4, 0, 0))), side: N = (tsl as any).cross(up, wind);
+    // (No two puffs alike, so its edge is torn and not a row of beads.)
+    const h1: N = fract(sin(c.z.mul(12.9898).add(seed.mul(78.2))).mul(43758.5)), h2: N = fract(h1.mul(91.7));
     const wave = sin(age.mul(7).sub(t.mul(0.55)).add(seed.mul(40))).mul(age).mul(0.55).add(sin(age.mul(15).sub(t.mul(0.9)).add(seed.mul(90))).mul(age).mul(0.2));
-    const p: N = base.add(up.mul(age.mul(SMOKE_TALL).add(0.45))).add(wind.mul(age.mul(age).mul(6.5))).add(side.mul(wave));
+    const p: N = base.add(up.mul(age.mul(SMOKE_TALL).add(0.45))).add(wind.mul(age.mul(age).mul(6.5))).add(side.mul(wave.add(h1.sub(0.5).mul(age.mul(1.1).add(0.06)))));
     // (Broader from far off, so the thin line still shows there.)
     const far = length(base.sub(cameraPosition)).div(70).clamp(1, 3);
-    const size: N = mix(float(0.13), float(0.95), age).mul(far);
+    const size: N = mix(float(0.24), float(0.62), age).mul(far).mul(h2.mul(0.7).add(0.65));
     const right: N = this.camRight, top: N = this.camUp;
     // (Taller than wide: the puffs run into one another.)
-    const world: N = p.add(right.mul(c.x.mul(size))).add(top.mul(c.y.mul(size.mul(1.25))));
+    const world: N = p.add(right.mul(c.x.mul(size))).add(top.mul(c.y.mul(size.mul(2))));
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     mat.name = 'nomad-smoke';
     mat.fog = false;
     mat.positionNode = world;
     const vC = varying(c.xy, 'vTrailC'), vA = varying(vec2(age, k), 'vTrailA');
-    const soft = smoothstep(1, 0.1, length(vC)), thin = smoothstep(0, 0.05, vA.x).mul(float(1).sub(vA.x).pow(1.25));
+    const soft = smoothstep(1, 0, length(vC)).pow(1.4), thin = smoothstep(0, 0.05, vA.x).mul(float(1).sub(vA.x).pow(1.25));
     // Pale ash by day, a cool grey at night.
     mat.colorNode = throughFog(mix(vec3(0.5, 0.5, 0.49), vec3(0.05, 0.062, 0.085), this.night), positionWorld);
-    mat.opacityNode = soft.mul(thin).mul(vA.y).mul(0.4);
+    mat.opacityNode = soft.mul(thin).mul(vA.y).mul(0.32);
     const mesh = new THREE.Mesh(geom, mat);
     mesh.name = 'nomad-smoke';
     mesh.frustumCulled = false;
@@ -263,22 +269,25 @@ export class NomadCamps {
     const who = this.src.people(b).map((p) => { const w = v3(p[0], p[1], p[2]).normalize().multiplyScalar(R).applyQuaternion(back); return [w.x, w.z] as const; });
     let fx = 0, fz = 0;
     const free = (x: number, z: number): boolean => who.every(([a, c]) => Math.hypot(a - x, c - z) > FIRE_CLEAR);
-    search: for (const r of [0, 0.7, 1.1, 1.6, 2.2]) for (let k = 0; k < (r ? 12 : 1); k++) {
+    // (On ground too steep for it there is no fire, and nothing is set down.)
+    let burns = false;
+    const level = (x: number, z: number): boolean => { const m = this.place(dir, x, z, 0).elements, up = v3(x, 0, z).applyQuaternion(this.turnQ.copy(back).invert()).addScaledVector(dir, R).normalize(); return m[4] * up.x + m[5] * up.y + m[6] * up.z > LEVEL; };
+    search: for (const r of [0, 0.7, 1.1, 1.6, 2.2, 3]) for (let k = 0; k < (r ? 12 : 1); k++) {
       const a = (k / 12 + seed) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (free(x, z)) { fx = x; fz = z; break search; }
+      if (free(x, z) && level(x, z)) { fx = x; fz = z; burns = true; break search; }
     }
-    const hearth = this.place(dir, fx, fz, seed * 6), items: [string, THREE.Matrix4][] = [['hearth', hearth]];
+    const hearth = this.place(dir, fx, fz, seed * 6), items: [string, THREE.Matrix4][] = burns ? [['hearth', hearth]] : [];
     // The windbreak out behind them, a bed on each side of it, the bundle under its end. (A piece on top of someone stays packed.)
     const w = seed * Math.PI * 2, put = (name: string, a: number, r: number, turn: number, room: number): void => {
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (who.every(([p, c]) => Math.hypot(p - x, c - z) > room)) items.push([name, this.place(dir, x, z, turn)]);
+      if (burns && who.every(([p, c]) => Math.hypot(p - x, c - z) > room) && level(x, z)) items.push([name, this.place(dir, x, z, turn)]);
     };
     const inward = (a: number): number => Math.atan2(-Math.cos(a), -Math.sin(a));
     put('break', w, 3.7, inward(w), 0.9);
     put('bundle', w + 0.33, 3.3, w * 3, 0.45);
     put('bed', w - 0.85, 3.3, inward(w - 0.85) + 0.25, 0.8);
     if (b.ids.length > 3) put('bed', w + 1.0, 3.4, inward(w + 1.0) - 0.4, 0.8);
-    return { key, dir, seed, point: this.src.point(b.camp), k: 0, lives: true, seen: false, smokes: false, smoke: 0, fire: new THREE.Vector3().setFromMatrixPosition(hearth), items };
+    return { key, dir, seed, point: this.src.point(b.camp), k: 0, lives: true, seen: false, smokes: false, smoke: 0, burns, fire: new THREE.Vector3().setFromMatrixPosition(hearth), items };
   }
 
   /** Per frame: the camera, seconds since the last, and how dark it is (0..1). */
@@ -305,7 +314,7 @@ export class NomadCamps {
       const far = new Set(this.src.smoke().map((b) => b.id));
       for (const c of this.camps.values()) {
         c.seen = this.src.sees(c.point);
-        c.smokes = c.lives && (c.seen || far.has(Number(c.key.slice(0, c.key.indexOf(':')))));
+        c.smokes = c.lives && c.burns && (c.seen || far.has(Number(c.key.slice(0, c.key.indexOf(':')))));
       }
     }
     this.fires.length = 0;
@@ -322,7 +331,7 @@ export class NomadCamps {
       }
       if (!c.seen || c.k <= 0) continue;
       const burn = Math.max(0, c.k * 1.4 - 0.4);
-      if (burn > 0.02) this.fires.push({ x: c.fire.x, y: c.fire.y, z: c.fire.z, fuel: 0.5 * burn, seed: c.seed });
+      if (c.burns && burn > 0.02) this.fires.push({ x: c.fire.x, y: c.fire.y, z: c.fire.z, fuel: 0.5 * burn, seed: c.seed, ownSmoke: true });
       c.items.forEach(([name, m], i) => {
         const mesh = this.mesh.get(name)!, at = n.get(name) ?? 0;
         if (at >= mesh.instanceMatrix.count) return;
@@ -347,7 +356,7 @@ export class NomadCamps {
   lights(out: FireSource[]): void {
     for (const f of this.fires) {
       const k = 1 + 0.45 / Math.hypot(f.x, f.y, f.z), l = f.fuel * 1.5;
-      out.push({ x: f.x * k, y: f.y * k, z: f.z * k, r: 13 * l, g: 5 * l, b: 1.3 * l, range: 8, flicker: 1, seed: f.seed });
+      out.push({ x: f.x * k, y: f.y * k, z: f.z * k, r: 13 * l, g: 5 * l, b: 1.3 * l, range: 6.5, flicker: 1, seed: f.seed });
     }
   }
 }

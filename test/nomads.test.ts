@@ -37,6 +37,13 @@ describe('the Wanderers', () => {
 
 describe('their camps', () => {
   const camp = [0, 1000, 0], point = 7;
+  it('lights no fire on a cliff', () => {
+    const steep = new NomadCamps({
+      bands: () => [{ id: 1, ids: [1, 2, 3], camp, state: 0 }], people: () => [], ground: (x) => x * 400, point: () => point, sees: () => true, smoke: () => [],
+    }, { c: new THREE.Texture(), n: new THREE.Texture() });
+    for (let k = 0; k < 40; k++) steep.update(new THREE.PerspectiveCamera(), 0.25, 0);
+    expect(steep.fires.length).toBe(0);
+  });
   const make = (bands: CampBand[], seen: { v: boolean }, far: CampBand[] = [], people: number[][] = []): NomadCamps => new NomadCamps({
     bands: () => bands, people: () => people, ground: () => 0, point: () => point, sees: () => seen.v, smoke: () => far,
   }, { c: new THREE.Texture(), n: new THREE.Texture() });

@@ -56,7 +56,7 @@ import { sound } from './ui/sound';
 import { Happenings } from './render/happenings';
 import { Hearing } from './render/hearing';
 import { type EffectName, reach } from './ui/effects';
-import { CampfireFx } from './render/campfireFx';
+import { CampfireFx, type CampfireSpot } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
@@ -1484,7 +1484,7 @@ async function boot(): Promise<void> {
   const focusAt = [0, 0, 0];
   /** Step 197: the land and the air where the camera looks, and the fires burning, for the sound. */
   let airNow = { here: weatherShare([0, 1, 0]), sunUp: 1, rain: 0, drift: 0, storm: 0 };
-  let firesNow: readonly { x: number; y: number; z: number }[] = [];
+  let firesNow: readonly CampfireSpot[] = [];
   /** Step 109: what falls where the camera looks, in a word for the badge (null: nothing). */
   let skyHere: SkyState | null = null;
   /** Step 110: how much of a Mirefen front is over the spot looked at (its low fog thickens, 0..1). */

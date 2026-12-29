@@ -2082,6 +2082,7 @@ export class KinView {
     const prevDisguise = p.disguisedAs;
     if (u.role !== p.role) {
       p.stance = null;
+      p.eveStance = null; // (asked for again on the next tick: a Wanderer first seen at its camp sits)
       p.sneak = false;
       p.fireWant = u.role === ROLE_EMBER ? 1 : 0;
       p.roleEv = null;
@@ -3590,7 +3591,7 @@ export class KinView {
 
   /** Step 102: every person drawn standing or moving (not those indoors): where the feet are, and the tribe shown. */
   forShown(each: (id: number, feet: THREE.Vector3, tribe: number) => void): void {
-    for (const p of this.people.values()) if (p.id >= 0 && p.ust === ALIVE && p.eveFade > 0.5 && !this.hidden.has(p.id)) each(p.id, p.feet, p.drawTribe);
+    for (const p of this.people.values()) if (p.id >= 0 && p.ust === ALIVE && p.eveFade > 0.5 && !this.hidden.has(p.id)) each(p.id, p.feet, p.drawRole === ROLE_WANDERER ? -1 : p.drawTribe);
   }
 
   /** Step 11a: where a person's health bar goes (world, over the head), or null when not drawn. */

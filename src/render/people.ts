@@ -327,7 +327,7 @@ for (const [k, rough] of [['tunicF', 0.95], ['tunicB', 0.95], ['skirtF', 0.96], 
   GARMENTS['p_n' + k] = { c: `u31_${k}.png`, n: `u31_${k}_n.jpg`, tint: [1, 1, 1], rough, wrapU: false, wrapV: false };
 GARMENTS.p_nneck = { c: 'u31_necklace.png', n: 'u31_necklace_n.jpg', tint: [1, 1, 1], rough: 0.5, wrapU: false, wrapV: false };
 GARMENTS.p_nfur = { c: 'u31_fur.jpg', n: 'u31_fur_n.jpg', tint: [0.95, 0.95, 0.95], rough: 0.97, wrapU: true, wrapV: true };
-GARMENTS.p_nhide = { ...SUEDE, tint: [0.3, 0.32, 0.34], rough: 0.88 };
+GARMENTS.p_nhide = { c: 'u31_hide.jpg', n: 't5_suede_n.jpg', tint: [1, 1, 1], rough: 0.88, wrapU: true, wrapV: true };
 /** Pieces whose bright orange edges glow (they smoulder). */
 const GLOWS = new Set(['p_xkiltF', 'p_xkiltB', 'p_lemberkiltF', 'p_lemberkiltB', 'p_semberkiltF', 'p_semberkiltB', 'p_oemberkiltF', 'p_oemberkiltB']);
 /** What each of an outfit's looks wears in place of a piece (a person's own numbers pick the look): two tunics, three headbands. */
