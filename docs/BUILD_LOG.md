@@ -4,6 +4,30 @@ Newest entry at the top.
 
 ---
 
+## Step 231 (built as 220): a rainbow that belongs there (2026-12-29)
+
+Elliott: "The rainbow looks really bad and out of place, it needs a big visual update, it also rotates to face the camera which looks funny." Only the look: no rule changes, saved matches go on.
+
+- **It stays put.** Each rainbow stands in one place, in the sunlit edge of a thunderstorm's rain, and never turns with the camera. It fades in and out over 7 s, goes when its storm has left it behind or the sun has moved round, and the next one (20 s later at the earliest) stands somewhere else.
+- **It looks like a real one:** a thin, soft band with red outside and violet inside, brighter sky within it, a faint second bow outside with its colours the other way round, less than half a circle, leaning back as the sun climbs. Parts of it are stronger where the showers are.
+- **It sits in the land:** its feet melt into the mist over hills and water (it reads the ground's height), it thins out as the camera comes near, and hills, trees and huts stand in front of it.
+- **As with a real one, it is seen only with the sun more or less behind you:** from the far side there is nothing. A low sun turns it golden.
+- **Also fixed:** the old one was drawn into the depth picture, so the haze, clouds and soft shading took it for something solid.
+
+Code: `src/render/rainbow.ts` (new, out of `stormFx.ts`); tools: `__game.weather.rainbow()`, `tools/look-220.mjs`.
+
+**Tests:** new `test/rainbow220.test.ts`: it does not move whatever the camera does, fades and rests, and is not there by night, without rain or from the planet view. The full tests before joining steps 223 to 229: 1,363 of 1,363. The three speed tests (10a, 10b, 12a) missed their limits on the cloud machine, which is slow; the rules were not touched. After joining: types and the weather, storm and rainbow tests. Drawn on the software GPU in WebGPU (High) without errors.
+
+**Pictures:** `shots/step-220` in the project's files, with a clip circling it. Elliott saw them and chose "Put it live". Not measured on a real graphics card: F3 in a storm.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 10 | 20 | 55 | 5 | about 95 |
+
+Most of it went on pictures: 5 to 17 seconds a frame on the software GPU.
+
 ## Step 229 (built as 219): the fog of war shows only what your tribe knows (2026-12-29)
 
 Elliott, after playing v215: "The player can see what's in the fog before it's explored, unexplored areas should show the shape of the land and sea but not what's under the fog. Explored fog of war ... should show what's behind the fog as it was last seen."

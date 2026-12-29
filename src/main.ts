@@ -1491,7 +1491,7 @@ async function boot(): Promise<void> {
       return world.units.list.some((u) => at(u.p)) || world.buildings.list.some((b) => at(world.units.info(b).c));
     },
     rain: (d) => weatherShare(d.toArray(spotDir)).rain,
-  });
+  }, groundCube);
   scene.add(rainView.group, snowView.mesh, sandView.mesh, puffView.group, stormView.group);
   // Step 110: the wave-2 terrains' own, each made only on a planet that has the terrain.
   const ashView = kindMap?.hasAsh ? new SnowView(heightAt, groundCube, 'ash') : null, sparkView = kindMap?.hasAsh ? new SparkView(heightAt, groundCube) : null;
@@ -2380,6 +2380,8 @@ async function boot(): Promise<void> {
       /** Step 156: a flash of lightning now, and what shows. */
       flash: (hold = false) => stormView.flashNow(hold),
       storm: () => stormView.info,
+      /** Step 220: a rainbow at once (if the sun and the storm are right for one). */
+      rainbow: () => stormView.bow.now(),
     },
     /** Step 78, tools: the wildlife near the camera (counts by species) and putting a group down at a direction. */
     wildlife: {
