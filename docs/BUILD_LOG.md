@@ -57,13 +57,16 @@ Code: `foothold`, `landfall`, `shorePoint` in `src/sim/vessels.ts`; `footing`, `
 `paddle-rest-r` from `tools/paddle.mjs` in the people repo. Tests: `test/landing238.test.ts`, `test/rowing238.test.ts`;
 `tools/landing-probe.ts` lands many canoes and counts.
 
-**Tests:** @@TESTS@@
-Landings tried by the probe: before, up to 7 of 75 people drowned on a map; now none of about 1,085 on four maps. In
+**Tests:** 1,475 of 1,481 passed in the full run. The rest: two timing checks (`wood`, `vision14c`) and a set-up time-out (`stone96`),
+which pass when run again without other work beside them (`wood` now and then misses its limit here, on the version before too); the
+three tick-time tests (10a, 10b, 12a), which this slow cloud machine always misses; and the match of two Hard rivals, which now
+plays on map 16 (ends at 41 minutes). After joining the darker fog (239): type check, fog tests and the ones above again.
+Landings tried by the probe: before, up to 7 of 75 people drowned on a map; now none of about 1,085 on four maps (and none of 265 in the last check). In
 `vessels152` "open water" now also means away from shallows (a cliff's foot counts as no shore any more). Seen in the running
 game on the software GPU: a canoe with five rowing. Speed not measured (no real GPU here): one more kind of held object is drawn.
-An order to land takes 6 to 10 ms once, on this machine.
+An order to land takes 6 to 10 ms once on this machine, up to 50 ms with other work beside it.
 
-**Time report** (minutes, about): reading and planning 15, coding 25, clips 10, tests 25, look in the game 30; total 105.
+**Time report** (minutes, about): reading and planning 15, coding 25, clips 10, tests 65, look in the game 30; total 145.
 Lost time: the game takes 200 s to load on the software GPU, and two looks had to be repeated.
 
 ## Step 237 (built as 234): Shades in disguise, made clear and made to last (2026-12-29)
