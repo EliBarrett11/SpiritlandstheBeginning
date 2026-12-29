@@ -12,7 +12,7 @@
  *   near the side with the fewest people (taking turns when no side is behind).
  * - The smoke of a resting camp is seen from smokeCm away (smokeFrom): that is how a tribe finds it.
  * - A band rests at its camp (most of it sitting round the middle, which stays free for the fire), then walks a short
- *   hop together to a new camp, clear of every building (buildingCm); it runs from fights and from being hurt, and a
+ *   hop together to a new camp, on gentle ground and clear of every building (buildingCm); it runs from fights and from being hurt, and a
  *   camp that is built up to (crowdCm) moves off.
  * - Catch-up: every driftEvery ticks, when one side has driftPct % or less of the biggest side's people, the bands'
  *   hops lean towards it (they stop at the edge of its land, never walking in by themselves).
@@ -289,8 +289,10 @@ export class Wild {
       const mid = this.middle(us);
       if (d2(mid, band.camp) > sq(400)) {
         band.camp = mid;
-        if (!band.gather && units.wildSpotOk(mid)) {
-          this.walk(band, us, mid, false, tick, units);
+        // (On good ground close by, if it is steep there.)
+        const to = band.gather ? null : units.wildSpotOk(mid) ? mid : this.pickCamp(mid, units, buildings, 600, 2000, null, WILD.homeClearCm);
+        if (to) {
+          this.walk(band, us, to, false, tick, units);
           band.gather = true;
           return;
         }
@@ -391,7 +393,7 @@ export class Wild {
       const c = units.villagePos(v), others = match.sides.filter((o) => o !== v).map((o) => units.villagePos(o)), apart = sq(WILD.apartCm >> 1);
       const good = (p: V): boolean => others.every((o) => d2(p, o) > d2(p, c)) && this.bands.every((b) => d2(b.camp, p) >= apart);
       let to: V | null = null;
-      for (let t = 0; t < 4 && !to; t++) to = this.pickCamp(c, units, buildings, WILD.earlyCm[0], WILD.earlyCm[1], null, WILD.homeClearCm, good);
+      for (let t = 0; t < 8 && !to; t++) to = this.pickCamp(c, units, buildings, WILD.earlyCm[0], WILD.earlyCm[1], null, WILD.homeClearCm, good);
       if (!to) return;
       this.arrivals++;
       this.addBand(to, units, match.sides[0], tick, WILD.homeSize, v, Math.max(WILD.holdTicks, tick + WILD.holdNewTicks));
@@ -410,7 +412,8 @@ export class Wild {
     if (!live.length) return;
     const v = this.drift >= 0 ? this.drift : live[this.arrivals % live.length];
     const c = units.villagePos(v);
-    const to = this.pickCamp(c, units, buildings, WILD.arriveCm[0], WILD.arriveCm[1], null);
+    let to: V | null = null;
+    for (let t = 0; t < 8 && !to; t++) to = this.pickCamp(c, units, buildings, WILD.arriveCm[0], WILD.arriveCm[1], null);
     if (!to) return;
     this.arrivals++;
     this.addBand(to, units, match.sides[0], tick, this.between([WILD.sizeMin, WILD.sizeMax]));

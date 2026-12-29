@@ -44,7 +44,7 @@ export const CONTROLS: readonly Group[] = [
     ['Shift + any order', 'Add it to the end of their orders'],
     ['M', 'Move'],
     ['H', 'Stop'],
-    ['P', 'Pray at the Spirit Circle'],
+    ['P', 'Pray at the Spirit Circle (or right-click it, or a Campfire)'],
     ['L', 'Back to village life; in a canoe or balloon: land and get out'],
   ]],
   ['Kin', [
@@ -97,6 +97,7 @@ export const CONTROLS: readonly Group[] = [
   ['Spells', [
     ['1 to 0, Shift + 1 to 0', 'Aim that spell: they stand in the order of their mana (Spiritcaller selected)'],
     ['Right-click a spell stone', 'Its charging on or off'],
+    ['− and + by the mana', 'Fewer or more Kin kept at prayer (Shift: five at a time)'],
     ['Click', 'Cast it there'],
     ['Right-click, Esc', 'Put it away'],
   ]],

@@ -34,6 +34,45 @@ Elliott: there weren't many Wanderers, above all at the start, and "they should 
 
 ---
 
+## Step 208: mana is earned by prayer, and great spells take their time (2026-12-29)
+
+Elliott: "I am able to cast even the largest spells very frequently and very early", and approved the plan below, without the ritual ("it adds unnecessary complexity"). **Ends older saved matches.**
+
+- **Prayer makes most of the mana.** Each person adds to the tribe's spirit by what they do: a Kin at prayer 20, a Kin with a home living an ordinary day 1, idle people and warriors less (`MANA` in `spells.ts`).
+- **Growth helps less and less.** Mana a minute is the Spiritcaller's own 80 plus 54 for each step of the square root of that spirit: four times the people make twice the mana.
+- **A top charging speed for every spell** (`pace` in `SPELLS`): Spirit Bolt 30 s, Sky Spear 2 min, Ember Rain and Earthshake 5 min, Night Drake 8 min, Fire Mountain 10 min, Last Gathering 20 min. What a spell can't take goes to the others; what nothing can take is lost, and the panel says so.
+- **Costs** follow the pace: great spells cost far more (Fire Mountain 10,000, was 3,000; Last Gathering 20,000), small ones about the same. Call of Kin stays at 450. Shadow Host now stands before Earthshake in the panel, so their keys have changed places. A warrior takes 35 to 40 mana (was 70 to 80), as less is made.
+- **Watcher Heads** give a charge of a lesser spell, but only a quarter of the mana of a great one (Ember Rain, Earthshake, Night Drake, Fire Mountain).
+- **Kin at prayer:** a new − and + beside the mana (Shift: five at a time), also under the Spirit Circle when it is clicked. The tribe keeps that many at prayer by itself (`Units.prayers`, order `prayers`); each match begins with 2. Kin can also be sent to pray at a Campfire (right-click).
+- **Rivals** keep 5, 9 or 12 per cent of their people at prayer (Easy, Normal, Hard; the Owl more) and save for one great spell at a time from minute 8. They charge Call of Kin before all else in the first 12 minutes when they have seen wild men.
+
+**Pace, measured** with a scripted player (maps 1 and 2, 15 % of the Kin at prayer, 30 % warriors, training half the time, 150 people at minute 25 to 30; minutes):
+
+| Spell | First ready | Then every | Aimed for |
+|---|---|---|---|
+| Spirit Bolt, with one other spell | 0.5 | 0.6 | 1, then 0.5 to 1 |
+| Sky Spear, with Spirit Bolt | 3.8 | 2.5 | 5, then 2 to 3 |
+| Ember Rain, with Spirit Bolt | 12.9 | 7.1 | 12, then 5 |
+| Fire Mountain, once the Spirit Bolts are full | 19 to 20 | not measured | 20, then 10 |
+| Fire Mountain, nothing else and no training | 15 | 10 | |
+| Last Gathering, nothing else and no training | 25 | | 35, once |
+
+Charging several at once slows them all: with Spirit Bolt, Sky Spear and training beside it, no Fire Mountain came in 40 minutes. With no Kin at prayer mana is about half.
+
+**Rivals**, matches of up to 45 minutes. Final settings, maps 1 to 4: Hard beats Easy on 4 of 4 (minutes 25 to 43) and is ahead of Normal on 3 of 4 (one won). Just before the last change (Call of Kin first while the tribe is young), maps 1 to 6: ahead of Easy on 6 of 6 (5 won), of Normal on 4 of 6. Step 207 on 4 maps: 4 of 4 and 2 of 4. Two Hard rivals take longer to finish each other: none of 8 maps ended within 35 minutes (step 207: 2 of 6), two at 36 and 39. **Rivals use great spells seldom:** in the last 8 matches Hard cast two Ember Rains (minutes 34 and 35) and nobody a Fire Mountain.
+
+**Tests:** the full first part of `npm test` ran once: 1,290 passed and 6 failed. Three held old numbers (`spellNature158`, `heads62`). Three play one chosen rival match each: in one of them Normal rivals had really stopped gathering wild men early, which is fixed (`SPELL_CALL` in `rival.ts`), and the other two now play a map where the thing happens (`night157` map 2, `rivalFinish` map 6). After the fixes those files and every other rival test were run again: 119 of 119. The speed tests of 10a, 10b and 12a miss their 4 ms on the cloud machine, as step 207 does there, with the same times (5 to 10 ms, step 207: 5 to 11). New: `prayer208`. No perf run or match screenshots (cloud).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing and tuning | Total |
+|---|---|---|---|---|---|
+| 5 | 10 | 30 | 2 | 25 | about 72 |
+
+Slowest: the full test run (18 minutes, beside other matches) and the rival matches.
+
+---
+
 ## Step 207: the combat overhaul (2026-12-29)
 
 Elliott wanted to look closely at how combat really looks, one pairing at a time, then as a whole battle, and to make it "as best quality as possible". Every pairing of Kin, Shieldbearer, Shade, Truthsinger, Emberthrower and Spiritcaller was filmed at full speed and reworked, and then a battle of 25 against 25. All of it goes live together.

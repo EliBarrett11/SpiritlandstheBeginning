@@ -147,6 +147,22 @@ describe('wild men (step 80)', () => {
     expect(w.wild.bands.length).toBe(start);
   });
 
+  it('camps lie on gentle ground, at the start and after a move (step 209)', () => {
+    // (Seed 7 has cliffs: bands used to camp on their faces and edges.)
+    const w = match(7, WILD_NORMAL), g = w.units.graph;
+    const h = (p: number): number => (w.units as unknown as { heightAt: (p: number) => number }).heightAt(p);
+    const steepest = (c: readonly number[]): number => {
+      const p = g.nearest(c, g.locate(c)), at = (k: number): number[] => [g.pos[k * 3], g.pos[k * 3 + 1], g.pos[k * 3 + 2]];
+      let most = 0;
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) most = Math.max(most, Math.abs(h(g.nList[k]) - h(p)) / 100 / metres(at(g.nList[k]), at(p)));
+      return most;
+    };
+    expect(w.wild.bands.length).toBe(8);
+    for (const b of w.wild.bands) expect(steepest(b.camp)).toBeLessThan(0.37);
+    while (w.tick < WILD.holdTicks + 2400) w.step();
+    for (const b of w.wild.bands) if (b.state === 0) expect(steepest(b.camp)).toBeLessThan(0.37);
+  });
+
   it('a camp moves off when someone builds right up to it (step 209)', () => {
     const w = match(1, WILD_NORMAL);
     const b = w.wild.bands.find((x) => x.home === 0)!, camp = [...b.camp];

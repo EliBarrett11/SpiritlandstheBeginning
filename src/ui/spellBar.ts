@@ -9,7 +9,7 @@
  */
 import { natureText } from '../sim/spellNature';
 import { LIVE_SPELLS, MANA, SPELLS, Spells, type TribeMagic } from '../sim/spells';
-import { ic, ICON_MANA } from './icons';
+import { ic, ICON_MANA, ICON_PRAY } from './icons';
 import { sideCard } from './sideCard';
 
 /** Step 194: the spells as the panel lists them: by mana, the cheapest first. */
@@ -21,13 +21,17 @@ export const SPELL_KEYS: readonly string[] = [...DIGITS.map((d) => `Digit${d}`),
 export const spellKey = (code: string, shift: boolean): string => (shift && /^Digit\d$/.test(code) ? `Shift+${code}` : code);
 const KEY_LABEL = [...DIGITS, ...DIGITS.map((d) => `⇧${d}`)];
 
-/** Step 135: whether the mana made now is lost (nothing charging or training). */
-export const manaLost = (T: TribeMagic): boolean => !T.unlimited && T.income > 0 && !T.charging && !T.training;
+/** Step 208: the mana a minute that nothing can take now, when it is a tenth or more of what is made (in tens, 0 none). */
+export const spare = (T: TribeMagic): number => (T.lost * 6000 >= T.income ? Math.floor((T.lost * 600) / 10_000) * 10 : 0);
+/** Step 135: whether mana made now is lost. */
+export const manaLost = (T: TribeMagic): boolean => !T.unlimited && T.income > 0 && ((!T.charging && !T.training) || spare(T) > 0);
 /** Step 135: where the mana goes now, in a few words. */
 export function manaUse(T: TribeMagic): string {
   const n = (k: number, one: string): string => `${k} ${one}${k > 1 ? 's' : ''}`;
   const spells = n(T.charging, 'spell'), lodges = n(T.training, 'lodge');
-  if (T.charging && T.training) return `Half to ${spells}, half to ${lodges}`;
+  // Step 208: what is on takes no more than its top speed.
+  if (!T.unlimited && (T.charging || T.training) && spare(T) > 0) return `${spare(T)} lost: charge more`;
+  if (T.charging && T.training) return `To ${spells} and ${lodges}`;
   if (T.charging || T.training) return `All to ${T.charging ? spells : lodges}`;
   const start = T.start >= 1000 ? `. ${Math.floor(T.start / 1000)} waiting` : '';
   return T.unlimited ? 'Unlimited' : `Wasted: charge a spell or train${start}`;
@@ -35,19 +39,23 @@ export function manaUse(T: TribeMagic): string {
 
 /** Step 194: who makes the mana (on hover). */
 function manaTip(T: TribeMagic): string {
-  const f = T.from, out: string[] = [];
-  const part = (n: number, each: number, what: string): void => {
-    if (n) out.push(`${Math.round((n * each) / 1000)} from ${what}`);
+  // Step 208: each one's share of the tribe's spirit is its share of the mana that spirit makes.
+  const f = T.from, out: string[] = [], all = Spells.spirit(f), mana = Spells.income(f) - f.caller * MANA.callerMilli;
+  const part = (points: number, what: string): void => {
+    const m = all ? Math.round((mana * points) / all / 1000) : 0;
+    if (m) out.push(`${m} from ${what}`);
   };
-  part(f.caller, MANA.callerMilli, 'your Spiritcaller');
-  part(f.working, MANA.busyMilli, `${f.working} Kin working`);
-  part(f.resting, MANA.busyMilli, `${f.resting} resting at home`);
-  part(f.homeBonus, MANA.busyMilli / 100, 'medium and large homes');
-  part(f.homeless, MANA.busyMilli / 2, `${f.homeless} homeless Kin working`);
-  part(f.idle, MANA.idleMilli, `${f.idle} idle Kin`);
-  part(f.warMoving, MANA.warMoveMilli, `${f.warMoving} warriors moving`);
-  part(f.warIdle, MANA.idleMilli, `${f.warIdle} warriors standing`);
-  return `Mana a minute: ${out.join(', ') || 'none'}. The fires that light your homes take a twentieth. A Kin working or resting makes nearly four times as much as an idle one.`;
+  if (f.caller) out.push(`${MANA.callerMilli / 1000} from your Spiritcaller`);
+  part(MANA.pray * (f.praying + f.prayBonus / 100), `${f.praying} Kin at prayer`);
+  part(MANA.busy * (f.working + f.resting + f.homeBonus / 100) + (MANA.busy / 2) * f.homeless + MANA.idle * f.idle, `the daily life of ${f.working + f.resting + f.homeless + f.idle} Kin`);
+  part(MANA.warMove * f.warMoving + MANA.idle * f.warIdle, `${f.warMoving + f.warIdle} warriors`);
+  return `Mana a minute: ${out.join(', ') || 'none'}. The fires that light your homes take a twentieth. ${prayTip(T)}`;
+}
+
+/** Step 208: what one more Kin at prayer (from daily life) would add a minute, in words. */
+export function prayTip(T: TribeMagic): string {
+  const f = T.from, more = Math.round((Spells.income({ ...f, praying: f.praying + 1, working: Math.max(0, f.working - 1) }) - Spells.income(f)) / 1000);
+  return `Kin at prayer make most of your mana, but do no other work. One more would add about ${more} a minute.`;
 }
 
 /** Each live spell's glyph (40 x 40, stroked) and its paint. */
@@ -96,6 +104,8 @@ export interface SpellBarHandlers {
   pick(spell: number): void;
   /** Charging on or off. */
   toggle(spell: number): void;
+  /** Step 208: more or fewer Kin kept at prayer. */
+  pray(by: number): void;
 }
 
 interface Slab { readonly s: number; readonly k: number; readonly el: HTMLElement; readonly light: SVGElement; readonly beads: HTMLElement[]; readonly pace: HTMLElement; readonly time: HTMLElement; charges: number; last: string }
@@ -123,6 +133,10 @@ export class SpellBar {
   private readonly useEl: HTMLElement;
   private readonly glowHot = glowSprite('230,255,252', 24);
   private lastWell = '';
+  /** Step 208: how many Kin are at prayer, with a button either side. */
+  private readonly prayEl: HTMLElement;
+  private readonly prayRow: HTMLElement;
+  private lastPray = '';
   /** Step 158: how fast each spell charges under the sky over her (per cent). */
   private rate: readonly number[] = [];
   private hover = -1;
@@ -140,6 +154,20 @@ export class SpellBar {
     const words = el('div', 'mana-words', well);
     this.incomeEl = el('div', 'num mana-in', words);
     this.useEl = el('div', 'mana-use', words);
+    this.prayRow = el('div', 'mana-pray', words);
+    const button = (face: string, by: number, tip: string): void => {
+      const b = el('button', 'pray-by num', this.prayRow);
+      b.textContent = face;
+      b.title = tip;
+      b.setAttribute('aria-label', tip);
+      b.addEventListener('click', (e) => {
+        b.blur();
+        this.h.pray(e.shiftKey ? by * 5 : by);
+      });
+    };
+    button('−', -1, 'One Kin fewer at prayer (Shift: five)');
+    this.prayEl = el('span', 'pray-n', this.prayRow);
+    button('+', 1, 'One Kin more at prayer (Shift: five)');
     SPELL_ORDER.forEach((s, k) => this.slabs.push(this.slab(s, k)));
     this.el.addEventListener('pointerleave', () => this.showCard(-1));
   }
@@ -175,7 +203,7 @@ export class SpellBar {
     const s = SPELL_ORDER[k], S = SPELLS[s], words = natureText(s), pace = this.rate[s] ?? 100;
     sideCard.show(this, this.slabs[k].el, S.name, KEY_LABEL[k], [
       [`${S.cost}`, 'mana each'], [`${S.max}`, S.max === 1 ? 'held ready' : 'held ready at most'], [`${S.rangeCm / 100} m`, 'range'], [`${(S.castTicks / 10).toFixed(1)} s`, 'to cast'],
-    ], S.effect, [words ? ['good', words] : null, pace > 100 ? ['good', 'The sky helps it: charging faster now.'] : pace < 100 ? ['bad', 'The sky hinders it: charging slower now.'] : null, ['how', 'Click to aim, then click the ground. The flame, or a right-click, switches its charging on and off.']]);
+    ], S.effect, [words ? ['good', words] : null, pace > 100 ? ['good', 'The sky helps it: charging faster now.'] : pace < 100 ? ['bad', 'The sky hinders it: charging slower now.'] : null, ['how', `At its fastest a charge takes ${S.pace < 100 ? `${S.pace} seconds` : S.pace % 60 ? clock(S.pace) : `${S.pace / 60} minutes`}, however much mana you make.`], ['how', 'Click to aim, then click the ground. The flame, or a right-click, switches its charging on and off.']]);
   }
 
   /** The live spell under a key (index into SPELL_KEYS), or -1. */
@@ -187,24 +215,28 @@ export class SpellBar {
   open(_page: number): void {}
 
   /** Per frame: the tribe's magic, and the spell being aimed (-1 none). */
-  update(T: TribeMagic, aiming: number): void {
-    // Each charging spell's share (milli-mana a minute; step 135: half the mana goes to lodges training).
-    const each = Spells.shares(T).spell;
+  update(T: TribeMagic, aiming: number, praying = 0, wanted = 0): void {
+    const pk = `${praying}|${wanted}`;
+    if (pk !== this.lastPray) {
+      this.lastPray = pk;
+      this.prayEl.innerHTML = `${ic(ICON_PRAY, 18)}<b class="num">${praying}</b>${wanted > praying ? ` of ${wanted}` : ''} pray`;
+    }
     if (T.rate !== this.rate) {
       this.rate = T.rate;
       if (this.hover >= 0) this.showCard(this.hover);
     }
-    const f = T.from, wk = `${T.income}|${Object.values(f).join()}|${T.charging}|${T.training}|${T.start}|${T.unlimited}`;
+    const f = T.from, wk = `${T.income}|${Object.values(f).join()}|${T.charging}|${T.training}|${T.start}|${T.unlimited}|${spare(T)}`;
     if (wk !== this.lastWell) {
       this.lastWell = wk;
       this.incomeEl.innerHTML = `+${Math.round(T.income / 1000)} <small>a minute</small>`;
       this.useEl.textContent = manaUse(T);
       this.useEl.classList.toggle('lost', manaLost(T));
-      this.useEl.parentElement!.title = manaTip(T);
+      this.useEl.title = this.incomeEl.title = manaTip(T);
+      this.prayEl.title = prayTip(T);
     }
     let ready = 0;
     for (const t of this.slabs) {
-      const S = SPELLS[t.s], pace = T.rate[t.s], share = (each * pace) / 100, c = T.charges[t.s], full = c >= S.max;
+      const S = SPELLS[t.s], pace = T.rate[t.s], share = T.gain[t.s] * 600, c = T.charges[t.s], full = c >= S.max;
       ready += c;
       const on = T.on[t.s] && !full, pct = full ? 100 : Math.min(100, Math.floor((T.stored[t.s] / (S.cost * 1000)) * 100));
       const secs = on && share > 0 ? Math.ceil(((S.cost * 1000 - T.stored[t.s]) * 60) / share) : 0;
@@ -233,8 +265,8 @@ export class SpellBar {
     const now = performance.now(), dt = this.lastNow ? Math.min(0.1, (now - this.lastNow) / 1000) : 0.016;
     this.lastNow = now;
     this.t += this.still ? 0 : dt;
-    this.level += (Math.min(1, T.income / 1_500_000) - this.level) * Math.min(1, dt * 2);
-    this.income += (T.income / 240_000 - this.income) * Math.min(1, dt * 2);
+    this.level += (Math.min(1, T.income / 1_000_000) - this.level) * Math.min(1, dt * 2);
+    this.income += (T.income / 150_000 - this.income) * Math.min(1, dt * 2);
     this.drawOrb();
   }
 

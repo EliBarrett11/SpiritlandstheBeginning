@@ -63,7 +63,7 @@ import { HERD_GRAZE, Herds, type Herd } from './herds';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, smooth1000, Spells, type ManaCounts, type ManaTaker } from './spells';
+import { isLandSpell, LAND, MAGIC, MANA, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, smooth1000, Spells, type ManaCounts, type ManaTaker } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT, STOREHOUSE } from './buildings';
 import { ERRAND_FIRE, ERRAND_MARK, ERRAND_STEAL, SCOUT, secretOf, type Mark, type Secret } from './scouting';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
@@ -104,6 +104,8 @@ export const ROLE_SHADE = 4;
 export const ROLE_WANDERER = 5;
 /** Step 209: nobody of a wild band stands or sits this near the middle of its camp (cm): the fire's place. */
 export const WILD_FIRE_CM = 130;
+/** Step 209: the steepest ground a camp may lie on, between any of the grid's points round it (cm a metre: 20 degrees). */
+export const WILD_STEEP_CM = 36;
 export const ROLE_NAMES = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade', 'Wanderer'] as const;
 
 /** What a unit's body is doing (the renderer picks clips from this, the speed and `carrying`). */
@@ -488,8 +490,10 @@ type UnitOrder =
   /** Step 10b, debug: a practice dummy at a point (DUMMY_*); every dummy removed. */
   | { readonly kind: 'placeDummy'; readonly target: readonly [number, number, number]; readonly dummy: number }
   | { readonly kind: 'clearDummies' }
-  /** Step 12a: Kin kneel and pray at their village's Spirit Circle (until another order). */
-  | { readonly kind: 'pray'; readonly ids: readonly number[] }
+  /** Step 12a: Kin kneel and pray at their village's Spirit Circle, or (step 208) at a Campfire of theirs (until another order). */
+  | { readonly kind: 'pray'; readonly ids: readonly number[]; readonly at?: number }
+  /** Step 208: how many Kin a village keeps at prayer by itself. */
+  | { readonly kind: 'prayers'; readonly village: number; readonly count: number }
   /** Step 62: Kin kneel and pray at a Watcher Head (by its id; refused while it sleeps). */
   | { readonly kind: 'worship'; readonly ids: readonly number[]; readonly head: number }
   /** Step 64: a Spiritcaller goes to the Hall of the First Ones and kneels at its altar (refused once her tribe was blessed). */
@@ -538,7 +542,7 @@ type UnitOrder =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'prayers', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** What a village's (or a selection's) Kin are doing, for the interface. */
 export interface WorkCounts { chopping: number; gathering: number; carrying: number; moving: number; idle: number; building: number; training: number; total: number }
@@ -1268,6 +1272,8 @@ export class Units {
   /** Step 102, per village: the share (per cent) of its working Kin that stock the woodpile, and the Kin that stay idle. */
   readonly woodPct: number[] = [];
   readonly keepFree: number[] = [];
+  /** Step 208: how many Kin each village keeps at prayer (0: only those told to). */
+  readonly prayers: number[] = [];
   /** Step 102, per village: enemies its people killed (for the end screen). */
   readonly kills: number[] = [];
   /** Step 102, per village: logs its Kin cut, and spells its Spiritcaller cast. */
@@ -1440,6 +1446,7 @@ export class Units {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
       this.woodPct.push(0);
       this.keepFree.push(0);
+      this.prayers.push(0);
       this.foodPlan.push(GATHER_ENOUGH);
       this.kills.push(0);
       this.logsCut.push(0);
@@ -1479,7 +1486,7 @@ export class Units {
 
   /** Step 135: who makes a village's mana, by what they are doing (never a phantom or a Wanderer). */
   manaCounts(v: number): ManaCounts {
-    const c: ManaCounts = { caller: 0, working: 0, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 };
+    const c: ManaCounts = { caller: 0, praying: 0, prayBonus: 0, working: 0, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 };
     for (const u of this.list) {
       if (u.village !== v || u.state !== ALIVE || u.phantomT || u.role === ROLE_WANDERER) continue;
       if (u.type === CALLER) c.caller++;
@@ -1487,6 +1494,10 @@ export class Units {
       else if (isWarrior(u)) {
         if (u.walking) c.warMoving++;
         else c.warIdle++;
+      } else if (this.prayingAt(u) && u.acting) {
+        // Step 208: at prayer (once it kneels).
+        c.praying++;
+        c.prayBonus += u.homeId ? this.homeBonus(u) : -50;
       } else if (this.atWork(u)) {
         // Step 196: someone with no home makes half as much. Step 201: a bigger home adds to it.
         if (u.homeId) {
@@ -1508,7 +1519,7 @@ export class Units {
     return b ? BUILD.homeManaPct[Units.livedSize(b)] : 0;
   }
 
-  /** Step 135: a Kin on a job: chopping, building, hauling, crafting a vessel, praying, cracking the Sky Stone, dancing. */
+  /** Step 135: a Kin on a job: chopping, building, hauling, crafting a vessel, at a Watcher Head, cracking the Sky Stone, dancing. */
   private atWork(u: Unit): boolean {
     if (u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || u.order === ORDER_GATHER || u.craft) return true;
     if (u.order === ORDER_ACT) return u.act !== DO_FIGHT && u.act !== DO_FLEE;
@@ -1548,11 +1559,53 @@ export class Units {
     return undefined;
   }
 
+  /** Step 208: the Spirit Circle or Campfire a Kin prays at or is on its way to for that (its id), or 0. */
+  prayingAt(u: Unit): number {
+    return u.type === KIN && u.order === ORDER_ACT && u.act === DO_PRAY && u.actId > 0 && u.actId < HEAD_RULES.idBase ? u.actId : 0;
+  }
+
+  /** Step 208: a village's Kin at prayer, or on their way there. */
+  prayersOf(v: number): Unit[] {
+    return this.list.filter((u) => u.village === v && u.state === ALIVE && this.prayingAt(u) !== 0);
+  }
+
+  /**
+   * Step 208: a village keeps as many Kin at prayer as its player set: when some are missing the nearest idle Kin go,
+   * then those on work they chose themselves (never one carrying something); the last few Kin are left alone.
+   */
+  private callToPrayer(v: number): void {
+    const short = this.prayers[v] - this.prayersOf(v).length;
+    if (short <= 0) return;
+    const c = this.circleCentreOf(v);
+    if (!c) return;
+    const kin = this.list.filter((u) => u.village === v && this.trainable(u) && this.prayingAt(u) === 0);
+    const room = Math.min(short, kin.length - MANA.leaveKin);
+    if (room <= 0) return;
+    const can = kin.filter((u) => u.order !== ORDER_TRAIN && u.order !== ORDER_STAY && !u.vessel && !u.board && !u.craft && !u.log && !u.basket && !u.inside && !u.listen && !u.moveIn && u.sickT <= this.tickNo && u.fearT <= this.tickNo && !u.queue.length
+      && (u.order === ORDER_WANDER || (u.self === 1 && (u.order === ORDER_BUILD || u.order === ORDER_CHOP || u.order === ORDER_GATHER))));
+    can.sort((a, b) => (a.order === ORDER_WANDER ? 0 : 1) - (b.order === ORDER_WANDER ? 0 : 1) || dist2(a.p, c) - dist2(b.p, c) || a.id - b.id);
+    const ids = can.slice(0, room).map((u) => u.id);
+    if (ids.length) this.pray(ids);
+  }
+
+  /** Step 208: fewer wanted at prayer: the newest get up and go back to village life. */
+  private sendHome(v: number): void {
+    const at = this.prayersOf(v);
+    for (const u of at.slice(this.prayers[v])) this.goLife(u);
+  }
+
+  /** Step 208: a village's own finished fire to pray at: the one named, else its Spirit Circle. */
+  private prayPlace(v: number, at: number | undefined): Building | undefined {
+    const b = at ? this.building(at) : undefined;
+    return b && b.type === CAMPFIRE && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && this.villageOfSite(b) === v ? b : this.circleOf(v);
+  }
+
   /**
    * Kin kneel and pray at their Spirit Circle: places in rings inside the horseshoe (1.6 and 2.6 m from its middle)
    * and round it (4.6 m out, every 1.2 m), about 1.1 m apart, facing the totem; the nearest Kin to the nearest place.
+   * Step 208: or round a Campfire, outside its seats, facing the fire.
    */
-  private pray(ids: readonly number[]): void {
+  private pray(ids: readonly number[], at?: number): void {
     const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && !isWarrior(u));
     const byV = new Map<number, Unit[]>();
     for (const u of us) {
@@ -1561,17 +1614,17 @@ export class Units {
       else byV.set(u.village, [u]);
     }
     for (const [v, list] of byV) {
-      const b = this.circleOf(v);
+      const b = this.prayPlace(v, at);
       if (!b) continue;
-      const f = this.siteFrame(b);
+      const f = this.siteFrame(b), fire = b.type === CAMPFIRE;
       const [tx, tz] = polarCm(CIRCLE_LAYOUT.totemR, CIRCLE_LAYOUT.totemA);
-      const totem = Units.local(f, tx, tz);
+      const totem = fire ? f.c : Units.local(f, tx, tz);
       // Places already taken by Kin praying here.
       const taken: V[] = [];
       for (const w of this.list) if (w.order === ORDER_ACT && w.act === DO_PRAY && w.actId === b.id && !list.includes(w)) taken.push([w.target[0], w.target[1], w.target[2]]);
       const slots: V[] = [];
       let start = this.graph.locate(f.c);
-      for (const r of [160, 260, 460, 580, 700, 820, 940]) {
+      for (const r of fire ? [380, 500, 620, 740, 860] : [160, 260, 460, 580, 700, 820, 940]) {
         const n = Math.max(3, Math.trunc((6283 * r) / 1000 / 110));
         for (let k = 0; k < n && slots.length < list.length + taken.length + 40; k++) {
           const a = Math.trunc((k * 60) / n);
@@ -4333,7 +4386,14 @@ export class Units {
         this.warCommand(cmd);
         break;
       case 'pray':
-        this.pray(cmd.ids);
+        this.pray(cmd.ids, cmd.at);
+        break;
+      case 'prayers':
+        if (cmd.village >= 0 && cmd.village < this.prayers.length) {
+          this.prayers[cmd.village] = Math.max(0, Math.min(200, cmd.count | 0));
+          this.sendHome(cmd.village);
+          this.callToPrayer(cmd.village);
+        }
         break;
       case 'gather':
         this.gatherCommand(cmd.ids, cmd.grove);
@@ -8791,7 +8851,24 @@ export class Units {
   wildSpotOk(p: readonly number[]): boolean {
     const c = onSphere(p);
     const point = this.graph.nearest(c, this.graph.locate(c));
-    return this.free(c, point, unitsFromCm(150)) && !this.deep(c, point) && !this.paths.blocked[point];
+    return this.free(c, point, unitsFromCm(150)) && !this.deep(c, point) && !this.paths.blocked[point] && this.gentle(point);
+  }
+
+  /** Step 209: no steep ground or cliff edge at a point or between the points next to it (about 6 m round). */
+  private gentle(point: number): boolean {
+    const g = this.graph;
+    const flat = (a: number): boolean => {
+      const h = this.heightAt(a), p = [g.pos[a * 3], g.pos[a * 3 + 1], g.pos[a * 3 + 2]];
+      for (let k = g.nStart[a]; k < g.nStart[a + 1]; k++) {
+        const n = g.nList[k], dh = Math.abs(this.heightAt(n) - h);
+        const m = unitsFromCm(Math.trunc((dh * 100) / WILD_STEEP_CM));
+        if (dist2([g.pos[n * 3], g.pos[n * 3 + 1], g.pos[n * 3 + 2]], p) < m * m) return false;
+      }
+      return true;
+    };
+    if (!flat(point)) return false;
+    for (let k = g.nStart[point]; k < g.nStart[point + 1]; k++) if (!flat(g.nList[k])) return false;
+    return true;
   }
 
   /** Step 80: a wild man sits (kneels) facing a point, or gets up. */
@@ -9896,6 +9973,7 @@ export class Units {
     this.buildTick();
     if (this.tickNo % 10 === 5) this.houseTick();
     this.jobTick();
+    if (this.tickNo % 10 === 5) for (let v = 0; v < this.prayers.length; v++) if (this.prayers[v]) this.callToPrayer(v);
     // Step 10b: the lodges' lines and training, then the warriors.
     if (this.lodgeQ.size) this.trainTick();
     this.stayTick();
@@ -12885,6 +12963,7 @@ export class Units {
     for (const n of this.foodPlan) if (n !== GATHER_ENOUGH) mix(-3 - n);
     for (const n of this.woodPct) if (n) mix(n);
     for (const n of this.keepFree) if (n) mix(-n);
+    this.prayers.forEach((n, v) => { if (n) mix(-1000 - v * 300 - n); });
     for (const n of this.kills) mix(n);
     mix(this.births.length);
     mix(this.rng.getState());

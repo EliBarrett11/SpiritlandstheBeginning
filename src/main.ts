@@ -1017,6 +1017,7 @@ async function boot(): Promise<void> {
     },
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
     circleAt: (x: number, y: number) => build.circleAt(x, y),
+    fireAt: (x: number, y: number) => build.fireAt(x, y),
     hoverOrder: () => build.hoverOrder,
     store: () => build.store(),
     explored: (point: number) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, point),
@@ -1233,6 +1234,7 @@ async function boot(): Promise<void> {
   scene.add(spellGhost.mesh);
   scene.add(spellGhost.land.group);
   const spellInput = new SpellInput(world, cam, kin.selected, spellGhost, orders.hud, () => orders.debug, (x, y) => orders.enemyAt(x, y));
+  build.onPray = (by) => spellInput.pray(by);
   if (viewMode || unitView) for (const e of [orders.hud.column, orders.banners.el, marks.el, stock.el]) e.style.display = 'none';
   // Spell book, batch 0: the Spell Test Range panel and its setup (?spelltest=1).
   const spellTest = spellTestOn

@@ -4,26 +4,26 @@
  *  - Huge weathered stone faces, half sunk in the ground, one half-way between every pair of village sites (so every
  *    tribe has the same number near it and the same number to fight over). Each shows a spell above it.
  *  - Kin kneel round a head and pray (the pray clip). The more Kin (up to capKin), the faster it fills. The time a spell
- *    takes depends on how strong it is (its mana cost): about 20 s for Spirit Bolt and 90 s for Fire Mountain with 5 Kin.
+ *    takes depends on the mana it is worth: with 5 Kin about 22 s for Spirit Bolt, 55 s for Sky Spear.
  *  - While Kin of two tribes pray at the same head, it fills for no one (each tribe keeps what it had).
- *  - When a tribe's prayer fills, it gets ONE charge of that spell, and the head shows the next spell. After 3 spells
+ *  - When a tribe's prayer fills, it gets ONE charge of that spell (step 208: of a great spell only a quarter of its mana), and the head shows the next. After 3 spells
  *    the head sleeps for 8 minutes (its Kin stand up), then wakes with 3 new random spells.
  *
  * The geometry (where heads stand, where Kin kneel) is in units.ts, which owns the point graph and the obstacles.
  */
 import { hash32 } from './dayClock';
 import { Rng } from './rng';
-import { LIVE_SPELLS, SPELL_GATHER, SPELLS } from './spells';
+import { giftMana, LIVE_SPELLS, SPELL_GATHER } from './spells';
 
 export const HEAD_RULES = {
   /** A praying Kin's actId at a head: base + the head's id (never a building id). */
   idBase: 1_000_000,
   /** More Kin than this at one head add nothing. */
   capKin: 10,
-  /** Prayer needed for a spell, in Kin-ticks: refKin x 10 x (baseS + cost x perCost100k / 100000) (5 Kin: 15 s + 0.025 s a mana). */
+  /** Prayer needed for a spell, in Kin-ticks: refKin x 10 x (baseS + cost x perCost100k / 100000) (5 Kin: 15 s + 0.04 s a mana). */
   refKin: 5,
   baseS: 15,
-  perCost100k: 2500,
+  perCost100k: 4000,
   /** Spells a head gives each time it is awake. */
   perWake: 3,
   /** Ticks it sleeps after its last spell (8 minutes). */
@@ -73,7 +73,7 @@ export interface HeadGift {
 /** Prayer a spell needs (Kin-ticks). */
 export function prayerNeed(spell: number): number {
   const R = HEAD_RULES;
-  return R.refKin * (R.baseS * 10 + Math.trunc((SPELLS[spell].cost * R.perCost100k) / 10_000));
+  return R.refKin * (R.baseS * 10 + Math.trunc((giftMana(spell) * R.perCost100k) / 10_000));
 }
 
 export class Heads {
