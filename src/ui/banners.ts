@@ -4,14 +4,14 @@
  * many of them have nothing to do, and how many are chosen. A click chooses the nearest idle one, the next click one
  * more, Shift + click all of them. Two stones choose whether the whole planet or only the screen is counted. First of
  * them stands your Spiritcaller's (it replaced her live portrait): what she does, or the time until she is back.
- * Step 218 (Elliott): two more stones choose whom a click takes, the nearest idle one or the nearest whoever is busy; a
+ * Step 224 (Elliott): two more stones choose whom a click takes, the nearest idle one or the nearest whoever is busy; a
  * right-click always takes the nearest, idle or busy.
  */
 export interface BannerRow { count: number; idle: number; chosen: number }
 /** What your Spiritcaller's banner says; `backIn`: seconds until she is back while she is gone (-1: not on the way). */
 export interface CallerRow { alive: boolean; backIn: number; doing: string; chosen: boolean }
 export type BannerScope = 'planet' | 'screen';
-/** Step 218: whom a click on a banner chooses. */
+/** Step 224: whom a click on a banner chooses. */
 export type BannerWho = 'idle' | 'anyone';
 
 const KINDS = [['kin', 'Kin'], ['shield', 'Shieldbearers'], ['ember', 'Emberthrowers'], ['singer', 'Truthsingers'], ['shade', 'Shades']] as const;

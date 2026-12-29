@@ -1029,10 +1029,10 @@ export class OrderInput {
     this.banners.caller(PLAYER_VILLAGE % 4, !this.hadHer ? null : { alive: !!her, backIn: her || back < 0 ? -1 : back / 10, doing: her ? callerDoing(her) : '', chosen: !!her && this.kin.selected.has(her.id) });
   }
 
-  /** Step 218: those the banners chose as "idle or busy", until they get an order: the next click adds to them. */
+  /** Step 224: those the banners chose as "idle or busy", until they get an order: the next click adds to them. */
   private readonly picked = new Set<number>();
 
-  /** Step 218: an order went to people: the next click on a banner starts afresh when they are at work. */
+  /** Step 224: an order went to people: the next click on a banner starts afresh when they are at work. */
   ordered(): void {
     this.picked.clear();
   }
@@ -1040,7 +1040,7 @@ export class OrderInput {
   /**
    * Step 194 (Elliott): a banner clicked: the nearest idle one of that kind is chosen, the next click adds one more, and
    * so on over several banners; `all` (Shift): every idle one of the kind. A selection with anyone busy in it starts
-   * afresh. "On screen" chooses only from those in view. Step 218: `anyone`: the nearest, idle or busy (not those aboard
+   * afresh. "On screen" chooses only from those in view. Step 224: `anyone`: the nearest, idle or busy (not those aboard
    * a canoe or balloon: a click on it chooses them).
    */
   bannerTap(role: number, all: boolean, anyone = false): void {

@@ -6,11 +6,11 @@ import { ORDER_CHOP, ORDER_NONE, ROLE_KIN, type Unit } from '../src/sim/units';
 import { matchWorld, mine } from './train10b.helpers';
 import { CONTROLS } from '../src/ui/controlsPage';
 
-/** Step 218: a unit banner chooses the nearest idle one, or the nearest whoever is busy. */
+/** Step 224: a unit banner chooses the nearest idle one, or the nearest whoever is busy. */
 const kin: PickOf[] = [{ id: 1, idle: true, d: 30 }, { id: 2, idle: false, d: 5 }, { id: 3, idle: true, d: 12 }, { id: 4, idle: false, d: 20 }];
 const ids = (chosen: number[], anyone: boolean, all = false): number[] => bannerPick(kin, new Set(chosen), anyone, all).map((u) => u.id);
 
-describe('step 218: the nearest, idle or busy', () => {
+describe('Step 224: the nearest, idle or busy', () => {
   it('idle only passes over the busy ones, however near', () => {
     expect(ids([], false)).toEqual([3]);
     expect(ids([3], false)).toEqual([1]);
@@ -35,7 +35,7 @@ describe('step 218: the nearest, idle or busy', () => {
   });
 });
 
-describe('step 218: the banners in a real match', () => {
+describe('Step 224: the banners in a real match', () => {
   const setUp = () => {
     const world = matchWorld();
     for (let t = 0; t < 20; t++) world.step();

@@ -46,7 +46,7 @@ const clamp = (x: number): number => Math.min(1, Math.max(0, x));
 
 /** How loud each bed is at its fullest (every file is equally loud: art/sound/make_sounds.py). */
 export const BED_GAIN: Record<Bed, number> = {
-  breeze: db(-5), gust: db(-5), leaves: db(-19), sea: db(-7), river: db(-6), fall: db(-3), rain: db(-5), fire: db(-14), crickets: db(-20), cicadas: db(-25),
+  breeze: db(-5), gust: db(-5), leaves: db(-19), sea: db(-7), river: db(-6), fall: db(-3), rain: db(-9), fire: db(-14), crickets: db(-20), cicadas: db(-25),
 };
 /** The calls: how many files, seconds between two where they are at home, and how loud. */
 export const CALLS: Record<Call, { files: number; everyS: number; gain: number }> = {

@@ -1,5 +1,5 @@
 /**
- * Step 218 (Elliott): whom a click on a unit banner chooses. Pure, so it can be tested without a page.
+ * Step 224 (Elliott): whom a click on a unit banner chooses. Pure, so it can be tested without a page.
  */
 export interface PickOf { id: number; idle: boolean; d: number }
 

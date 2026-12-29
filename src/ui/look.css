@@ -246,7 +246,7 @@
 .uc-caller .plume.a { left: -9px; transform: rotate(188deg); }
 .uc-caller .plume.b { right: -9px; transform: rotate(172deg); }
 .unit-banners .sc2 { margin-right: 8px; }
-/* (Step 218: whom a click takes, then a gap, then where from.) */
+/* (Step 224: whom a click takes, then a gap, then where from.) */
 .unit-banners .sc2 .pair-end { margin-bottom: 13px; }
 
 /* the map, its stones and what hangs under it */
