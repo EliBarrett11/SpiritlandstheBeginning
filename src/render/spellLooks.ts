@@ -159,35 +159,36 @@ export const CALL_LOOK: LookValues = {
   // Cast (caller.ts: the light at her feet).
   riseRate: 60, // golden motes rising round her feet a second
   ringRate: 40, // motes drifting out round her a second
-  gather: 22, // feathers that wind in to her hand
+  gather: 30, // feathers that wind in to her hand
   // The bird.
   span: 3.6, // m from tip to tip
-  bird: 1.25, // how bright
+  bird: 1.0, // how bright
   beat: 2.1, // wing beats a second
   shed: 20, // feathers left behind a second
   birdLight: 34,
-  feather: 1.15, // how bright a loose feather is
+  feather: 1, // how bright a loose feather is
   // Where it lands.
-  burst: 190, // feathers thrown
+  burst: 260, // feathers thrown
   landLight: 70,
   waveTime: 1.1, // s for the wave to reach the edge
   wave: 1.15,
   marks: 0.85, // the ring of signs
   bow: 0.85, // how far the grass bows
-  flowers: 230,
-  flowerSize: 0.42, // m tall
+  flowers: 630,
+  flowerSize: 0.26, // m tall
   flowerStay: 7.5, // s
   // The ancestors.
   ringAt: 0.78, // of the call's radius
+  ancestors: 13, // how many stand in the ring
   ancestor: 1.05,
   // The called.
   threadGlow: 1,
   threadWide: 0.085, // m, half its width
   signFade: 1.8, // s after joining
   turnFlash: 0.8, // m
-  joinLight: 9,
+  joinLight: 4.5,
   stride: 0.6, // m between footprints
-  printSize: 0.42, // m
+  printSize: 0.5, // m
   printLife: 4, // s
 };
 

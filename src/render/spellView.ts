@@ -118,6 +118,8 @@ export interface SpellViewDeps {
   /** The ground's rock textures (Last Gathering's stones). */
   textures: TerrainTextures | null;
   callers: CallerView;
+  /** The tribes in this match (0..3). */
+  tribes: readonly number[];
   /** Step 159: the village the player plays (its own veiled stay visible), and whether the player sees someone's place now. */
   viewer: () => number;
   seen: (u: { readonly point: number }) => boolean;
@@ -162,7 +164,7 @@ export class SpellView {
     this.bolts.group.add(this.embers.group);
     this.wind = new WindFx(d.fire, d.ground);
     this.bolts.group.add(this.wind.group);
-    this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100, LAND.call.kneelTicks / 10);
+    this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100, LAND.call.kneelTicks / 10, d.callers.people?.a ?? null, d.tribes);
     this.bolts.group.add(this.call.group);
     this.ward = new WardFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.ward.group);
@@ -594,7 +596,7 @@ export class SpellView {
         this.orbFrom.set(o.id, from);
       }
       const to = this.dirAt(o.at, new THREE.Vector3());
-      orbs.push({ id: o.id, from, to, k: Math.min(1, Math.max(0, (tick + alpha - o.t0) / Math.max(1, o.lands - o.t0))), time: (o.lands - o.t0) / 10 });
+      orbs.push({ id: o.id, from, to, k: Math.min(1, Math.max(0, (tick + alpha - o.t0) / Math.max(1, o.lands - o.t0))), time: (o.lands - o.t0) / 10, tribe: o.village % 4 });
     }
     for (const id of this.orbFrom.keys()) if (!U.spells.orbs.some((o) => o.id === id)) this.orbFrom.delete(id);
     const called: Called[] = [], cCasts: CallCast[] = [], now28 = tick + alpha;

@@ -58,18 +58,23 @@ export class CallLight {
       const d: N = length(P).toVar(), a: N = atan(P.y, P.x).div(Math.PI * 2).add(0.5), big: N = mx_noise_float(vec3(P.mul(0.55), t.mul(0.35))).toVar(), fine: N = mx_noise_float(vec3(P.mul(2.3), t.mul(0.7))).toVar();
       // The wave: a bright lip, and streams of light drawn out behind it like the vanes of a feather.
       const back: N = front.sub(d).add(big.mul(0.35)).toVar();
-      const lip: N = smoothstep(0.42, 0, abs(back)).pow(1.6), vane: N = smoothstep(0.35, 0.95, sin(a.mul(Math.PI * 2 * 34).add(d.mul(2.2)).add(big.mul(4))).mul(0.5).add(0.5));
-      const tail: N = smoothstep(4.2, 0, back).mul(smoothstep(-0.05, 0.3, back)).mul(vane.mul(0.6).add(0.12));
+      const lip: N = smoothstep(0.5, 0, abs(back)).pow(2.2).mul(fine.mul(0.9).add(0.75).clamp(0.25, 1.2));
+      // (Barbs: many fine lines within each broad one, all swept the same way.)
+      const w34: N = a.mul(Math.PI * 2 * 21).add(d.mul(1.5)).add(big.mul(2.6)), vane: N = smoothstep(0.1, 1, sin(w34).mul(0.5).add(0.5)).mul(sin(w34.mul(9).add(d.mul(9))).mul(0.3).add(0.6)).mul(fine.mul(0.8).add(0.9).clamp(0.2, 1.3));
+      const tail: N = smoothstep(4.8, 0, back).pow(1.4).mul(smoothstep(-0.05, 0.3, back)).mul(vane.mul(0.6).add(0.12));
       // Signs in a ring under the ancestors' feet, between two lines: suns, peaks and paws in turn.
-      const n = 28, sec: N = a.mul(n), kind: N = floor(sec).mod(3), q: N = vec2(fract(sec).sub(0.5).mul(d.mul((Math.PI * 2) / n)), d.sub(this.radius * 0.83)).toVar();
+      const n = 24, sec: N = a.mul(n), kind: N = floor(sec).mod(3), q: N = vec2(fract(sec).sub(0.5).mul(d.mul((Math.PI * 2) / n)), d.sub(this.radius * 0.6)).add(fine.mul(0.025)).mul(0.72).toVar();
       const ring = (c: N, r: N, w: number): N => smoothstep(w, w * 0.35, abs(length(c).sub(r)));
       const sun: N = max(ring(q, float(0.17), 0.05), smoothstep(0.05, 0.02, abs(sin(atan(q.y, q.x).mul(4))).mul(length(q))).mul(smoothstep(0.24, 0.27, length(q))).mul(smoothstep(0.42, 0.38, length(q))));
       const peak: N = smoothstep(0.06, 0.025, abs(q.y.add(abs(q.x).mul(1.3)).sub(0.2))).mul(smoothstep(0.36, 0.32, abs(q.x)));
       const paw: N = max(smoothstep(0.17, 0.14, length(q.add(vec2(0, 0.08)))), max(smoothstep(0.08, 0.055, length(vec2(abs(q.x).sub(0.09), q.y.sub(0.2)))), smoothstep(0.08, 0.055, length(vec2(abs(q.x).sub(0.24), q.y.sub(0.08))))));
       const sign: N = kind.lessThan(0.5).select(sun, kind.lessThan(1.5).select(peak, paw));
-      const lines: N = smoothstep(0.045, 0.015, abs(abs(q.y).sub(0.55)));
+      // (Drawn as if with a finger in ochre: the inner line in strokes, the outer one a row of teeth.)
+      const tooth: N = abs(fract(sec.mul(5)).sub(0.5)).mul(2), stroke: N = smoothstep(0.06, 0.16, abs(fract(sec.mul(2)).sub(0.5)));
+      const lines: N = max(smoothstep(0.055, 0.02, abs(q.y.add(0.52))).mul(stroke), max(smoothstep(0.045, 0.015, abs(q.y.sub(0.52))), smoothstep(0.03, 0, q.y.sub(0.58).sub(tooth.mul(0.2))).mul(smoothstep(0.56, 0.58, q.y))));
+      const daub: N = smoothstep(-0.75, 0.1, mx_noise_float(vec3(P.mul(7), 3)));
       const drawn: N = smoothstep(0, 0.6, back), walk: N = sin(a.mul(Math.PI * 4).sub(t.mul(1.7))).mul(0.25).add(0.8);
-      const marks: N = max(sign, lines).mul(drawn).mul(walk).mul(fine.mul(0.35).add(0.85)).mul(mark);
+      const marks: N = max(sign, lines).mul(daub.mul(0.6).add(0.4)).mul(drawn).mul(walk).mul(fine.mul(0.35).add(0.85)).mul(mark);
       // A warm glow lies inside it all while the call lasts.
       const pool: N = smoothstep(this.radius, 0, d).mul(big.mul(0.4).add(0.6)).mul(0.13).mul(mark).mul(drawn);
       const rim: N = smoothstep(this.radius * 1.05, this.radius * 0.97, d);
@@ -112,11 +117,11 @@ function flower(): THREE.BufferGeometry {
   // One set of numbers beside each point: 0 the stem, 1 a petal, 2 the heart; and which way its petal points.
   const parts: THREE.BufferGeometry[] = [];
   const add = (g: THREE.BufferGeometry, kind: number, w: number): void => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); q.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(q.attributes.position.count * 2).map((_, i) => (i % 2 ? w : kind)), 2)); parts.push(q); };
-  add(new THREE.CylinderGeometry(0.012, 0.02, 1, 4, 1, true).translate(0, 0.5, 0), 0, 0);
-  for (const [n, len, off] of [[6, 0.5, 0], [6, 0.36, 0.5]] as const)
+  add(new THREE.CylinderGeometry(0.02, 0.03, 1, 4, 1, true).translate(0, 0.5, 0), 0, 0);
+  for (const [n, len, off] of [[8, 0.46, 0], [8, 0.33, 0.5]] as const)
     for (let i = 0; i < n; i++) {
       const g = new THREE.PlaneGeometry(1, 1, 2, 3), p = g.attributes.position as THREE.BufferAttribute;
-      for (let k = 0; k < p.count; k++) { const y = p.getY(k) + 0.5, x = p.getX(k); p.setXYZ(k, x * 0.3 * Math.sin(Math.PI * (0.12 + 0.8 * y)) * (len / 0.5), 0.07 * Math.abs(x) + 0.1 * y * y, y * len); }
+      for (let k = 0; k < p.count; k++) { const y = p.getY(k) + 0.5, x = p.getX(k); p.setXYZ(k, x * 0.24 * Math.sin(Math.PI * (0.12 + 0.8 * y)) * (len / 0.5), 0.07 * Math.abs(x) + 0.1 * y * y, y * len); }
       g.computeVertexNormals();
       add(g, 1, ((i + off) / n) * Math.PI * 2);
     }
@@ -127,16 +132,17 @@ function flower(): THREE.BufferGeometry {
 /** The flowers: each opens at its own time and closes at the end; `uT` runs, nothing else is written. */
 export class CallFlowers {
   readonly mesh: THREE.InstancedMesh;
-  private readonly info: THREE.InstancedBufferAttribute;
+  private readonly all: THREE.InstancedInterleavedBuffer;
   private readonly uT: N = uniform(0);
   private next = 0;
   private until = 0;
   private t = 0;
 
-  constructor(gold: THREE.Color, warm: THREE.Color, private readonly cap: number, readonly glow: N, private readonly ground: Ground) {
+  constructor(private readonly cap: number, readonly glow: N, private readonly ground: Ground) {
     const g = flower();
-    this.info = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4).fill(-1e4), 4);
-    g.setAttribute('aB', this.info);
+    // (One buffer for all its numbers: a mesh may read 8 at most.)
+    this.all = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 16).fill(-1e4), 16, 1);
+    for (const [k, n, at] of [['aB', 4, 0], ['aX', 3, 4], ['aY', 3, 7], ['aZ', 3, 10], ['aO', 3, 13]] as const) g.setAttribute(k, new THREE.InterleavedBufferAttribute(this.all, n, at));
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.6 });
     const B: N = attribute('aB', 'vec4'), K: N = attribute('aK', 'vec2'), kv: N = varying(K), open: N = smoothstep(0, B.y, this.uT.sub(B.x)).mul(smoothstep(B.z, B.z.sub(1.1), this.uT.sub(B.x)));
     m.positionNode = Fn(() => {
@@ -150,11 +156,10 @@ export class CallFlowers {
       return attribute('aX', 'vec3').mul(local.x).add(attribute('aY', 'vec3').mul(local.y)).add(attribute('aZ', 'vec3').mul(local.z)).add(attribute('aO', 'vec3'));
     })();
     const P: N = varying(positionGeometry), out: N = smoothstep(0, 0.5, P.z), isP: N = smoothstep(0.5, 0.9, kv.x), heart: N = smoothstep(1.5, 1.9, kv.x);
-    const col: N = mix(vec3(0.09, 0.16, 0.04), mix(v3(warm), v3(gold), out), isP);
-    m.colorNode = mix(col, v3(gold).mul(0.45), heart);
-    m.emissiveNode = mix(v3(gold), v3(warm), heart).mul(isP).mul(out.mul(0.35).add(heart.mul(0.8)).add(0.3)).mul(this.glow);
+    const col: N = mix(vec3(0.09, 0.16, 0.04), mix(vec3(0.75, 0.16, 0.005), vec3(0.95, 0.5, 0.02), out), isP);
+    m.colorNode = mix(col, vec3(0.32, 0.07, 0.01), heart);
+    m.emissiveNode = vec3(1, 0.42, 0.02).mul(isP).mul(out.oneMinus().mul(0.4).add(heart.mul(0.5)).add(0.05)).mul(this.glow);
     m.name = 'call-flowers';
-    for (const k of ['aX', 'aY', 'aZ', 'aO']) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3));
     this.mesh = new THREE.InstancedMesh(g, m, cap);
     const I = new THREE.Matrix4();
     for (let i = 0; i < cap; i++) this.mesh.setMatrixAt(i, I);
@@ -171,21 +176,24 @@ export class CallFlowers {
 
   /** `n` of them within r of a spot, each opening `delay(d)` s from now and gone after `stay` s. */
   sow(at: THREE.Vector3, r: number, n: number, delay: (d: number) => number, stay: number, size: number): void {
-    const [e1, e2] = across(at.clone().normalize()), q = new THREE.Vector3(), g = this.mesh.geometry;
+    const [e1, e2] = across(at.clone().normalize()), q = new THREE.Vector3(), D = this.all.array as Float32Array;
     for (let i = 0; i < n; i++) {
-      // (In loose clumps: a flower every golden angle, pushed about.)
-      const d = r * Math.sqrt((i + 0.5) / n) * (0.9 + Math.random() * 0.14), w = i * 2.39996 + (Math.random() - 0.5) * 0.9;
-      q.copy(at).addScaledVector(e1, Math.cos(w) * d).addScaledVector(e2, Math.sin(w) * d);
+      // (In loose clumps of seven, a clump every golden angle.)
+      const c = Math.floor(i / 7), of = Math.ceil(n / 7), d = r * Math.sqrt((c + 0.5) / of) * 0.96, w = c * 2.39996 + 0.4 * Math.sin(c * 7.3), b = Math.random() * 6.28, o = 0.12 + 0.62 * Math.random() ** 1.3;
+      q.copy(at).addScaledVector(e1, Math.cos(w) * d + Math.cos(b) * o).addScaledVector(e2, Math.sin(w) * d + Math.sin(b) * o);
       const h = this.ground(q.x, q.y, q.z);
       if (h < 0.25) continue;
       q.setLength(R + h);
       const up = q.clone().normalize().addScaledVector(e1, (Math.random() - 0.5) * 0.4).addScaledVector(e2, (Math.random() - 0.5) * 0.4).normalize(), [x, z] = across(up), k = this.next, s = size * (0.65 + Math.random() * 0.7);
       this.next = (this.next + 1) % this.cap;
-      for (const [name, v, l] of [['aX', x, s], ['aY', up, s * (1 + Math.random() * 0.5)], ['aZ', z, s], ['aO', q, 1]] as const) (g.attributes[name] as THREE.InstancedBufferAttribute).setXYZ(k, v.x * l, v.y * l, v.z * l);
-      this.info.setXYZW(k, this.t + delay(d) + Math.random() * 0.35, 0.55 + Math.random() * 0.4, stay * (0.8 + Math.random() * 0.2), Math.random() * 6.28);
+      x.multiplyScalar(s).toArray(D, k * 16 + 4);
+      up.multiplyScalar(s * (1 + Math.random() * 0.5)).toArray(D, k * 16 + 7);
+      z.multiplyScalar(s).toArray(D, k * 16 + 10);
+      q.toArray(D, k * 16 + 13);
+      D.set([this.t + delay(d) + Math.random() * 0.35, 0.55 + Math.random() * 0.4, stay * (0.8 + Math.random() * 0.2), Math.random() * 6.28], k * 16);
     }
     this.until = Math.max(this.until, this.t + stay + 4);
-    for (const name of ['aX', 'aY', 'aZ', 'aO', 'aB']) g.attributes[name].needsUpdate = true;
+    this.all.needsUpdate = true;
   }
 }
 

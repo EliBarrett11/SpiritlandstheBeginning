@@ -69,7 +69,10 @@ export class Feathers {
     const burn: N = A.y.mul(1.5).sub(y.oneMinus().mul(0.45)).sub(mx_noise_float(vec3(x.mul(3), y.mul(6), A.w.mul(31))).mul(0.25)).toVar();
     const left: N = smoothstep(0.55, 0.4, burn), line: N = smoothstep(0.28, 0.46, burn).mul(left);
     const shimmer: N = sin(y.mul(7).sub(this.uT.mul(5)).add(A.w.mul(20))).mul(0.18).add(0.92);
-    const deepen: N = mix(v(k.gold), v(k.deep), smoothstep(0.35, 1, off.div(half)).mul(0.75));
+    // (Darker at its edges and in bands toward the tip, each a little its own: many feathers never run into one shape.)
+    const bands: N = smoothstep(0.35, 0.75, sin(y.mul(17).add(off.mul(3)).add(A.w.mul(9))).mul(0.5).add(0.5)).mul(smoothstep(0.35, 0.6, y));
+    const own: N = sin(A.w.mul(91)).mul(0.16).add(0.88);
+    const deepen: N = mix(v(k.gold), v(k.deep), smoothstep(0.3, 0.95, off.div(half)).mul(0.9).max(bands.mul(0.6))).mul(own);
     const col: N = mix(deepen, v(k.warm), shaft.mul(0.85).add(A.z).add(smoothstep(0.35, 0, y).mul(0.35)).clamp(0, 1));
     m.colorNode = col.mul(barb.mul(0.22).add(0.84)).mul(shimmer).mul(A.x).mul(line.mul(2.4).add(1));
     m.opacityNode = body.mul(left).mul(smoothstep(0, 0.06, y).mul(0.5).add(0.5)).mul(float(0.94));
@@ -116,13 +119,13 @@ export class Feathers {
       const ph = q.t * (2.6 + q.seed) + q.seed * 40, rock = Math.sin(ph);
       // Rocking: it slides the way it leans.
       q.x.addScaledVector(q.v, dt).addScaledVector(e, Math.cos(ph) * 0.55 * dt * Math.min(1, q.t));
-      const low = R + this.ground(q.x.x, q.x.y, q.x.z) + 0.07, l = q.x.length();
-      if (l < low) { q.x.multiplyScalar(low / l); q.v.multiplyScalar(0.5); }
+      const low = R + this.ground(q.x.x, q.x.y, q.x.z) + 0.14, l = q.x.length();
+      if (l < low) { q.x.multiplyScalar(low / l); q.v.addScaledVector(up, 0.25 - q.v.dot(up)).multiplyScalar(Math.exp(-dt * 4)); }
       const flat = Math.min(1, dt * 2.2), rest = l < low + 0.02 ? 0.12 : 0.55;
       q.along.lerp(f.copy(e).addScaledVector(up, rock * rest), flat).normalize();
       q.face.lerp(f.copy(up).addScaledVector(e, -rock * rest), flat).normalize();
       const k = q.t / q.life;
-      this.put(q.x, q.along, q.face, q.len * Math.min(1, q.t * 8), q.len * 0.26, bright * (1 - 0.35 * k), Math.max(0, (k - 0.6) / 0.4), 0.05, q.seed);
+      this.put(q.x, q.along, q.face, q.len * Math.min(1, q.t * 8), q.len * 0.19, bright * (1 - 0.35 * k), Math.max(0, (k - 0.6) / 0.4), 0.05, q.seed);
     }
   }
 

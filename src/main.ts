@@ -1541,6 +1541,7 @@ async function boot(): Promise<void> {
     fire: kin.fire,
     textures,
     callers,
+    tribes: dressed,
     camera: cam.camera,
   });
   scene.add(spellView.bolts.group);
