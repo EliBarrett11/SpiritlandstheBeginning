@@ -4,7 +4,7 @@ import { SPHERE_UNITS } from '../src/sim/cube';
 import { ASHLANDS, CLASSIC, cleanSettings, FROSTMOOR, GOLDGRASS, GREENWILD, GREENWOOD, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR, TERRAIN_COUNT } from '../src/sim/planetSettings';
 import { fallsOn, SKY_ASH, SKY_RAIN, SKY_SAND, SKY_SNOW, SKY_STORM } from '../src/sim/skyKinds';
 import { aimText, chargePct, chargeRates, natureText, STORM_CHAIN, strengthOn } from '../src/sim/spellNature';
-import { COMING_SPELLS, LAND, LIVE_SPELLS, MAGIC, Spells, SPELL_BOLT, SPELL_EMBERS, SPELL_FEVER, SPELL_HOST, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_DRAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WIND, unitsCm } from '../src/sim/spells';
+import { COMING_SPELLS, LAND, LIVE_SPELLS, MAGIC, SPELLS, Spells, SPELL_BOLT, SPELL_EMBERS, SPELL_FEVER, SPELL_HOST, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_DRAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WIND, unitsCm } from '../src/sim/spells';
 import { ALIVE, CALLER, KIN, ROLE_KIN, type Unit } from '../src/sim/units';
 import { frontCentre, WEATHER, Weather, WEATHER_CALM, WEATHER_WILD } from '../src/sim/weather';
 import { World } from '../src/sim/world';
@@ -111,8 +111,8 @@ describe('step 158: charging', () => {
     expect(T.sky).toBe(SKY_RAIN | SKY_STORM);
     T.start = 0;
     for (const s of [SPELL_SPEAR, SPELL_EMBERS, SPELL_BOLT]) w.units.spells.toggle(0, s, true);
-    w.units.spells.give(T, 30_000);
-    expect([SPELL_SPEAR, SPELL_EMBERS, SPELL_BOLT].map((s) => T.stored[s])).toEqual([15_000, 6_700, 10_000]);
+    w.units.spells.give(T, 1500);
+    expect([SPELL_SPEAR, SPELL_EMBERS, SPELL_BOLT].map((s) => T.stored[s])).toEqual([750, 335, 500]);
     // Gone, or she is dead: as ever.
     w.issue({ kind: 'weatherPin' });
     run(w, 12);
@@ -126,13 +126,16 @@ describe('step 158: charging', () => {
     S.fill(0);
     T.charges[SPELL_SPEAR]--;
     T.charges[SPELL_BOLT]--;
-    T.stored[SPELL_SPEAR] = 0;
+    T.stored[SPELL_SPEAR] = SPELLS[SPELL_SPEAR].cost * 1000 - 100;
+    T.stored[SPELL_BOLT] = 0;
     S.toggle(0, SPELL_SPEAR, true);
     S.toggle(0, SPELL_BOLT, true);
     const full = T.charges[SPELL_SPEAR] + 1;
-    S.give(T, 100_000_000);
+    // 67 is all it needs of its half of the 600: Spirit Bolt has the rest.
+    S.give(T, 600);
     expect(T.charges[SPELL_SPEAR]).toBe(full);
     expect(T.stored[SPELL_SPEAR]).toBe(0);
+    expect(T.stored[SPELL_BOLT]).toBe(533);
   });
 
   it('the front must stand over her, not over the village', () => {

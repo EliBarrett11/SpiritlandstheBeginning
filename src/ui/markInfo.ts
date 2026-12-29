@@ -9,7 +9,7 @@ import { BUILD, FOOD, HERD, WAR } from '../sim/economy';
 import { CARRY_FOOD, CARRY_WOOD, FED_HUNGRY, FED_WELL, type Grove, type Heap } from '../sim/food';
 import { Herds, type Herd } from '../sim/herds';
 import { MANA, Spells } from '../sim/spells';
-import { ALIVE, CALLER, DEAD, DO_PRAY, DROWNED, EVE_INSIDE, KIN, ORDER_ACT, ORDER_CHOP, unitsFromCm, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DEAD, DROWNED, EVE_INSIDE, KIN, ORDER_CHOP, unitsFromCm, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
 import { ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
 import { buildingInfo, unitInfo } from './inspect';
@@ -108,7 +108,7 @@ function lodgeMark(w: World, b: Building): MarkSpec {
   const U = w.units, role = b.type - LODGE_SHIELD + 1, q = U.queueOf(b.id), line = q?.ids ?? [];
   const first = line.length ? U.byId(line[0]) : undefined, inside = !!first?.inside;
   const cost = WAR.trainMana[role - 1] * 1000, got = inside ? Math.min(cost, q!.got) : 0;
-  const T = U.spells.tribes[U.villageOfSite(b)], rate = T ? Spells.shares(T).lodge / 60 : 0;
+  const T = U.spells.tribes[U.villageOfSite(b)], rate = T && T.training ? (T.lodgeGain * 10) / T.training : 0;
   const waiting = line.length - (inside ? 1 : 0), work = workLine(w, b);
   const left = inside && rate > 0 && !q!.off ? clock(Math.max(1, Math.ceil((cost - got) / rate))) : '';
   let foot = work.text;
@@ -184,6 +184,22 @@ function yardMark(w: World, b: Building, dye: string): MarkSpec {
   };
 }
 
+/** Step 208: Kin at prayer at a Spirit Circle or Campfire, or on their way there. */
+const prayingHere = (w: World, b: Building): number => w.units.list.filter((u) => u.state === ALIVE && w.units.prayingAt(u) === b.id).length;
+/** The mana a minute that comes from those there: their share of the tribe's. */
+function prayerMana(w: World, b: Building): number {
+  const T = w.units.spells.tribes[w.units.villageOfSite(b)], n = w.units.list.filter((u) => u.state === ALIVE && u.acting && w.units.prayingAt(u) === b.id).length;
+  if (!T || !n) return 0;
+  const mana = Spells.income(T.from) - T.from.caller * MANA.callerMilli;
+  return Math.round((mana * n * MANA.pray) / Math.max(1, Spells.spirit(T.from)) / 1000);
+}
+/** More or fewer Kin kept at prayer (SpellInput.pray). */
+const PRAY_ACTIONS: MarkAction[] = [
+  { id: 'pray1', label: 'One more', face: '+', tip: 'One more Kin is kept at prayer. If one is lost, another takes its place' },
+  { id: 'pray5', label: 'Five more', face: ICON_PRAY, tip: 'Five more Kin are kept at prayer' },
+  { id: 'pray-1', label: 'One fewer', face: ICON_STOP, tip: 'One Kin goes back to village life' },
+];
+
 /** What floats over a building of the player's own. */
 export function buildingMark(w: World, b: Building, dye: string): MarkSpec {
   const U = w.units;
@@ -200,13 +216,19 @@ export function buildingMark(w: World, b: Building, dye: string): MarkSpec {
     spec.right = { icon: ICON_LOOKOUT, v: '45 m', l: 'sight' };
     spec.foot ||= up ? `${up.type === CALLER ? 'Your Spiritcaller' : `A ${ROLE_ONE[up.role] ?? 'warrior'}`} keeps watch` : 'Right-click it with warriors to post one';
   } else if (b.type === CIRCLE) {
-    const n = U.list.filter((u) => u.order === ORDER_ACT && u.act === DO_PRAY && u.actId === b.id && u.state === ALIVE).length;
-    spec.ring = { icon: ICON_MANA, v: `+${Math.round((n * MANA.busyMilli) / 1000)}`, part: Math.min(100, (n * 100) / 8), tint: 'spirit' };
+    const n = prayingHere(w, b);
+    spec.ring = { icon: ICON_MANA, v: `+${prayerMana(w, b)}`, part: Math.min(100, (n * 100) / 20), tint: 'spirit' };
     spec.left = { icon: ICON_PRAY, v: String(n), l: 'praying' };
     spec.right = { icon: ICON_TIME, v: '1 min', l: 'for this mana' };
-    spec.foot ||= n ? 'Prayer adds mana every minute' : U.callerReturn(U.villageOfSite(b)) >= 0 ? 'Its light is out until your Spiritcaller returns' : 'Right-click it with Kin: prayer adds mana';
+    spec.foot ||= U.callerReturn(U.villageOfSite(b)) >= 0 ? 'Its light is out until your Spiritcaller returns' : n ? 'Prayer makes most of your mana' : 'Send Kin here: prayer makes most of your mana';
+    spec.actions = PRAY_ACTIONS;
   } else if (b.type === CAMPFIRE) {
     spec.ring = { icon: ICON_FIRE, v: '', part: 100, tint: 'food' };
+    const here = prayingHere(w, b);
+    if (here) {
+      spec.left = { icon: ICON_PRAY, v: String(here), l: 'praying' };
+      spec.right = { icon: ICON_MANA, v: `+${prayerMana(w, b)}`, l: 'mana a minute' };
+    }
     const v = U.villageOfSite(b), n = homesInReach(w, v, U.info(b).c), out = U.callerReturn(v) >= 0;
     spec.foot ||= out ? 'No spirit in it until your Spiritcaller returns' : n ? `Its spirit lights ${some(n, 'home')}` : 'Homes built by it will have its light';
     if (out && !spec.tone) spec.tone = 'warn';

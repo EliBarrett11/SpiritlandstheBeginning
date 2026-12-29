@@ -29,8 +29,8 @@ const UNIT_ABOUT = [
 /** By building type (src/sim/buildings.ts). */
 const BUILDING_ABOUT = [
   'Houses Kin, and new ones are born here.',
-  'Kin rest and dance here, which earns mana.',
-  'Kin pray here for mana. Their Spiritcaller returns here after she falls.',
+  'Kin rest, dance and pray here. Prayer makes most of a tribe\'s mana.',
+  'Kin pray here, which makes most of the tribe\'s mana. Their Spiritcaller returns here after she falls.',
   "Holds the tribe's wood.",
   'Trains Shieldbearers, the front line.',
   'Trains Emberthrowers, who throw fire from a distance.',

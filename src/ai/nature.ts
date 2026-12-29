@@ -63,7 +63,7 @@ export interface Plan {
   readonly shadeAtPct?: number;
   readonly moreTowers?: number;
   readonly moreSky?: number;
-  /** More Kin at prayer, and one more spell charging at a time (from Normal up). */
+  /** More of its people at prayer (per cent), and one more spell charging at a time (from Normal up). */
   readonly prayers?: number;
   readonly outnumberedPct?: number;
   /** Every wave goes for a Storehouse first, every other one (the difficulty's way), or none does. */
@@ -113,9 +113,9 @@ export const NATURES: readonly Nature[] = [
   {
     // The schemer.
     plans: [
-      { name: 'The long watch', firstPct: 115, everyPct: 110, startPct: 130, armyPct: 115, mix: [80, 20, 0], moreTowers: 2, moreSky: 4, prayers: 2, outnumberedPct: 85, loves: [SPELL_DRAKE, SPELL_WARD, SPELL_SPEAR] },
-      { name: 'Fire from the sky', firstPct: 105, everyPct: 105, startPct: 115, armyPct: 115, mix: [80, 20, 0], moreTowers: 1, moreSky: 2, prayers: 3, loves: [SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_DRAKE] },
-      { name: 'Drowned lands', firstPct: 100, everyPct: 100, startPct: 110, armyPct: 115, mix: [85, 15, 0], moreTowers: 1, prayers: 2, feint: true, loves: [SPELL_HUNGER, SPELL_SPEAR, SPELL_WIND] },
+      { name: 'The long watch', firstPct: 115, everyPct: 110, startPct: 130, armyPct: 115, mix: [80, 20, 0], moreTowers: 2, moreSky: 4, prayers: 4, outnumberedPct: 85, loves: [SPELL_DRAKE, SPELL_WARD, SPELL_SPEAR] },
+      { name: 'Fire from the sky', firstPct: 105, everyPct: 105, startPct: 115, armyPct: 115, mix: [80, 20, 0], moreTowers: 1, moreSky: 2, prayers: 6, loves: [SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_DRAKE] },
+      { name: 'Drowned lands', firstPct: 100, everyPct: 100, startPct: 110, armyPct: 115, mix: [85, 15, 0], moreTowers: 1, prayers: 4, feint: true, loves: [SPELL_HUNGER, SPELL_SPEAR, SPELL_WIND] },
     ],
   },
 ];

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { HEAP_ID, HERD_ID, type Grove, type Heap } from '../sim/food';
 import type { Herd } from '../sim/herds';
+import { isGreat, SPELLS } from '../sim/spells';
 import { ALIVE, CALLER, DEAD, DOWN, DROWNED, isWarrior, KIN, ORDER_CAST, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, unitsFromCm, type Unit } from '../sim/units';
 import { crackingText } from '../ui/skyText';
 import { queueMaxOf } from '../sim/lodgeLine';
@@ -94,6 +95,8 @@ export class OrderInput {
     lodgeName: (_type: number): string => 'the lodge',
     /** 13a-fix: the building picker: your Spirit Circle under a screen point (null: no building there at all). */
     circleAt: (_x: number, _y: number): boolean | null => null,
+    /** Step 208: your finished Campfire under a screen point (its id), or 0 (Kin pray there). */
+    fireAt: (_x: number, _y: number): number => 0,
     /** 13a-fix: the right-click order over the building under the cursor ('' none), and whether it is one of yours. */
     hoverOrder: (): string => '',
     /** Step 144: whether the player has ever seen this ground (a grid point). */
@@ -642,13 +645,24 @@ export class OrderInput {
       if (head >= 0) {
         const H = this.world.units.heads, h = H.list[head];
         if (h && !H.awake(h)) this.say(`The Watcher Head sleeps (it wakes in ${Math.max(1, Math.ceil((h.sleepUntil - this.world.tick) / 600))} min)`);
-        else this.world.issue({ kind: 'worship', ids: kinIds, head, queue });
+        else {
+          this.world.issue({ kind: 'worship', ids: kinIds, head, queue });
+          // Step 208: a great spell is not handed over whole.
+          const s = h ? H.showing(h) : -1;
+          if (s >= 0 && isGreat(s)) this.say(`This head gives a quarter of the mana for ${SPELLS[s].name}`);
+        }
         if (given(kinIds)) return true;
       }
     }
     // Step 12a: your Spirit Circle: the Kin pray there.
     if (!want && kinIds.length && this.onCircle(x, y)) {
       this.world.issue({ kind: 'pray', ids: kinIds, queue });
+      if (given(kinIds)) return true;
+    }
+    // Step 208: or at a Campfire of yours.
+    const fire = !want && kinIds.length ? this.hooks.fireAt(x, y) : 0;
+    if (fire) {
+      this.world.issue({ kind: 'pray', ids: kinIds, at: fire, queue });
       if (given(kinIds)) return true;
     }
     // A finished lodge of yours: the Kin go and train there (the warriors walk to it).

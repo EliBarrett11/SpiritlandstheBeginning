@@ -86,6 +86,7 @@ export class SpellInput {
     this.bar = new SpellBar({
       pick: (s) => this.pickFromBar(s),
       toggle: (s) => this.toggle(s),
+      pray: (by) => this.pray(by),
     });
     hud.mountSpells(this.bar.spirit, this.bar.el);
     this.bonus.className = 'spell-aim-bonus';
@@ -156,6 +157,20 @@ export class SpellInput {
     const T = this.world.units.spells.tribes[PLAYER_VILLAGE];
     if (T) this.world.issue({ kind: 'spellCharge', village: PLAYER_VILLAGE, spell: s, on: !T.on[s] });
   }
+
+  /** Step 208: more or fewer Kin kept at prayer: from as many as pray now, or were asked for (just now, if the button was pressed again before the rules took it). */
+  pray(by: number): void {
+    const U = this.world.units, now = performance.now();
+    const from = now - this.prayAt < 1500 ? this.prayWant : Math.max(U.prayersOf(PLAYER_VILLAGE).length, U.prayers[PLAYER_VILLAGE] ?? 0);
+    this.prayWant = Math.max(0, from + by);
+    this.prayAt = now;
+    this.world.issue({ kind: 'prayers', village: PLAYER_VILLAGE, count: this.prayWant });
+  }
+  private prayWant = 0;
+  private prayAt = -1e9;
+  /** Kin at prayer, counted once a tick. */
+  private praying = 0;
+  private prayTick = -1;
 
   private onKey(e: KeyboardEvent): void {
     const t = e.target as HTMLElement | null;
@@ -239,7 +254,11 @@ export class SpellInput {
     const id = this.caster();
     if (id === null) this.aiming = -1;
     budget.measure('Spirit console', () => {
-      this.bar.update(T, this.aiming);
+      if (this.prayTick !== this.world.tick) {
+        this.prayTick = this.world.tick;
+        this.praying = this.world.units.prayersOf(PLAYER_VILLAGE).length;
+      }
+      this.bar.update(T, this.aiming, this.praying, this.world.units.prayers[PLAYER_VILLAGE] ?? 0);
       this.hud.setSpells(this.bar.ready, id !== null);
     });
     this.bonus.style.display = 'none';

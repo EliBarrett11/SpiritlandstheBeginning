@@ -86,8 +86,9 @@ describe('step 201: what a home needs', () => {
 
 describe('step 201: what homes give', () => {
   it('people in bigger homes make more mana, and the light takes a twentieth of it', () => {
-    const c = { caller: 1, working: 10, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 };
-    expect(Spells.income({ ...c, homeBonus: 100 }) - Spells.income(c)).toBe(MANA.busyMilli);
+    const c = { caller: 1, praying: 0, prayBonus: 0, working: 10, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 };
+    expect(Spells.spirit({ ...c, homeBonus: 100 }) - Spells.spirit(c)).toBe(MANA.busy);
+    expect(Spells.income({ ...c, homeBonus: 100 })).toBeGreaterThan(Spells.income(c));
     const w = match(20), U = w.units;
     run(w, 20);
     expect(U.lightsHomes[0]).toBe(true);
