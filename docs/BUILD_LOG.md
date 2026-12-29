@@ -17,15 +17,15 @@ Elliott: most of the sound is great, the music most of all, but many effects "we
 - **Second round, from Elliott's ear:** many sounds had "a strange bong ... like a steel drum". Blows were built from a few pure tones that kept ringing. Every struck sound is now noise shaped to the same places, with no pitch to hold (`thock`, `push` and `ring` in `clear_sounds.py`). The axe is a deep thud of steel in wood, a felled tree no longer ends in "bubbles", building is a mallet and a beam set down ("a frog croak" before), and levelling is only feet landing. The spells keep their old files until their own steps.
 - **Not made:** flood damage (only Rushing Tide causes it, and it is not in matches). Spells keep their sounds until their own steps.
 
-**Measured:** the likeness of the effects to each other fell in every group (work 0.72 to 0.53, fights 0.70 to 0.59, news 0.66 to 0.13; 1 is the same sound). Nobody but Elliott can say whether they are clear: Claude cannot hear them.
+**Measured:** how long a sound holds one pitch: `note` 1,161 ms to 46, `bowl` 842 to 6, `skycrack` 1,872 to 20, `hammer` 49 to 26; what still holds one is meant to (horns, voices, the owl, the flute at a defeat). Elliott on the second round: "sounding much much better".
 
-**Tests:** 1,347 of 1,348 before the two fixes above and the loading order; the miss is the speed limit in `wood.test.ts`, which passes alone (9 of 9). After them, the tests that touch those files (22). 10a, 10b and 12a were not run (known misses on this PC). `check:sound` has a new part, a fight (`ONLY=fight`): all heard. Its files part was not run again.
+**Tests:** 1,348 of 1,348 on the finished step. 10a, 10b and 12a were not run (known misses on this PC). `check:sound` has a new part, a fight (`ONLY=fight`).
 
 **Time report** (minutes, a rough guess)
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
-| 10 | 10 | 10 | 5 | 10 | about 45 |
+| 10 | 15 | 15 | 5 | 15 | about 60 |
 
 ## Step 212: balloons and canoes put right (2026-12-29)
 
