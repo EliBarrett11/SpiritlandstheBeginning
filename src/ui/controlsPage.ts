@@ -40,6 +40,8 @@ export const CONTROLS: readonly Group[] = [
   ]],
   ['Orders', [
     ['Right-click', 'Go, chop, build, train, attack, climb in: whatever fits what is there'],
+    ['Click a canoe or balloon', 'Choose everyone aboard; an empty one shows what it is'],
+    ['Right-click a canoe or balloon', 'Your people climb in; an empty enemy one becomes yours'],
     ['Alt + right drag', 'Spread them along a line'],
     ['Shift + any order', 'Add it to the end of their orders'],
     ['M', 'Move'],

@@ -4,6 +4,36 @@ Newest entry at the top.
 
 ---
 
+## Step 212: balloons and canoes put right (2026-12-29)
+
+Elliott's five points from play-testing. **Ends older saved matches.**
+
+- **A single balloon was ordered but never made.** The Kin making it was still counted as idle, so a lodge on repeat training or a new building called them away, and the job started over with someone else. With three on order one of them usually got through. A Kin making a vehicle, or walking to board one, is now left alone (`Units.booked`). The yard also takes the wood it waits for as soon as there is some; builders used to be quicker.
+- **Vehicles can be selected.** Click one of yours with people in it and they are selected; a pale ring marks the vehicle. Click an empty one, or an enemy's, and the vehicle itself is selected and its name, tribe and seats float over it. The click now follows the shape of the hull, basket and envelope (`src/input/vesselPick.ts`).
+- **Boarding is clear.** With people selected, a vehicle they can board gets a gold outline, a boarding cursor and words over it: climb in, take it, full, or held by its crew. After the order a gold ring beats round the vehicle until they are in. An enemy vehicle can be taken only when it is empty, as before; one with a crew is attacked instead. A note says so when a vehicle changes hands.
+- **At home they last.** An empty vehicle within 40 m of a finished Dock (canoe) or Balloon Hut (balloon) of its own tribe never falls apart, nor does one that nobody has used since it was made there. Anywhere else it is a wreck after 3 minutes, as before.
+- **Fireballs fly between ground and balloon.** They start at the thrower's hand up in the basket, end on the balloon or on the ground, aim ahead of a moving balloon and take as long as the real distance needs. They used to be drawn along the ground.
+- **A fireball throws a Spiritcaller out of a balloon** at once, and she falls the 24 m as a ragdoll. This holds in the middle of a cast too: it is the one exception to "only an enemy spell breaks her cast" (step 186), and the charge is lost.
+
+**Tests:** new `test/vessels212.test.ts` and `test/vesselPick212.test.ts`. The first part of `npm test` passed on this step joined with 209 and 211, 1,317 of 1,317; after step 210 was merged in, the tests that touch its files passed again (125). The speed tests of 10a, 10b and 12a were not run: they miss their 4 ms on the cloud machine, as in earlier steps.
+
+**Looked at** on the software GPU (`tools/look-212.mjs`): a balloon and a canoe hovered and clicked, an empty enemy balloon taken by two Kin, and a fireball on its way up to a balloon. That showed an older fault, now fixed: someone just beside the camera, off the screen, counted as being under every click, so a click could miss what was under the mouse.
+
+**Tool:** `tools/yard-probe.ts` plays rival matches and orders one vehicle at a time: before, 5 of 22, 7 of 17 and 5 of 20 were made on maps 1 to 3 (a little undercounted); now 21 of 23 on maps 1 and 2, the last of each still being made when the run ended.
+
+**Not measured:** speed on a real graphics card. The rings are a new small part in F3 ("Vessel rings", target 0.05 ms).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 20 | 25 | 25 | 10 | about 90 |
+
+Slowest: the full test run (10 minutes) and the software GPU, 80 seconds to open the game each time.
+
+
+---
+
 ## Step 211: the Shaman never moves on her own (2026-12-29)
 
 Elliott: "the Shaman should not move on her own". **Ends older saved matches.** Four things made her walk without an order, and all are gone:

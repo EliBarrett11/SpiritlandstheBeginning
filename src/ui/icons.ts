@@ -104,6 +104,12 @@ export const CURSOR_TRAIN = cursor(
     `<circle cx="16" cy="14" r="2.4" fill="#f0c070" stroke="${DARK}" stroke-width="1.4"/><path d="M16 17v5M13 28l3-6 3 6" stroke="${DARK}" stroke-width="3.6"/><path d="M16 17v5M13 28l3-6 3 6" stroke="#f0c070" stroke-width="1.8"/>`,
   16, 16, 'pointer',
 );
+/** Step 212: over a canoe or balloon the selected people can climb into: an arrow down into a hull. */
+export const CURSOR_BOARD = cursor(
+  `<path d="M4 19c3 6 7 8 12 8s9-2 12-8" stroke="${DARK}" stroke-width="4.8"/><path d="M4 19c3 6 7 8 12 8s9-2 12-8z" fill="#f0c070" fill-opacity=".35" stroke="${INK}" stroke-width="2.2"/>` +
+    `<path d="M16 4v14M11 13l5 5.5 5-5.5" stroke="${DARK}" stroke-width="4.8"/><path d="M16 4v14M11 13l5 5.5 5-5.5" stroke="#f0c070" stroke-width="2.4"/>`,
+  16, 19, 'pointer',
+);
 /** A spear point cursor (attack a dummy / attack-move). */
 export const CURSOR_ATTACK = cursor(
   `<path d="M6 26l11-11" stroke="${DARK}" stroke-width="4.5"/><path d="M17 15l3-9 7-1-1 7z" fill="${DARK}" stroke="${DARK}" stroke-width="2.5"/>` +

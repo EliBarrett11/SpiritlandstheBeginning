@@ -78,6 +78,8 @@ export class AlertFeed {
   private homesTold = '';
   /** Step 189: the vehicles (ids) told ready. */
   private readonly vessels = new Set<number>();
+  /** Step 212: whose each vehicle was when last looked at (village). */
+  private readonly owners = new Map<number, number>();
 
   constructor(
     private readonly world: World,
@@ -213,6 +215,13 @@ export class AlertFeed {
   /** Step 189: a new canoe or balloon of yours, once its maker has left it: where it is and how to use it. */
   private watchVessels(me: number, now: number): void {
     for (const v of this.world.units.vessels.list) {
+      // Step 212: one that changes hands.
+      const was = this.owners.get(v.id), what = VESSEL_NAMES[v.kind].toLowerCase();
+      this.owners.set(v.id, v.village);
+      if (this.primed && was !== undefined && was !== v.village && v.gone < 0) {
+        if (v.village === me) this.add(`An enemy ${what} is yours now`, v.p, 'good', now);
+        else if (was === me) this.add(`An enemy took your ${what}`, v.p, 'attack', now);
+      }
       if (!v.home || this.vessels.has(v.id) || v.emptySince < 0 || v.target) continue;
       this.vessels.add(v.id);
       if (this.primed && v.village === me && v.gone < 0) this.add(`${VESSEL_NAMES[v.kind]} ready: select people and right-click it to climb in`, v.p, 'good', now);

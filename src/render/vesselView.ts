@@ -4,6 +4,7 @@ import { BALLOON } from '../sim/vessels';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { BALLOON_T, CANOE_T, type HutTarget } from './buildings';
 import { VK } from './vesselKit';
+import { pickVessel, type VesselItem } from '../input/vesselPick';
 
 /**
  * Step 16a: draws the rules' canoes and balloons through the building kit (moving targets), smoothly between ticks,
@@ -98,18 +99,32 @@ export class VesselView {
     return { dir: d, groundM: f.levelM + (f.kind === BALLOON ? SEAT_FLOOR.balloon : SEAT_FLOOR.canoe) };
   }
 
-  /** The vessel (id) drawn nearest the screen point, within about 45 px; 0 if none. */
-  vesselAt(x: number, y: number, camera: THREE.Camera): number {
-    const w = window.innerWidth, h = window.innerHeight;
-    let best = 0, bestD = 45 * 45;
-    for (const [id, f] of this.frame) {
+  private readonly ray = new THREE.Raycaster();
+  private readonly ndc = new THREE.Vector2();
+  /**
+   * The vessel under a screen point and how far off it is (m), or null: the one whose hull, basket or envelope the mouse
+   * is on (step 212; before, only its middle counted); from far away, the nearest within 20 px. ok: those that can be picked.
+   */
+  vesselAt(x: number, y: number, camera: THREE.Camera, ok: (id: number) => boolean): { id: number; t: number } | null {
+    if (!this.frame.size) return null;
+    const w = window.innerWidth, h = window.innerHeight, items: VesselItem[] = [];
+    for (const [id, f] of this.frame) if (ok(id)) items.push({ id, kind: f.kind, up: f.dir, fwd: f.fwd, base: f.levelM });
+    this.ray.setFromCamera(this.ndc.set((x / w) * 2 - 1, 1 - (y / h) * 2), camera);
+    const o = this.ray.ray.origin, d = this.ray.ray.direction;
+    const hit = pickVessel([o.x, o.y, o.z], [d.x, d.y, d.z], items, R);
+    if (hit) return hit;
+    let best = 0, bestD = 20 * 20, bestT = 0;
+    for (const { id } of items) {
+      const f = this.frame.get(id)!;
       const lift = f.kind === BALLOON ? 1.2 : 0.3;
-      this.v.set(f.dir[0], f.dir[1], f.dir[2]).multiplyScalar(R + f.levelM + lift).project(camera);
+      this.v.set(f.dir[0], f.dir[1], f.dir[2]).multiplyScalar(R + f.levelM + lift);
+      const t = this.v.distanceTo(camera.position);
+      this.v.project(camera);
       if (this.v.z > 1) continue;
       const sx = (this.v.x * 0.5 + 0.5) * w, sy = (-this.v.y * 0.5 + 0.5) * h;
       const d = (sx - x) ** 2 + (sy - y) ** 2;
-      if (d < bestD) { bestD = d; best = id; }
+      if (d < bestD) { bestD = d; best = id; bestT = t; }
     }
-    return best;
+    return best ? { id: best, t: bestT } : null;
   }
 }
