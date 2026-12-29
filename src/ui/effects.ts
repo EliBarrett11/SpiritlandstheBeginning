@@ -20,8 +20,8 @@ const e = (files: number, loud: number, high: number, gap: number, most: number)
 
 export const EFFECTS = {
   // Work.
-  chop: e(4, -5, 70, 0.07, 5), hammer: e(4, -7, 65, 0.07, 5), dig: e(3, -5, 55, 0.09, 3), timber: e(2, -1, 120, 0.3, 3),
-  split: e(3, -5, 70, 0.07, 4), creak: e(2, -7, 45, 0.6, 2), hunt: e(3, -5, 70, 0.08, 3), douse: e(3, -8, 80, 0.08, 4), doused: e(1, -9, 90, 0.6, 2), stone: e(3, -6, 80, 0.07, 4),
+  chop: e(4, -3, 70, 0.07, 5), hammer: e(4, -5, 65, 0.07, 5), dig: e(3, -1, 55, 0.09, 3), timber: e(2, -1, 120, 0.3, 3),
+  split: e(3, -5, 70, 0.07, 4), beam: e(2, -7, 45, 0.6, 2), hunt: e(3, -5, 70, 0.08, 3), douse: e(3, -8, 80, 0.08, 4), doused: e(1, -9, 90, 0.6, 2), stone: e(3, -6, 80, 0.07, 4),
   // Feet (near ones only).
   step: e(5, -21, 14, 0.05, 5), wade: e(3, -11, 25, 0.08, 4),
   // Fights.
@@ -38,8 +38,8 @@ export const EFFECTS = {
   // The player's own hand, and news.
   click: e(2, -16, 0, 0.04, 2), pick: e(2, -14, 0, 0.08, 1), go: e(2, -9, 0, 0.1, 1), fight: e(2, -11, 0, 0.1, 1), work: e(2, -9, 0, 0.1, 1), place: e(1, -6, 0, 0.1, 1),
   // News, each to be known without reading it (step 213). Horns are for an attack (warn) and for victory alone.
-  good: e(1, -6, 0, 2, 1), note: e(1, -6, 0, 2, 1), warn: e(2, -2, 0, 5, 1), omen: e(1, 0, 0, 5, 1), herfall: e(1, 0, 0, 2, 1), herback: e(1, -2, 0, 2, 1), shehere: e(1, -2, 0, 5, 1),
-  homesfull: e(1, -9, 0, 2, 1), bowl: e(1, -4, 0, 2, 1), fed: e(1, -3, 0, 2, 1), dusk: e(1, -4, 0, 5, 1), arms: e(1, -6, 0, 1, 1), craft: e(1, -3, 0, 1, 1), skycrack: e(2, -3, 0, 2, 1), hatch: e(1, -3, 0, 5, 1), won: e(1, 0, 0, 5, 1), lost: e(1, -2, 0, 5, 1),
+  good: e(1, -11, 0, 2, 1), note: e(1, -6, 0, 2, 1), warn: e(2, -2, 0, 5, 1), omen: e(1, 0, 0, 5, 1), herfall: e(1, 0, 0, 2, 1), herback: e(1, -2, 0, 2, 1), shehere: e(1, -2, 0, 5, 1),
+  homesfull: e(1, -9, 0, 2, 1), bowl: e(1, -8, 0, 2, 1), fed: e(1, -6, 0, 2, 1), dusk: e(1, -4, 0, 5, 1), arms: e(1, -6, 0, 1, 1), craft: e(1, -3, 0, 1, 1), skycrack: e(2, -3, 0, 2, 1), hatch: e(1, -3, 0, 5, 1), won: e(1, 0, 0, 5, 1), lost: e(1, -2, 0, 5, 1),
 } satisfies Record<string, Effect>;
 export type EffectName = keyof typeof EFFECTS;
 export const EFFECT_NAMES = Object.keys(EFFECTS) as EffectName[];

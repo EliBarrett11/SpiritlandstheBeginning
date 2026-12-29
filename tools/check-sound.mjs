@@ -61,7 +61,7 @@ async function match(name, url, looks) {
       setTimeout(() => g.spells.cast(6, [d[0] + 0.03, d[1] + 0.03, d[2]], 0), 7000);
     });
     const heard = (what) => until(p, (w) => window.__game.sound().log.some((x) => new RegExp(`^(${w})\\d+$`).test(x)), what, 30);
-    const got = await Promise.all(['call', 'bless', 'bolt', 'blast', 'step|wade|chop|split|hammer|dig|creak'].map(async (w) => [w, await heard(w)]));
+    const got = await Promise.all(['call', 'bless', 'bolt', 'blast', 'step|wade|chop|split|hammer|dig|beam'].map(async (w) => [w, await heard(w)]));
     for (const [w, good] of got) ok(good, `${name}: heard: ${w}`);
   }
   await p.waitForTimeout(4000);

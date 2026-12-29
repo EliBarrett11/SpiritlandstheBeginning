@@ -135,7 +135,7 @@ export class Happenings {
     }
     // (Building goes round: hammering, then the lashings pulled tight.)
     const at = (T + u.id * 37) % 260, tied = u.act === DO_BUILD && !u.douse && at >= 140;
-    if (tied && at >= 170 && at - 170 < Math.min(90, T - since)) tell('creak', u.p, this.seesUnit(u));
+    if (tied && at >= 170 && at - 170 < Math.min(90, T - since)) tell('beam', u.p, this.seesUnit(u));
     const hammer = u.act === DO_HUNT || u.act === DO_CHOP || (u.act === DO_BUILD && !tied);
     if (!hammer && u.act !== DO_LEVEL) return;
     const per = hammer ? HAMMER : JUMP;
