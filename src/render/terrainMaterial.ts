@@ -15,6 +15,8 @@ import { inlandWater } from './lakeGround';
 import { ASH_DUST, DUST, fallAt, grassWave, rainRings, roughSea, streams, trail, uGreySky, uMood } from './weather';
 import { shareNode } from './weatherKinds';
 import { fenMist, fenMistU, terrainKinds, washWet } from './terrainKinds';
+import { swellGround, swellLift } from './swell';
+import { pathGround } from './pathGround';
 import { fixedArray, uniform } from './sharedUniforms';
 
 /** Step 12a: texture layers of the volcanic ground (after the boulder stone, layer 8). */
@@ -280,7 +282,11 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const start = end.mul(MORPH_START);
   const vdist = length(positionGeometry.sub(morphEye));
   const k = vdist.sub(start).div(end.sub(start)).clamp(0, 1);
-  mat.positionNode = mix(positionGeometry, attribute('coarsePos', 'vec3'), k);
+  // (Level Ground's swells lift the drawn ground as they roll through it.)
+  mat.positionNode = Fn(() => {
+    const at: N = mix(positionGeometry, attribute('coarsePos', 'vec3'), k).toVar();
+    return at.add(normalize(at).mul(swellLift(at)));
+  })();
   // The terrain group sits at the origin with no transform, so local = world.
   const nGeom = normalize(mix(normalGeometry, attribute('coarseNormal', 'vec3'), k).toVarying('vMorphNormal'));
 
@@ -1036,7 +1042,16 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     nWet = mix(nWet, nGeom.add(rainRings(p, seaTime).mul(falls).mul(smoothstep(45, 15, dist)).mul(0.25)), pool);
   } else mat.colorNode = col;
   mat.roughnessNode = rough.clamp(0.08, 1);
-  const nFinal = normalize(nWet);
+  // Level Ground: fresh earth on the swells' crests, light in the turf's seams, the pattern pressed in after.
+  const sw = swellGround(p);
+  mat.colorNode = mix(mat.colorNode as N, sw.earth, sw.soil).mul(float(1).sub(sw.dark)).mul(float(1).sub(sw.light.clamp(0, 1).mul(0.7)));
+  mat.emissiveNode = ((mat.emissiveNode as N) ?? vec3(0)).add(sw.glow.mul(sw.light));
+  // Rising Path: the light that runs ahead of it, then its fresh stone, the seams cooling in it and the signs along its edges.
+  const pg = pathGround(p);
+  mat.colorNode = mix(mat.colorNode as N, pg.colour, pg.stone).mul(pg.light.clamp(0, 1).mul(0.85).oneMinus());
+  mat.emissiveNode = (mat.emissiveNode as N).add(pg.glow.mul(pg.light));
+  mat.roughnessNode = mix(mat.roughnessNode as N, mix(float(0.86), float(0.3), pg.wet), pg.stone);
+  const nFinal = normalize(mix(nWet, up, pg.stone.mul(0.35)).add(sw.lean).add(pg.lean));
   mat.normalNode = transformNormalToView(nFinal).normalize();
   return mat;
 }

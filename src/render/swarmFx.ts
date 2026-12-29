@@ -1,258 +1,198 @@
 /**
- * Stinging Swarm's look (step 61, to Elliott's rules). She whirls the staff overhead and a knot of insects gathers
- * round the bead; she thrusts it and a dark, writhing ribbon of insects streams on a low arc to the target, where it
- * bursts into a restless swarm of over a thousand insects, wheeling and darting round heads and shoulders, swelling
- * and shrinking, a faint murk in it; it flies about after crowds of her enemies as the rules move it. Each person it
- * panics runs off with a little knot of insects round the head.
+ * Stinging Swarm's look. A honeycomb of amber light opens round her feet; hornets crawl out of its cells, climb round her
+ * and gather at the bead she whirls. At her thrust they pour off it in one long folding river, draw together above the
+ * target into a giant hornet made of thousands of them, which rears up, drives its sting into the ground and bursts into
+ * the swarm. That hunts where the rules send it (rules: src/sim/units.ts swarmTick), streams of hornets coiling after one
+ * another; its shadow flickers on the ground, the grass shivers under it, and a knot of them goes after everyone it
+ * panics. By night they glow like embers. At the end they tire, coil upwards and go out.
  *
- * Every insect is moved on the GPU (one instanced quad each; the CPU only lists clouds, knots and ribbons), drawn as a
- * dark speck with a flicker of wing, never smaller than about a pixel and a half so the cloud reads from far off.
- * Every number and colour is in SWARM_LOOK (src/render/spellLooks.ts). Graphics only.
+ * The hornets: hornets.ts and hornetShape.ts; the ground: swarmGround.ts; the timing: swarmRun.ts; every number and colour:
+ * SWARM_LOOK (spellLooks.ts). Graphics only.
  */
 import * as THREE from 'three/webgpu';
-import * as tsl from 'three/tsl';
-import { SWARM_LOOK, lookColour, lookNum } from './spellLooks';
-import { seaTime } from './sea';
-import { R } from './terrainMath';
+import type { Blast } from './blast';
+import { daylight } from './boltFx';
 import type { FireFx } from './fire';
+import type { FireSource } from './fireLight';
+import { Hornets, FLOCKS, PAST, PAST_S, type Flock, type Knot } from './hornets';
+import { SWARM_LOOK, lookColour, lookNum } from './spellLooks';
+import { SwarmGround } from './swarmGround';
+import { END, ending, giantAt, STRIKE, THROW } from './swarmRun';
+import { R } from './terrainMath';
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type N = any;
-const { abs, attribute, cameraPosition, clamp, cos, cross, float, fract, length, max, mix, normalize, pow, sin, smoothstep, sqrt, step, uniform, varying, vec3 } = tsl as any;
-
-const uT = seaTime;
-const uCamRight = uniform(new THREE.Vector3(1, 0, 0));
-const uCamUp = uniform(new THREE.Vector3(0, 1, 0));
-
-const CLOUD_CAP = 8;
-const KNOT_CAP = 160;
-const STREAM_CAP = 8;
-
-/** A cloud the rules have: id, centre (world, on the ground), radius (m), seconds since it landed, seconds left. */
+/** A swarm the rules have: id, centre (world, on the ground), radius (m), seconds since it landed, seconds left. */
 export interface SwarmCloud { id: number; at: THREE.Vector3; r: number; t: number; left: number }
-/** A knot of insects round a point (world): a stung head, or her bead as she whirls; strength 0..1. */
-export interface SwarmKnot { at: THREE.Vector3; k: number }
-/** A ribbon under way: key (one per cast), her bead at the thrust (null until then), the target, flight 0..1. */
-export interface SwarmStream { key: number; from: THREE.Vector3 | null; to: THREE.Vector3; k: number }
+/** Someone it panicked: their head (world), how much it still goes on (0..1). */
+export interface SwarmChased { id: number; at: THREE.Vector3; k: number }
+/** Her cast: key (one per cast), seconds into it, how long it is, her bead, her feet, the target. */
+export interface SwarmCast { key: number; t: number; lands: number; bead: THREE.Vector3 | null; feet: THREE.Vector3; to: THREE.Vector3 }
 
-/** n quads in one geometry: corner (x, y) and the quad's index (z). */
-function quads(n: number): THREE.InstancedBufferGeometry {
-  const g = new THREE.InstancedBufferGeometry();
-  const corner = new Float32Array(n * 4 * 3);
-  const idx: number[] = [];
-  const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-  for (let q = 0; q < n; q++) {
-    for (let k = 0; k < 4; k++) corner.set([c[k][0], c[k][1], q], (q * 4 + k) * 3);
-    idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3);
-  }
-  g.setAttribute('position', new THREE.BufferAttribute(corner, 3));
-  g.setIndex(idx);
-  return g;
+const smooth = (a: number, b: number, t: number): number => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+
+interface Drawn {
+  flock: Flock; key: number; id: number; to: THREE.Vector3; seen: number; struck: boolean; thrown: boolean; r: number; left: number;
+  /** The path it has gone: where, when (newest last). */
+  path: { p: THREE.Vector3; t: number }[];
 }
-
-interface Layer {
-  mesh: THREE.Mesh;
-  geom: THREE.InstancedBufferGeometry;
-  a: THREE.InstancedBufferAttribute;
-  b: THREE.InstancedBufferAttribute;
-  cap: number;
-}
-
-const smooth = (a: number, b: number, t: number): number => {
-  const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
-  return x * x * (3 - 2 * x);
-};
 
 export class SwarmFx {
   readonly group = new THREE.Group();
   /** For the tools: what was drawn last frame. */
   counts = { clouds: 0, knots: 0, streams: 0, bugs: 0 };
-  private readonly cloudL: Layer;
-  private readonly knotL: Layer;
-  private readonly streamL: Layer;
-  private readonly drawn = new Map<number, { p: THREE.Vector3; hazeT: number; seen: number }>();
-  private readonly streams = new Map<number, { from: THREE.Vector3; seed: number; seen: number }>();
+  /** What it does to the grass and the air (blast.ts). */
+  readonly blasts: Blast[] = [];
+  private readonly hornets = new Hornets();
+  private readonly soil: SwarmGround;
+  private drawn: Drawn[] = [];
+  private readonly heads = new Map<number, { at: THREE.Vector3; v: THREE.Vector3; seen: number; sting: number; seed: number }>();
   private frame = 0;
+  private now = 0;
 
-  constructor(
-    private readonly fire: FireFx,
-    private readonly ground: (x: number, y: number, z: number) => number,
-  ) {
+  constructor(private readonly fire: FireFx, private readonly ground: (x: number, y: number, z: number) => number) {
     this.group.name = 'stinging-swarm';
-    this.cloudL = this.make('cloud', lookNum(SWARM_LOOK, 'cloudBugs'), CLOUD_CAP);
-    this.knotL = this.make('knot', lookNum(SWARM_LOOK, 'knotBugs'), KNOT_CAP);
-    this.streamL = this.make('stream', lookNum(SWARM_LOOK, 'streamBugs'), STREAM_CAP);
-  }
-
-  /**
-   * cloud/knot: a = centre (world) + radius (m), b = height (m), strength 0..1, seed, -.
-   * stream: a = from (world) + flight 0..1, b = to (world) + seed.
-   */
-  private make(kind: 'cloud' | 'knot' | 'stream', per: number, cap: number): Layer {
-    const L = SWARM_LOOK;
-    const geom = quads(per);
-    const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-    const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-    geom.setAttribute('sA', a);
-    geom.setAttribute('sB', b);
-    geom.instanceCount = 0;
-    const A = attribute('sA', 'vec4'), B = attribute('sB', 'vec4');
-    const corner = attribute('position', 'vec3');
-    const q = corner.z;
-    const seed: N = kind === 'stream' ? B.w : B.z;
-    const hq = (k: number): N => fract(sin(q.mul(12.9898 + k).add(seed.mul(78.233 + k)).add(k * 3.17)).mul(43758.5453));
-    const dart = lookNum(L, 'dart');
-    // Each insect's own quick zigzag (three axes, three beats).
-    const zig = (s: number): N => vec3(
-      sin(uT.mul(hq(11).mul(9).add(5)).add(hq(12).mul(6.28))),
-      sin(uT.mul(hq(13).mul(8).add(6)).add(hq(14).mul(6.28))),
-      sin(uT.mul(hq(15).mul(7).add(4)).add(hq(16).mul(6.28))),
-    ).mul(s);
-    let p: N;
-    let alive: N;
-    if (kind === 'stream') {
-      const from: N = A.xyz, to: N = B.xyz;
-      const up: N = normalize(to);
-      const span: N = to.sub(from);
-      const side: N = normalize(cross(span, up).add(vec3(1e-4, 0, 0)));
-      const lift: N = normalize(cross(side, span));
-      // The front leads; the rest pour out of the bead after it.
-      const u = clamp(A.w.mul(1.45).sub(hq(1).mul(0.45)), 0, 1);
-      alive = step(0.0001, u);
-      const arc = sin(u.mul(Math.PI)).mul(lookNum(L, 'streamArc'));
-      const width = u.mul(lookNum(L, 'streamWidth')).add(0.06);
-      const writhe = sin(u.mul(9).sub(uT.mul(7))).mul(sin(u.mul(Math.PI))).mul(lookNum(L, 'writhe'));
-      const ang = hq(2).mul(6.28).add(uT.mul(hq(3).mul(6).add(4)));
-      p = mix(from, to, u).add(up.mul(arc)).add(side.mul(writhe.add(cos(ang).mul(width).mul(sqrt(hq(4))))))
-        .add(lift.mul(sin(ang).mul(width).mul(0.6).mul(sqrt(hq(4))))).add(zig(0.05));
-    } else {
-      const c: N = A.xyz, r: N = A.w, h: N = B.x, k: N = B.y;
-      const up: N = normalize(c);
-      const e1: N = normalize(cross(up, vec3(0, 1, 0)).add(vec3(1e-4, 0, 0)));
-      const e2: N = cross(up, e1);
-      // Denser toward the middle; the whole cloud breathes.
-      const breathe = float(1).add(sin(uT.mul(0.9).add(seed.mul(17)).add(hq(2).mul(1.2))).mul(lookNum(L, 'breathe')));
-      const rr = r.mul(pow(hq(1), 0.65)).mul(breathe);
-      const dir = mix(float(-1), float(1), step(0.35, hq(5)));
-      const ang = hq(3).mul(6.28).add(uT.mul(dir).mul(hq(4).mul(lookNum(L, 'swirl')).add(0.3)).div(max(rr.mul(0.35), 0.45)));
-      const hh = kind === 'knot' ? hq(8).sub(0.5).mul(r).mul(1.2) : h.mul(float(0.08).add(hq(8).mul(hq(8)).mul(0.92)));
-      const bob = sin(uT.mul(hq(9).mul(3).add(2)).add(hq(10).mul(6.28))).mul(kind === 'knot' ? 0.08 : 0.3);
-      p = c.add(e1.mul(cos(ang).mul(rr))).add(e2.mul(sin(ang).mul(rr))).add(up.mul(hh.add(bob))).add(zig(kind === 'knot' ? 0.08 : dart));
-      // As it fades, insects drop out one by one (not all at once).
-      alive = step(hq(6), k);
-    }
-    const dist = length(p.sub(cameraPosition));
-    const size = max(float(lookNum(L, 'bugSize')), dist.mul(lookNum(L, 'pixelSize'))).mul(alive);
-    const mat = new THREE.MeshBasicNodeMaterial();
-    mat.positionNode = p.add(uCamRight.mul(corner.x.mul(size))).add(uCamUp.mul(corner.y.mul(size)));
-    const vC = varying(corner.xy), vG = varying(hq(7));
-    const dot = smoothstep(1, 0.35, length(vC));
-    // Wings flicker: now and then an insect catches the light.
-    const glint = step(0.82, fract(uT.mul(vG.mul(9).add(17)).add(vG.mul(7)))).mul(abs(vC.x).mul(0.6).add(0.4));
-    const bug = lookColour(L.bugColour), wing = lookColour(L.glintColour);
-    mat.colorNode = mix(vec3(bug.r, bug.g, bug.b), vec3(wing.r, wing.g, wing.b), glint);
-    mat.opacityNode = dot.mul(0.92);
-    mat.transparent = true;
-    mat.depthWrite = false;
-    const mesh = new THREE.Mesh(geom, mat);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 5;
-    mesh.name = `swarm-${kind}`;
-    mesh.visible = false;
-    this.group.add(mesh);
-    return { mesh, geom, a, b, cap };
+    this.soil = new SwarmGround(ground, FLOCKS);
+    this.group.add(this.hornets.group, this.soil.group);
   }
 
   private onGround(p: THREE.Vector3, lift: number, out: THREE.Vector3): THREE.Vector3 {
     out.copy(p).normalize();
-    return out.multiplyScalar(R + this.ground(out.x, out.y, out.z) + lift);
+    return out.multiplyScalar(R + Math.max(0, this.ground(out.x, out.y, out.z)) + lift);
   }
 
-  private flush(l: Layer, n: number): void {
-    l.geom.instanceCount = n;
-    l.mesh.visible = n > 0;
-    for (const at of [l.a, l.b]) {
-      at.clearUpdateRanges();
-      at.addUpdateRange(0, Math.max(4, n * 4));
-      at.needsUpdate = true;
-    }
+  private start(key: number, id: number, at: THREE.Vector3, feet: THREE.Vector3): Drawn {
+    const zero = (): THREE.Vector3 => new THREE.Vector3(), p = this.onGround(at, 0, zero());
+    const D: Drawn = {
+      key, id, to: at.clone(), seen: this.frame, struck: false, thrown: false, r: 4.5, left: 99, path: [{ p: p.clone(), t: this.now }],
+      flock: { at: p, r: 4.5, t: -9, cast: 9, bead: feet.clone(), feet: feet.clone(), giant: p.clone(), fwd: zero(), up: zero(), beat: 0, end: 0, seed: (this.now * 0.618 + key * 0.37) % 1, light: 1, past: [] },
+    };
+    this.drawn.push(D);
+    return D;
   }
 
   /** dt: effect time (slowed with the game). */
-  update(dt: number, camera: THREE.Camera, clouds: SwarmCloud[], knots: SwarmKnot[], streams: SwarmStream[]): void {
+  update(dt: number, camera: THREE.Camera, clouds: readonly SwarmCloud[], chased: readonly SwarmChased[], casts: readonly SwarmCast[], fires: FireSource[]): void {
     this.frame++;
-    const L = SWARM_LOOK;
-    const m = camera.matrixWorld.elements;
-    uCamRight.value.set(m[0], m[1], m[2]).normalize();
-    uCamUp.value.set(m[4], m[5], m[6]).normalize();
-    const cam = camera.position;
-    const h0 = lookColour(L.hazeColour), h1 = lookColour(L.hazeColour1);
-    // ---- clouds: follow the rules' cloud smoothly; burst open from the ribbon's landing; thin away at the end
-    let nc = 0;
-    const CA = this.cloudL.a.array as Float32Array, CB = this.cloudL.b.array as Float32Array;
+    this.now += dt;
+    this.blasts.length = 0;
+    this.soil.begin();
+    const n = (k: string): number => lookNum(SWARM_LOOK, k), cam = camera.position, light = Math.min(1, Math.max(0, (daylight() - 0.24) / 0.76)), glow = lookColour(SWARM_LOOK.glowColour);
+
+    // ---- her cast, and the swarm the rules make of it: one flock from first to last
+    for (const c of casts) {
+      const D = this.drawn.find((d) => d.key === c.key) ?? this.start(c.key, -1, c.to, this.onGround(c.feet, 0, new THREE.Vector3())), F = D.flock;
+      D.seen = this.frame;
+      F.cast = c.t;
+      F.t = c.t - c.lands;
+      if (F.t < THROW && c.bead) F.bead.copy(c.bead);
+      if (F.t < THROW) this.onGround(c.feet, 0, F.feet);
+    }
     for (const c of clouds) {
-      let D = this.drawn.get(c.id);
-      const g = this.onGround(c.at, 0, new THREE.Vector3());
+      let D = this.drawn.find((d) => d.id === c.id);
       if (!D) {
-        D = { p: g.clone(), hazeT: 0, seen: this.frame };
-        this.drawn.set(c.id, D);
+        D = this.drawn.find((d) => d.id < 0 && d.to.clone().setLength(R).distanceTo(c.at.clone().setLength(R)) < 3 && d.flock.t > -0.6);
+        if (D) D.id = c.id;
+        // (Seen only from here on: it is simply there, or, just landed, comes from high up.)
+        else D = this.start(-1 - c.id, c.id, c.at, this.onGround(c.at, 14, new THREE.Vector3()));
       }
       D.seen = this.frame;
-      D.p.lerp(g, 1 - Math.exp(-dt * lookNum(L, 'follow')));
-      this.onGround(D.p, 0, D.p);
-      if (nc >= CLOUD_CAP || cam.distanceTo(D.p) > 300) continue;
-      const open = smooth(0, lookNum(L, 'burst'), c.t);
-      const k = Math.min(smooth(0, 0.25, c.t), smooth(0, 1.6, c.left));
-      CA.set([D.p.x, D.p.y, D.p.z, c.r * (0.2 + 0.8 * open)], nc * 4);
-      CB.set([lookNum(L, 'height') * (0.5 + 0.5 * open), k, (c.id * 0.6180339) % 1, 0], nc * 4);
-      nc++;
-      // A faint murk low in it (near only).
-      if (cam.distanceTo(D.p) < 140) {
-        D.hazeT += dt * lookNum(L, 'haze') * k;
-        while (D.hazeT > 1) {
-          D.hazeT -= 1;
-          const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * c.r * 0.8 * open;
-          const up = D.p.clone().normalize();
-          const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize(), e2 = up.clone().cross(e1);
-          const at = D.p.clone().addScaledVector(e1, Math.cos(a) * rr).addScaledVector(e2, Math.sin(a) * rr).addScaledVector(up, 0.4 + Math.random() * 1.4);
-          this.fire.cloud(at, new THREE.Vector3((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4), 0.9 + Math.random() * 0.8, 0.4, 1.6 + Math.random(), h0, h1, 0.02, 0.6);
-        }
+      const F = D.flock;
+      F.t = c.t; F.cast = Math.max(F.cast, c.t + 1.6); F.r = D.r = c.r; D.left = c.left;
+      F.end = ending(c.left);
+      F.at.lerp(this.onGround(c.at, 0, new THREE.Vector3()), 1 - Math.exp(-dt * n('follow')));
+      this.onGround(F.at, 0, F.at);
+    }
+    this.drawn = this.drawn.filter((D) => {
+      if (D.seen === this.frame) return true;
+      // (A cast broken off, or a swarm the rules have ended: it goes out as at its end.)
+      D.flock.t += dt; D.flock.cast += dt;
+      D.flock.end = Math.max(D.flock.end, D.id < 0 ? 0.35 : 0) + dt / END * (D.id < 0 ? 2 : 1);
+      return D.flock.end < 1;
+    });
+
+    const flocks: Flock[] = [];
+    let combs = 0;
+    this.drawn.forEach((D) => {
+      const F = D.flock, far = Math.min(cam.distanceTo(F.at), cam.distanceTo(F.feet));
+      if (far > 420 || flocks.length >= FLOCKS) return;
+      const up = F.at.clone().normalize(), G = giantAt(F.t);
+      // The giant one looks from her to the target, its nose up as it rears.
+      const fwd = F.at.clone().sub(F.bead); fwd.addScaledVector(up, -fwd.dot(up));
+      if (fwd.lengthSq() < 0.01) fwd.set(0, 1, 0).cross(up);
+      fwd.normalize();
+      F.giant.copy(F.at).addScaledVector(up, G.high);
+      F.fwd.copy(fwd).multiplyScalar(Math.cos(G.nose)).addScaledVector(up, Math.sin(G.nose));
+      F.up.copy(up).multiplyScalar(Math.cos(G.nose)).addScaledVector(fwd, -Math.sin(G.nose));
+      F.beat = G.beat; F.light = light;
+      // Where it has been, evenly in time.
+      const P = D.path; P.push({ p: F.at.clone(), t: this.now });
+      while (P.length > 2 && P[1].t < this.now - PAST * PAST_S) P.shift();
+      const past: THREE.Vector3[] = [];
+      for (let k = 0, i = P.length - 1; k < PAST; k++) {
+        const t = this.now - k * PAST_S;
+        while (i > 0 && P[i].t > t) i--;
+        const a = P[i], b = P[Math.min(P.length - 1, i + 1)], w = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0;
+        past.push(a.p.clone().lerp(b.p, w));
+      }
+      F.past = past;
+      const slot = flocks.push(F) - 1;
+
+      // ---- the ground: the comb at her feet; the shadow, the glow and the shivering grass under the swarm
+      if (F.cast < 4) this.soil.comb(combs++, F.feet, 4.2 * smooth(0, 0.75, F.cast) ** 0.8, smooth(0, 0.12, F.cast) * (1 - smooth(1.7, 3.2, F.cast)) * (1 - F.end), 0.25 + 0.75 * light, this.now);
+      const here = smooth(-0.1, 0.5, F.t) * (1 - smooth(0.2, 0.9, F.end));
+      this.soil.shade(slot, F.at, F.t < STRIKE ? 3 : D.r * 1.15, here, light, F.seed, this.now);
+      if (here > 0.05) {
+        const u = (this.now * n('shiver') + F.seed) % 1, s = F.t - STRIKE;
+        if (s > 0 && s < 0.9) this.blasts.push({ at: F.at, crater: 0.01, burn: 0, front: 11 * (1 - Math.exp(-s * 3.4)), push: 0.9 * (1 - s / 0.9), bend: 0.05 * (1 - s / 0.9) });
+        else this.blasts.push({ at: F.at, crater: 0.01, burn: 0, front: u * D.r * 1.2, push: n('shiverPush') * Math.sin(Math.PI * u) * here, bend: 0 });
+      }
+      // Ember light on everything near it, by night.
+      const dark = (1 - light) * n('lamp');
+      if (dark > 0.02) {
+        const p = here > 0.1 ? F.at.clone().addScaledVector(up, 2.2) : F.bead, k = dark * (here > 0.1 ? here : smooth(0.1, 0.8, F.cast) * (1 - F.end)) * (0.9 + 0.1 * Math.sin(this.now * 23));
+        fires.push({ x: p.x, y: p.y, z: p.z, r: glow.r * k, g: glow.g * k, b: glow.b * k, range: 11, flicker: 0.1, seed: 9400 + D.flock.seed * 50 });
+      }
+      // ---- the strike
+      if (F.t >= STRIKE && !D.struck) {
+        D.struck = true;
+        if (F.t < STRIKE + 0.4 && cam.distanceTo(F.at) < 200) this.strike(F.at, up, light);
+      }
+    });
+
+    // ---- everyone it chases
+    const knots: Knot[] = [], seen = this.heads;
+    for (const c of chased) {
+      const near = cam.distanceTo(c.at);
+      if (near > 170) continue;
+      let H = seen.get(c.id);
+      if (!H) seen.set(c.id, (H = { at: c.at.clone(), v: new THREE.Vector3(), seen: 0, sting: Math.random() * 0.4, seed: (c.id * 0.618) % 1 }));
+      H.seen = this.frame;
+      if (dt > 0) H.v.lerp(c.at.clone().sub(H.at).divideScalar(dt).clampLength(0, 8), 1 - Math.exp(-dt * 6));
+      H.at.copy(c.at);
+      knots.push({ at: H.at, v: H.v, k: c.k, seed: H.seed });
+      // A small amber spark for each sting.
+      H.sting -= dt;
+      if (H.sting < 0 && near < 110) {
+        H.sting = 0.22 + Math.random() * 0.45;
+        const up = c.at.clone().normalize(), at = c.at.clone().addScaledVector(up, -Math.random() * 0.75).add(new THREE.Vector3().randomDirection().multiplyScalar(0.24));
+        const c0 = glow.clone().multiplyScalar(n('spark'));
+        this.fire.glow(at, H.v.clone().multiplyScalar(0.8), 0.2, 0.22, c0, c0.clone().multiplyScalar(0.3));
+        for (let i = 0; i < 4; i++) this.fire.glow(at.clone(), H.v.clone().multiplyScalar(0.7).add(new THREE.Vector3().randomDirection().multiplyScalar(1.7)), 0.045, 0.35, c0, c0.clone().multiplyScalar(0.2), -3);
       }
     }
-    for (const [id, D] of this.drawn) if (D.seen !== this.frame) this.drawn.delete(id);
-    this.flush(this.cloudL, nc);
-    // ---- knots: round her bead as she whirls, round each stung head
-    let nk = 0;
-    const KA = this.knotL.a.array as Float32Array, KB = this.knotL.b.array as Float32Array;
-    const kr = lookNum(L, 'knotRadius');
-    for (const k of knots) {
-      if (nk >= KNOT_CAP) break;
-      if (cam.distanceTo(k.at) > 160) continue;
-      KA.set([k.at.x, k.at.y, k.at.z, kr], nk * 4);
-      KB.set([0, k.k, (nk * 0.37 + 0.11) % 1, 0], nk * 4);
-      nk++;
+    for (const [id, H] of seen) if (H.seen !== this.frame) seen.delete(id);
+    const bugs = this.hornets.update(this.now, light, cam, flocks, knots);
+    this.counts = { clouds: clouds.length, knots: knots.length, streams: casts.length, bugs };
+  }
+
+  /** The giant one's sting goes into the ground. */
+  private strike(at: THREE.Vector3, up: THREE.Vector3, light: number): void {
+    const gold = lookColour(SWARM_LOOK.glowColour), d0 = lookColour(SWARM_LOOK.dustColour).clone().multiplyScalar(0.3 + 0.7 * light), d1 = d0.clone().multiplyScalar(0.7);
+    const e = new THREE.Vector3(0, 1, 0).cross(up).normalize(), f = up.clone().cross(e);
+    this.fire.glow(at.clone().addScaledVector(up, 0.5), new THREE.Vector3(), 2.6, 0.28, gold.clone().multiplyScalar(1.6), gold.clone().multiplyScalar(0.2));
+    for (let i = 0; i < 46; i++) {
+      const a = Math.random() * 6.283, out = e.clone().multiplyScalar(Math.cos(a)).addScaledVector(f, Math.sin(a));
+      this.fire.glow(at.clone().addScaledVector(up, 0.3), out.clone().multiplyScalar(3 + Math.random() * 7).addScaledVector(up, 2 + Math.random() * 5), 0.07 + Math.random() * 0.05, 0.5 + Math.random() * 0.5, gold.clone().multiplyScalar(2.2), gold.clone().multiplyScalar(0.3), -9);
+      if (i % 2) this.fire.cloud(at.clone().addScaledVector(out, 0.5).addScaledVector(up, 0.25), out.multiplyScalar(5 + Math.random() * 4).addScaledVector(up, 0.6), 0.7 + Math.random() * 0.5, 1.4, 0.9 + Math.random() * 0.6, d0, d1, 0.2, 3);
     }
-    this.flush(this.knotL, nk);
-    // ---- ribbons: from the bead at the thrust to the target
-    let ns = 0;
-    const SA = this.streamL.a.array as Float32Array, SB = this.streamL.b.array as Float32Array;
-    for (const s of streams) {
-      let S = this.streams.get(s.key);
-      if (!S) {
-        if (!s.from) continue;
-        S = { from: s.from.clone(), seed: Math.random(), seen: this.frame };
-        this.streams.set(s.key, S);
-      }
-      S.seen = this.frame;
-      if (ns >= STREAM_CAP) continue;
-      const to = this.onGround(s.to, 1.0, new THREE.Vector3());
-      if (cam.distanceTo(to) > 300 && cam.distanceTo(S.from) > 300) continue;
-      SA.set([S.from.x, S.from.y, S.from.z, s.k], ns * 4);
-      SB.set([to.x, to.y, to.z, S.seed], ns * 4);
-      ns++;
-    }
-    for (const [key, S] of this.streams) if (S.seen !== this.frame) this.streams.delete(key);
-    this.flush(this.streamL, ns);
-    this.counts = { clouds: nc, knots: nk, streams: ns, bugs: nc * lookNum(L, 'cloudBugs') + nk * lookNum(L, 'knotBugs') + ns * lookNum(L, 'streamBugs') };
   }
 }

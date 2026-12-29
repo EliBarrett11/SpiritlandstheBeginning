@@ -13,44 +13,50 @@ export type LookValues = Record<string, number | string>;
  *  line-shaped trails, and crash down together (drawn by src/render/boltFx.ts). */
 export const BOLT_LOOK: LookValues = {
   // Release, at her free hand.
-  releaseMotes: 40, // motes thrown toward the target
-  releaseFlash: 1.5, // flash at the hand
+  releaseMotes: 24, // motes thrown toward the target
+  releaseFlash: 0.7, // flash at the hand
+  gatherRadius: 0.8, // m, how far out the threads wind in from
   // Colours.
-  coreColour: '#effffd', // white-hot heads and ribbon cores
-  trailColour: '#2fe8ff', // the cyan of the bolts, trails, sparks, shockwave and light
-  deepColour: '#0b6cff', // the trails' tails cool to this
+  coreColour: '#d8fbff', // the hottest: heads, the roots of the spikes
+  trailColour: '#00c3ee', // the cyan of the flames, sparks, cracks and light
+  deepColour: '#0446c4', // the tails cool to this
+  earthColour: '#4a3524', // clods thrown up
+  dustColour: '#5b4e3c',
+  grassColour: '#5d7a2c', // torn turf
   // Flight.
-  strands: 3, // bolts
+  strands: 3, // flames
   weaveTurns: 2.2, // turns round each other in a flight
-  weaveRadius: 0.55, // m, widest apart (mid-flight)
+  weaveRadius: 0.7, // m, widest apart (mid-flight)
   arc: 0.22, // arc height as a share of the distance
   arcMax: 7, // m, highest arc
-  headSize: 0.45, // m
-  headGlow: 4,
-  haloSize: 1.1, // m
-  haloGlow: 1,
-  ribbonWidth: 0.45, // m, each trail's glow
-  coreWidth: 0.09, // m, each trail's white-hot line
-  trailLife: 0.28, // s, trail length
-  trailGlow: 1.6,
-  sparkRate: 60, // sparks a second per bolt
+  flameGlow: 0.85, // how bright the flames are
+  ribbonWidth: 0.42, // m, half the width of a flame
+  trailLife: 0.42, // s, trail length
+  sparkRate: 45, // sparks a second per flame
   light: 40, // light it casts while flying
   lightRange: 12, // m
   // Impact.
-  flashSize: 4, // m
-  flashGlow: 8,
-  burst: 120, // spirit sparks
+  darkTime: 0.07, // s of dark before the burst
+  spikes: 13, // spikes of spirit fire
+  spikeLength: 4.2, // m, the tall one a third more
+  flashSize: 1.3, // m
+  flashGlow: 5,
+  burst: 90, // spirit sparks
   burstSpeed: 9, // m/s
-  embers: 80, // embers skidding over the ground
-  dust: 10, // puffs
-  dustSize: 1.1, // m
-  shockRadius: 1.8, // x the blast radius
-  shockTime: 0.45, // s
-  shockGlow: 3.5,
-  scorchTime: 2.5, // s the scorch glows
-  scorchGlow: 1.2,
-  impactLight: 45,
-  impactTime: 0.9, // s the impact light fades over
+  clods: 64, // clods of earth and stones
+  tufts: 34, // torn turf
+  throwSpeed: 9.5, // m/s, clods and turf
+  dust: 34, // wisps of dust
+  dustSize: 1.7, // m
+  shockRadius: 2.1, // x the blast radius
+  shockTime: 0.5, // s
+  airBend: 0.45, // m, how far the front bends the picture
+  craterSize: 5.6, // m across
+  craterTime: 10, // s till it is gone
+  coolTime: 7, // s the cracks glow
+  wisps: 14, // wisps a second off the hot crater
+  impactLight: 38,
+  impactTime: 0.8, // s the impact light fades over
   shake: 0.35, // m, the camera's thump (near)
 };
 
@@ -59,47 +65,57 @@ export const BOLT_LOOK: LookValues = {
  *  over the ground and jump to people near, and a star-shaped burn scar glows and fades (src/render/spearFx.ts). */
 export const SPEAR_LOOK: LookValues = {
   // Colours.
-  coreColour: '#f6f0ff', // white-hot core of the bolt
-  glowColour: '#a98bff', // violet glow round it, arcs, sparks
-  deepColour: '#5a3cff', // the glow's outer edge, the knot's inner flicker
-  emberColour: '#b03c00', // the scar's glowing veins (dark and full, or the sunlit picture turns it pink)
-  // Cast: the storm knot over the target.
-  knotHeight: 14, // m above the target
-  knotRadius: 3.2, // m
-  knotSmoke: 70, // puffs a second
-  knotSpin: 1.6, // turns a second (at the rim)
-  knotFlicker: 9, // inner flickers a second
-  staffArc: 1, // arc from her staff tip to the knot (0 = none)
-  tattooFlare: 1.6, // her staff bead flares (her tattoos can't glow yet: see the step 27b log)
-  // Strike.
-  flickers: 3, // strokes, a new shape each
-  strikeTime: 0.26, // s the strokes last
-  mainWidth: 1.6, // m glow width at the top
-  coreWidth: 0.26, // m white core at the top
-  taper: 0.45, // width at the ground as a share of the top
-  jag: 0.16, // how jagged (share of length)
-  forks: 3, // branches near the ground
-  forkLength: 4.5, // m
-  boltGlow: 3,
-  screenFlash: 0.55, // white over the whole screen (near)
-  light: 220, // the flash's light on the land
-  lightRange: 60, // m
-  // Impact.
-  ballSize: 2.2, // m blinding ball
-  ballGlow: 10,
-  dustRing: 36, // dust puffs thrown out in a ring
-  dustSpeed: 9, // m/s
-  sparks: 140,
-  sparkSpeed: 11, // m/s
-  groundArcs: 6, // arcs crawling over the ground
-  groundArcLength: 4, // m
-  arcTime: 0.6, // s ground and chain arcs crackle
-  twitchTime: 1.5, // s the chained twitch and spark
-  smokeTime: 3, // s the one struck smokes
-  scarSize: 4.5, // m across
-  scarTime: 20, // s the scar fades over
-  scarVeins: 1.6, // vein glow at first
-  shake: 0.28, // m, sharp and short
+  coreColour: '#f4f0ff', // white-hot
+  glowColour: '#a488ff', // violet glow: arcs, sparks, flashes in the cloud
+  deepColour: '#4a2ce0', // its outer edge
+  stormDark: '#08080f', // the cloud where no light reaches
+  stormLight: '#5a5b64', // and where the sky lights it
+  flashDeep: '#34324e', // the flashes where the cloud is thick
+  emberLow: '#3a0500', // the scar as it cools, from cold to hot
+  emberMid: '#a83000',
+  emberTop: '#dc7c00',
+  glassColour: '#c9d4e6', // earth melted to glass
+  sparkColour: '#ffb84a',
+  soilColour: '#2c1f14', dustColour: '#6b5a45', grassColour: '#4d5a22', woodColour: '#5a3a1e', strawColour: '#a5823f',
+  // Her cast.
+  tattooFlare: 1.6, // her staff bead flares
+  stones: 22, // stones and tufts that float up round her
+  // The storm, its arm, the spear.
+  stormFlash: 0.9, // light of the flashes inside the cloud
+  stormShade: 0.8, // how dark the land under it goes
+  cloudLight: 34, // the flashes' light on the land
+  armVeins: 2.2,
+  handLight: 0.9, // the spear's light on the hand and arm
+  spearGlow: 5,
+  spearLight: 60,
+  // The strike.
+  blink: 0.4, // dark over the screen just before
+  screenFlash: 0.42, // white over the screen (near)
+  flickers: 4, // strokes, a new shape each
+  mainWidth: 0.95, // m
+  forks: 9, // branches off the great channel
+  forkLength: 4, // m
+  boltGlow: 2,
+  light: 420, // its light on the land
+  lightRange: 48, // m
+  ballGlow: 3.5,
+  sparks: 150,
+  sparkSpeed: 10, // m/s
+  bend: 0.5, // m the front bends the picture
+  shake: 0.3, // m, sharp and short
+  // The arcs over the ground and from one to the next.
+  groundArcs: 8,
+  groundArcLength: 5, // m
+  arcTime: 1.05, // s
+  jumpGlow: 1.15,
+  bones: 2.6, // how bright their bones show
+  smokeTime: 4, // s the one struck smokes
+  // What is left.
+  scarTime: 22, // s
+  scarEmber: 1.5,
+  scarFresh: 3,
+  roofTime: 40, // s a roof stays torn open (or until the building falls)
+  stumpTime: 16, // s a split tree's stump stands
 };
 
 /** Ember Rain (coordinator's design, approved by Elliott 2026-12-17): she whirls her staff overhead and slams it down;
@@ -146,32 +162,44 @@ export const EMBER_LOOK: LookValues = {
 /** Call of Kin (step 28): her cast, the slow golden orb and its threads, the wave, the called kneeling in light. */
 export const CALL_LOOK: LookValues = {
   // Colours.
-  goldColour: '#ffc85a', // soft gold: motes, threads, the wave
-  warmColour: '#fff0c8', // warm white: the orb's heart, flashes, the bead
-  deepColour: '#c87a1e', // the threads' cooler ends
-  // Cast.
-  riseRate: 70, // golden motes rising round her feet a second
-  ringRate: 50, // motes drifting out round her a second
-  // The orb.
-  orbSize: 0.32, // its heart (m)
-  haloSize: 1.1, // its soft halo (m)
-  arc: 0.16, // how high it arcs (share of the distance, at most arcMax m)
-  arcMax: 9,
-  threads: 3, // soft threads of light wound round it
-  threadRadius: 0.45, // how far they wind from it (m)
-  trailRate: 160, // trail motes a second (they linger behind it)
-  trailLife: 1.1,
-  orbLight: 40,
-  // The wave.
-  waveTime: 0.9, // seconds to spread to its edge
-  waveRate: 900, // motes a second along its ring
-  bloom: 1.6, // the bloom's flash size (m)
-  bloomLight: 90,
+  goldColour: '#ffa41f', // the light: feathers, signs, flowers, the ancestors
+  warmColour: '#ffe2a0', // its heart: quills, edges, sparks
+  deepColour: '#c2560a', // the feathers' edges, the threads' cooler ends
+  nightGlow: 0.62, // how much of its brightness is left in the dark
+  // Cast (caller.ts: the light at her feet).
+  riseRate: 60, // golden motes rising round her feet a second
+  ringRate: 40, // motes drifting out round her a second
+  gather: 30, // feathers that wind in to her hand
+  // The bird.
+  span: 3.6, // m from tip to tip
+  bird: 1.0, // how bright
+  beat: 2.1, // wing beats a second
+  shed: 20, // feathers left behind a second
+  birdLight: 34,
+  feather: 1, // how bright a loose feather is
+  // Where it lands.
+  burst: 260, // feathers thrown
+  landLight: 70,
+  waveTime: 1.1, // s for the wave to reach the edge
+  wave: 1.15,
+  marks: 0.85, // the ring of signs
+  bow: 0.85, // how far the grass bows
+  flowers: 630,
+  flowerSize: 0.26, // m tall
+  flowerStay: 7.5, // s
+  // The ancestors.
+  ringAt: 0.78, // of the call's radius
+  ancestors: 13, // how many stand in the ring
+  ancestor: 1.05,
   // The called.
-  columnRate: 40, // motes rising in each one's column a second
-  columnHeight: 2.4,
-  threadRate: 18, // spirit threads drifting from each to her a second
-  turnFlash: 0.9, // the flash as each one turns (m)
+  threadGlow: 1,
+  threadWide: 0.085, // m, half its width
+  signFade: 1.8, // s after joining
+  turnFlash: 0.8, // m
+  joinLight: 3,
+  stride: 0.6, // m between footprints
+  printSize: 0.5, // m
+  printLife: 4, // s
 };
 
 /** Whirlwind (step 29): her spin's wind and dust; the tornado's funnel, cloud, dust ring and debris. */
@@ -198,44 +226,39 @@ export const WIND_LOOK: LookValues = {
   endTime: 2.2, // s to lift off and fade
 };
 
-/** Spirit Ward (step 30): her cast's light, the shimmer to the target, the rising tribe marks, each one's bubble, the
- * ripple where it is struck, the flicker as it ends and the crack. */
+/** Spirit Ward: the beadwork ring, the tribe's guardian, the mantles it leaves and their shields (wardFx.ts). */
 export const WARD_LOOK: LookValues = {
-  // Colours.
-  paleColour: '#dff8ff', // pale cyan-white: the bead, the threads, the shimmer's head, the hit's heart
-  edgeColour: '#58d2ff', // soft cyan: the bubble's rim, the ring, the hex ripple
-  tribeMix: 0.45, // how much of her tribe's colour runs through the bubble's shimmer
-  // Cast.
-  beadGlow: 1.8, // the bead's glow while she lifts the staff
-  threadRate: 220, // motes a second spilling off the bead along the sweep
-  // The shimmer from her staff to the target.
-  shimmerRate: 500, // sparkles a second along its path
-  shimmerArc: 1.5, // m it arcs up on the way
-  // Landing.
-  ringRate: 700, // motes a second on the ground ring as it spreads
-  ringTime: 0.5, // s to spread to its edge (then it holds and fades)
-  pulseLight: 70,
-  // The marks.
-  marks: 5, // tribe marks rising round each one
-  markSize: 0.42, // m
-  markRing: 0.95, // m out from them
-  markTime: 1.3, // s to rise, spin once and fold upward
-  // The bubble.
-  width: 0.6, // m (half: across)
-  height: 1.08, // m (half: up)
-  rim: 0.55, // the rim's strength once settled (subtle)
-  formFlash: 1.5, // the rim's strength as it forms
-  motes: 2.5, // drifting motes a second on each
-  flickerFrom: 4, // s before the end it starts to flicker
-  // A hit.
-  hexScale: 26, // hex cells round it
-  rippleSpeed: 4.5, // how fast the ripple runs over it
-  rippleTime: 0.7, // s it lasts
-  hitSparks: 14,
-  hitLight: 18,
-  // The end.
-  crackTime: 0.75, // s to crack and dissolve
-  crackMotes: 26,
+  // Colours: the threads' light, the deep of the spirits' bodies, and each tribe's own.
+  paleColour: '#eefaff',
+  deepColour: '#16364f',
+  spiritColour: '#7cc4ea',
+  eyeColour: '#ffc24a',
+  bisonColour: '#ff8436',
+  lionColour: '#6fa4ff',
+  serpentColour: '#4fe39a',
+  owlColour: '#ffd052',
+  // The cast and the ring.
+  castLight: 16,
+  beads: 1.1, // how bright each bead is
+  ringGlow: 1,
+  ringLight: 16,
+  // The guardian.
+  spiritSize: 3.7, // times its own shape, which is about 2 m high
+  spiritBack: 2.2, // m behind the middle of its people
+  spiritLight: 90,
+  threads: 22, // threads that leave it for each one
+  // The mantle and shields.
+  mantle: 1,
+  facing: 0.42, // how much of the weave shows straight on (it is clearest at its edges)
+  mantleLight: 5, // by night, on the grass and the face
+  shieldSize: 0.15, // m, half across
+  shieldOut: 0.82, // m from them
+  circle: 0.75, // radians a second
+  // A blow, and one who would have been thrown.
+  hitSparks: 22,
+  hitLight: 16,
+  holdSize: 1.7,
+  holdLight: 26,
 };
 
 /** Fire Mountain (step 31): src/render/mountainFx.ts, plus the cast's bead and cracks in caller.ts. */
@@ -326,94 +349,182 @@ export const QUAKE_LOOK: LookValues = {
   scarFade: 15, // s they take to fade (the rifts stay in the ground for good)
 };
 
-/** Level Ground (step 47): src/render/levelFx.ts, the cast's bead in caller.ts. Peaceful: no shake. */
+/** Level Ground: src/render/levelFx.ts, the rolling ground in swell.ts, the cast's bead in caller.ts. Peaceful and heavy: no shake. */
 export const LEVEL_LOOK: LookValues = {
   // Colours.
   beadColour: '#6ff5e0', // her bead: soft turquoise
-  ringColour: '#7ff0dc', // the ring of spirit light, the wave fronts, the motes
-  mistColour: '#a9d6cf', // the low mist (pale turquoise-grey)
-  mistColour1: '#d4ece6',
-  gridColour: '#8ff7e6', // the grid left on the new flat ground
+  ringColour: '#00d8b4', // the light: along her staff, the roots, the seams in the turf, the pattern
+  coreColour: '#d2fff4', // the hot middle of it
+  deepColour: '#046a78', // its thin ends
+  soilColour: '#2f2115', // fresh earth on the swells' crests
+  earthColour: '#8f7a60', // the hanging stones and crumbs
+  grassColour: '#5d7030',
+  dustColour: '#7c6e57',
   // The cast.
+  early: 0.35, // the turf at the spot stirs before she presses the staff down: so much of its light and trembling
   beadGlow: 1.6,
-  // The levelling.
-  lift: 0.05, // m over the ground
-  ringTime: 0.8, // s for the ring to spread over the 16 m
-  ringWidth: 0.35, // m
-  ringGlow: 1.1,
-  waves: 3, // rings of light riding the ground's wave fronts
-  frontWidth: 0.7, // m
-  frontGlow: 0.45,
-  mistRate: 16, // mist puffs a second
-  moteRate: 40, // spirit motes a second
+  glow: 0.62, // how bright the light burns
+  nightGlow: 0.5, // the ground's light at night, of its light by day
+  staffWidth: 0.085, // m: the light winding along her staff
+  staffRound: 0.13, // m: how wide it winds
+  sweep: 0.3, // s: the light its ends leave behind them as she sweeps it
+  poolSize: 2.2, // m: the ring that opens round her feet as the light goes into the ground
+  poolTime: 0.5, // s
+  roots: 6, // roots of light that race under the grass to the spot
+  rootWidth: 0.19, // m
+  rootTime: 0.34, // s they take
+  rootStay: 0.9, // s they glow on
+  // The ground wakes.
+  stones: 64, // stones and crumbs that rise and hang
+  stoneHigh: 0.75, // m: about knee height
+  seams: 1.5, // the light in the turf's seams
+  shiver: 1, // how the grass trembles
+  // The swells.
+  swell: 0.7, // m high
+  swellTime: 2.1, // s for one to run from the middle to the rim
+  swellGap: 0.85, // s between them
+  crumbs: 9, // bits of earth a swell tosses, a second and metre round (thinly)
+  crestDust: 7, // puffs of dust a second along the crests
+  moteRate: 26, // spirit motes a second
   moteGlow: 1.3,
-  dustRate: 6, // fine dust puffs a second
-  light: 6, // soft turquoise light over it while it flows
+  light: 3, // soft turquoise light over it while it flows
+  // It settles.
+  skirt: 64, // puffs of dust that roll out as everything drops
+  skirtSpeed: 4.6, // m/s
+  dustSize: 2.1, // m
   // After.
-  gridStep: 1.5, // m between grid lines
-  gridWidth: 0.09, // m
-  gridGlow: 0.7,
-  gridFade: 4, // s the grid takes to fade
+  markGlow: 1.9, // the pattern in the turf
+  markDraw: 0.55, // s it takes to draw itself
+  markTime: 5, // s until it has faded
 };
 
-/** Rising Path (step 48): src/render/riseFx.ts (the path is the ground itself), the cast's bead in caller.ts. */
+/** Rising Path: src/render/riseFx.ts, its slabs and falling water in pathSlabs.ts, the stone in the ground and the sea round it in pathGround.ts, the cast's bead in caller.ts. */
 export const RISE_LOOK: LookValues = {
   // Colours.
   beadColour: '#e0a640', // her bead: earthy gold
-  goldColour: '#e8b456', // motes along the wave front
-  waterColour: '#9fc4cf', // water sheeting off
-  foamColour: '#e8f2f2', // spray
+  goldColour: '#ffa20a', // the light: behind her staff, the crack, the seams, the signs
+  coreColour: '#ffe08a', // the hot middle of it
+  deepColour: '#c04c08', // its thin ends
+  stoneColour: '#5b5147', // the slabs
+  earthColour: '#7a6248', // soil and stones thrown up
+  grassColour: '#5d7030',
+  dustColour: '#85745a',
+  waterColour: '#7fa9b4', // water pouring off
+  foamColour: '#e6f0f0', // spray and foam
   // The cast.
   beadGlow: 1.7,
-  // The rising.
-  rockBits: 7, // rock and soil bits thrown up where a land point starts to move
-  sprayBits: 8, // spray puffs where a sea point breaks the surface
-  sheetRate: 5, // water sheets a second off each rising sea point
-  motes: 2, // gold motes at each point of the wave front
-  moteGlow: 1.2,
+  glow: 0.62, // how bright the light in the ground, the rock and the sea burns
+  fireGlow: 1.35, // and the ribbons of it: her staff's, the crack's
+  nightGlow: 0.6, // the ground's and the sea's light at night, of its light by day
+  staffWidth: 0.13, // m: the light along her staff
+  sweep: 0.42, // s: the light it leaves behind it as she sweeps it
+  gritRate: 60, // grit and sparks a second behind it
+  splits: 7, // cracks that open round her feet as she heaves
+  // The crack of light that runs ahead.
+  crackTime: 0.75, // s it takes to the far end
+  crackGlow: 1.8,
+  strands: 3,
+  crackWidth: 0.2, // m
+  crackStay: 0.9, // s it burns on over the turf
+  // The slabs.
+  slabHigh: 1.35, // m they leap over their place
+  slabThick: 1.5, // m
+  slabStay: 2.5, // s they lie before the ground takes over
+  embers: 2.2, // the light in the seams between them
+  rocks: 7, // bits of rock and soil each throws up on land
+  turf: 2, // and torn tufts
+  burstDust: 3, // and puffs of dust
+  dustSize: 1.5, // m
+  motes: 4,
+  moteGlow: 1.3,
+  light: 5,
+  // At sea.
+  spray: 9, // puffs of spray as each breaks the surface
+  footSpray: 9, // spray a second where the falling water lands
+  fallTime: 3.2, // s the water goes on running off after the rock has come to rest
+  // The last ones slam home.
+  slamDust: 40,
+  slamSpeed: 6.5, // m/s
+  shake: 0.2,
+  // After.
+  signGlow: 1.9, // the carved signs
+  signDraw: 1.1, // s for them to light from the far end back to her
+  signTime: 6, // s until they have gone out
+  signMotes: 16, // motes a second off them
+  stoneTime: 16, // s until the stone has broken up and the ground shows again
 };
 
-/** Wasting Fever (step 59): src/render/feverFx.ts (the blown cloud, the sick cloud, coughs), the cast in caller.ts. */
+/** Wasting Fever: src/render/feverFx.ts (the plague spirit, the withered ground, the sick), the cast in caller.ts. */
 export const FEVER_LOOK: LookValues = {
-  // Colours.
+  // Her cast.
   beadColour: '#b8c83a', // her bead: sickly yellow-green
-  sporeColour: '#d8e060', // the faint glinting spores
-  cloudColour: '#8a9435', // the cloud, lit side
-  cloudColour1: '#4b5222', // the cloud, its shadowed, older puffs
-  coughColour: '#9aa24a', // a cough's little puff
-  // The cast.
   beadGlow: 1.2,
-  sporeGlow: 1.6,
-  // The blown cloud's flight (from her palm to the target).
-  flightArc: 1.6, // m, how high it rises on the way
-  flightPuffs: 70, // puffs a second along it
-  flightSize: 0.35, // m, a puff as it leaves her hand
-  flightGrow: 1.4, // m/s
-  // The cloud over the target while it hangs.
-  burstPuffs: 40, // puffs as it lands
-  fillPuffs: 26, // puffs a second while it hangs
-  puffSize: 1.3, // m
-  puffGrow: 0.5, // m/s
-  puffLife: 3.2, // s
-  low: 1.2, // m, how high the puffs sit (most low, a few higher)
-  swirl: 0.35, // m/s, slow drift round its middle
-  spores: 30, // glinting spores a second
-  light: 3, // a faint sickly light under it
-  // The sick (Step 178: they turn a sallow green and a thin haze clings to them, to be told from the healthy at once).
-  bodyColour: '#7cb33f', // what their colour drains to: dark, or they sink into sunlit grass
-  body: 0.6, // how much of their own colour it takes (0..1)
-  bodyGain: 0.6, // how bright the sallow colour is, against their own brightness
-  bodyLift: 0.01,
-  rimColour: '#bce726', // the unwell light at their edges
-  bodyRim: 2.8,
-  bodyGlow: 0.02,
-  hazeRate: 3.5, // wisps a second off each one's head and shoulders
-  hazeSize: 0.16, // m
+  sporeColour: '#d9cf8a', // a spore where the light falls on it; the pinch of dust in her palm
+  sporeGlow: 0.9,
+  // The dust and spores (feverDust.ts).
+  sporeDark: '#4a4426', // a spore's shadowed side
+  dustColour: '#7a7142', // soft wisps of dust, lit
+  murkShade: '#1d1c0b', // and their shadow
+  flyColour: '#0b0a08',
+  glint: 0.7, // how a spore flashes as it turns
+  sporeNight: 0.5, // its own faint light by night
+  nightColour: '#62ffb0', // what glows by night: spores, threads of fungus, gills
+  dustRate: 760, // grains a second off her palm
+  dustSpread: 0.26, // m
+  // The spirit (feverSpirit.ts).
+  spiritSize: 2.7, // m; its head is about 1.3 of this
+  spiritHigh: 4.6, // m over the ground, the middle of its head
+  spiritBack: 2.1, // m behind the middle of the circle, as the player sees it
+  spiritPale: '#d8cf9f',
+  spiritColour: '#6a6a48',
+  spiritShade: '#080a06',
+  emberColour: '#ffb03a', // its eyes, and down its throat
+  ember: 2.2,
+  throat: 0.05,
+  spiritLight: 5, // by night
+  breathRate: 520, // grains a second out of its mouth
+  // The low murk (mistBank.ts).
+  shadeColour: '#17180c',
+  mistColour: '#6f6c3e',
+  rayColour: '#a59a55',
+  ray: 0.35,
+  bank: 0.95, // how thick
+  murkSpores: 110, // turning in it, a second
+  // The ground (feverGround.ts).
+  deadColour: '#544a38',
+  deadDark: '#1c1811',
+  threadColour: '#a89f86',
+  threadNight: 0.16,
+  shroom: 0.54, // m, the largest
+  capColour: '#b9ad92',
+  capMiddle: '#6f5232',
+  capSpot: '#8f7452',
+  gillColour: '#7a6550',
+  stemColour: '#b5ad98',
+  shroomNight: 0.5,
+  groundLight: 2.2, // by night
+  // The sick (Step 178: to be told from the healthy at once).
+  bodyColour: '#8f9a6c', // what their colour drains to
+  body: 0.66, // how much of it their clothes take (0..1), and their skin
+  flesh: 0.8,
+  bodyGain: 0.8, // how bright that is, against their own brightness
+  bodyLift: 0.03,
+  fleshGain: 1.5, // and their skin: ashen
+  fleshLift: 0.07,
+  veinColour: '#120d16',
+  veins: 0.92,
+  rimColour: '#a3a85a', // the unwell light at their edges
+  bodyRim: 0.34,
+  bodyGlow: 0.01,
+  hazeRate: 5, // wisps a second off each one's head and shoulders
+  hazeSize: 0.42, // m
   hazeLife: 1.5, // s
-  hazeMost: 140, // wisps a second for all the sick together
-  coughEvery: 3.2, // s between coughing fits (three coughs)
-  coughSize: 0.12, // m
-  coughLife: 1.4, // s
+  hazeMost: 200, // wisps a second for all the sick together
+  flies: 2, // round each of them
+  coughSize: 0.22, // m, a puff of it
+  coughSpores: 14,
+  passSpores: 90, // from one of the sick to the next
+  lastSpores: 46, // with the breath in which it leaves them
 };
 
 /** Sea's Hunger (step 60): src/render/hungerFx.ts (the bite itself is the rules' ground morph), the cast in caller.ts. */
@@ -445,31 +556,39 @@ export const SPELL_DRAFTS: Record<number, LookValues> = {};
  *  (drawn by src/render/swarmFx.ts). */
 export const SWARM_LOOK: LookValues = {
   // Colours.
-  bugColour: '#0b0a07', // an insect's body
-  glintColour: '#6e6a58', // the flicker of its wings in the light
-  hazeColour: '#16140d', // the faint murk in the cloud
-  hazeColour1: '#2c281b',
+  amberColour: '#c06a08', // a hornet's bright bands
+  darkColour: '#17100a', // its dark ones, chest and legs
+  faceColour: '#a8641c',
+  eyeColour: '#2a0d08',
+  wingColour: '#8d7a58',
+  glowColour: '#ff8408', // the light in their stings, their flash, the comb
+  honeyColour: '#8a4306', // the light standing in the cells
+  dustColour: '#a08a68',
   beadColour: '#c9a640', // her bead while she stirs them up: dull amber
-  // The insects.
-  bugSize: 0.035, // m (never under about a pixel and a half far off)
-  pixelSize: 0.0022, // m per metre of distance, the smallest an insect is drawn
-  // The cloud.
-  cloudBugs: 1600, // insects in a cloud
-  height: 2.4, // m, how high they fly (most low, round heads and shoulders)
-  swirl: 1.1, // rad/s, how fast they wheel round its middle (inner ones faster)
-  dart: 0.45, // m, how far each darts about
-  breathe: 0.18, // the cloud swells and shrinks by this share
-  burst: 0.7, // s, from the ribbon's landing to the full cloud
-  haze: 14, // murky puffs a second
+  // The hornets.
+  hornets: 4200, // in one swarm, from the comb to the end
+  size: 0.17, // m
+  least: 0.0036, // m per metre of distance, the smallest one is drawn
+  closeM: 48, // m, nearer than this they are drawn in full
+  dart: 0.22, // m, how far each darts about
+  sting: 1.5, // the light in their stings
+  flash: 0.42, // the gold flash as a stream turns
+  day: 0.6, // all of their own light by day
+  night: 0.5, // and by night
+  // The river.
+  streamArc: 3.2, // m, how high it rises on the way
+  writhe: 1.5, // m, how far it folds from side to side
+  // The swarm.
   follow: 8, // how quickly the drawn swarm catches up with the rules' one (per second)
-  // The knot round her bead as she whirls, and round each head it panics.
-  knotBugs: 48,
-  knotRadius: 0.45, // m
-  // The ribbon from her bead to the target.
-  streamBugs: 700,
-  streamArc: 2.2, // m, how high it rises on the way
-  streamWidth: 0.7, // m, how wide it gets as it nears the target
-  writhe: 0.55, // m, its snake-like weave
+  shade: 0.42, // its shadow
+  nightGround: 0.1, // the light of its embers on the ground
+  lamp: 1.6, // and on everything near
+  shiver: 1.7, // waves of its wind through the grass, per second
+  shiverPush: 0.35, // how far they bend it
+  comb: 0.72, // the comb's light
+  // Those it chases.
+  knotHornets: 26,
+  spark: 2.4, // a sting's spark
 };
 
 /** Mist Veil (step 159): src/render/veilFx.ts (the gathering, the tongue of mist, the bank, each one's shroud), the cast
@@ -477,27 +596,46 @@ export const SWARM_LOOK: LookValues = {
 export const VEIL_LOOK: LookValues = {
   // Colours.
   beadColour: '#dcecf2', // her bead: pale silver
-  mistColour: '#e9efef', // the mist where the sky lights it
-  shadeColour: '#8496a3', // its cooler underside
-  dayLight: 0.8, // how bright it is by day
-  night: 0.13, // and in full night
+  mistColour: '#e9f0f2', // the mist where the sky lights it
+  shadeColour: '#48647c', // its cooler underside
+  rayColour: '#fff1d2', // the sun's rays falling into it
+  signColour: '#cfe8ff', // the signs that drift in it
+  eyeColour: '#bfeaff', // the wolves' eyes
+  dewColour: '#dff2ff',
+  threadColour: '#d8edff', // the threads that wind up her arm
+  dayLight: 0.72, // how bright it is by day
+  night: 0.12, // and in full night
   groundFade: 0.45, // m above the ground over which it thins to nothing
   // The cast.
   beadGlow: 1.1,
-  gather: 46, // wisps a second winding up to her palm
-  run: 230, // wisps a second in the tongue running to the target
-  // The bank where it lands.
-  burst: 120, // wisps as it breaks and rolls out
-  hang: 34, // wisps a second while it hangs
+  gather: 34, // wisps a second winding up to her palm
+  threads: 9, // threads of mist up her arm
+  thread: 0.8, // how bright they are
+  // The wolves.
+  wolves: 7,
+  wolfSize: 1.3, // times a wolf's own size
+  wolf: 1, // how thick they are
+  eye: 2.6, // how their eyes shine
+  dew: 0.62, // how the dew behind them shines
+  shed: 26, // wisps a second off each
+  // The bank where they run round.
+  bank: 0.5, // how thick, for each metre looked through
+  ray: 0.8, // how strong the rays in it are
+  sign: 0.5, // how bright the signs are
+  burst: 60, // wisps as it rolls out
+  hang: 16, // wisps a second while it hangs
   // The veiled.
-  ghostColour: '#c3d3da', // what the player's own wash out to
-  ghost: 0.3, // how far, over the whole body
-  ghostRim: 0.75, // and further at its edges
-  shroud: 0.42, // how thick the mist round each is
-  shroudSize: 0.95, // m
+  ghostColour: '#5f86a3', // what the player's own wash out to
+  ghost: 0.9, // how far, over the whole body
+  ghostRim: 0.1, // and further at its edges
+  clear: 0.6, // how far the player's own are seen through
+  ghostGlow: 0.85, // the silver light along their edges and in the mist that turns inside them
+  shroud: 0.26, // how thick the mist round each is
+  shroudSize: 0.8, // m
   trail: 9, // wisps a second streaming off a runner
-  tear: 12, // wisps as a blow tears it
-  lift: 6, // wisps as it runs out
+  step: 0.9, // how the dew in their footprints shines
+  tear: 26, // wisps as a blow tears it
+  lift: 8, // wisps as it runs out
 };
 
 /** Trance Song (step 162): src/render/tranceFx.ts (the strands of song, the ripples, the coils), the cast in caller.ts. */
@@ -554,24 +692,41 @@ export const DRAKE_LOOK: LookValues = {
 /** War Fever (step 164): src/render/warFx.ts (the beats, the cry, the fire up each one, the arcs), the glow of the
  *  fevered in people.ts, the cast in caller.ts. */
 export const WAR_LOOK: LookValues = {
-  // Colours.
+  // Colours. (Deep and full: the game's picture turns bright orange to salmon.)
   beadColour: '#ff5a2a', // her bead: hot coal
   coreColour: '#ffb84a',
   glowColour: '#f55a00',
   deepColour: '#9a1800',
-  bodyColour: '#d02000', // the glow on the fevered
+  bodyColour: '#d02000', // the glow at the edges of the fevered
+  paintColour: '#e83400', // their war paint while it burns
+  ashColour: '#0d0907', // under it, and when it has cooled
+  charColour: '#1a0d08', // the mask's crust
+  boneColour: '#3a1c0c', // its horns and teeth
   flameColour: '#8c2c00', // the tongues of flame
   flameCore: '#c88000',
-  flame: 1,
+  emberLow: '#3a0500', // coals, from cold to hot
+  emberMid: '#a83000',
+  emberTop: '#dc7c00',
   beadGlow: 1.8,
-  core: 1.2,
-  glow: 0.42,
-  ring: 0.95,
+  // The ground.
+  drum: 1, // the light of the drum
+  drumLight: 0.9, // it lies there after this long: how bright still
+  // The mask.
+  maskSize: 6.4, // m (a head; the horns stand above it)
+  maskHigh: 6.1, // m, its middle over the ground
   // The fevered.
   body: 0.004, // glow over the whole of them
-  bodyRim: 0.3, // and more at their edges
-  burns: 9, // tongues of flame a second off each
-  sparks: 5, // a second, off each
+  bodyRim: 0.09, // and more at their edges
+  paint: 0.85, // their paint
+  eyes: 2.2,
+  weapon: 1.1,
+  burns: 5, // tongues of flame a second off each
+  bladeBurns: 11, // and off each weapon
+  sparks: 4, // a second, off each
+  breath: 0.75, // breaths of smoke a second
+  printLife: 3.2, // s
+  stride: 0.75, // m
+  lamp: 1.3, // their light on the ground by night
 };
 
 /** Shadow Host (step 165): src/render/hostFx.ts (the pool, the threads, the smoke), the shadows' own look in people.ts,
@@ -605,8 +760,37 @@ export const STEP_LOOK: LookValues = {
   core: 1.6,
   glow: 1.1,
   // Their bodies while they are light.
-  body: 0.9,
-  bodyRim: 1.5,
+  body: 0.008,
+  bodyRim: 0.16,
+  bodyStars: 1.4,
+  // The water (stepPool.ts): the dark of it, clouds of light and their bright folds, stars, lanterns, the far light, its edge.
+  deepColour2: '#01030a',
+  cloudColour: '#0a2340',
+  foldColour: '#3f8fb8',
+  violetColour: '#1c1247',
+  starColour: '#e6f2ff',
+  coldColour: '#8fc4ff',
+  warmColour: '#ffd9a8',
+  lanternColour: '#ffc88a',
+  mouthColour: '#7fd8ea',
+  edgeColour: '#a9e6ff',
+  skyColour: '#a9c4dc',
+  glowColour: '#5fb0d8',
+  fold: 0.42,
+  mouth: 0.6,
+  edge: 0.62,
+  day: 1.25,
+  night: 0.75,
+  // The people in it, the crowns and drops they throw, and what runs off them (drops a second each).
+  shade: 0.75,
+  shadeRim: 1.2,
+  shadeBody: 0.16,
+  crown: 1,
+  dropsIn: 26,
+  dropsOut: 34,
+  runs: 46,
+  prints: 0.7,
+  poolLight: 5,
 };
 
 /** Last Gathering (step 167): src/render/gatherFx.ts (the call, the stones, the curtain), stepFx.ts (everyone torn away),

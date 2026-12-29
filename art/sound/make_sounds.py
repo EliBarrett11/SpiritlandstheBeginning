@@ -526,13 +526,114 @@ def call(r):
     return far(voices(r, (a, b), d, 180, 900) * env * 0.12 + rise * 0.25, r, 2.2, 3000, 0.45)
 
 
+def grains(r, d, per_s, lo, hi, fade=1.0):
+    """Earth and stones falling: many small dull knocks with no note in them, fewer and fewer."""
+    x = np.zeros(int(d * SR))
+    for _ in range(int(per_s * d)):
+        at, f = d * r.random() ** (1 + fade), np.exp(r.uniform(np.log(lo), np.log(hi)))
+        put(x, tick(r, f * 0.6, f * 1.9, r.uniform(0.006, 0.03), 0.16) * 1.6 + tick(r, lo * 2, hi * 3, 0.006, 0.16) * 0.4, min(at, d - 0.17), r.uniform(0.1, 1) ** 2)
+    return x
+
+
+def thud(r, f=60, k=0.12):
+    """A heavy blow on the ground: the air pushed out, with no note after it."""
+    t = secs(1.2)
+    n = len(t)
+    return np.sin(2 * np.pi * (f * t + 1.8 * (1 - np.exp(-t / 0.03)))) * np.exp(-t / k) + band(pink(r, n), 28, 260) * np.exp(-t / (1.4 * k)) * 1.5 + tick(r, 250, 1800, 0.012, 1.2) * 0.4
+
+
 def earth(r):
     d = 6.6
     t = secs(d)
     n = len(t)
     env = np.minimum(1, t / 0.5) * np.minimum(1, (d - t) / 1.8)
     shake = 0.55 + 0.45 * np.abs(slow(r, d, 0.09, -1, 1))[:n]
-    return far((band(pink(r, n), 24, 130) * 1.3 + band(pink(r, n), 120, 650) * 0.4) * env * shake + crumble(r, d, 22, 120, 900, 0.3) * 0.9, r, 1.5, 1500, 0.3, 0.4)
+    return far((band(pink(r, n), 24, 130) * 1.3 + band(pink(r, n), 120, 650) * 0.4) * env * shake + grains(r, d, 22, 120, 900, 0.3) * 0.9, r, 1.5, 1500, 0.3, 0.4)
+
+
+def bedded(r):
+    # The levelled land coming to rest: one deep soft thud, a breath of dust after it, a few crumbs.
+    k = r.uniform(0.95, 1.06)
+    t = secs(2.2)
+    sigh = band(pink(r, len(t)), 120, 900) * np.minimum(1, t / 0.12) * np.exp(-t / 0.55)
+    return far(add((thud(r, 40 * k, 0.24), 0, 1.7), (band(pink(r, SR), 30, 220) * np.exp(-secs(1.0) / 0.16), 0, 1.2), (sigh, 0.05, 0.5), (grains(r, 1.4, 14, 160, 900), 0.12, 0.35)), r, 1.8, 1400, 0.32)
+
+
+def grind(r):
+    # Great slabs hauled up out of the earth: stone dragging on stone, a deep groan under it, each block knocking home.
+    d = 5.6
+    t = secs(d)
+    n = len(t)
+    env = np.minimum(1, t / 0.25) * np.minimum(1, (d - t) / 0.9)
+    # (It catches and slips: a rough, uneven rasp.)
+    slip = np.clip(slow(r, d, 0.045, -0.5, 1)[:n], 0, 1) ** 1.4 * (0.6 + 0.4 * np.abs(slow(r, d, 0.4, -1, 1))[:n])
+    drag = band(pink(r, n), 90, 520) * 1.5 + band(pink(r, n), 520, 1900) * 0.5
+    f = 44 + 5 * slow(r, d, 0.5, -1, 1)[:n]
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    groan = (np.sin(ph) + 0.5 * np.sin(2.02 * ph) + 0.3 * np.sin(3.4 * ph)) * 0.35
+    knocks = []
+    at = 0.9
+    while at < d - 0.7:
+        k = r.uniform(0.8, 1.25)
+        knocks.append((thud(r, 60 * k, 0.06), at, r.uniform(0.7, 1.25)))
+        knocks.append((tick(r, 250, 2200, 0.05), at, r.uniform(0.3, 0.6)))
+        at += r.uniform(0.2, 0.42)
+    return far(add((drag * slip * env, 0, 1.1), (band(pink(r, n), 26, 110) * env, 0, 1.1), (groan * env, 0, 0.8), (grains(r, d, 26, 200, 1500, 0.3) * env, 0, 0.6), *knocks), r, 1.4, 2000, 0.3, 0.3)
+
+
+def slam(r):
+    # The last slab falls into its place: a huge flat blow, the ground ringing under it, rubble after.
+    k = r.uniform(0.94, 1.05)
+    t = secs(2.6)
+    n = len(t)
+    drop = np.sin(2 * np.pi * (34 * k * t + 3.0 * (1 - np.exp(-t / 0.045)))) * np.exp(-t / 0.55)
+    crack_ = band(white(r, n), 350, 3200) * np.exp(-t / 0.035)
+    return far(add((drop, 0, 1.9), (thud(r, 50 * k, 0.2), 0, 1.2), (band(pink(r, n), 40, 500) * np.exp(-t / 0.2), 0, 1.4), (crack_, 0, 0.7), (grains(r, 2.0, 30, 180, 1400), 0.1, 0.55)), r, 2.0, 1900, 0.35)
+
+
+def wings(r):
+    # A great soft bird goes over: slow feathered beats, a breath of air and a shimmer round it.
+    d = 3.6
+    t = secs(d)
+    parts = [(band(pink(r, len(t)), 500, 3000) * np.sin(np.pi * t / d) ** 2, 0, 0.12)]
+    at = 0.05
+    k = 0
+    while at < d - 0.6:
+        v = 0.65 + 0.35 * np.sin(np.pi * at / d)
+        parts.append((swish(r, 0.34, 130, 900, 0.42, 1.6), at, 1.5 * v))
+        parts.append((swish(r, 0.26, 700, 3200, 0.5, 2.2), at + 0.06, 0.35 * v))
+        at += r.uniform(0.43, 0.49)
+        k += 1
+    for i, m in enumerate((86, 81, 89, 84, 93)):
+        parts.append((ring(r, [hz(m), hz(m) * 2.76], [0.6, 0.2], 1.4, [1, 0.2]), 0.2 + i * r.uniform(0.5, 0.62), 0.07))
+    return far(add(*parts), r, 2.2, 3600, 0.4)
+
+
+def choir(r):
+    # Many low voices humming together, a drum beating under them like a heart.
+    d = 5.2
+    t = secs(d)
+    env = np.minimum(1, t / 0.9) * np.minimum(1, (d - t) / 1.8)
+    hum = voices(r, (45, 52, 57, 57, 64), d, 180, 700)[: len(t)] * env
+    high = voices(r, (69, 72), d, 300, 1200)[: len(t)] * np.minimum(1, np.maximum(0, t - 1.2) / 1.5) * np.minimum(1, (d - t) / 1.6)
+    parts = [(hum, 0, 0.16), (high, 0, 0.05), (swish(r, 0.9, 200, 2600, 0.2, 1.5), 0, 0.5)]
+    for i in range(4):
+        parts.append((skin(r, 50, 0.6), 0.25 + i * 1.05, 0.55))
+        parts.append((skin(r, 45, 0.6), 0.55 + i * 1.05, 0.34))
+    return far(add(*parts), r, 3.4, 2600, 0.5)
+
+
+def join(r):
+    # They stand up as one of the tribe: a warm chord opening upwards.
+    d = 2.9
+    t = secs(d)
+    parts = []
+    for i, m in enumerate((57, 64, 69, 73, 76)):
+        n = t[: int((d - i * 0.13) * SR)]
+        parts.append((voices(r, (m,), n[-1] + 1 / SR, 250, 1500)[: len(n)] * np.minimum(1, n / 0.25) * np.minimum(1, np.maximum(0, n[-1] - n) / 1.6), i * 0.13, 0.12))
+        parts.append((swish(r, 0.6, 900 + 350 * i, 3200 + 700 * i, 0.3, 1.8), i * 0.13, 0.12))
+    parts.append((swish(r, 0.7, 500, 3500, 0.35, 1.8), 0, 0.3))
+    return far(add(*parts), r, 2.8, 4200, 0.5)
 
 
 def water(r):
@@ -563,15 +664,27 @@ def embers(r):
     return x * np.minimum(1, t / 0.8) * np.minimum(1, (d - t) / 1.0)
 
 
-def swarm(r):
-    d = 5.4
+def buzzing(r, d, n, pitch, spread=0.2, lo=140, hi=3600):
+    """n hornets' wings, each its own wandering beat round `pitch` (Hz, at every sample), coming and going."""
     t = secs(d)
     x = np.zeros(len(t))
-    for _ in range(14):
-        f = r.uniform(150, 260) * (1 + 0.12 * slow(r, d, 0.35, -1, 1)[: len(t)])
-        ph = 2 * np.pi * np.cumsum(f) / SR
-        x += sum(np.sin(k * ph) / k for k in range(1, 8)) * slow(r, d, 0.5, 0, 1)[: len(t)] ** 2
-    return band(x, 180, 3200) * np.minimum(1, t / 0.7) * np.minimum(1, (d - t) / 0.8)
+    for _ in range(n):
+        f = pitch * r.uniform(1 - spread, 1 + spread) * (1 + 0.05 * slow(r, d, 0.18, -1, 1)[: len(t)]) * (1 + 0.012 * np.sin(2 * np.pi * r.uniform(11, 19) * t))
+        ph = 2 * np.pi * np.cumsum(f) / SR + r.uniform(0, 6.28)
+        x += sum(np.sin(k * ph + 0.5 * np.sin(ph)) / k ** 0.75 for k in range(1, 13)) * (0.25 + slow(r, d, 0.4, 0, 1)[: len(t)] ** 2)
+    return band(x, lo, hi) / n ** 0.5
+
+
+def swarm(r):
+    # An angry cloud of them: a deep drone under it, and streams of them darting past, each time higher and louder.
+    d = 5.4
+    t = secs(d)
+    dart = np.zeros(len(t))
+    for at in np.arange(0.7, d - 0.8, 0.95) + r.uniform(-0.2, 0.2, 5):
+        dart = np.maximum(dart, np.exp(-(((t - at) / r.uniform(0.16, 0.26)) ** 2)) * r.uniform(0.6, 1))
+    x = buzzing(r, d, 12, 118 * (1 + 0.1 * dart), 0.16, 90, 1500) * 0.8 + buzzing(r, d, 9, 205 * (1 + 0.38 * dart), 0.2, 220, 4200) * (0.35 + 0.9 * dart)
+    x += band(white(r, len(t)), 2500, 6500) * (0.02 + 0.09 * dart)
+    return x * np.minimum(1, t / 0.6) * np.minimum(1, (d - t) / 0.8)
 
 
 def glide(f0, f1, d, k):
@@ -586,15 +699,49 @@ def bolt(r):
     return far(add((x, 0, 1), (tick(r, 1200, 7000, 0.05), 0, 0.8), (swish(r, 0.7, 400, 4000, 0.2), 0, 0.8)), r, 1.3, 4000, 0.4)
 
 
+def crackle(r, d, dense, lo=1800, hi=9500):
+    """Lightning running: dry snaps in bursts. dense: snaps a second at a share of the way through."""
+    x, at = np.zeros(int((d + 0.1) * SR)), 0.0
+    while at < d:
+        put(x, tick(r, lo, hi, r.uniform(0.0015, 0.007), 0.06), at, r.uniform(0.15, 1) ** 1.6)
+        at += r.exponential(1 / max(4, dense(at / d))) * (r.uniform(0.2, 1) if r.random() < 0.8 else 3)
+    return x
+
+
+def skycall(r):
+    # Her cast, 0.6 s: lightning climbs the staff, thicker and thicker, the air drawn in; it stops dead just before the strike.
+    d = 0.53
+    t = secs(d)
+    u = t / d
+    buzz = np.sign(np.sin(2 * np.pi * 50 * t)) * band(white(r, len(t)), 700, 4500)
+    x = add((crackle(r, d, lambda q: 25 + 330 * q ** 2) * np.pad(0.35 + 0.65 * u, (0, int((d + 0.1) * SR) - len(t)), constant_values=1), 0, 1), (buzz * u ** 2, 0, 0.3), (band(pink(r, len(t)), 60, 900) * u ** 1.5, 0, 1.5))
+    x = x[: len(t)] * np.minimum(1, (d - t) / 0.012)
+    return np.concatenate([x, np.zeros(int(0.06 * SR))])
+
+
 def spear(r):
-    x = np.zeros(int(3.2 * SR))
+    # The strike: a whip-crack that splits the air, the ground's blow, arcs leaping on, then thunder rolling off over the hills.
+    d = 7.0
+    t = secs(d)
+    n = len(t)
+    x = np.zeros(n)
     at = 0.0
-    for _ in range(9):  # the crack is many cracks
-        put(x, tick(r, 900, 9000, r.uniform(0.008, 0.03)), at, r.uniform(0.5, 1.4))
-        at += r.uniform(0.004, 0.035)
-    t = secs(3.0)
-    put(x, band(pink(r, len(t)), 30, 400) * np.exp(-t / 0.8) * (0.5 + 0.5 * slow(r, 3.0, 0.16, 0, 1)[: len(t)]), 0.03, 1.6)
-    return far(x, r, 2.4, 2000, 0.35)
+    for k in range(4):  # (Each stroke of the bolt cracks.)
+        for _ in range(7):
+            put(x, tick(r, 1100, 11000, r.uniform(0.004, 0.02), 0.2), at + r.uniform(0, 0.022), r.uniform(0.6, 1.5) * (1 if k == 0 else 0.5))
+        at += 0.085
+    put(x, band(white(r, SR), 300, 5000) * np.exp(-secs(1.0) / 0.07), 0, 1.3)
+    put(x, thud(r, 44, 0.3), 0.004, 2.3)
+    put(x, crackle(r, 1.0, lambda q: 160 * (1 - q) + 8), 0.12, 0.55)
+    # It comes back from one hill after another, lower each time.
+    roll = np.zeros(n)
+    for k in range(13):
+        s, long = 0.12 + 0.3 * k + r.uniform(-0.1, 0.16), r.uniform(0.35, 0.95)
+        m = secs(2.2)
+        low = band(pink(r, len(m)), 26, max(110, 700 * 0.8 ** k))
+        put(roll, low * np.minimum(1, m / r.uniform(0.02, 0.2)) * np.exp(-m / long), s, r.uniform(0.55, 1.15) * 0.86 ** k)
+    x += roll * 2.1
+    return far(x * np.minimum(1, (d - t) / 1.6), r, 2.8, 2600, 0.34, 0.3)
 
 
 def star(r):
@@ -713,11 +860,353 @@ def lost(r):
     return far(add((horn(r, [(50, 1.1), (48, 0.9), (45, 2.4)]), 0, 0.9), (drumhit(r, 46), 0, 1), (drumhit(r, 46), 2.0, 1), (drumhit(r, 46), 4.2, 0.7)), r, 4, 1800, 0.5)
 
 
+def howl(r, k, d):
+    """A wolf far off: up into the long note, a slow waver, and down."""
+    t = secs(d)
+    u = t / d
+    f = k * np.interp(u, [0, 0.12, 0.22, 0.7, 1], [300, 430, 470, 455, 330]) * (1 + 0.012 * np.sin(2 * np.pi * 5.2 * t) * np.minimum(1, u / 0.4))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x = np.sin(ph) + 0.35 * np.sin(2 * ph + 0.4) + 0.12 * np.sin(3 * ph) + band(white(r, len(t)), 350, 1100) * 0.05
+    return x * np.minimum(1, u / 0.15) * np.minimum(1, (1 - u) / 0.35) ** 1.5
+
+
+def whisper(r):
+    # She breathes in the mist: a long whisper over her lips; soft paws run out of it, and far off a wolf calls.
+    d = 4.2
+    parts = []
+    at = 0.0
+    while at < 1.15:  # (breathed syllables, no words)
+        n = r.uniform(0.13, 0.26)
+        c = r.uniform(1500, 4200)
+        parts.append((swish(r, n, c * 0.55, c * 1.5, r.uniform(0.25, 0.5), 1.4), at, 0.55 + 0.5 * np.sin(np.pi * at / 1.15)))
+        at += n * r.uniform(0.6, 0.85)
+    parts.append((swish(r, 1.5, 350, 1700, 0.55, 1.5), 0, 0.5))
+    for w in range(5):  # (each paw of each wolf, a gallop: four quick and a gap)
+        at, beat = 0.62 + w * 0.05 + r.uniform(0, 0.12), r.uniform(0.4, 0.46)
+        while at < 3.2:
+            v = np.minimum(1, (at - 0.4) / 0.4) * np.minimum(1, (3.3 - at) / 1.6)
+            for q, o in enumerate((0, 0.055, 0.16, 0.215)):
+                parts.append((tick(r, 70, 330, 0.028, 0.16), at + o + r.uniform(0, 0.012), (0.7, 0.5, 0.75, 0.5)[q] * v))
+                parts.append((tick(r, 900, 3000, 0.02, 0.12), at + o + 0.01, 0.1 * v))
+            at += beat
+    x = add(*parts, (np.zeros(int(d * SR)), 0, 0))
+    k = r.uniform(0.92, 1.06)
+    wolves = far(add((howl(r, k, 2.1), 0, 1), (howl(r, k * 1.19, 1.7), 0.7, 0.55)), r, 3.2, 1500, 0.8)
+    return far(add((x, 0, 1), (wolves, 1.15, 0.085)), r, 1.6, 3500, 0.3, 0.6)
+
+
+def hush(r):
+    # The mist closes: a great soft breath that sinks and takes the edge off everything, one low hum under it.
+    d = 3.4
+    t = secs(d)
+    u = t / d
+    env = np.minimum(1, u / 0.22) ** 1.5 * np.minimum(1, (1 - u) / 0.6) ** 1.4
+    n = pink(r, len(t))
+    air = band(n, 300, 2600) * np.maximum(0, 1 - u / 0.45) + band(n, 120, 700) * 0.9
+    return far(add((air * env, 0, 0.8), (voices(r, (45, 52), d, 110, 500)[: len(t)] * env, 0, 0.07)), r, 2.8, 2600, 0.5)
+
+
+def growl(r):
+    # The veil tears: a sharp rush of air, and the wolf in it.
+    d = 1.1
+    t = secs(d)
+    u = t / d
+    f = r.uniform(82, 100) * (1 + 0.35 * np.sin(np.pi * u) ** 0.7)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    rough = 0.55 + 0.45 * np.sin(2 * np.pi * r.uniform(27, 33) * t + 1.5 * slow(r, d, 0.08, -1, 1)[: len(t)])
+    x = sum(np.sin(k * ph + 0.8 * np.sin(ph * 0.5)) / k ** 0.7 for k in range(1, 26))
+    x = (band(x, 300, 800) + band(x, 80, 250) * 0.6 + band(x, 1300, 2400) * 0.45 + band(white(r, len(t)), 500, 3000) * 0.45) * rough
+    x *= np.minimum(1, u / 0.08) * np.minimum(1, (1 - u) / 0.55) ** 1.3
+    return far(add((swish(r, 0.42, 500, 5200, 0.22, 1.6), 0, 1.3), (x, 0.06, 0.62)), r, 1.4, 3200, 0.35)
+
+
+def stir(r):
+    # She stirs them up: first one, then ever more wings humming as they rise round her; at 1.05 s they are thrown, and the whole river of them rushes over and away.
+    d = 2.9
+    t = secs(d)
+    up = np.clip(t / 1.05, 0, 1)
+    over = np.exp(-(((t - 1.3) / 0.24) ** 2))
+    away = np.clip((t - 1.3) / 1.2, 0, 1)
+    pitch = np.where(t < 1.05, 95 + 75 * up ** 1.6, 170 + 70 * over) * (1 - 0.22 * away)
+    out = np.where(t < 1.3, 0.24 + 0.5 * up ** 1.6, 1) * (1 - away) ** 1.6 + 0.7 * over
+    x = buzzing(r, d, 14, pitch, 0.13, 110, 3400) * out
+    crawl = [(tick(r, 1800, 5200, 0.012, 0.05), at, 0.05 * at + 0.03) for at in np.sort(r.uniform(0.05, 1.0, 46))]  # (many small feet on wax)
+    glow = voices(r, (50, 57), d, 160, 900)[: len(t)] * np.minimum(1, up * 1.4) * (1 - away) ** 2
+    return far(add((x, 0, 1), (glow, 0, 0.1), (swish(r, 0.85, 350, 3600, 0.45, 1.6), 0.95, 0.9), *crawl), r, 1.8, 3400, 0.3)
+
+
+def sting(r):
+    # The great hornet: huge slow wings, a breath as it rears, the dive; at 1.24 s its sting goes into the ground and it bursts into thousands.
+    d = 2.9
+    t = secs(d)
+    dive = np.clip((t - 1.0) / 0.24, 0, 1)
+    after = np.clip((t - 1.24) / 1.3, 0, 1)
+    flap = 0.55 + 0.45 * np.sin(2 * np.pi * 10.8 * t)
+    giant = buzzing(r, d, 5, 58 * (1 + 0.12 * np.sin(np.pi * np.clip(t / 1.0, 0, 1)) + 0.9 * dive), 0.05, 50, 1300) * flap * np.minimum(1, t / 0.3) * (t < 1.24)
+    many = buzzing(r, d, 14, 250 - 60 * after, 0.22, 200, 4500) * (t >= 1.24) * (1 - after) ** 1.5
+    blow = [(thud(r, 41, 0.16), 1.22, 1.25), (tick(r, 60, 260, 0.09, 0.4), 1.235, 1.1), (swish(r, 0.7, 250, 3000, 0.12, 1.5), 1.2, 0.8)]
+    return far(add((giant, 0, 0.75), (many, 0, 0.6), (swish(r, 0.3, 700, 4200, 0.8, 1.6), 0.97, 0.6), *blow), r, 2.2, 3000, 0.35)
+
+
+def skin(r, f, k=1.0):
+    """A great war drum: a slack hide, the floor shaking under it, the stick."""
+    t = secs(1.5)
+    n = len(t)
+    low = np.sin(2 * np.pi * (f * t + 1.6 * (1 - np.exp(-t / 0.035)))) * np.exp(-t / (0.42 * k)) + 0.45 * np.sin(2 * np.pi * f * 1.59 * t) * np.exp(-t / 0.2) + 0.22 * np.sin(2 * np.pi * f * 2.3 * t) * np.exp(-t / 0.12)
+    return low * r.uniform(0.94, 1.04) + band(white(r, n), 180, 1500) * np.exp(-t / 0.014) * 0.6 + band(pink(r, n), 40, 260) * np.exp(-t / 0.13) * 0.5
+
+
+def warbeat(r):
+    # Her fist: two blows that shake the ground (0.38 s, 0.68 s), a breath, and her cry goes out as a rush of fire (1.02 s). (Room is left for her word.)
+    d = 2.3
+    t = secs(d)
+    out = np.clip((t - 1.0) / 0.9, 0, 1)
+    fire_ = band(pink(r, len(t)), 90, 1100) * np.sin(np.pi * out) ** 0.7 * (0.7 + 0.3 * slow(r, d, 0.05, 0, 1)[: len(t)])
+    cry = voices(r, (55, 62), d, 350, 1500)[: len(t)] * np.sin(np.pi * np.clip((t - 1.0) / 0.75, 0, 1)) ** 0.6
+    return far(add((skin(r, 47), 0.37, 1.25), (skin(r, 43), 0.67, 1.6), (grains(r, 0.9, 26, 300, 2200), 0.72, 0.4), (swish(r, 0.3, 700, 3200, 0.7), 0.76, 0.25), (fire_, 0, 0.95), (cry, 0, 0.07), (swish(r, 0.9, 260, 3000, 0.4), 1.0, 0.8)), r, 2.0, 2800, 0.32)
+
+
+def warroar(r):
+    # The mask: a ring of fire bursts open, up it comes, its jaw opens and it roars (0.45 to 1.6 s), then it breaks to pieces that rain down (1.62 s).
+    d = 3.1
+    t = secs(d)
+    n = len(t)
+    u = np.clip((t - 0.42) / 1.25, 0, 1)
+    env = np.minimum(1, u / 0.1) * np.minimum(1, (1 - u) / 0.22) * (u > 0)
+    f = r.uniform(43, 49) * (1 + 0.55 * np.sin(np.pi * u) ** 0.6) * (1 + 0.06 * slow(r, d, 0.03, -1, 1)[:n])
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    beast = sum(np.sin(k * ph + 0.9 * np.sin(ph * 0.5) + 0.5 * np.sin(ph * 1.5)) / k ** 0.62 for k in range(1, 34))
+    rough = 0.6 + 0.4 * np.sin(2 * np.pi * 23 * t + 2 * slow(r, d, 0.06, -1, 1)[:n])
+    beast = (band(beast, 45, 200) + band(beast, 320, 760) * 1.1 + band(beast, 900, 1700) * 0.55 + band(white(r, n), 300, 2600) * 0.7) * rough * env
+    furnace = band(pink(r, n), 50, 900) * (np.exp(-(((t - 0.18) / 0.2) ** 2)) * 1.1 + 0.5 * env) * (0.75 + 0.25 * slow(r, d, 0.05, 0, 1)[:n])
+    bits = [(tick(r, 1500, 7000, r.uniform(0.004, 0.02), 0.09), at, r.uniform(0.08, 0.3) * (1 - (at - 1.62) / 1.5)) for at in 1.62 + r.exponential(0.38, 60) if at < 2.95]
+    return far(add((skin(r, 38, 1.3), 0, 1.5), (furnace, 0, 1.2), (beast, 0, 0.62), (skin(r, 41), 1.61, 1.2), (tick(r, 500, 5000, 0.06, 0.5), 1.62, 0.8), (grains(r, 1.3, 60, 500, 4000), 1.65, 0.5), *bits), r, 2.6, 2600, 0.38)
+
+
+def wardrum(r):
+    # The beat in their blood: two blows and a rest, five times in six seconds (src/render/warRun.ts), embers over it.
+    x = np.zeros(int(6.4 * SR))
+    for i in range(5):
+        put(x, skin(r, 46), i * 1.2 + 0.001, 1.0)
+        put(x, skin(r, 41, 0.8), i * 1.2 + 0.241, 0.66)
+        if i % 2:
+            put(x, tick(r, 500, 2600, 0.012), i * 1.2 + 0.72, 0.18)
+    for at in r.uniform(0, 5.8, 34):
+        put(x, tick(r, 1500, 6000, r.uniform(0.002, 0.007), 0.05), at, r.uniform(0.03, 0.12))
+    return far(x, r, 1.2, 1700, 0.25, 0.3)
+
+
+def warlast(r):
+    # And its end: each beat later and weaker than the last, the coals ticking as they cool.
+    x = np.zeros(int(6.2 * SR))
+    for i, at in enumerate((0, 1.3, 2.75, 4.4)):
+        put(x, skin(r, 45 - 2 * i), at + 0.001, 0.95 * 0.72 ** i)
+        put(x, skin(r, 40 - 2 * i, 0.8), at + 0.241 + 0.03 * i, 0.62 * 0.7 ** i)
+    for at in r.uniform(0.5, 6.0, 40):
+        put(x, tick(r, 2200, 8000, r.uniform(0.001, 0.004), 0.04), at, r.uniform(0.03, 0.13))
+    t = secs(1.6)
+    put(x, band(white(r, len(t)), 1800, 6000) * np.sin(np.pi * t / 1.6) ** 2, 4.5, 0.05)
+    return far(x, r, 1.6, 1700, 0.3, 0.6)
+
+
+def strike(r):
+    # Spirit Bolt strikes: a flat crack, the ground's thud, and the light rushing off over the grass. (Nothing that rings.)
+    k = r.uniform(0.95, 1.06)
+    t = secs(1.5)
+    thud = np.sin(2 * np.pi * (52 * k * t + 1.8 * (1 - np.exp(-t / 0.03)))) * np.exp(-t / 0.2)
+    light = band(white(r, len(t)), 2200, 7500) * np.exp(-t / 0.28) * (0.45 + 0.55 * slow(r, 1.5, 0.035, 0, 1)[: len(t)])
+    return far(add((thud, 0, 1.4), (tick(r, 700, 7000, 0.03), 0, 1.1), (band(pink(r, len(t)), 70, 800) * np.exp(-t / 0.13), 0, 1.2), (light, 0.012, 0.4), (swish(r, 0.6, 500, 4200, 0.15, 1.6), 0.02, 0.6), (grains(r, 1.2, 24, 400, 2600), 0.05, 0.3)), r, 2.0, 4200, 0.4)
+
+
+def beadring(r):
+    # Spirit Ward's call: her staff set down in the grass, threads running out through it, and the beads falling into their places round the ring. (Room is left for her word.)
+    d = 1.5
+    parts = [(thud(r, 58, 0.07), 0.12, 0.5)]
+    for _ in range(9):
+        parts.append((swish(r, r.uniform(0.25, 0.4), 900, 5200, 0.4, 1.5), r.uniform(0.15, 0.55), r.uniform(0.12, 0.3)))
+    for at in np.sort(0.22 + 0.85 * r.random(110) ** 0.75):  # (wood and bone on each other, dry)
+        parts.append((tick(r, r.uniform(700, 1700), r.uniform(2600, 5200), r.uniform(0.002, 0.006), 0.05), at, r.uniform(0.1, 0.45)))
+    return far(add(*parts, (np.zeros(int(d * SR)), 0, 0)), r, 1.4, 3600, 0.3)
+
+
+def guardian(r):
+    # The guardian: the ground gives a little as it comes up, it draws a great breath and lets it go over them (0 to 1.6 s); it comes apart and its threads are drawn tight round each one (1.5 to 2.45 s); the ward settles with a soft thump (2.5 s).
+    d = 3.4
+    t = secs(d)
+    n = len(t)
+    hump = lambda a, b, p=1.5: np.sin(np.pi * np.clip((t - a) / (b - a), 0, 1)) ** p
+    rough = 0.7 + 0.3 * slow(r, d, 0.025, 0, 1)[:n]
+    air = band(pink(r, n), 180, 900) * hump(0.0, 0.62) * 0.55 + band(pink(r, n), 90, 620) * hump(0.6, 1.75, 1.1) * 1.25 * rough + band(white(r, n), 900, 2600) * hump(0.6, 1.5) * 0.1
+    f = r.uniform(34, 39) * (1 + 0.18 * hump(0.55, 1.6))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    chest = sum(np.sin(k * ph + 0.9 * np.sin(ph * 0.5) + r.uniform(0, 6)) / k ** 0.8 for k in range(1, 22))
+    chest = (band(chest, 40, 170) + band(chest, 240, 520) * 0.6) * (0.6 + 0.4 * np.sin(2 * np.pi * 19 * t + 2 * slow(r, d, 0.07, -1, 1)[:n])) * hump(0.5, 1.75, 1.2)
+    rise = band(pink(r, n), 30, 150) * hump(-0.3, 0.9)
+    parts = [(air, 0, 1.0), (chest, 0, 0.34), (rise, 0, 0.9)]
+    for _ in range(26):  # (each thread hisses by and is pulled close)
+        k = r.uniform(0.16, 0.34)
+        parts.append((swish(r, k, 1100, r.uniform(4200, 7500), 0.75, 1.8), r.uniform(1.4, 2.3), r.uniform(0.08, 0.26)))
+    for at in r.uniform(1.7, 2.5, 34):  # (cords creak as they tighten)
+        parts.append((tick(r, 300, 1500, 0.008, 0.06), at, r.uniform(0.04, 0.16)))
+    return far(add(*parts, (thud(r, 50, 0.13), 2.5, 0.85), (band(pink(r, n), 120, 700) * np.exp(-t / 0.18), 2.5, 0.35)), r, 2.2, 2800, 0.34)
+
+
+def hideknock(r):
+    # A blow on a spirit shield: a dull knock on stretched hide, with nothing in it that rings, and splinters of light flying off.
+    t = secs(0.7)
+    n = len(t)
+    knock = np.sin(2 * np.pi * (r.uniform(88, 108) * t + 1.1 * (1 - np.exp(-t / 0.018)))) * np.exp(-t / 0.05) + band(pink(r, n), 110, 900) * np.exp(-t / 0.045) * 1.5
+    return far(add((knock, 0, 1.0), (tick(r, 500, 2600, 0.012, 0.3), 0, 0.7), (grains(r, 0.5, 40, 1400, 5200), 0.03, 0.22)), r, 1.0, 3200, 0.22)
+
+
+def heldfast(r):
+    # The guardian holds someone whom a spell would have thrown: a heavy blow stopped dead, and one short huff of its breath.
+    d = 1.3
+    t = secs(d)
+    n = len(t)
+    huff = np.minimum(1, np.maximum(0, t - 0.05) / 0.05) * np.exp(-np.maximum(0, t - 0.1) / 0.2)
+    ph = 2 * np.pi * np.cumsum(r.uniform(46, 54) * (1 - 0.25 * t / d)) / SR
+    chest = sum(np.sin(k * ph + 0.9 * np.sin(ph * 0.5)) / k ** 0.75 for k in range(1, 20))
+    beast = (band(chest, 45, 200) * 0.45 + band(chest, 280, 620) * 0.4 + band(pink(r, n), 160, 1300) * 1.1) * huff * (0.7 + 0.3 * np.sin(2 * np.pi * 24 * t))
+    return far(add((thud(r, 62, 0.1), 0, 1.1), (beast, 0, 0.75), (swish(r, 0.5, 700, 4200, 0.2, 1.6), 0, 0.35)), r, 1.5, 3000, 0.32)
+
+
+def unweave(r):
+    # The ward ends: the threads slip loose one after another and go up on the air.
+    d = 2.2
+    parts = [(swish(r, 2.0, 300, 1800, 0.35, 1.5), 0, 0.45)]
+    for i in range(16):
+        parts.append((swish(r, r.uniform(0.25, 0.5), 1200 + 60 * i, 4800 + 160 * i, 0.3, 1.7), 0.02 + 1.4 * (i / 16) ** 0.9 + r.uniform(0, 0.06), r.uniform(0.1, 0.26) * (1 - i / 22)))
+    return far(add(*parts, (grains(r, 1.0, 16, 700, 2600), 0.05, 0.12), (np.zeros(int(d * SR)), 0, 0)), r, 2.2, 4200, 0.45)
+
+
+def throat(r, x, formants):
+    """A noise or a hum through a throat and an open mouth (Hz, how wide, how much)."""
+    return sum(band(x, f / w, f * w) * k for f, w, k in formants)
+
+
+def dustblow(r):
+    # Wasting Fever's cast: a dried seed head crushed in her palm (0.3 to 0.8 s), a short breath in, and the dust blown off it (0.9 s). (Room is left for her word.)
+    d = 2.3
+    t = secs(d)
+    n = len(t)
+    parts = []
+    for at in 0.28 + 0.55 * np.sort(r.random(85)):  # (husks: dry, tiny, close together)
+        parts.append((tick(r, r.uniform(900, 2200), r.uniform(3500, 7500), r.uniform(0.0015, 0.005), 0.04), at, r.uniform(0.08, 0.42) ** 1.2))
+    sip = np.sin(np.pi * np.clip((t - 0.55) / 0.3, 0, 1)) ** 2
+    puff = np.clip((t - 0.88) / 0.05, 0, 1) * np.exp(-np.maximum(0, t - 0.95) / 0.34)
+    lips = 0.75 + 0.25 * slow(r, d, 0.03, 0, 1)[:n]
+    air = band(white(r, n), 1300, 4200) * sip * 0.18 + (band(pink(r, n), 260, 1500) * 1.1 + band(white(r, n), 1500, 6000) * 0.28) * puff * lips
+    sand = band(white(r, n), 3500, 9000) * np.clip((t - 1.0) / 0.2, 0, 1) * np.exp(-np.maximum(0, t - 1.2) / 0.45) * slow(r, d, 0.02, 0, 1)[:n] ** 2
+    return far(add(*parts, (air, 0, 1.0), (sand, 0, 0.35)), r, 1.0, 5200, 0.2)
+
+
+def plague(r):
+    # The plague spirit breathes out over them (0 to 1.7 s): a dry rattle from a ruined chest; the grass crackles as it withers away outward, mushrooms push up with soft wet pops, and flies gather.
+    d = 5.2
+    t = secs(d)
+    n = len(t)
+    out = np.clip(t / 0.18, 0, 1) * np.clip((1.95 - t) / 0.9, 0, 1) ** 1.3
+    # The rattle: a throat that opens and shuts unevenly, slower as the breath runs out.
+    beat = np.cumsum(np.interp(t, [0, 1.9], [29, 13]) * (1 + 0.35 * slow(r, d, 0.05, -1, 1)[:n])) / SR
+    shut = np.exp(-((beat % 1.0) / 0.3))
+    raw = pink(r, n)
+    rasp = throat(r, raw * (0.25 + 1.3 * shut), ((310, 1.5, 1.0), (820, 1.35, 0.8), (1750, 1.3, 0.4), (3100, 1.4, 0.16)))
+    moan_f = np.interp(t, [0, 0.5, 1.9], [74, 66, 47]) * (1 + 0.03 * slow(r, d, 0.06, -1, 1)[:n])
+    ph = 2 * np.pi * np.cumsum(moan_f) / SR
+    low = throat(r, sum(np.sin(k * ph + 1.3 * np.sin(ph * 0.5) + r.uniform(0, 6)) / k ** 0.7 for k in range(1, 26)), ((130, 1.6, 0.9), (420, 1.5, 0.7))) * (0.5 + 0.5 * shut)
+    sweep = band(pink(r, n), 90, 480) * np.sin(np.pi * np.clip((t - 0.2) / 2.4, 0, 1)) ** 1.5
+    parts = [(rasp * out, 0, 1.25), (low * out, 0, 0.16), (sweep, 0, 0.6), (thud(r, 46, 0.16), 0.02, 0.35)]
+    for at in 0.5 + 3.0 * r.random(150) ** 1.3:  # (dry stalks give way)
+        parts.append((tick(r, r.uniform(700, 1500), r.uniform(2800, 6000), r.uniform(0.0015, 0.006), 0.05), at, r.uniform(0.05, 0.26)))
+    for at in np.sort(r.uniform(1.1, 4.2, 17)):  # (flesh pushed up out of wet earth: a dull pop with no note in it)
+        m = secs(0.12)
+        parts.append((band(pink(r, len(m)), 170, 720) * np.exp(-m / r.uniform(0.012, 0.022)) * np.minimum(1, m / 0.004), at, r.uniform(0.3, 0.75)))
+    flies = buzzing(r, d, 5, 172, 0.12, 180, 3000) * np.clip((t - 1.8) / 1.4, 0, 1) * np.clip((d - t) / 0.9, 0, 1) * (0.25 + 0.75 * slow(r, d, 0.3, 0, 1)[:n])
+    return far(add(*parts, (flies, 0, 0.09)), r, 2.0, 3400, 0.3)
+
+
+def cough(r):
+    # Three coughs from a wet chest (0, 0.33 and 0.68 s), each shut off in the throat, and a rattling breath in after them.
+    d = 1.75
+    t = secs(d)
+    n = len(t)
+    big = r.uniform(0.88, 1.2)
+    x = np.zeros(n)
+    for at, k in ((0.0, 1.0), (0.33, r.uniform(0.65, 0.9)), (0.68, r.uniform(0.8, 1.05))):
+        u = np.maximum(0, t - at)
+        on = (t >= at) * (np.exp(-u / 0.022) * 1.5 + np.exp(-u / 0.085) * np.minimum(1, u / 0.012))
+        wet = 0.45 + 0.55 * (np.sin(2 * np.pi * np.cumsum(r.uniform(34, 48) * (1 + 0.4 * slow(r, d, 0.03, -1, 1)[:n])) / SR) > r.uniform(-0.2, 0.3))
+        ph = 2 * np.pi * np.cumsum(165 * big * np.exp(-u / 0.35) * (1 + 0.06 * slow(r, d, 0.012, -1, 1)[:n])) / SR
+        voice = sum(np.sin(j * ph + r.uniform(0, 6)) / j ** 0.6 for j in range(1, 18)) * 0.07 * np.exp(-u / 0.05)
+        x += throat(r, (pink(r, n) * wet + voice) * on, ((210 * big, 1.6, 0.9), (690 * big, 1.35, 1.1), (1250 * big, 1.3, 0.75), (2700 * big, 1.35, 0.35))) * k
+    after = np.sin(np.pi * np.clip((t - 1.0) / 0.55, 0, 1)) ** 1.4 * (0.35 + 0.65 * (slow(r, d, 0.028, 0, 1)[:n] > 0.45))
+    x += throat(r, white(r, n), ((950 * big, 1.4, 0.12), (2100 * big, 1.4, 0.07))) * after
+    return far(x, r, 0.6, 4200, 0.14)
+
+
+def plunge(r, k=1.0):
+    # Someone goes through deep water: a soft heavy blow, the hollow closing over them, a little spray. (Nothing that rings.)
+    d = 0.75
+    t = secs(d)
+    n = len(t)
+    gulp = band(pink(r, n), 70, 420 * k) * np.exp(-((t - 0.09) / 0.07) ** 2) * 1.2 + band(pink(r, n), 180, 900 * k) * np.minimum(1, t / 0.004) * np.exp(-t / 0.055)
+    spray = band(white(r, n), 1600, 6800) * np.minimum(1, t / 0.02) * np.exp(-t / 0.16) * (0.4 + 0.6 * slow(r, d, 0.012, 0, 1)[:n] ** 2)
+    return add((thud(r, 62 * k, 0.07), 0, 0.8), (gulp, 0, 1.3), (spray, 0.01, 0.34), (bubbles(r, 0.4, 18, 260, 900), 0.1, 0.3))
+
+
+def stillpool(r):
+    # Spirit Step's cast: the world falls quiet (its air is drawn away inward), one heavy drop into deep water (0.8 s), then they go through, one just after another (1.4 to 1.8 s). (Room is left for her word.)
+    d = 3.0
+    t = secs(d)
+    n = len(t)
+    hush = band(pink(r, n), 90, 520) * np.clip(t / 0.7, 0, 1) ** 2 * np.clip((1.5 - t) / 0.7, 0, 1) * 0.5
+    thin = band(white(r, n), 2500, 8000) * np.clip(t / 0.5, 0, 1) ** 2 * np.clip((0.78 - t) / 0.06, 0, 1) * 0.12 * slow(r, d, 0.08, 0.3, 1)[:n]
+    parts = [(hush, 0, 0.8), (thin, 0, 0.7), (plunge(r, 0.62), 0.8, 1.0)]
+    for at in 1.4 + np.sort(r.random(7)) * 0.42:
+        parts.append((plunge(r, r.uniform(0.8, 1.25)), at + 0.0, r.uniform(0.35, 0.75)))
+    under = band(pink(r, n), 60, 300) * np.clip((t - 1.5) / 0.3, 0, 1) * np.clip((2.7 - t) / 0.9, 0, 1)
+    return far(add(*parts, (under, 0, 0.9)), r, 1.6, 4200, 0.32)
+
+
+def upwater(r):
+    # Spirit Step arrives: a river rushes close beneath the ground and swells (0 to 0.6 s), they burst up out of the water, land on it one after another, and it rains off them; at the end one last drop.
+    d = 4.0
+    t = secs(d)
+    n = len(t)
+    swell = np.clip(t / 0.55, 0, 1) ** 1.6 * np.exp(-np.maximum(0, t - 0.6) / 0.35)
+    churn = 0.45 + 0.55 * slow(r, d, 0.045, 0, 1)[:n]
+    rush = (band(pink(r, n), 55, 420) * 1.2 + band(pink(r, n), 420, 1900) * 0.5 * churn) * swell
+    burst = (band(white(r, n), 900, 6500) * 0.7 * churn + band(pink(r, n), 120, 900)) * np.clip((t - 0.6) / 0.03, 0, 1) * np.exp(-np.maximum(0, t - 0.62) / 0.26)
+    parts = [(rush, 0, 1.2), (burst, 0, 1.0), (thud(r, 50, 0.11), 0.6, 0.7)]
+    for at in 0.6 + np.sort(r.random(6)) * 0.2:
+        parts.append((plunge(r, r.uniform(0.9, 1.3)), at, r.uniform(0.2, 0.42)))
+    for at in 1.14 + np.sort(r.random(6)) * 0.22:  # (feet come down in shallow water)
+        parts.append((tick(r, 220, 2600, 0.03), at, r.uniform(0.3, 0.6)))
+        parts.append((swish(r, 0.22, 900, 5200, 0.12, 1.6), at, r.uniform(0.15, 0.3)))
+    for at in 0.95 + 1.9 * r.random(210) ** 1.5:  # (it runs off them)
+        parts.append((tick(r, r.uniform(900, 2600), r.uniform(3200, 7600), r.uniform(0.002, 0.006), 0.04), at, r.uniform(0.04, 0.3) ** 1.2))
+    return far(add(*parts, (bubbles(r, 1.6, 40, 280, 1200), 0.8, 0.22), (plunge(r, 0.8), 2.9, 0.24)), r, 1.4, 5200, 0.28)
+
+
+def lastdust(r):
+    # The sickness leaves someone: one long breath out, easier and easier, and a little dust with it.
+    d = 1.9
+    t = secs(d)
+    n = len(t)
+    out = np.clip(t / 0.25, 0, 1) * np.clip((1.7 - t) / 1.2, 0, 1) ** 1.6
+    x = throat(r, pink(r, n) * (1 - 0.5 * np.exp(-t / 0.3) * (slow(r, d, 0.03, 0, 1)[:n] > 0.5)), ((480, 1.5, 0.9), (1150, 1.4, 0.7), (2500, 1.4, 0.3))) * out
+    return far(x + band(white(r, n), 4500, 9500) * out ** 2 * 0.06, r, 1.0, 5000, 0.25)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
-           ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 1), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
+           ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
            ("roar", roar, 2), ("great", great, 1), ("swayed", swayed, 1), ("click", click, 2), ("pick", pick, 2), ("order", order, 2), ("place", place, 1), ("good", good, 1), ("note", note_, 1), ("warn", warn, 2),
-           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1))
+           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("skycall", skycall, 2), ("bedded", bedded, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
+           ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2), ("warbeat", warbeat, 2), ("warroar", warroar, 2), ("wardrum", wardrum, 2), ("warlast", warlast, 1), ("strike", strike, 3),
+           ("beadring", beadring, 2), ("guardian", guardian, 2), ("hideknock", hideknock, 4), ("heldfast", heldfast, 2), ("unweave", unweave, 2),
+           ("dustblow", dustblow, 2), ("plague", plague, 2), ("cough", cough, 5), ("lastdust", lastdust, 2), ("stillpool", stillpool, 2), ("upwater", upwater, 2))
 
 
 def level(x, struck=False):

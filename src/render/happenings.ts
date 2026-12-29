@@ -7,7 +7,8 @@ import type { World } from '../sim';
 import { BALLOON_HUT, DESTROYED, HEALTH_FULL, PROGRESS_FULL, type Building } from '../sim/buildings';
 import { pointIndex } from '../sim/cube';
 import { ECONOMY } from '../sim/economy';
-import { SPELLS, SPELL_BIND, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_DRAKE, SPELL_EMBERS, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_SPEAR, SPELL_STEP, SPELL_SUN, SPELL_SWARM, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELL_WIND } from '../sim/spells';
+import { coughFit, coughTick } from './feverRun';
+import { LAND, SPELLS, SPELL_BIND, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_DRAKE, SPELL_EMBERS, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_SPEAR, SPELL_STEP, SPELL_SUN, SPELL_SWARM, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELL_WIND } from '../sim/spells';
 import { HERD_ID } from '../sim/food';
 import { HERD_RUN } from '../sim/herds';
 import { BALLOON } from '../sim/vessels';
@@ -22,10 +23,10 @@ type P = readonly number[];
 
 /** What a spell sounds like as it lands. The rest are heard by what they bring (bolts, storms, falling fire). */
 export const LANDS: Readonly<Record<number, EffectName>> = {
-  [SPELL_BRIDGE]: 'earth', [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'water', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'earth', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
-  [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'roar', [SPELL_WARD]: 'bless', [SPELL_VEIL]: 'bless', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
-  [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'curse', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'bless', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
-  [SPELL_STEP]: 'leap', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
+  [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'water', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'earth', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
+  [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'warroar', [SPELL_WARD]: 'guardian', [SPELL_VEIL]: 'hush', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
+  [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'plague', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'choir', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
+  [SPELL_STEP]: 'upwater', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
 };
 /** Step 214: the word she calls as she casts (ui/voices.ts). A spell without one is heard by her plain call. */
 export const SPELL_WORDS: Readonly<Record<number, Word>> = {
@@ -33,6 +34,8 @@ export const SPELL_WORDS: Readonly<Record<number, Word>> = {
   [SPELL_QUAKE]: 'quake', [SPELL_LEVEL]: 'level', [SPELL_BRIDGE]: 'bridge', [SPELL_SICK]: 'sick', [SPELL_HUNGER]: 'hunger', [SPELL_SWARM]: 'swarm', [SPELL_VEIL]: 'veil',
   [SPELL_TRANCE]: 'trance', [SPELL_FEVER]: 'fever', [SPELL_DRAKE]: 'drake', [SPELL_HOST]: 'host', [SPELL_STEP]: 'step', [SPELL_GATHER]: 'gather',
 };
+/** What a spell sounds like as she begins it (the others have her word alone). */
+export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow' };
 /** What goes on for a while is sounded again this often (ticks; its files are a little longer). */
 const AGAIN = { earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
 /** Step 215: the same for what people, herds and vessels go on doing (ticks). */
@@ -42,7 +45,7 @@ const CREAK = 21;
 /** One stroke of the hammer or the levelling jump, ticks. */
 const HAMMER = 13, JUMP = 8;
 
-interface WasUnit { state: number; cast: number; spell: number; at: P; conv: number; lighting: number; log: number; basket: number; vessel: number; hid: boolean; role: number }
+interface WasUnit { state: number; cast: number; spell: number; at: P; conv: number; veil: number; lighting: number; log: number; basket: number; vessel: number; hid: boolean; role: number }
 interface WasVessel { speed: number; gone: number; grounded: boolean; crew: boolean; fresh: boolean }
 interface WasBuilding { done: boolean; gone: boolean; fire: boolean; hot: boolean; worn: number }
 
@@ -118,7 +121,7 @@ export class Happenings {
     const U = this.world.units;
     for (const u of U.list) {
       let p = this.units.get(u.id);
-      if (!p) { this.units.set(u.id, { state: u.state, cast: u.castTick, spell: u.spell, at: u.type === CALLER ? [...u.castAt] : u.p, conv: u.converted, lighting: u.fireB, log: u.log, basket: u.basket, vessel: u.vessel, hid: u.shelter && u.inside, role: u.role }); continue; }
+      if (!p) { this.units.set(u.id, { state: u.state, cast: u.castTick, spell: u.spell, at: u.type === CALLER ? [...u.castAt] : u.p, conv: u.converted, veil: u.veilT, lighting: u.fireB, log: u.log, basket: u.basket, vessel: u.vessel, hid: u.shelter && u.inside, role: u.role }); continue; }
       this.life(u, p, T, since, tell);
       if (u.fireB !== p.lighting) { if (p.lighting && !u.fireB && u.state === ALIVE) this.lit.add(p.lighting); p.lighting = u.fireB; }
       if (u.state !== p.state) {
@@ -127,6 +130,8 @@ export class Happenings {
         p.state = u.state;
       }
       if (u.converted !== p.conv) { p.conv = u.converted; if (u.converted >= since) tell('swayed', u.p, this.seesUnit(u)); }
+      // Mist Veil: it tears as they strike out of it.
+      if (u.veilT !== p.veil) { if (p.veil > T + 1 && u.veilT <= T && u.state === ALIVE) tell('growl', u.p, this.seesUnit(u)); p.veil = u.veilT; }
       if (u.type === CALLER) this.caster(u, p, T, tell);
       else if (u.acting && u.state === ALIVE && !u.inside) this.work(u, T, since, tell);
     }
@@ -147,8 +152,9 @@ export class Happenings {
       if (what) tell(what, p.at, what === 'great' || this.seesAt(p.at));
     }
     if (u.castTick >= 0) {
-      const word = SPELL_WORDS[u.spell], sees = this.seesUnit(u);
-      if (!(word && sees && !this.quiet && this.says(word, u))) tell('call', u.p, sees);
+      // Her spoken word, and with it (they leave room for it) what the spell itself sounds like as she begins.
+      const word = SPELL_WORDS[u.spell], own = CAST_SOUNDS[u.spell], sees = this.seesUnit(u), said = !!word && sees && !this.quiet && this.says(word, u);
+      if (own) tell(own, u.p, sees); else if (!said) tell('call', u.p, sees);
       p.at = [...u.castAt]; p.spell = u.spell;
     }
     p.cast = u.castTick;
@@ -284,8 +290,26 @@ export class Happenings {
     };
     for (const b of U.balls) once('hurl', b.id, since + 1, b.from);
     for (const i of U.impacts) if (!i.breath) once('whump', `${i.at}.${i.p[0]}.${i.p[1]}`, i.at, i.p);
-    for (const b of U.bolts) { once('bolt', b.id, b.t0, b.from); once('blast', `b${b.id}`, b.arrive - 1, b.to); }
+    // Call of Kin: the spirit bird's wings, and those it called as they join.
+    for (const o of S.orbs) once('wings', o.id, o.t0, o.from);
+    for (const u of U.list) if (u.callT) once('join', `${u.callV}.${u.callT}`, u.callT - 1, u.p);
+    for (const b of U.bolts) { once('bolt', b.id, b.t0, b.from); once('strike', `b${b.id}`, b.arrive - 1, b.to); }
+    // Stinging Swarm: the giant hornet comes down (its blow is in the sound), then the swarm hunts.
+    for (const s of U.swarms) once('sting', s.id, s.t0, s.at);
     for (const s of U.swarms) goesOn('swarm', s.id, s.t0, s.until, s.at);
+    // Spirit Ward: each blow it meets, those it holds fast, and its end.
+    for (const h of U.wardHits) once(h.spell ? 'heldfast' : 'hideknock', `w${h.id}.${h.tick}`, h.tick, h.from);
+    for (const u of U.list) if (u.wardT && u.state === ALIVE && !u.inside) once('unweave', `${u.village}.${u.wardT}`, u.wardT, u.p);
+    // Wasting Fever: the sick cough (as feverFx.ts shows it), and breathe out when it leaves them.
+    for (const u of U.list) {
+      if (u.state !== ALIVE || u.inside) continue;
+      if (u.sickT > T) { const n = coughFit(T, u.id); once('cough', `${u.id}.${n}`, coughTick(n, u.id), u.p); }
+      else if (u.sickImm > T) once('lastdust', `${u.id}.${u.sickImm}`, u.sickImm - LAND.sick.immuneTicks, u.p);
+    }
+    // War Fever: the drum beats under each band while it lasts, counted from its end (warRun.ts), and slows at the last.
+    const bands = new Map<number, number[]>();
+    for (const u of U.list) if (u.feverT > T && u.state === ALIVE && !u.inside && u.type !== CALLER) { const b = bands.get(u.feverT) ?? [0, 0, 0]; bands.set(u.feverT, b.map((x, i) => x + u.p[i])); }
+    for (const [end, at] of bands) { const m = Math.ceil((end - T) / 60) - 1; once(m > 0 ? 'wardrum' : 'warlast', `${end}.${m}`, end - 60 * (m + 1), at); }
     for (const s of U.winds) goesOn('twister', s.id, s.t0, s.until, s.p);
     for (const d of U.drakes) goesOn('roar', d.id, 0, T + 100, d.p);
     for (const s of S.stars) { once('star', s.id, s.t0, s.at); once('blast', `s${s.id}`, s.lands - 1, s.at); }
@@ -293,6 +317,14 @@ export class Happenings {
     for (const s of S.stones) once('blast', `r${s.id}`, s.lands - 1, s.at);
     for (const s of S.bombs) once('blast', `m${s.id}`, s.lands - 1, s.at);
     for (const s of S.rains) goesOn('embers', s.id, s.t0, s.until, s.at);
+    for (const m of S.morphs) if (m.spell === SPELL_LEVEL) once('bedded', m.id, m.t0 + LAND.level.ticks - 1, m.at); // (all its earth drops at once)
+    for (const m of S.morphs) if (m.spell === SPELL_BRIDGE) {
+      // Its slabs grind up all along it, the sea pours off them, and the last slam home at the far end.
+      const mid = m.from.map((x, i) => (x + m.at[i]) / 2);
+      once('grind', m.id, m.t0, mid);
+      if (m.h0.some((h) => h < 0)) once('water', m.id, m.t0 + 8, mid);
+      once('slam', m.id, m.t0 + LAND.bridge.riseTicks - 1, m.at);
+    }
     for (const s of S.quakes) goesOn('earth', s.id, s.t0 + AGAIN.earth, s.until, s.at); // (its first is the cast's landing)
     for (const s of S.eruptions) if (s.t0 > 0) goesOn('earth', s.id, s.t0, s.until, s.at);
     if (this.told.size > 400) for (const k of [...this.told]) if (!live.has(k)) this.told.delete(k);

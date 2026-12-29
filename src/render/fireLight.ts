@@ -147,7 +147,7 @@ class FireLightsNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
     const diffuse = vec3(0).toVar();
     const spec = vec3(0).toVar();
     // Shininess from roughness (Blinn-Phong): wet sand and the sea glint, dry earth barely.
-    const shin = float(2).div(max(rough.mul(rough).mul(rough).mul(rough), 0.002)).sub(2).min(2048);
+    const shin = float(2).div(max(rough.mul(rough).mul(rough).mul(rough), 0.002)).sub(2).clamp(1, 2048); // (at 0, pow(0, 0) is no number: black patches on rough cloth turned from the light)
     Loop({ start: int(0), end: count, type: 'int', condition: '<' }, ({ i }: { i: N }) => {
       const pr = P.element(i);
       const L = pr.xyz.sub(pV);
@@ -164,12 +164,12 @@ class FireLightsNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
       const c = C.element(i).xyz.mul(att);
       diffuse.addAssign(c.mul(wrap));
       const h = l.add(vV).normalize();
-      const sp = pow(dot(nV, h).max(0), shin).mul(shin.add(8).mul(1 / (8 * Math.PI))).mul(ndl.max(0)).mul(0.04);
+      const sp = pow(dot(nV, h).clamp(1e-4, 1), shin).mul(shin.add(8).mul(1 / (8 * Math.PI))).mul(ndl.max(0)).mul(0.04);
       spec.addAssign(c.mul(sp));
       if (rimK) {
         // Warm rim: light grazing the silhouette from behind (skin and hide lit by the fire beyond them).
         const back = dot(l, vV).negate().add(0.35).max(0);
-        const edge = pow(float(1).sub(dot(nV, vV).max(0)), 3);
+        const edge = pow(float(1).sub(dot(nV, vV).clamp(0, 1)), 3);
         diffuse.addAssign(c.mul(back.mul(edge).mul(rimK)));
       }
       });
@@ -200,6 +200,8 @@ export class FireShadow {
   index = -1;
   /** Per-frame flag for the budget overlay. */
   on = false;
+  /** A flash that has the light to itself while it lasts (Sky Spear's strike): its shadows reach over the whole hillside. */
+  flash: FireSource | null = null;
 
   constructor(mapSize = 512, readonly reach = 55) {
     const l = this.light;
@@ -221,6 +223,17 @@ export class FireShadow {
    * 1 - weight. t: time (s) for the flicker.
    */
   update(target: THREE.Vector3, sources: FireSource[], fires: readonly number[], t: number): void {
+    if (this.flash) {
+      const s = this.flash, l = this.light, peak = Math.max(s.r, s.g, s.b, 1e-6);
+      this.weight = 0;
+      this.index = -1;
+      this.on = l.shadow.autoUpdate = true;
+      l.color.setRGB(s.r / peak, s.g / peak, s.b / peak);
+      l.intensity = peak;
+      l.distance = l.shadow.camera.far = s.range;
+      l.position.set(s.x, s.y, s.z);
+      return;
+    }
     let best = -1, bd = Infinity;
     for (const k of fires) {
       const s = sources[k];

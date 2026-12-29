@@ -5,6 +5,7 @@ import { denoise as denoiseRaw } from 'three/addons/tsl/display/DenoiseNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Atmosphere } from './atmosphereGpu';
 import { cloudNode } from './clouds';
+import { pictureBend } from './blast';
 import { fogPicture, fogU, setCardFog } from './fogTint';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
@@ -231,7 +232,9 @@ export class PostChain {
     const hd = length(getViewPosition(screenUV, hdz, fogU.projInv));
     const hm = smoothstep(45, 120, hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(heatU.strength);
     const hoff = vec2(sin(screenUV.y.mul(420).sub(t.mul(0.37))).add(sin(screenUV.y.mul(250).add(screenUV.x.mul(70)).sub(t.mul(0.23)))), sin(screenUV.x.mul(300).sub(t.mul(0.3))).mul(0.4)).mul(hm).mul(0.0007);
-    let color: N = raw.sample(screenUV.add(off).add(hoff));
+    // A spell's front bends the air as it runs over the ground (blast.ts).
+    const boff = pictureBend(fogU.camWorld.mul(vec4(getViewPosition(screenUV, hdz, fogU.projInv), 1)).xyz, screenUV);
+    let color: N = raw.sample(screenUV.add(off).add(hoff).add(boff));
     // Step 83: jungle mist over the land (not the sky), deepening with distance.
     const mm = smoothstep(20, 220, hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(jungleMistU.strength);
     color = vec4(mix(color.rgb, jungleMistU.colour, mm), color.a);

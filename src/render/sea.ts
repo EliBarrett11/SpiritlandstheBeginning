@@ -10,6 +10,7 @@ import { PLANET_RADIUS } from './planet';
 import { ATMO } from './atmosphere';
 import { uniform as passUniform } from './sharedUniforms';
 import { shareNode } from './weatherKinds';
+import { pathGlow, pathSea } from './pathGround';
 import { fallAt, moonShade, rainRings, roughSea, skyShade, sunShade, uWindDir } from './weather';
 import {
   LAKE_DEEP, FOAM_DEPTH_M, FOAM_EDGE_M, FOAM_LINE_DEPTH, FOAM_SPEED, MAX_WAVE_HEIGHT, OPAQUE_DEPTH, WATER_DEEP, WAVE_GROUPS, waveK, waveOmega,
@@ -112,7 +113,7 @@ export class Sea {
     const washV = wash(base, cubeTexture(this.heightCube, dir).level(0).r.negate()).mul(float(1).sub(lakeV));
     // Step 101: bigger waves under a front, but not in the shallows (the water never comes farther up the land).
     const deepV = smoothstep(1, 5, cubeTexture(this.heightCube, dir).level(0).r.negate());
-    mat.positionNode = base.add(wv.offset.mul(roughSea(base).mul(deepV).mul(0.8).add(1)).mul(float(1).sub(lakeV)).mul(float(1).sub(fenV))).add(dir.mul(washV));
+    mat.positionNode = base.add(wv.offset.mul(roughSea(base).mul(deepV).mul(0.8).add(1)).mul(float(1).sub(lakeV)).mul(float(1).sub(fenV))).add(dir.mul(washV)).add(dir.mul(pathSea(base).x));
 
     // ---- fragment
     const p = positionWorld;
@@ -205,8 +206,10 @@ export class Sea {
     // Thin streaks along each crest: short with the wind, long across it.
     const streak = smoothstep(0.27, 0.46, mx_noise_float(run.add(uWindDir.mul(dot(run, uWindDir)).mul(2.6)).mul(0.24)).add(mx_noise_float(run.mul(0.06).add(5.3)).mul(0.35)));
     const caps = smoothstep(0.0, 0.13, high).mul(streak).mul(smoothstep(0.36, 0.6, fine.mul(0.45).add(n3.mul(0.55)))).mul(smoothstep(0.35, 0.9, storm)).mul(smoothstep(1.5, 5, depth)).mul(0.9).toVar('caps');
-    const foam = clamp(max(max(beachFoam, surf), caps), 0, 1).mul(open).mul(calm)
-      .mul(float(1).sub(smoothstep(150, 600, dist)).mul(0.6).add(0.4))
+    // Rising Path: the water it throws back, and its light coming up from below.
+    const risen = pathSea(p).toVar('seaPath');
+    const foam = max(clamp(max(max(beachFoam, surf), caps), 0, 1).mul(open).mul(calm)
+      .mul(float(1).sub(smoothstep(150, 600, dist)).mul(0.6).add(0.4)), clamp(risen.y, 0, 1))
       .toVar('seaFoam');
 
     // Opaque deep-water body (the seabed stops being drawn below SEABED_CULL_M); lakes a little greener/darker.
@@ -288,7 +291,7 @@ export class Sea {
     const msp = mSpark.mul(fMoon).mul(60);
     const mGl = mPath.mul(fMoon).mul(4).add(msp.div(msp.mul(0.45).add(1))).mul(moonOn).mul(float(1).sub(foam));
     const moonGlint = vec3(0.62, 0.72, 0.9).mul(mGl).mul(1.6).mul(moonShade());
-    const shine = refl.mul(fres).mul(float(1).sub(foam)).add(glint).add(spray).add(moonGlint);
+    const shine = refl.mul(fres).mul(float(1).sub(foam)).add(glint).add(spray).add(moonGlint).add(pathGlow.mul(risen.z));
     const alpha = clamp(fres.add(notF.mul(max(body, foam))).add(gl.mul(0.5)), 0, 1);
     // Step 90: the fen's low mist lies over its water too (premultiplied: the mist's own light, at the mist's share).
     mat.emissiveNode = kinds?.hasMire ? shine.mul(float(1).sub(weed.mul(0.85))).mul(float(1).sub(fm)).add(fenMistU.colour.mul(fm)) : shine;

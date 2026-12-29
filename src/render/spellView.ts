@@ -11,36 +11,45 @@
  *    lava, smoke, ash and sparks from the crater, burning trees.
  * All effects are CPU particles in the existing fire and spirit systems (no new draw calls but the ground map).
  */
-import { BoltFx, type BoltNow } from './boltFx';
-import { SpearFx, type SpearCast } from './spearFx';
+import { BoltFx, type BoltCast, type BoltNow, daylight } from './boltFx';
+import { SpearFx, type SpearCast, type SpearHit, type Struck } from './spearFx';
+import { ZAP_S, zapAt } from './spearRun';
 import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
-import { CallFx, type CallOrb, type Called } from './callFx';
+import { type CallCast, CallFx, type CallOrb, type Called } from './callFx';
 import { WindFx, type WindNow } from './windFx';
 import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
-import { LevelFx, type LevelNow } from './levelFx';
-import { RiseFx } from './riseFx';
+import { LevelFx, type LevelCast, type LevelNow } from './levelFx';
+import { RiseFx, type RiseCast, type RiseNow } from './riseFx';
 import { HungerFx, type HungerNow } from './hungerFx';
 import { DrakeFx, type DrakeCast, type DrakeNow } from './drakeFx';
 import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
-import { WarFx, type WarCast, type WarLand, type WarOne } from './warFx';
+import { WarFx, type EachWeapon, type WarCast, type WarHit, type WarLand, type WarOne } from './warFx';
+import { paintAt } from './warRun';
 import { GatherFx, type GatherCast } from './gatherFx';
 import type { TerrainTextures } from './terrainTextures';
 import { GATHER_LOOK } from './spellLooks';
-import { GATHER_FLY, STEP_FLY, StepFx, stepBody, type Stepping, type StepCast, type StepJump } from './stepFx';
+import { GATHER_FLY, StepFx, stepBody, type StepJump, type Stepping } from './stepFx';
+import { STEP_GONE, ownOf, stepBody as bodyThrough } from './stepRun';
+import { StepWorld, type Figure, type StepScene } from './stepWorld';
 import { HostFx, type HostCast, type HostLand, type HostOne } from './hostFx';
+import { shape } from './wildlife';
+import { T_FULL } from '../sim/wood';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
+import { setBlights, setHollows } from './blast';
+import { coughAt } from './feverRun';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
-import { SwarmFx, type SwarmCloud, type SwarmKnot, type SwarmStream } from './swarmFx';
+import { SwarmFx, type SwarmCast, type SwarmChased, type SwarmCloud } from './swarmFx';
 import { QuakeFx, type QuakeBuilding, type QuakeCast, type QuakeNow } from './quakeFx';
 import { HUT, DESTROYED } from '../sim/buildings';
 import { WardFx, type WardCast, type WardHit, type WardNow, type WardRing } from './wardFx';
+const GUARDIANS = ['wardBison', 'wardLion', 'wardSerpent', 'wardOwl'] as const; // (Spirit Ward's, by tribe)
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
 import { HALL_RULES } from '../sim/hall';
-import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_WANDERER, ROLE_EMBER, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_DRAKE, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
+import { ROLE_SHADE, ROLE_SHIELD, ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_WANDERER, ROLE_EMBER, Units, type Unit } from '../sim/units';
+import { LAND, SPELLS, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_DRAKE, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -90,9 +99,6 @@ const LEAF1 = new THREE.Color(0.25, 0.34, 0.1);
 /** Step 14e: mud bubbling on the Sinking Mire. */
 const MUD0 = new THREE.Color(0.06, 0.055, 0.035);
 const MUD1 = new THREE.Color(0.13, 0.12, 0.08);
-/** Stinging Swarm (step 61): the knot gathers round her bead from SWARM_STIR s into the cast; the ribbon leaves it at
- *  SWARM_THROW (her thrust) and reaches the target as the rules' cloud lands (castTicks). */
-const SWARM_STIR = 0.25;
 /** Mist Veil (step 159): the mist leaves her hand this many seconds into the cast (caller.ts VEIL_CUE). */
 const VEIL_SEND = 1.0;
 /** Trance Song (step 162): the song leaves her hand this many seconds into the cast (as the hand passes her lips). */
@@ -103,7 +109,6 @@ const DRAKE_SEND = 1.9;
 const WAR_CRY = 1.02;
 /** Shadow Host (step 165): she starts to raise them this many seconds into the cast (caller.ts HOST_CUE). */
 const HOST_RAISE = 1.9;
-const SWARM_THROW = 1.05;
 
 export interface SpellViewDeps {
   world: World;
@@ -123,9 +128,15 @@ export interface SpellViewDeps {
   /** The ground's rock textures (Last Gathering's stones). */
   textures: TerrainTextures | null;
   callers: CallerView;
+  /** The tribes in this match (0..3). */
+  tribes: readonly number[];
   /** Step 159: the village the player plays (its own veiled stay visible), and whether the player sees someone's place now. */
   viewer: () => number;
   seen: (u: { readonly point: number }) => boolean;
+  /** War Fever: the blades of the weapons that glow (people.ts hotWeapons). */
+  weapons: EachWeapon;
+  /** Spirit Step: what someone looks like from far (people drawn now). */
+  figure: (id: number) => Figure | null;
   /** The view camera (Spirit Bolt's trails face it). */
   camera: THREE.Camera;
 }
@@ -167,31 +178,33 @@ export class SpellView {
     this.bolts.group.add(this.embers.group);
     this.wind = new WindFx(d.fire, d.ground);
     this.bolts.group.add(this.wind.group);
-    this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100);
-    this.ward = new WardFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100, LAND.call.kneelTicks / 10, d.callers.people?.a ?? null, d.tribes);
+    this.bolts.group.add(this.call.group);
+    this.ward = new WardFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, GUARDIANS.map((k, i) => (d.tribes.includes(i) ? shape(k) : null)), (p) => this.dayAt(p));
     this.bolts.group.add(this.ward.group);
     this.mountain = new MountainFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.mountain.group);
     this.quake = new QuakeFx(d.fire, d.ground);
     this.bolts.group.add(this.quake.group);
-    this.level = new LevelFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.level = new LevelFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.level.group);
-    this.rise = new RiseFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
+    this.rise = new RiseFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.rise.group);
     this.hunger = new HungerFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
-    this.fever = new FeverFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.fever = new FeverFx(d.ground, (p) => this.dayAt(p));
     this.bolts.group.add(this.fever.group);
     this.swarm = new SwarmFx(d.fire, d.ground);
-    this.veil = new VeilFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p));
+    this.veil = new VeilFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p), (at, r) => this.standing(at, r), shape('mistWolf'));
     this.bolts.group.add(this.veil.group);
     this.trance = new TranceFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.trance.group);
     this.drake = new DrakeFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.drake.group);
-    this.war = new WarFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.war = new WarFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.fever.radiusCm / 100, d.weapons);
     this.bolts.group.add(this.war.group);
     this.host = new HostFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.host.group);
-    this.step = new StepFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.step.takeCm / 100);
+    this.step = new StepWorld(LAND.step.takeCm / 100 + 0.3, d.ground, d.callers.people?.a ?? null, (p) => this.dayAt(p));
     this.bolts.group.add(this.step.group);
     this.torn = new StepFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, 0, GATHER_LOOK, GATHER_FLY);
     this.gather = new GatherFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, d.textures);
@@ -210,11 +223,17 @@ export class SpellView {
   prepare(): void {
     this.first.push(...this.drake.prepare(this.d.camera), ...this.gather.prepare());
     this.host.prepare();
+    this.ward.prepare(true);
+    this.fever.prepare(true);
+    this.step.prepare(true);
   }
 
   prepared(): void {
     for (const o of this.first) o.visible = false;
     this.first.length = 0;
+    this.ward.prepare(false);
+    this.fever.prepare(false);
+    this.step.prepare(false);
   }
 
   /** Step 159: whether someone's veil closed over them just now (an enemy is still drawn, fading, for that long). */
@@ -223,11 +242,23 @@ export class SpellView {
     return t !== undefined && this.d.world.tick - t < 12;
   }
 
-  /** Step 159: how much it is day at a place (0 in full night .. 1), as the rules' night has it. */
+  /** The trees and boulders standing within r metres of a place. */
+  private standing(at: THREE.Vector3, r: number): { at: THREE.Vector3; r: number; high: number }[] {
+    const out: { at: THREE.Vector3; r: number; high: number }[] = [], k = R / SPHERE_UNITS, T = this.d.world.trees, B = this.d.world.boulders, units = this.d.world.units;
+    const near = (pos: Int32Array, n: number): THREE.Vector3 | null => {
+      const x = pos[n * 3] * k, y = pos[n * 3 + 1] * k, z = pos[n * 3 + 2] * k, l = at.length() / R;
+      return Math.hypot(x * l - at.x, y * l - at.y, z * l - at.z) < r ? new THREE.Vector3(x * l, y * l, z * l) : null;
+    };
+    for (let n = 0; n < T.count; n++) { const x = near(T.pos, n); if (x && units.woods.state[n] === T_FULL) out.push({ at: x, r: 0.35, high: 0 }); }
+    for (let n = 0; n < B.count; n++) { const x = near(B.pos, n); if (x) out.push({ at: x, r: B.diamCm[n] / 200, high: B.diamCm[n] > 260 ? 0 : 1 }); }
+    return out;
+  }
+
+  /** Step 159: how much it is day at a place (0 in full night .. 1), as the rules' night has it, and never lighter than the picture is (a match without the night rule still has a dark sky). */
   private dayAt(p: THREE.Vector3): number {
     const N = this.d.world.night;
     const k = SPHERE_UNITS / (p.length() || 1);
-    return N.on ? 1 - N.darkAt([p.x * k, p.y * k, p.z * k], this.d.world.tick) / 100 : 1;
+    return Math.min(N.on ? 1 - N.darkAt([p.x * k, p.y * k, p.z * k], this.d.world.tick) / 100 : 1, Math.max(0, (daylight() - 0.24) / 0.76));
   }
 
   /** A grid point's world position on the drawn ground (m). */
@@ -494,6 +525,33 @@ export class SpellView {
    *  timings follow it, so the workshop's Slow slows the strike and the landing too. */
   fxRate = 1;
   private spearSeen = 0;
+  /** Whom a Sky Spear's lightning went into, and when it did (tick; each jump a little later). */
+  private readonly zaps = new Map<number, number>();
+  private zapNow = 0;
+  /** How strongly the bones of those struck show now (main hands it to the people). */
+  zapped(out: Map<number, number>): void {
+    out.clear();
+    for (const [id, from] of this.zaps) { const k = zapAt((this.zapNow - from) / 10); if (k > 0) out.set(id, k); if (this.zapNow - from > ZAP_S * 10) this.zaps.delete(id); }
+  }
+  private spearStrike(at: readonly number[], chain: readonly (readonly number[])[], tick: number): void {
+    const W = this.d.world, U = W.units, near = (p: readonly number[], cm: number): Unit | null => {
+      let best: Unit | null = null, bd = ((cm * SPHERE_UNITS) / (R * 100)) ** 2;
+      for (const u of U.list) { if (u.inside || u.castTick >= 0) continue; const d = (u.p[0] - p[0]) ** 2 + (u.p[1] - p[1]) ** 2 + (u.p[2] - p[2]) ** 2; if (d < bd) { bd = d; best = u; } }
+      return best;
+    };
+    const who = (u: Unit | null): Struck => () => (u && U.byId(u.id) ? this.dirAt(u.p, new THREE.Vector3()) : null);
+    // (The rules strike someone where they stand: whoever is there now is the one.)
+    const main = near(at, 40), jumps = chain.map((c) => ({ c, u: near(c, 40) }));
+    if (main) this.zaps.set(main.id, tick);
+    jumps.forEach((j, k) => { if (j.u) this.zaps.set(j.u.id, tick + 0.5 * (k + 1)); });
+    let hit: SpearHit = main ? 'person' : 'ground';
+    const close = (p: readonly number[], cm: number): boolean => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) < (cm * SPHERE_UNITS) / (R * 100);
+    if (!main) {
+      if (this.d.world.buildings.list.some((b) => close(U.info(b).c, 30))) hit = 'building';
+      else if (U.woods.active.some((k) => U.woods.uprooted[k] === 2 && close(U.woods.pos(k), 30))) hit = 'tree';
+    }
+    this.spear.strike(this.dirAt(at, new THREE.Vector3()), hit, main ? who(main) : null, jumps.map((j) => ({ at: this.dirAt(j.c, new THREE.Vector3()), who: who(j.u) })));
+  }
   /** Ember Rain's look (src/render/emberFx.ts; drawn inside bolts.group). */
   readonly embers: EmberFx;
   /** Whirlwind's look (src/render/windFx.ts; drawn inside bolts.group). */
@@ -517,13 +575,19 @@ export class SpellView {
   readonly veiledFrom = new Map<number, number>();
   /** Step 164: everyone with War Fever and the tick it caught them. */
   private readonly feveredFrom = new Map<number, number>();
+  private warLands: { id: number; at: THREE.Vector3; r: number; t0: number; tribe: number }[] = [];
+  private warHitSeen = 0;
+  /** War Fever's paint on someone (people.ts): from when it took them to when it ends (ticks). */
+  feverPaint(id: number, until: number, now: number): number {
+    return paintAt((now - (this.feveredFrom.get(id) ?? now)) / 10, (until - now) / 10);
+  }
   /** Mist Veil's look (src/render/veilFx.ts). */
   readonly veil: VeilFx;
   /** Last Gathering's look (src/render/gatherFx.ts), and its people torn away (stepFx.ts). */
   readonly gather: GatherFx;
   readonly torn: StepFx;
   /** Spirit Step's look (src/render/stepFx.ts), and who is on one now (id -> light, there: kin.ts draws them so). */
-  readonly step: StepFx;
+  readonly step: StepWorld;
   readonly stepping = new Map<number, Stepping>();
   /** Shadow Host's look (src/render/hostFx.ts), and the last phantom's end shown. */
   readonly host: HostFx;
@@ -538,11 +602,9 @@ export class SpellView {
   readonly swarm: SwarmFx;
   /** Rising Path's look (src/render/riseFx.ts). */
   readonly rise: RiseFx;
-  /** Rising Path: per path, which of its points have started to move. */
-  private readonly riseStarted = new Map<number, Uint8Array>();
   private readonly wardSeen = new WeakSet<object>();
   private readonly orbFrom = new Map<number, THREE.Vector3>();
-  private readonly calling = new Set<number>();
+  private readonly calling = new Map<number, { at: number; by: number }>();
   private readonly _m = new THREE.Vector3();
   private readonly _n = new THREE.Vector3();
 
@@ -561,20 +623,27 @@ export class SpellView {
       now.push({ id: b.id, from, to, k, r: MAGIC.bolt.radiusCm / 100 });
     }
     for (const id of this.boltFrom.keys()) if (!U.bolts.some((b) => b.id === id)) this.boltFrom.delete(id);
-    this.bolts.update(dt * this.fxRate, this.d.camera, now, fireSrc);
-    // Sky Spear: a storm knot over each cast (with her staff tip for the arc), a strike for each new one the rules made.
+    const throws: BoltCast[] = [];
+    for (const u of U.list) {
+      if (u.type !== CALLER || u.order !== ORDER_CAST || u.spell !== SPELL_BOLT || u.castTick < 0) continue;
+      const palm = this.d.callers.boltHand(u.id);
+      if (palm) throws.push({ id: u.id, palm, to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_BOLT].castTicks)) });
+    }
+    this.bolts.update(dt * this.fxRate, this.d.camera, now, fireSrc, throws);
+    // Sky Spear: the storm over each cast (with her hand and staff for the lightning up it), a strike for each new one the rules made.
+    this.zapNow = tick + alpha;
     const casts: SpearCast[] = [];
     for (const u of U.list) {
       if (u.order !== ORDER_CAST || u.spell !== SPELL_SPEAR || u.castTick < 0) continue;
-      const k = Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_SPEAR].castTicks));
-      casts.push({ key: u.id * 100000 + u.castTick, at: this.dirAt(u.castAt, new THREE.Vector3()), k, staff: this.d.callers.crystalOf(u.id) });
+      const left = Math.max(0, SPELLS[SPELL_SPEAR].castTicks - (tick + alpha - u.castTick)) / 10;
+      casts.push({ key: u.id * 100000 + u.castTick, at: this.dirAt(u.castAt, new THREE.Vector3()), left, feet: this.dirAt(u.p, new THREE.Vector3()), palm: this.d.callers.boltHand(u.id), staff: this.d.callers.crystalOf(u.id) });
     }
     for (const sp of U.spells.spears) {
       if (sp.id <= this.spearSeen) continue;
       this.spearSeen = sp.id;
-      this.spear.strike(this.dirAt(sp.at, new THREE.Vector3()), sp.chain.map((c) => this.dirAt(c, new THREE.Vector3())));
+      this.spearStrike(sp.at, sp.chain, tick);
     }
-    this.spear.update(dt * this.fxRate, this.d.camera, casts, fireSrc, dt);
+    this.spear.update(dt * this.fxRate, this.d.camera, casts, fireSrc);
     // Ember Rain: the sky over each cast, the storms the rules have going, their big clumps, people on fire.
     const eCasts: EmberCast[] = [];
     const burning: THREE.Vector3[] = [];
@@ -601,34 +670,34 @@ export class SpellView {
         this.orbFrom.set(o.id, from);
       }
       const to = this.dirAt(o.at, new THREE.Vector3());
-      orbs.push({ id: o.id, from, to, k: Math.min(1, Math.max(0, (tick + alpha - o.t0) / Math.max(1, o.lands - o.t0))) });
+      orbs.push({ id: o.id, from, to, k: Math.min(1, Math.max(0, (tick + alpha - o.t0) / Math.max(1, o.lands - o.t0))), time: (o.lands - o.t0) / 10, tribe: o.village % 4 });
     }
     for (const id of this.orbFrom.keys()) if (!U.spells.orbs.some((o) => o.id === id)) this.orbFrom.delete(id);
-    const called: Called[] = [];
+    const called: Called[] = [], cCasts: CallCast[] = [], now28 = tick + alpha;
     for (const u of U.list) {
-      if (u.callT) {
-        this.calling.add(u.id);
-        const her = U.list.find((x) => x.type === CALLER && x.village === u.callV && x.state === ALIVE);
-        const hp = her ? this.d.callers.crystalOf(her.id) ?? this.dirAt(her.p, new THREE.Vector3()) : null;
-        called.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), her: hp, t: (LAND.call.kneelTicks - (u.callT - tick - alpha)) / 10, turned: false });
-      } else if (this.calling.has(u.id)) {
-        this.calling.delete(u.id);
-        if (u.state === ALIVE) called.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), her: null, t: 0, turned: true });
+      if (u.order === ORDER_CAST && u.spell === SPELL_CALL && u.castTick >= 0) {
+        const palm = this.d.callers.callHand(u.id);
+        if (palm) cCasts.push({ id: u.id, palm: palm.clone(), t: (now28 - u.castTick) / 10, cue: SPELLS[SPELL_CALL].castTicks / 10 });
       }
+      if (u.callT) this.calling.set(u.id, { at: u.callT, by: u.callV });
+      const c = this.calling.get(u.id);
+      if (!c) continue;
+      // (One who found no room in the tribe gets up a Wanderer still; a hut or the end of its glow ends it.)
+      if (now28 - c.at > 50 || u.state !== ALIVE || u.inside || (!u.callT && u.role === ROLE_WANDERER)) { this.calling.delete(u.id); continue; }
+      const her = u.callT ? U.list.find((x) => x.type === CALLER && x.village === c.by && x.state === ALIVE) : undefined;
+      called.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), her: her ? this.d.callers.crystalOf(her.id) ?? this.dirAt(her.p, new THREE.Vector3()) : null, tribe: c.by % 4, left: (c.at - now28) / 10 });
     }
-    if (this.calling.size > 400) this.calling.clear();
-    this.call.update(dt * this.fxRate, orbs, called, fireSrc);
-    // Stinging Swarm (step 61): the knot round her bead as she whirls, the ribbon to the target from her thrust, the
-    // swarm while the rules have it, and a knot round each head it panicked (near it).
+    for (const id of this.calling.keys()) if (!U.byId(id)) this.calling.delete(id);
+    this.call.update(dt * this.fxRate, this.d.camera, cCasts, orbs, called, fireSrc);
+    this.bolts.others = this.call.blasts;
+    // Stinging Swarm: her cast from its first moment, the swarm while the rules have it, everyone it panicked (near it).
     {
       const ct = SPELLS[SPELL_SWARM].castTicks;
-      const sKnots: SwarmKnot[] = [], sStreams: SwarmStream[] = [];
+      const sChased: SwarmChased[] = [], sCasts: SwarmCast[] = [];
       for (const u of U.list) {
         if (u.order !== ORDER_CAST || u.spell !== SPELL_SWARM || u.castTick < 0) continue;
         const s = (tick + alpha - u.castTick) / 10;
-        const bead = this.d.callers.crystalOf(u.id);
-        if (bead && s >= SWARM_STIR && s < SWARM_THROW + 0.15) sKnots.push({ at: bead.clone(), k: Math.min(1, (s - SWARM_STIR) / 0.4) * (s < SWARM_THROW ? 1 : 1 - (s - SWARM_THROW) / 0.15) });
-        if (s >= SWARM_THROW) sStreams.push({ key: u.id * 100000 + u.castTick, from: bead, to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, (s - SWARM_THROW) / Math.max(0.1, ct / 10 - SWARM_THROW)) });
+        sCasts.push({ key: u.id * 100000 + u.castTick, t: s, lands: ct / 10, bead: this.d.callers.crystalOf(u.id), feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()) });
       }
       const sClouds: SwarmCloud[] = U.swarms.map((sw) => ({ id: sw.id, at: this.dirAt(sw.at, new THREE.Vector3()), r: sw.rCm / 100, t: (tick + alpha - sw.t0) / 10, left: (sw.until - tick - alpha) / 10 }));
       if (U.swarms.length) {
@@ -638,10 +707,11 @@ export class SpellView {
           if (u.fearT <= tick || u.state !== ALIVE || u.inside || !U.swarms.some((sw) => near(u.p, sw.at))) continue;
           const head = this.dirAt(u.p, new THREE.Vector3());
           head.addScaledVector(head.clone().normalize(), 1.55);
-          sKnots.push({ at: head, k: Math.min(1, (u.fearT - tick) / 20) });
+          sChased.push({ id: u.id, at: head, k: Math.min(1, (u.fearT - tick) / 20) });
         }
       }
-      this.swarm.update(dt * this.fxRate, this.d.camera, sClouds, sKnots, sStreams);
+      this.swarm.update(dt * this.fxRate, this.d.camera, sClouds, sChased, sCasts, fireSrc);
+      if (this.swarm.blasts.length) this.bolts.others = [...this.swarm.blasts, ...this.call.blasts];
     }
     // Mist Veil (step 159): the gathering and the tongue of mist, the bank where it lands, everyone under it.
     {
@@ -654,7 +724,7 @@ export class SpellView {
         }
         const own = u.tribe === me % 4;
         if (!U.veiled(u)) {
-          if (this.veiledFrom.delete(u.id) && !u.inside && (own || this.d.seen(u))) ends.push({ feet: this.dirAt(u.p, new THREE.Vector3()), hit: u.swing >= 0 && tick - u.swing < 5 });
+          if (this.veiledFrom.delete(u.id) && !u.inside && (own || this.d.seen(u))) ends.push({ feet: this.dirAt(u.p, new THREE.Vector3()), face: new THREE.Vector3(u.h[0], u.h[1], u.h[2]).normalize(), hit: u.swing >= 0 && tick - u.swing < 5 });
           continue;
         }
         if (!this.veiledFrom.has(u.id)) this.veiledFrom.set(u.id, tick);
@@ -710,12 +780,14 @@ export class SpellView {
     // War Fever (step 164): the beats and the cry, the rings where it lands, everyone it burns in.
     {
       const ct = SPELLS[SPELL_FEVER].castTicks / 10, now = tick + alpha;
-      const wCasts: WarCast[] = [], wLands: WarLand[] = [], ones: WarOne[] = [];
+      const wCasts: WarCast[] = [], wLands: WarLand[] = [], ones: WarOne[] = [], hits: WarHit[] = [];
       for (const u of U.list) {
         if (u.order === ORDER_CAST && u.spell === SPELL_FEVER && u.castTick >= 0) {
           const s = (now - u.castTick) / 10;
           wCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - WAR_CRY) / Math.max(0.1, ct - WAR_CRY))) });
         }
+        // (A blow one of them landed since the last frame.)
+        if (u.hitT > this.warHitSeen && u.hitBy) { const by = U.byId(u.hitBy); if (by && by.feverT > tick && this.d.seen(u)) hits.push({ at: this.dirAt(u.p, new THREE.Vector3()), from: this.dirAt(by.p, new THREE.Vector3()) }); }
         if (u.feverT <= tick) {
           this.feveredFrom.delete(u.id);
           continue;
@@ -723,11 +795,17 @@ export class SpellView {
         if (!this.feveredFrom.has(u.id)) this.feveredFrom.set(u.id, tick);
         if (u.inside || u.type === CALLER || (u.state !== ALIVE && u.state !== DOWN) || !this.d.seen(u) || U.hiddenFrom(u, this.d.viewer() % 4)) continue;
         const sw = u.swing >= 0 && u.role !== ROLE_EMBER ? (now - u.swing) / 10 : -1;
-        ones.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), fwd: new THREE.Vector3(u.h[0], u.h[1], u.h[2]), t: (now - this.feveredFrom.get(u.id)!) / 10, left: (u.feverT - now) / 10, swing: sw < 0.6 ? sw : -1 });
+        ones.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), fwd: new THREE.Vector3(u.h[0], u.h[1], u.h[2]), t: (now - this.feveredFrom.get(u.id)!) / 10, left: (u.feverT - now) / 10, swing: sw < 0.6 ? sw : -1, armed: u.role === ROLE_SHIELD || u.role === ROLE_SHADE });
       }
       for (const id of this.feveredFrom.keys()) if (!U.byId(id)) this.feveredFrom.delete(id);
-      for (const z of U.spells.zones) if (z.spell === SPELL_FEVER && now - z.t0 < 15) wLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (now - z.t0) / 10 });
-      this.war.update(dt * this.fxRate, this.d.camera, wCasts, wLands, ones);
+      for (const z of U.spells.zones) if (z.spell === SPELL_FEVER && !this.warLands.some((q) => q.id === z.id)) this.warLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t0: z.t0, tribe: z.village % 4 });
+      // (Its drum and mask last longer than the rules keep it.)
+      this.warLands = this.warLands.filter((q) => now >= q.t0 - 1 && now - q.t0 < 65);
+      for (const q of this.warLands) wLands.push({ ...q, t: (now - q.t0) / 10 });
+      this.warHitSeen = tick;
+      this.war.update(dt * this.fxRate, this.d.camera, wCasts, wLands, ones, hits, fireSrc);
+      if (this.war.blasts.length) this.bolts.others = [...this.war.blasts, ...this.bolts.others];
+      if (this.spear.blasts.length) this.bolts.others = [...this.bolts.others, ...this.spear.blasts];
     }
     // Shadow Host (step 165): the pool of dark and the threads to it, the warriors rising, and any phantom's end.
     {
@@ -748,31 +826,44 @@ export class SpellView {
       if (U.pops.length) this.popSeen = Math.max(this.popSeen, U.pops[U.pops.length - 1].at);
       this.host.update(dt * this.fxRate, this.d.camera, hCasts, hLands, ones, gone);
     }
-    // Spirit Step (step 166): the rings, who is turning to light, their way over, and them standing solid again.
+    // Spirit Step (step 166): the pools, who drops through, their way under the ground, and their leap out (stepWorld.ts).
     {
       const ct = SPELLS[SPELL_STEP].castTicks / 10, now = tick + alpha, r = (LAND.step.takeCm / 100) * (SPHERE_UNITS / R);
-      const sCasts: StepCast[] = [], sJumps: StepJump[] = [], torn: StepJump[] = [];
+      const scenes: StepScene[] = [], torn: StepJump[] = [], at = (p: readonly number[]): THREE.Vector3 => this.dirAt(p as [number, number, number], new THREE.Vector3());
+      const facing = (u: { h: readonly number[] } | undefined, x: THREE.Vector3): THREE.Vector3 => { const n = x.clone().normalize(), f = u ? new THREE.Vector3(u.h[0], u.h[1], u.h[2]) : new THREE.Vector3(0, 1, 0); f.addScaledVector(n, -f.dot(n)); return f.lengthSq() < 1e-9 ? new THREE.Vector3(1, 0, 0) : f.normalize(); };
       this.stepping.clear();
       for (const u of U.list) {
         if (u.order !== ORDER_CAST || u.spell !== SPELL_STEP || u.castTick < 0) continue;
-        const t = (now - u.castTick) / 10, who: THREE.Vector3[] = [], b = stepBody(t - ct);
+        const t = (now - u.castTick) / 10 - ct, ones: StepScene['ones'] = [];
         for (const q of U.list) {
           if (q.village !== u.village || q.role === ROLE_WANDERER || q.state !== ALIVE || q.inside || q.onTower) continue;
           if (Math.hypot(q.p[0] - u.p[0], q.p[1] - u.p[1], q.p[2] - u.p[2]) > r) continue;
-          who.push(this.dirAt(q.p, new THREE.Vector3()));
+          const b = bodyThrough(Math.min(-0.001, t), ownOf(q.id));
+          ones.push({ id: q.id, a: at(q.p), b: null, now: null, figure: this.d.figure(q.id) });
           if (b.light > 0) this.stepping.set(q.id, b);
         }
-        sCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t, left: ct - t, who });
+        const from = at(u.p);
+        scenes.push({ key: u.id, from, to: at(u.castAt), fwd: facing(u, from), t: Math.min(-0.001, t), ones });
       }
-      for (const j of U.jumps) {
-        const t = (now - j.at) / 10;
-        const far = j.spell === SPELL_GATHER;
-        if (!j.who.length || t > (far ? 2.6 : 1.8)) continue;
-        const b: Stepping = { ...stepBody(Math.max(0, t), far ? GATHER_FLY : STEP_FLY), ember: far };
-        for (const w of j.who) this.stepping.set(w.id, b);
-        (far ? torn : sJumps).push({ from: this.dirAt(j.a, new THREE.Vector3()), to: this.dirAt(j.b, new THREE.Vector3()), t: Math.max(0, t), ways: j.who.map((w) => ({ a: this.dirAt(w.a, new THREE.Vector3()), b: this.dirAt(w.b, new THREE.Vector3()) })) });
+      const byId = new Map(U.jumps.length ? U.list.map((u) => [u.id, u] as const) : []);
+      for (let i = U.jumps.length - 1; i >= 0; i--) { // (the newest first: one step of hers at a time)
+        const j = U.jumps[i], t = Math.max(0, (now - j.at) / 10), far = j.spell === SPELL_GATHER;
+        if (!j.who.length || t > (far ? 2.6 : STEP_GONE)) continue;
+        if (far) {
+          const b: Stepping = { ...stepBody(t, GATHER_FLY), ember: true };
+          for (const w of j.who) this.stepping.set(w.id, b);
+          torn.push({ from: at(j.a), to: at(j.b), t, ways: j.who.map((w) => ({ a: at(w.a), b: at(w.b) })) });
+          continue;
+        }
+        // (Whoever cast it goes with it: the same step as her cast's.)
+        const her = j.who.map((w) => byId.get(w.id)).find((u) => u?.type === CALLER), from = at(j.who.find((w) => w.id === her?.id)?.a ?? j.a); // (j.a may be where she is now)
+        for (const w of j.who) { const b = bodyThrough(t, ownOf(w.id)); if (b.light > 0 || b.y || !b.there) this.stepping.set(w.id, { ...b, leap: b.there > 0 && b.y !== 0 }); }
+        if (scenes.some((q) => q.key === (her?.id ?? -j.at))) continue; // (she casts again already)
+        scenes.push({ key: her?.id ?? -j.at, from, to: at(j.b), fwd: facing(her, from), t, ones: j.who.map((w) => { const u = byId.get(w.id), out = u && u.state === ALIVE && !u.inside; return { id: w.id, a: at(w.a), b: at(w.b), now: out ? at(u.p) : null, figure: this.d.figure(w.id) }; }) });
       }
-      this.step.update(dt * this.fxRate, this.d.camera, sCasts, sJumps);
+      this.step.update(dt * this.fxRate, this.d.camera, scenes, fireSrc);
+      setHollows(this.step.hollows, this.step.ways);
+      if (this.step.blasts.length) this.bolts.others = [...this.bolts.others, ...this.step.blasts];
       this.torn.update(dt * this.fxRate, this.d.camera, [], torn);
       // Last Gathering (step 167): her call, and the ring.
       const gCasts: GatherCast[] = [], G = U.gathering, gt = SPELLS[SPELL_GATHER].castTicks / 10;
@@ -798,9 +889,9 @@ export class SpellView {
     const wards: WardNow[] = [], wCasts: WardCast[] = [], hits: WardHit[] = [];
     for (const u of U.list) {
       if (u.wardT > tick && u.state !== DEAD && u.state !== DROWNED && !u.inside)
-        wards.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), t: (tick + alpha - (u.wardT - LAND.ward.ticks)) / 10, left: (u.wardT - tick - alpha) / 10, tribe: u.village % 4 });
+        wards.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), t: (tick + alpha - (u.wardT - LAND.ward.ticks)) / 10, left: (u.wardT - tick - alpha) / 10, tribe: u.village % 4, down: u.state !== ALIVE });
       if (u.order === ORDER_CAST && u.spell === SPELL_WARD && u.castTick >= 0)
-        wCasts.push({ key: u.id * 100000 + u.castTick, staff: this.d.callers.crystalOf(u.id), at: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_WARD].castTicks)), tribe: u.village % 4 });
+        wCasts.push({ key: u.id * 100000 + u.castTick, staff: this.d.callers.crystalOf(u.id), at: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_WARD].castTicks)), tribe: u.village % 4, feet: this.dirAt(u.p, new THREE.Vector3()) });
     }
     for (const h of U.wardHits) {
       if (this.wardSeen.has(h)) continue;
@@ -810,7 +901,8 @@ export class SpellView {
     }
     const rings: WardRing[] = [];
     for (const z of U.spells.zones) if (z.spell === SPELL_WARD) rings.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: LAND.ward.radiusCm / 100, t: (tick + alpha - z.t0) / 10, last: (z.until - z.t0) / 10, tribe: z.village % 4 });
-    this.ward.update(dt * this.fxRate, wards, wCasts, rings, hits, fireSrc);
+    this.ward.update(dt * this.fxRate, this.d.camera, wards, wCasts, rings, hits, fireSrc);
+    if (this.ward.blasts.length) this.bolts.others = [...this.ward.blasts, ...this.bolts.others];
     // Fire Mountain (step 31): cracks from her palm as she casts; the mountain rising, erupting; its lava bombs.
     const mCasts: MountainCast[] = [];
     for (const u of U.list)
@@ -851,12 +943,36 @@ export class SpellView {
       return out;
     };
     this.quake.update(dt * this.fxRate, this.d.camera, qCasts, qNow, near, fireSrc, dt);
-    // Level Ground (step 47): the ring of spirit light, the mist and the waves while the ground flows; the grid after.
+    // Level Ground: the light from her staff, the rolling swells, the hanging stones, the pattern after.
     const LV = LAND.level;
     const lNow: LevelNow[] = [];
     for (const m of U.spells.morphs)
-      if (m.spell === SPELL_LEVEL) lNow.push({ id: m.id, at: this.dirAt(m.at, new THREE.Vector3()), t: (tick + alpha - m.t0) / 10, last: m.end / 10, r: LV.radiusCm / 100, outer: (LV.radiusCm + LV.edgeCm) / 100, front: (LV.ticks - LV.eachTicks) / 10 });
-    this.level.update(dt * this.fxRate, this.d.camera, lNow, fireSrc, dt);
+      if (m.spell === SPELL_LEVEL) lNow.push({ id: m.id, at: this.dirAt(m.at, new THREE.Vector3()), t: (tick + alpha - m.t0) / 10, last: m.end / 10, r: LV.radiusCm / 100, outer: (LV.radiusCm + LV.edgeCm) / 100, home: near(this.dirAt(m.at, new THREE.Vector3()), (LV.radiusCm + LV.edgeCm) / 100 + 3).length > 0 });
+    const lCasts: LevelCast[] = [];
+    for (const u of U.list) {
+      if (u.type !== CALLER || u.order !== ORDER_CAST || u.spell !== SPELL_LEVEL || u.castTick < 0) continue;
+      const foot = this.d.callers.levelStaff(u.id), stone = this.d.callers.crystalOf(u.id);
+      if (foot && stone) lCasts.push({ id: u.id, stone, foot, to: this.dirAt(u.castAt, new THREE.Vector3()), t: (tick + alpha - u.castTick) / 10, cue: SPELLS[SPELL_LEVEL].castTicks / 10, r: LV.radiusCm / 100, outer: (LV.radiusCm + LV.edgeCm) / 100 });
+    }
+    this.level.update(dt * this.fxRate, this.d.camera, lNow, lCasts, fireSrc);
+    // Rising Path: the crack of light, the slabs, the water off them, the signs after.
+    const rNow: RiseNow[] = [];
+    for (let i = U.spells.ramps.length - 1; i >= 0 && rNow.length < 6; i--) {
+      const q = U.spells.ramps[i], t = (tick + alpha - q.t0) / 10;
+      if (t > 60) break;
+      rNow.push({ id: q.id, a: new THREE.Vector3(...q.a), b: new THREE.Vector3(...q.b), ha: q.ha / 100, hb: q.hb / 100, t });
+    }
+    const rCasts: RiseCast[] = [];
+    for (const u of U.list) {
+      if (u.type !== CALLER || u.order !== ORDER_CAST || u.spell !== SPELL_BRIDGE || u.castTick < 0) continue;
+      const foot = this.d.callers.riseStaff(u.id), stone = this.d.callers.crystalOf(u.id);
+      if (foot && stone) rCasts.push({ id: u.id, stone, foot, to: this.dirAt(u.castAt, new THREE.Vector3()), t: (tick + alpha - u.castTick) / 10, cue: SPELLS[SPELL_BRIDGE].castTicks / 10 });
+    }
+    this.rise.cam.copy(this.d.camera.position);
+    this.rise.update(dt * this.fxRate, this.d.camera, rNow, rCasts, fireSrc);
+    // (Its slam is felt as a bolt's thump is.)
+    this.bolts.shake = Math.max(this.bolts.shake, this.rise.shake);
+    this.rise.shake = 0;
     // Wasting Fever (step 59): the cloud blown from her palm (after the blow, FEVER_BLOW s into the cast), the cloud
     // hanging over the target while the rules have it, and the sick coughing.
     const fFlights: FeverFlight[] = [];
@@ -864,8 +980,8 @@ export class SpellView {
     for (const u of U.list) {
       if (u.order !== ORDER_CAST || u.spell !== SPELL_SICK || u.castTick < 0) continue;
       const s = (tick + alpha - u.castTick) / 10;
-      if (s < FEVER_BLOW) continue;
-      fFlights.push({ key: u.id * 100000 + u.castTick, palm: this.d.callers.feverHand(u.id), to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, (s - FEVER_BLOW) / Math.max(0.1, ct / 10 - FEVER_BLOW)) });
+      if (s < 0.3) continue;
+      fFlights.push({ key: u.id * 100000 + u.castTick, palm: this.d.callers.feverHand(u.id), to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, (s - FEVER_BLOW) / Math.max(0.1, ct / 10 - FEVER_BLOW)) }); // (below 0: still in her hand)
     }
     const fClouds: FeverCloud[] = [];
     for (const z of U.spells.zones)
@@ -879,9 +995,12 @@ export class SpellView {
       const face = new THREE.Vector3(u.h[0], u.h[1], u.h[2]);
       face.addScaledVector(up, -face.dot(up));
       if (face.lengthSq() < 1e-6) face.set(0, 1, 0).cross(up);
-      fSick.push({ id: u.id, head, face: face.normalize(), pow: u.sickPow / 100 });
+      fSick.push({ id: u.id, head, face: face.normalize(), pow: u.sickPow / 100, cough: coughAt(tick + alpha, u.id) });
     }
-    this.fever.update(dt * this.fxRate, this.d.camera, fFlights, fClouds, fSick, fireSrc);
+    const headOf = (id: number): THREE.Vector3 | null => { const u = U.list.find((x) => x.id === id); if (!u || u.state !== ALIVE || u.inside) return null; const h = this.dirAt(u.p, new THREE.Vector3()); return h.addScaledVector(h.clone().normalize(), 1.55); };
+    this.fever.update(dt * this.fxRate, this.d.camera, fFlights, fClouds, fSick, fireSrc, headOf);
+    setBlights(this.fever.blights);
+    if (this.fever.blasts.length) this.bolts.others = [...this.fever.blasts, ...this.bolts.others];
     // Sea's Hunger (step 60): the rim tearing as it lands, the new water churning while it sinks and after.
     const HG = LAND.hunger;
     const hNow: HungerNow[] = [];
@@ -913,8 +1032,8 @@ export class SpellView {
       this.castSeen.set(u.id, u.castTick);
       this.d.callers.play(u.id, SPELLS[u.spell].big ? 'cast-big' : 'cast-small', target, u.spell);
     }
-    // The ring of motes at the target, thickening as the cast builds (not for Sky Spear: its storm knot is the warning).
-    if (u.spell === SPELL_SPEAR || u.spell === SPELL_EMBERS) return;
+    // The ring of motes at the target, thickening as the cast builds (not for Sky Spear: its storm knot is the warning; nor Level Ground: the turf itself stirs).
+    if (u.spell === SPELL_SPEAR || u.spell === SPELL_EMBERS || u.spell === SPELL_LEVEL) return;
     const k = Math.min(1, (this.d.world.tick - u.castTick) / SPELLS[u.spell].castTicks);
     const r = RING_M[u.spell];
     const up = target.clone().normalize();
@@ -992,28 +1111,8 @@ export class SpellView {
       }
       return;
     }
-    if (m.spell === SPELL_BRIDGE) {
-      // Rising Path (step 48): the surface breaks as each point starts to move; water sheets off the ones from the sea.
-      let st = this.riseStarted.get(m.id);
-      if (!st) {
-        st = new Uint8Array(m.pts.length);
-        this.riseStarted.set(m.id, st);
-        for (const id of this.riseStarted.keys()) if (!this.d.world.units.spells.morphs.some((x) => x.id === id)) this.riseStarted.delete(id);
-      }
-      const cam = this.d.camera.position;
-      for (let i = 0; i < m.pts.length; i++) {
-        if (t < m.delay[i]) continue;
-        const dh = (m.h1[i] - m.h0[i]) / 100;
-        if (Math.abs(dh) < 0.3) continue;
-        const k = Math.min(1, (t - m.delay[i]) / m.dur[i]);
-        const wet = m.h0[i] < 0;
-        if (!st[i]) {
-          st[i] = 1;
-          this.rise.start({ at: this.pointAt(m.pts[i], new THREE.Vector3(), 0.1), wet, rise: dh, k }, cam);
-        } else if (wet && k < 1) this.rise.rising({ at: this.pointAt(m.pts[i], this.w, 0.1), wet, rise: dh, k }, dt, cam);
-      }
-      return;
-    }
+    // (Rising Path's own: riseFx.ts.)
+    if (m.spell === SPELL_BRIDGE) return;
     // A few moving points a frame (the busiest spells about 25 puffs a second).
     const tries = Math.min(12, Math.ceil(dt * 60));
     for (let k = 0; k < tries; k++) {

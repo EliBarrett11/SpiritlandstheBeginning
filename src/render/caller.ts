@@ -15,7 +15,7 @@ import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_ATTACK, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
 import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_DRAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
-import { WAR_BEATS } from './warFx';
+import { WAR_BEATS } from './warRun';
 import { SPIRIT_SCALE, SPIRIT_TOP, type PeopleItem, type PeopleView } from './people';
 import { hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stride';
 import { lookTurn } from './rest';
@@ -584,7 +584,7 @@ export class CallerView implements Fighters {
       const step = this.stepping.get(c.id);
       const it: PeopleItem = {
         slot, seen, sex: 'woman', outfit: 'spirit', feet: c.feet, q, scale: SPIRIT_SCALE, tribe,
-        tint: 1, hair: 1, near: 1, id: c.id, fade: Math.max(0.001, c.fade * (step?.there ?? 1)), veil: step && step.light > 0 ? steppingVeil(step) : 0,
+        tint: 1, hair: 1, near: 1, id: c.id, fade: Math.max(0.001, c.fade * (step?.there ?? 1)), veil: step && step.light > 0 ? steppingVeil(step) : veilCast(c) ? -faceVeil(c.act!.t) : warCast(c) ? warFace(c.act!.t) : 0,
         clip: A.clip, frame: a0, frame1: a1, frac: fa, clipB: clip, frameB: b0, frameB1: b1, fracB: fb, drop: body ? 0 : c.slope.drop, blend: w, carry: false, workProp: false, dust: 0, flame: 0, distance: dist,
         hl: c.id === this.hoverId ? 1 : 0, body,
       };
@@ -602,6 +602,7 @@ export class CallerView implements Fighters {
         const tt = this.time + c.id * 1.7;
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
         staffs.add(held, glow, c.crystal, tribe);
+        if (levelCast(c) || riseCast(c)) c.palm.setFromMatrixColumn(held, 1).normalize().multiplyScalar(-STAFF_M).add(c.crystal);
       } else c.crystal.copy(c.feet).addScaledVector(c.dir, 2.8);
       if ((boltCast(c) || callCast(c) || windCast(c) || mountainCast(c) || feverCast(c) || hungerCast(c) || veilCast(c) || tranceCast(c) || drakeCast(c)) && !V.palm(it, 'l', c.palm))
         c.palm.copy(c.feet).addScaledVector(c.dir, 2.1).addScaledVector(c.head, 0.75);
@@ -678,10 +679,28 @@ export class CallerView implements Fighters {
     return c && !this.hidden.has(id) ? c.crystal : null;
   }
 
+  /** What she looks like from far (Spirit Step's reflections). */
+  figureOf(id: number): { man: boolean; size: number; fwd: THREE.Vector3 } | null {
+    const c = this.callers.get(id);
+    return c ? { man: false, size: SPIRIT_SCALE, fwd: c.head } : null;
+  }
+
   /** Her free hand while she casts a Spirit Bolt (where the bolts leave from), or null. */
   boltHand(id: number): THREE.Vector3 | null {
     const c = this.callers.get(id);
-    return c && boltCast(c) ? c.palm : null;
+    return c && (boltCast(c) || spearCast(c)) ? c.palm : null;
+  }
+
+  /** The foot of her staff while she casts Level Ground (its light runs from the stone to there), or null. */
+  levelStaff(id: number): THREE.Vector3 | null {
+    const c = this.callers.get(id);
+    return c && levelCast(c) ? c.palm : null;
+  }
+
+  /** Her staff's foot while she casts Rising Path (its stone is crystalOf: light and grit trail behind both), or null. */
+  riseStaff(id: number): THREE.Vector3 | null {
+    const c = this.callers.get(id);
+    return c && riseCast(c) ? c.palm : null;
   }
 
   /** Step 31: her free hand while she casts Fire Mountain (pressed to the earth: the cracks run from it), or null. */
@@ -751,7 +770,7 @@ export class CallerView implements Fighters {
     if (perch) {
       c.dir.copy(perch.dir);
       c.feet.copy(c.dir).multiplyScalar(R + perch.groundM);
-    } else c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z));
+    } else c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z) + (this.stepping.get(c.id)?.y ?? 0)); // (Spirit Step: down through the water, and up out of it)
   }
 
   // ---------------------------------------------------------------- step 207: her fights
@@ -1073,6 +1092,8 @@ export class CallerView implements Fighters {
       else if (a.name === 'appear') lift = 1 - smooth(0.3, 2.0, a.t);
       // Whirlwind: her hair, panels and feathers flare out as she spins.
       if (windCast(c)) lift = Math.max(lift, 1.3 * smooth(WIND_SPIN[0], WIND_SPIN[0] + 0.15, a.t) * (1 - smooth(WIND_SPIN[1], WIND_SPIN[1] + 0.3, a.t)));
+      // Sky Spear: her cloak and feathers lift and stand out as the lightning goes up through her.
+      if (spearCast(c)) lift = Math.max(lift, 1.7 * smooth(0.08, 0.35, a.t) * (1 - smooth(SPEAR_CUE + 0.15, SPEAR_CUE + 0.6, a.t)));
     }
     c.lift += (lift - c.lift) * Math.min(1, dt * 6);
   }
@@ -1766,6 +1787,8 @@ function swarmCast(c: Caller): boolean {
 const VEIL_CUE = 1.05;
 const VEIL_ACT = 1.9;
 const VEIL_LIGHT = new THREE.Color(0.38, 0.47, 0.5);
+/** Her own face goes into the mist behind the hand she draws down, and comes back as she sends it (0..1). */
+const faceVeil = (t: number): number => smooth(0.5, 0.82, t) * (1 - smooth(1.02, 1.5, t));
 function veilCast(c: Caller): boolean {
   return c.act?.spell === SPELL_VEIL && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }
@@ -1802,6 +1825,8 @@ function hostCast(c: Caller): boolean {
 const WAR_CUE = 1.05;
 const WAR_ACT = 2.0;
 const WAR_LIGHT = new THREE.Color(1, 0.28, 0.08);
+/** Her own war paint: it draws itself on from the first beat, and goes out after her cry. */
+const warFace = (t: number): number => (t < WAR_BEATS[0] ? 0 : t < WAR_CUE ? 1.01 + 0.49 * ((t - WAR_BEATS[0]) / (WAR_CUE - WAR_BEATS[0])) : 1.5 + 0.5 * smooth(1.3, WAR_ACT, t));
 function warCast(c: Caller): boolean {
   return c.act?.spell === SPELL_FEVER && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }
@@ -1842,6 +1867,8 @@ function riseCast(c: Caller): boolean {
  *  her body, swept slowly side to side, pressed down flat at LEVEL_CUE (the rules' ground starts to flow then). */
 const LEVEL_CUE = 1.2;
 const LEVEL_ACT = 1.6;
+/** From her staff's stone to its foot, m. */
+const STAFF_M = 1.9;
 function levelCast(c: Caller): boolean {
   return c.act?.spell === SPELL_LEVEL && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }

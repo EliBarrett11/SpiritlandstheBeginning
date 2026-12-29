@@ -1,19 +1,28 @@
 /**
- * Spirit Bolt's look (Elliott 2026-12-17): three cyan bolts leave her free hand, arc to the target weaving round each
- * other, each drawing a line of light behind it (a ribbon with a white-hot core), and crash down together: a flash,
- * a shockwave racing out over the ground, a burst of spirit sparks and embers, dust, a glowing scorch that fades, a
- * flash of light on everything near, and a thump of the camera.
+ * Spirit Bolt's look. Threads of light wind into her open palm; three spirit flames leap from it and weave round each
+ * other to the target, their tails fraying to deep blue, fine sparks arcing between them. There they twist into one
+ * point and go dark for an instant, then burst: jagged spikes of spirit fire, a thin front that bends the air and
+ * flattens the grass, clods and torn turf thrown out, dust rolling after. It leaves a scorched crater whose cracks
+ * pulse and cool, wisps rising off it, for some ten seconds.
  *
  * Every number and colour is in BOLT_LOOK (src/render/spellLooks.ts). Graphics only: the rules say where and when
- * (units.bolts); this draws it.
+ * (units.bolts, her cast); this draws it.
  */
 import * as THREE from 'three/webgpu';
-import { discGeometry, layDisc } from './groundDisc';
 import * as tsl from 'three/tsl';
+import { type Blast, setBlasts } from './blast';
+import { Debris } from './debris';
+import { discGeometry, layDisc } from './groundDisc';
+import { gradeU } from './post';
 import { shakeGate } from './shakeGate';
+import { MOST, SpiritFire } from './spiritFire';
 import { BOLT_LOOK, lookColour, lookNum } from './spellLooks';
 import type { FireFx } from './fire';
 import type { FireSource } from './fireLight';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type N = any;
+const { float, length, max, mix, mx_noise_float, mx_worley_noise_vec2, sin, smoothstep, uniform, uv, vec2, vec3 } = tsl as any;
 
 /** What the rules give for one bolt in flight this frame. */
 export interface BoltNow {
@@ -25,80 +34,122 @@ export interface BoltNow {
   /** Blast radius (m). */
   r: number;
 }
+/** Her cast under way: her, her palm, and how far into it (0..1). */
+export interface BoltCast { id: number; palm: THREE.Vector3; to: THREE.Vector3; k: number }
 
-interface Strand { pts: THREE.Vector3[]; age: number[] }
-interface Flight { from: THREE.Vector3; to: THREE.Vector3; r: number; strands: Strand[]; k: number; landed: boolean; after: number; carry: number }
-interface Hit { at: THREE.Vector3; up: THREE.Vector3; r: number; t: number; shock: THREE.Mesh; scorch: THREE.Mesh }
+interface Bead { x: THREE.Vector3; v: THREE.Vector3; age: number; run: number }
+interface Flight { from: THREE.Vector3; to: THREE.Vector3; r: number; strands: Bead[][]; k: number; landed: boolean; carry: number; seed: number; arcs: Arc[]; arcT: number }
+interface Arc { pts: THREE.Vector3[]; age: number; life: number }
+interface Spike { dir: THREE.Vector3; side: THREE.Vector3; from: THREE.Vector3; len: number; w: number; wait: number; life: number; seed: number }
+interface Hit { at: THREE.Vector3; up: THREE.Vector3; r: number; t: number; burst: boolean; spikes: Spike[]; slot: Slot; wisp: number; blast: Blast }
+interface Slot { crater: THREE.Mesh; ring: THREE.Mesh; dark: THREE.Mesh; cu: CraterU; ru: RingU; du: { t: N }; hit: Hit | null }
+interface CraterU { heat: N; there: N; seed: N; size: N; t: N; day: N }
+interface RingU { t: N; seed: N; day: N }
+interface Hand { palm: THREE.Vector3; to: THREE.Vector3; k: number; t: number; seed: number; seen: boolean }
 
-/** Ribbon segments drawn at most (6 vertices each). */
-const MAX_SEG = 2400;
 const POOL = 6;
+const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
+const smooth = (a: number, b: number, t: number): number => {
+  const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return x * x * (3 - 2 * x);
+};
+const rgb = (c: THREE.Color): N => vec3(c.r, c.g, c.b);
 
-/** A ground disc: a ring that races out (shock) or a glowing burnt patch that fades (scorch). */
-function groundMaterial(kind: 'shock' | 'scorch'): { mat: THREE.MeshBasicNodeMaterial; t: { value: number }; col: { value: THREE.Color }; amp: { value: number } } {
-  const t = tsl.uniform(0), col = tsl.uniform(new THREE.Color(0.2, 1, 1)), amp = tsl.uniform(1);
-  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-  const d = tsl.length(tsl.uv().sub(0.5)).mul(2);
-  if (kind === 'shock') {
-    // A bright thin front at radius t with a soft wash inside it, fading as it goes.
-    const front = tsl.smoothstep(tsl.float(0.12), tsl.float(0), tsl.abs(d.sub(t))).pow(2);
-    const wash = tsl.smoothstep(t, t.mul(0.2), d).mul(0.25);
-    mat.colorNode = col.mul(front.add(wash)).mul(tsl.float(1).sub(t).pow(1.5)).mul(amp).mul(tsl.step(d, tsl.float(1)));
-  } else {
-    // A cyan-hot patch cooling to nothing, with a ragged edge (rings of noise from the angle).
-    const a = tsl.atan(tsl.uv().y.sub(0.5), tsl.uv().x.sub(0.5));
-    const rag = tsl.sin(a.mul(9)).mul(0.05).add(tsl.sin(a.mul(23)).mul(0.03)).add(0.75);
-    const patch = tsl.smoothstep(rag, rag.mul(0.3), d);
-    mat.colorNode = col.mul(patch.pow(1.5)).mul(amp);
-  }
-  mat.name = 'bolt-' + kind;
-  UNI.set(mat, { t: t as unknown as { value: number }, col: col as unknown as { value: THREE.Color }, amp: amp as unknown as { value: number } });
-  return { mat, t: t as unknown as { value: number }, col: col as unknown as { value: THREE.Color }, amp: amp as unknown as { value: number } };
+/** Burnt earth with a pale thrown-up lip, and cracks through it that glow. */
+function craterMaterial(tint: THREE.Color, core: THREE.Color): { mat: THREE.Material; u: CraterU } {
+  const u: CraterU = { heat: uniform(1), there: uniform(1), seed: uniform(0), size: uniform(6), t: uniform(0), day: uniform(1) };
+  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const q: N = uv().sub(0.5), p: N = q.mul(u.size).add(u.seed);
+  const n1: N = mx_noise_float(p.mul(0.9)), n2: N = mx_noise_float(p.mul(3.3)), n3: N = mx_noise_float(p.mul(11));
+  const d: N = length(q).mul(2).add(n1.mul(0.2)).add(n2.mul(0.1)).add(n3.mul(0.04));
+  const inner: N = smoothstep(0.62, 0.4, d), lip: N = smoothstep(0.42, 0.56, d).mul(smoothstep(0.82, 0.6, d));
+  const grit: N = n3.mul(0.5).add(n2.mul(0.35)).add(0.75);
+  const soil: N = mix(vec3(0.15, 0.105, 0.065), vec3(0.018, 0.015, 0.016), inner).mul(grit).add(vec3(0.1, 0.075, 0.05).mul(lip).mul(n2.add(0.6))).mul(u.day);
+  // Cracks: the seams between broken plates, drawn crooked, thinner further out.
+  const w: N = mx_worley_noise_vec2(p.mul(1.15).add(vec2(n2, n1).mul(0.35)));
+  const seam: N = w.y.sub(w.x);
+  const reach: N = smoothstep(0.78, 0.15, d);
+  const crack: N = smoothstep(reach.mul(0.11).add(0.004), 0, seam).mul(reach);
+  const halo: N = smoothstep(0.34, 0, seam).mul(reach).mul(reach);
+  // They pulse from the middle out, and cool from the rim in.
+  const beat: N = sin(u.t.mul(4.2).sub(d.mul(7))).mul(0.3).add(0.7);
+  const hot: N = smoothstep(d.mul(0.9).sub(0.15), d.mul(0.9).add(0.3), u.heat).mul(beat);
+  const glow: N = mix(rgb(tint), rgb(core), smoothstep(0.75, 1, u.heat.mul(crack))).mul(crack.mul(2.2).add(halo.mul(0.4))).mul(hot);
+  mat.colorNode = soil.mul(crack.mul(0.85).oneMinus()).add(glow);
+  mat.opacityNode = max(smoothstep(0.92, 0.56, d).mul(0.94), crack.mul(hot)).mul(u.there);
+  mat.fog = true;
+  mat.name = 'bolt-crater';
+  return { mat, u };
+}
+
+/** The front over the ground: a thin torn line of light with thin dust behind it. */
+function ringMaterial(tint: THREE.Color, core: THREE.Color, dust: THREE.Color): { mat: THREE.Material; u: RingU } {
+  const u: RingU = { t: uniform(0), seed: uniform(0), day: uniform(1) };
+  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const q: N = uv().sub(0.5), d: N = length(q).mul(2);
+  const n: N = mx_noise_float(q.mul(16).add(u.seed)), m: N = mx_noise_float(q.mul(44).add(u.seed));
+  const x: N = d.add(n.mul(0.035)).sub(u.t);
+  // (The line is torn: bright in runs, gone between them.)
+  const line: N = smoothstep(0.03, 0, x.abs()).mul(smoothstep(-0.15, 0.4, m.mul(0.6).add(n.mul(0.7))));
+  const trail: N = smoothstep(-0.34, -0.02, x).mul(smoothstep(0.03, -0.02, x)).mul(n.mul(0.8).add(0.6).max(0));
+  const left: N = u.t.oneMinus().max(0);
+  mat.colorNode = mix(rgb(dust).mul(u.day), mix(rgb(tint), rgb(core), left.pow(2).mul(line).mul(0.6)), line.div(line.add(trail).max(0.01)));
+  mat.opacityNode = line.mul(left.pow(1.2)).mul(u.day.mul(0.45).add(0.55)).add(trail.mul(0.62).mul(left.pow(0.7))).mul(smoothstep(1, 0.9, d)).min(1);
+  mat.fog = true;
+  mat.name = 'bolt-ring';
+  return { mat, u };
+}
+
+/** The instant before the burst: a drop of dark that swallows the light, a thin bright rim falling into it. */
+function darkMaterial(tint: THREE.Color): { mat: THREE.Material; u: { t: N } } {
+  const u = { t: uniform(0) };
+  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  const d: N = length(uv().sub(0.5)).mul(2), r: N = mix(float(0.85), float(0.22), u.t);
+  const rim: N = smoothstep(0.1, 0, d.sub(r).abs()), hole: N = smoothstep(r, r.mul(0.55), d);
+  mat.colorNode = rgb(tint).mul(rim.mul(2)).add(vec3(0.002, 0.006, 0.02));
+  mat.opacityNode = max(rim.mul(0.9), hole.mul(0.92)).mul(smoothstep(0, 0.2, u.t));
+  mat.fog = true;
+  mat.name = 'bolt-dark';
+  return { mat, u };
 }
 
 export class BoltFx {
   readonly group = new THREE.Group();
-  private readonly ribbon: THREE.Mesh;
-  private readonly pos: Float32Array;
-  private readonly col: Float32Array;
+  /** For the tools: what is at work. */
+  readonly counts = { flights: 0, hits: 0, points: 0 };
+  private readonly flame: SpiritFire;
+  private readonly debris: Debris;
   private readonly flights = new Map<number, Flight>();
+  private readonly hands = new Map<number, Hand>();
   private readonly hits: Hit[] = [];
-  private readonly pool: { shock: THREE.Mesh; scorch: THREE.Mesh; busy: boolean }[] = [];
+  private readonly pool: Slot[] = [];
   private readonly v = new THREE.Vector3();
   private readonly w = new THREE.Vector3();
+  private time = 0;
   /** Camera thump to apply (m), read and reset by the caller each frame. */
   shake = 0;
   private readonly camPos = new THREE.Vector3();
 
-  constructor(private readonly fire: FireFx, private readonly spawn: (x: THREE.Vector3, v: THREE.Vector3, life: number, size: number, grow: number, col: THREE.Color, drag?: number, up?: number) => void,
+  constructor(_fire: FireFx, private readonly spawn: (x: THREE.Vector3, v: THREE.Vector3, life: number, size: number, grow: number, col: THREE.Color, drag?: number, up?: number) => void,
     private readonly ground: (x: number, y: number, z: number) => number) {
     this.group.name = 'spirit-bolts';
-    const g = new THREE.BufferGeometry();
-    this.pos = new Float32Array(MAX_SEG * 6 * 3);
-    this.col = new Float32Array(MAX_SEG * 6 * 3);
-    const uvs = new Float32Array(MAX_SEG * 6 * 2);
-    for (let s = 0; s < MAX_SEG; s++) uvs.set([0, 0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1], s * 12);
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    g.setDrawRange(0, 0);
-    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    // Soft across the ribbon: brightest down its middle line.
-    const across = tsl.float(1).sub(tsl.abs(tsl.uv().y.mul(2).sub(1)));
-    mat.colorNode = tsl.attribute('color', 'vec3').mul(across.pow(1.6));
-    mat.name = 'bolt-ribbon';
-    this.ribbon = new THREE.Mesh(g, mat);
-    this.ribbon.frustumCulled = false;
-    this.ribbon.renderOrder = 5;
-    this.group.add(this.ribbon);
+    const L = BOLT_LOOK, g = this.n('flameGlow');
+    const core = lookColour(L.coreColour).clone().multiplyScalar(g * 9), tint = lookColour(L.trailColour).clone().multiplyScalar(g), deep = lookColour(L.deepColour).clone().multiplyScalar(g * 0.6);
+    this.flame = new SpiritFire('bolt-flame', { core, tint, deep }, 3000);
+    this.debris = new Debris('bolt', lookColour(L.earthColour), lookColour(L.dustColour), lookColour(L.grassColour), tint.clone().multiplyScalar(0.5), ground);
+    this.group.add(this.debris.group, this.flame.mesh);
     for (let i = 0; i < POOL; i++) {
-      const shock = new THREE.Mesh(discGeometry(), groundMaterial('shock').mat);
-      const scorch = new THREE.Mesh(discGeometry(), groundMaterial('scorch').mat);
-      shock.visible = scorch.visible = false;
-      shock.frustumCulled = scorch.frustumCulled = false;
-      shock.renderOrder = scorch.renderOrder = 4;
-      this.group.add(shock, scorch);
-      this.pool.push({ shock, scorch, busy: false });
+      const c = craterMaterial(tint, core), r = ringMaterial(tint, core, lookColour(L.dustColour)), k = darkMaterial(tint);
+      const slot: Slot = { crater: new THREE.Mesh(discGeometry(), c.mat), ring: new THREE.Mesh(discGeometry(), r.mat), dark: new THREE.Mesh(new THREE.PlaneGeometry(1, 1), k.mat), cu: c.u, ru: r.u, du: k.u, hit: null };
+      slot.crater.renderOrder = 3;
+      slot.ring.renderOrder = 4;
+      slot.dark.renderOrder = 7;
+      for (const m of [slot.crater, slot.ring, slot.dark]) {
+        m.visible = false;
+        m.frustumCulled = false;
+        this.group.add(m);
+      }
+      this.pool.push(slot);
     }
   }
 
@@ -113,204 +164,322 @@ export class BoltFx {
     const dist = along.length();
     const arc = Math.sin(k * Math.PI) * Math.min(this.n('arcMax'), dist * this.n('arc'));
     out.copy(f.from).lerp(f.to, k).addScaledVector(up, arc);
-    // The weave: round the path, wide in the middle of the flight, together at both ends.
+    // The weave: round the path, wide in the middle, then faster and tighter into one point.
     const fwd = along.normalize();
     const side = new THREE.Vector3().crossVectors(fwd, up).normalize();
     const nrm = new THREE.Vector3().crossVectors(side, fwd);
-    const turn = (i / count) * Math.PI * 2 + k * this.n('weaveTurns') * Math.PI * 2;
-    const rad = this.n('weaveRadius') * Math.pow(Math.sin(k * Math.PI), 0.8) * (1 + 0.15 * Math.sin(k * 11 + i * 2));
+    const turn = f.seed + (i / count) * Math.PI * 2 + (k + 0.45 * k ** 6) * this.n('weaveTurns') * Math.PI * 2;
+    const rad = this.n('weaveRadius') * Math.pow(Math.max(0, Math.sin(k * Math.PI)), 0.7) * (1 + 0.22 * Math.sin(k * 9 + i * 2.1 + f.seed));
     return out.addScaledVector(side, Math.cos(turn) * rad).addScaledVector(nrm, Math.sin(turn) * rad);
   }
 
-  update(dt: number, camera: THREE.Camera, now: BoltNow[], fireSrc: FireSource[]): void {
+  /** Other spells' fronts through the grass this frame. */
+  others: readonly Blast[] = [];
+
+  update(dt: number, camera: THREE.Camera, now: BoltNow[], fireSrc: FireSource[], casts: readonly BoltCast[] = []): void {
+    this.time += dt;
     this.camPos.copy(camera.position);
     const L = BOLT_LOOK;
-    const core = lookColour(L.coreColour), tint = lookColour(L.trailColour), deep = lookColour(L.deepColour);
+    const core = lookColour(L.coreColour), tint = lookColour(L.trailColour);
+    this.flame.begin(camera, this.time);
+    this.updateHands(dt, casts, fireSrc, tint);
     const count = Math.max(1, Math.round(this.n('strands')));
     const seen = new Set<number>();
     for (const b of now) {
       seen.add(b.id);
       let f = this.flights.get(b.id);
       if (!f) {
-        f = { from: b.from.clone(), to: b.to.clone(), r: b.r, strands: [], k: 0, landed: false, after: 0, carry: 0 };
-        for (let i = 0; i < count; i++) f.strands.push({ pts: [], age: [] });
+        f = { from: b.from.clone(), to: b.to.clone(), r: b.r, strands: Array.from({ length: count }, () => []), k: 0, landed: false, carry: 0, seed: Math.random() * 6.28, arcs: [], arcT: 0 };
         this.flights.set(b.id, f);
       }
       f.to.copy(b.to);
-      // Fill in the path since last frame (a fast bolt would draw a broken line otherwise).
-      const k0 = f.k, k1 = Math.max(k0, b.k);
-      const steps = Math.max(1, Math.ceil((k1 - k0) * 40));
-      for (let s = 1; s <= steps; s++) {
-        const k = k0 + ((k1 - k0) * s) / steps;
-        for (let i = 0; i < count; i++) {
-          const st = f.strands[i];
-          st.pts.push(this.strandAt(f, i, count, k, new THREE.Vector3()));
-          st.age.push((dt * (steps - s)) / steps);
-        }
-      }
-      f.k = k1;
-      // Heads: a white-hot point in a cyan halo; sparks shed behind.
-      for (let i = 0; i < count; i++) {
-        const head = f.strands[i].pts[f.strands[i].pts.length - 1];
-        if (!head) continue;
-        this.spawn(head, new THREE.Vector3(), Math.max(0.03, dt * 1.5), this.n('headSize'), 0, core.clone().multiplyScalar(this.n('headGlow')), 0);
-        this.spawn(head, new THREE.Vector3(), Math.max(0.03, dt * 1.5), this.n('haloSize'), 0, tint.clone().multiplyScalar(this.n('haloGlow')), 0);
-      }
+      this.fly(f, count, Math.max(f.k, b.k), dt);
+      // Fine sparks shed behind the heads.
       f.carry += dt * this.n('sparkRate') * count;
       for (; f.carry >= 1; f.carry--) {
-        const st = f.strands[Math.floor(Math.random() * count)];
-        const head = st.pts[st.pts.length - 1];
-        if (!head) continue;
-        const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(3);
-        this.spawn(head, v, 0.25 + Math.random() * 0.35, 0.035, -0.04, (Math.random() < 0.5 ? core : tint).clone().multiplyScalar(2.2), 2, -4);
+        const st = f.strands[Math.floor(Math.random() * count)], head = st[st.length - 1];
+        if (head) this.spawn(head.x, new THREE.Vector3(rnd(2), rnd(2), rnd(2)).addScaledVector(head.v, 0.6), 0.3 + Math.random() * 0.4, 0.05, -0.05, tint.clone().multiplyScalar(2.4), 2, -4);
       }
-      const mid = this.strandAt(f, 0, 1, f.k, new THREE.Vector3());
-      const li = this.n('light');
+      // Arcs jump from one to another, a new shape every few hundredths of a second.
+      f.arcT -= dt;
+      if (f.arcT <= 0 && count > 1 && f.k > 0.08) {
+        f.arcT = 0.035;
+        const i = Math.floor(Math.random() * count), a = f.strands[i], c = f.strands[(i + 1) % count];
+        const ja = Math.max(0, a.length - 1 - Math.floor(Math.random() * 8)), jc = Math.max(0, c.length - 1 - Math.floor(Math.random() * 8));
+        if (a[ja] && c[jc]) f.arcs.push({ pts: jag(a[ja].x, c[jc].x, 7, 0.16), age: 0, life: 0.07 });
+      }
+      const mid = this.strandAt(f, 0, 1, f.k, new THREE.Vector3()), li = this.n('light');
       fireSrc.push({ x: mid.x, y: mid.y, z: mid.z, r: tint.r * li, g: tint.g * li, b: tint.b * li, range: this.n('lightRange'), flicker: 0.15, seed: b.id });
     }
     // Landed: every bolt the rules no longer carry hits where it was going (all strands meet there at once).
     for (const [id, f] of this.flights) {
       if (seen.has(id) || f.landed) continue;
+      this.fly(f, count, 1, dt);
       f.landed = true;
-      for (let i = 0; i < count; i++) f.strands[i].pts.push(f.to.clone()), f.strands[i].age.push(0);
-      this.impact(f.to, f.r);
+      this.land(f.to, f.r);
     }
-    // Trails age and fall away; a landed bolt goes once its trail is gone.
-    const life = this.n('trailLife');
+    this.drawFlights(dt);
+    this.updateHits(dt, camera, fireSrc, core, tint);
+    this.flame.end();
+    this.debris.update(dt, camera);
+    this.counts.flights = this.flights.size;
+    this.counts.hits = this.hits.length;
+    this.counts.points = this.flame.n;
+  }
+
+  /** Lays the way since last frame (a fast bolt would draw a broken line otherwise). */
+  private fly(f: Flight, count: number, k1: number, dt: number): void {
+    const k0 = f.k, dist = f.from.distanceTo(f.to), steps = Math.min(40, Math.max(1, Math.ceil((k1 - k0) * dist * 2.2)));
+    if (k1 <= k0) return;
+    for (let s = 1; s <= steps; s++)
+      for (let i = 0; i < count; i++) {
+        const st = f.strands[i], x = this.strandAt(f, i, count, k0 + ((k1 - k0) * s) / steps, new THREE.Vector3());
+        const last = st[st.length - 1];
+        const run = last ? last.run + last.x.distanceTo(x) : 0, a = f.seed * 3 + i * 2.1;
+        // What is left behind drifts: up a little, and in slow curls along it, so the tail winds and frays (never kinks).
+        const v = new THREE.Vector3(Math.sin(run * 0.9 + a), Math.sin(run * 1.3 + a * 1.7), Math.sin(run * 1.1 + a * 2.3)).multiplyScalar(0.9).addScaledVector(this.v.copy(x).normalize(), 0.7);
+        st.push({ x, v, age: (dt * (steps - s)) / steps, run });
+      }
+    f.k = k1;
+  }
+
+  private drawFlights(dt: number): void {
+    const life = this.n('trailLife'), wide = this.n('ribbonWidth'), F = this.flame;
     for (const [id, f] of this.flights) {
       let any = false;
-      for (const st of f.strands) {
-        for (let j = 0; j < st.age.length; j++) st.age[j] += dt;
+      f.strands.forEach((st, si) => {
+        for (const b of st) {
+          b.age += dt;
+          b.x.addScaledVector(b.v, dt);
+        }
         let cut = 0;
-        while (cut < st.age.length && st.age[cut] > life) cut++;
-        if (cut) { st.pts.splice(0, cut); st.age.splice(0, cut); }
-        if (st.pts.length > 1) any = true;
+        while (cut < st.length && st[cut].age > life) cut++;
+        if (cut) st.splice(0, cut);
+        const n = Math.min(MOST, st.length);
+        if (n < 2) return;
+        any = true;
+        const headRun = st[st.length - 1].run;
+        for (let j = 0; j < n; j++) {
+          const b = st[st.length - 1 - j], u = Math.min(1, b.age / life), back = headRun - b.run;
+          F.pts[j].copy(b.x);
+          F.down[j] = u;
+          F.run[j] = b.run;
+          // A sharp head, the fullest just behind it, spreading and thinning down the tail.
+          F.wid[j] = f.landed ? wide * (0.8 + 0.5 * u) : wide * Math.min(1, 0.12 + Math.sqrt(back / 1.1)) * (0.85 + 0.55 * u);
+        }
+        F.ribbon(n, si * 0.37 + (f.seed % 1), 1);
+        // The hot thread through it, near the head.
+        const m = Math.min(n, 12);
+        for (let j = 0; j < m; j++) {
+          F.wid[j] = wide * 0.3 * (1 - j / m) * Math.min(1, 0.3 + j / 2);
+          F.down[j] = 0;
+        }
+        if (!f.landed) F.ribbon(m, si * 0.37, 1.5);
+      });
+      for (let i = f.arcs.length - 1; i >= 0; i--) {
+        const a = f.arcs[i];
+        a.age += dt;
+        if (a.age >= a.life) f.arcs.splice(i, 1);
+        else this.thread(a.pts, 0.035, 1.2 * (1 - a.age / a.life));
       }
       if (f.landed && !any) this.flights.delete(id);
     }
-    this.drawRibbons(camera, life, core, tint, deep);
-    this.updateHits(dt, fireSrc, core, tint);
   }
 
-  /** The ribbons: per strand a wide cyan glow and a thin white-hot core, both fading toward the tail. */
-  private drawRibbons(camera: THREE.Camera, life: number, core: THREE.Color, tint: THREE.Color, deep: THREE.Color): void {
-    const cam = camera.position;
-    let seg = 0;
-    const P = this.pos, C = this.col;
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3(), s0 = new THREE.Vector3(), s1 = new THREE.Vector3(), view = new THREE.Vector3();
-    const glowW = this.n('ribbonWidth'), coreW = this.n('coreWidth'), glow = this.n('trailGlow');
-    const sideAt = (i: number, pts: THREE.Vector3[], w: number, out: THREE.Vector3): THREE.Vector3 => {
-      const p = pts[i], q = pts[Math.min(pts.length - 1, i + 1)], o = pts[Math.max(0, i - 1)];
-      t.copy(q).sub(o);
-      view.copy(cam).sub(p);
-      return out.crossVectors(t, view).normalize().multiplyScalar(w);
-    };
-    const put = (pts: THREE.Vector3[], age: number[], w: number, c0: THREE.Color, c1: THREE.Color, gain: number): void => {
-      for (let j = 0; j + 1 < pts.length && seg < MAX_SEG; j++) {
-        const fa = Math.max(0, 1 - age[j] / life), fb = Math.max(0, 1 - age[j + 1] / life);
-        if (fa <= 0 && fb <= 0) continue;
-        sideAt(j, pts, w * (0.25 + 0.75 * fa), s0);
-        sideAt(j + 1, pts, w * (0.25 + 0.75 * fb), s1);
-        a.copy(pts[j]); b.copy(pts[j + 1]);
-        const o = seg * 18;
-        // (a - s0, 0) (a + s0, 1) (b - s1, 0) | (b - s1, 0) (a + s0, 1) (b + s1, 1): uv.y across, uv.x along.
-        const vs = [a.x - s0.x, a.y - s0.y, a.z - s0.z, a.x + s0.x, a.y + s0.y, a.z + s0.z, b.x - s1.x, b.y - s1.y, b.z - s1.z,
-          b.x - s1.x, b.y - s1.y, b.z - s1.z, a.x + s0.x, a.y + s0.y, a.z + s0.z, b.x + s1.x, b.y + s1.y, b.z + s1.z];
-        P.set(vs, o);
-        const ca = fa * fa * gain, cb = fb * fb * gain;
-        // Colour: c0 at the head, c1 toward the tail.
-        const ra = c0.r * fa + c1.r * (1 - fa), ga = c0.g * fa + c1.g * (1 - fa), ba = c0.b * fa + c1.b * (1 - fa);
-        const rb = c0.r * fb + c1.r * (1 - fb), gb = c0.g * fb + c1.g * (1 - fb), bb = c0.b * fb + c1.b * (1 - fb);
-        C.set([ra * ca, ga * ca, ba * ca, ra * ca, ga * ca, ba * ca, rb * cb, gb * cb, bb * cb, rb * cb, gb * cb, bb * cb, ra * ca, ga * ca, ba * ca, rb * cb, gb * cb, bb * cb], o);
-        seg++;
-      }
-    };
-    for (const f of this.flights.values())
-      for (const st of f.strands) {
-        if (st.pts.length < 2) continue;
-        put(st.pts, st.age, glowW, tint, deep, glow);
-        put(st.pts, st.age, coreW, core, tint, glow * 2.2);
-      }
-    const g = this.ribbon.geometry;
-    g.setDrawRange(0, seg * 6);
-    (g.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    (g.attributes.color as THREE.BufferAttribute).needsUpdate = true;
-    this.ribbon.visible = seg > 0;
+  /** A thin bright line through some points. */
+  private thread(pts: readonly THREE.Vector3[], w: number, bright: number, down = 0): void {
+    const F = this.flame, n = Math.min(MOST, pts.length);
+    for (let j = 0; j < n; j++) {
+      F.pts[j].copy(pts[j]);
+      F.down[j] = down;
+      F.run[j] = j * 0.1;
+      F.wid[j] = w * (0.35 + 0.65 * Math.sin((Math.PI * (j + 0.5)) / n));
+    }
+    F.ribbon(n, 0.5, bright);
   }
 
-  /** The landing: flash, shockwave, sparks, embers, dust, scorch, light and thump. */
-  private impact(at: THREE.Vector3, r: number): void {
-    const L = BOLT_LOOK;
-    const core = lookColour(L.coreColour), tint = lookColour(L.trailColour);
-    const up = at.clone().normalize();
-    const lift = at.clone().addScaledVector(up, 0.3);
-    // Flash: a white-hot ball and a wider cyan bloom.
-    this.spawn(lift, new THREE.Vector3(), 0.14, this.n('flashSize') * 0.4, this.n('flashSize') * 3, core.clone().multiplyScalar(this.n('flashGlow')), 0);
-    this.spawn(lift, new THREE.Vector3(), 0.3, this.n('flashSize'), this.n('flashSize') * 2, tint.clone().multiplyScalar(this.n('flashGlow') * 0.35), 0);
-    // A column of light kicked up, and spirit sparks bursting out and falling.
-    for (let i = 0; i < 24; i++) this.spawn(lift, up.clone().multiplyScalar(6 + Math.random() * 10).add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.5)), 0.35 + Math.random() * 0.3, 0.12, -0.15, core.clone().multiplyScalar(2), 3, -6);
+  /** Her hand: threads of light wind in to the palm, then a ring opens from it as the flames leave. */
+  private updateHands(dt: number, casts: readonly BoltCast[], fireSrc: FireSource[], tint: THREE.Color): void {
+    for (const h of this.hands.values()) h.seen = false;
+    for (const c of casts) {
+      let h = this.hands.get(c.id);
+      if (!h || h.t > 0) this.hands.set(c.id, (h = { palm: c.palm.clone(), to: c.to.clone(), k: 0, t: 0, seed: Math.random() * 6.28, seen: true }));
+      h.palm.copy(c.palm);
+      h.k = c.k;
+      h.seen = true;
+    }
+    const F = this.flame, side = new THREE.Vector3(), over = new THREE.Vector3(), way = new THREE.Vector3(), p = new THREE.Vector3();
+    for (const [id, h] of this.hands) {
+      if (!h.seen) h.t += dt;
+      const T = 0.32;
+      if (h.t > T) { this.hands.delete(id); continue; }
+      way.copy(h.to).sub(h.palm).normalize();
+      side.crossVectors(way, p.copy(h.palm).normalize()).normalize();
+      over.crossVectors(side, way);
+      if (h.t === 0) {
+        const n = 14, far = this.n('gatherRadius');
+        for (let s = 0; s < 5; s++) {
+          for (let j = 0; j < n; j++) {
+            // From the palm (j 0) out along a spiral that winds tighter as the cast goes on.
+            const q = j / (n - 1), a = h.seed + s * 1.257 + q * 3.4 + h.k * 5.5, r = far * q * (1.15 - 0.75 * h.k);
+            F.pts[j].copy(h.palm).addScaledVector(side, Math.cos(a) * r).addScaledVector(over, Math.sin(a) * r).addScaledVector(way, -q * 0.35 * (1 - h.k));
+            F.down[j] = q * 0.8;
+            F.run[j] = q * far + h.k * 2;
+            F.wid[j] = 0.09 * (1 - q * 0.6);
+          }
+          F.ribbon(n, s * 0.21, 0.5 + 0.8 * h.k);
+        }
+      } else {
+        const k = h.t / T, n = 26, r = 0.12 + this.n('gatherRadius') * 1.25 * Math.sqrt(k);
+        for (let j = 0; j < n; j++) {
+          const a = (j / (n - 1)) * Math.PI * 2;
+          F.pts[j].copy(h.palm).addScaledVector(way, 0.25 + k * 0.9).addScaledVector(side, Math.cos(a) * r).addScaledVector(over, Math.sin(a) * r);
+          F.down[j] = 0.15 + 0.5 * k;
+          F.run[j] = j * 0.2;
+          F.wid[j] = 0.15 * (1 - 0.4 * k);
+        }
+        F.ribbon(n, 0.1, 1.2, k * 0.85);
+      }
+      const li = this.n('light') * 0.5 * (h.t === 0 ? 0.3 + 0.7 * h.k : (1 - h.t / T) ** 2);
+      fireSrc.push({ x: h.palm.x, y: h.palm.y, z: h.palm.z, r: tint.r * li, g: tint.g * li, b: tint.b * li, range: 6, flicker: 0, seed: 7000 + id });
+    }
+  }
+
+  /** The landing: a slot for its marks (the oldest gives way), and the spikes it will throw. */
+  private land(at: THREE.Vector3, r: number): void {
+    let slot = this.pool.find((p) => !p.hit);
+    if (!slot) {
+      const old = this.hits.reduce((a, b) => (a.t > b.t ? a : b));
+      slot = old.slot;
+      this.drop(old);
+    }
+    const up = at.clone().normalize(), e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize(), e2 = up.clone().cross(e1);
+    const spikes: Spike[] = [], n = Math.round(this.n('spikes')), long = this.n('spikeLength');
+    for (let i = 0; i < n; i++) {
+      // One tall one straight up, the rest leaning out all round, long and short by turns.
+      const a = (i / Math.max(1, n - 1)) * 6.283 + rnd(0.25), lean = i === 0 ? 0.06 : 0.45 + Math.random() * 0.75;
+      const o = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
+      const dir = up.clone().multiplyScalar(Math.cos(lean)).addScaledVector(o, Math.sin(lean)).normalize();
+      spikes.push({
+        dir, side: new THREE.Vector3().crossVectors(dir, up).normalize(), from: at.clone().addScaledVector(up, -0.25).addScaledVector(o, i === 0 ? 0 : 0.25 + Math.random() * 0.3),
+        len: long * (i === 0 ? 1.35 : i % 2 ? 0.65 + Math.random() * 0.3 : 0.35 + Math.random() * 0.25), w: i === 0 ? 0.55 : 0.28 + Math.random() * 0.2,
+        wait: i === 0 ? 0 : Math.random() * 0.05, life: 0.34 + Math.random() * 0.2, seed: Math.random(),
+      });
+    }
+    const crater = this.n('craterSize');
+    layDisc([slot.crater], at, crater, 0.07, this.ground);
+    layDisc([slot.ring], at, r * this.n('shockRadius') * 2, 0.16, this.ground);
+    slot.crater.visible = slot.ring.visible = false;
+    slot.dark.position.copy(at).addScaledVector(up, 0.5);
+    slot.dark.scale.setScalar(1.9);
+    const s = Math.random() * 80;
+    slot.cu.seed.value = slot.ru.seed.value = s;
+    slot.cu.size.value = crater;
+    const hit: Hit = { at: at.clone(), up, r, t: 0, burst: false, spikes, slot, wisp: 0, blast: { at: at.clone(), crater: crater * 0.4, burn: 0, front: 0, push: 0, bend: 0 } };
+    slot.hit = hit;
+    this.hits.push(hit);
+  }
+
+  private drop(h: Hit): void {
+    h.slot.hit = null;
+    h.slot.crater.visible = h.slot.ring.visible = h.slot.dark.visible = false;
+    this.hits.splice(this.hits.indexOf(h), 1);
+  }
+
+  /** The burst itself, once the dark beat is over. */
+  private burst(h: Hit, core: THREE.Color, tint: THREE.Color): void {
+    const { at, up, r } = h, lift = at.clone().addScaledVector(up, 0.4);
+    const still = new THREE.Vector3();
+    // A small hard flash: people being thrown must still be seen.
+    this.spawn(lift, still, 0.11, this.n('flashSize') * 0.5, this.n('flashSize') * 4, core.clone().multiplyScalar(this.n('flashGlow')), 0);
+    this.spawn(lift, still, 0.2, this.n('flashSize'), this.n('flashSize'), tint.clone().multiplyScalar(this.n('flashGlow') * 0.25), 0);
     const sp = this.n('burstSpeed');
     for (let i = 0; i < this.n('burst'); i++) {
-      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(sp * (0.4 + Math.random() * 0.9)).addScaledVector(up, sp * (0.3 + Math.random() * 0.6));
-      this.spawn(lift, v, 0.6 + Math.random() * 0.7, 0.04 + Math.random() * 0.08, -0.04, (Math.random() < 0.35 ? core : tint).clone().multiplyScalar(2.5), 1.2, -9);
+      const v = new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(sp * (0.3 + Math.random() * 0.8)).addScaledVector(up, sp * (0.3 + Math.random() * 0.7));
+      this.spawn(lift, v, 0.5 + Math.random() * 0.8, 0.05 + Math.random() * 0.05, -0.04, (Math.random() < 0.3 ? core : tint).clone().multiplyScalar(2.6), 1.2, -11);
     }
-    // Glowing embers skidding out low over the ground.
-    const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize(), e2 = up.clone().cross(e1);
-    for (let i = 0; i < this.n('embers'); i++) {
-      const a = Math.random() * Math.PI * 2;
-      const v = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a)).multiplyScalar(r * (1.5 + Math.random() * 2.5)).addScaledVector(up, 1 + Math.random() * 2);
-      this.spawn(lift, v, 0.8 + Math.random() * 0.8, 0.05, -0.03, tint.clone().multiplyScalar(1.8), 2.2, -5);
-    }
-    // Dust and earth thrown up round the crater.
-    const dust = this.n('dust');
-    if (dust > 0) {
-      this.fire.puffs(at, Math.round(dust), r * 0.35, this.n('dustSize'), 2.6, DUST0, DUST1, 0.8, 1.6);
-      this.fire.puffs(at, Math.round(dust * 0.6), r * 0.8, this.n('dustSize') * 0.7, 1.8, DUST0, DUST1, 0.3, 0.5);
-    }
-    // Shockwave and scorch: two ground discs from the pool.
-    const slot = this.pool.find((p) => !p.busy) ?? this.pool[0];
-    slot.busy = true;
-    layDisc([slot.shock], at, r * this.n('shockRadius') * 2, 0.1, this.ground);
-    layDisc([slot.scorch], at, r * 2.2, 0.12, this.ground);
-    this.hits.push({ at: at.clone(), up, r, t: 0, shock: slot.shock, scorch: slot.scorch });
+    this.debris.burst(at, r, Math.round(this.n('clods')), Math.round(this.n('tufts')), this.n('throwSpeed'), this.n('craterTime'), Math.round(this.n('dust')), this.n('dustSize'));
     // The thump: full within 15 m of the camera, gone by 60 m.
     const d = this.camPos.distanceTo(at);
     this.shake = Math.max(this.shake, this.n('shake') * Math.max(0, Math.min(1, (60 - d) / 45)) * shakeGate.felt(at));
   }
 
-  private updateHits(dt: number, fireSrc: FireSource[], core: THREE.Color, tint: THREE.Color): void {
-    const shockT = this.n('shockTime'), scorchT = this.n('scorchTime'), lightT = this.n('impactTime');
+  private updateHits(dt: number, camera: THREE.Camera, fireSrc: FireSource[], core: THREE.Color, tint: THREE.Color): void {
+    const beat = this.n('darkTime'), shockT = this.n('shockTime'), stay = this.n('craterTime'), cool = this.n('coolTime'), lightT = this.n('impactTime');
+    // (What has no light of its own goes dark with the land: the grade's night, as the camera sees it.)
+    const day = daylight(), F = this.flame, blasts: Blast[] = [];
+    this.debris.day = day;
     for (let i = this.hits.length - 1; i >= 0; i--) {
-      const h = this.hits[i];
+      const h = this.hits[i], S = h.slot;
       h.t += dt;
-      const ks = Math.min(1, h.t / shockT);
-      const sm = h.shock.material as THREE.MeshBasicNodeMaterial, cm = h.scorch.material as THREE.MeshBasicNodeMaterial;
-      const su = uniformsOf(sm), cu = uniformsOf(cm);
-      h.shock.visible = ks < 1;
-      su.t.value = 1 - Math.pow(1 - ks, 2.2);
-      su.amp.value = this.n('shockGlow');
-      su.col.value.copy(tint);
-      const kc = Math.min(1, h.t / scorchT);
-      cu.t.value = kc;
-      cu.amp.value = this.n('scorchGlow') * Math.pow(1 - kc, 2) * Math.min(1, h.t / 0.05);
-      cu.col.value.copy(tint).lerp(core, Math.max(0, 1 - h.t / 0.3));
-      const s = Math.max(0, 1 - h.t / lightT) ** 2 * this.n('impactLight');
-      if (s > 0) fireSrc.push({ x: h.at.x + h.up.x * 1.5, y: h.at.y + h.up.y * 1.5, z: h.at.z + h.up.z * 1.5, r: tint.r * s, g: tint.g * s, b: tint.b * s, range: h.r * 4 + 8, flicker: 0, seed: 9000 + i });
-      if (kc >= 1 && ks >= 1 && h.t > lightT) {
-        h.shock.visible = h.scorch.visible = false;
-        const slot = this.pool.find((p) => p.shock === h.shock);
-        if (slot) slot.busy = false;
-        this.hits.splice(i, 1);
+      const t = h.t - beat;
+      S.dark.visible = t < 0;
+      if (t < 0) {
+        S.du.t.value = h.t / beat;
+        S.dark.quaternion.copy(camera.quaternion);
+        continue;
       }
+      if (!h.burst) {
+        h.burst = true;
+        this.burst(h, core, tint);
+      }
+      // The front, fast at first.
+      const ks = Math.min(1, t / shockT), out = 1 - (1 - ks) ** 2.2, front = out * h.r * this.n('shockRadius');
+      S.ring.visible = ks < 1;
+      S.ru.t.value = out;
+      // The crater: there at once, its cracks cooling, then gone into the ground.
+      const gone = smooth(stay - 2.5, stay, t);
+      S.crater.visible = t < stay;
+      S.cu.t.value = this.time;
+      S.cu.day.value = S.ru.day.value = day;
+      S.cu.heat.value = Math.max(0, 1 - t / cool) ** 0.8;
+      S.cu.there.value = 1 - gone;
+      const b = h.blast;
+      b.front = front;
+      b.push = ks < 1 ? (1 - ks) ** 0.6 : 0;
+      b.burn = 1 - gone;
+      b.bend = ks < 1 ? this.n('airBend') * (1 - ks) : 0;
+      blasts.unshift(b);
+      // Spikes of spirit fire: they stab out, hang, and burn away from the tip.
+      for (const s of h.spikes) {
+        const k = (t - s.wait) / s.life;
+        if (k <= 0 || k >= 1) continue;
+        const len = s.len * (1 - (1 - Math.min(1, k * 2.6)) ** 3), n = 9;
+        for (let j = 0; j < n; j++) {
+          const q = j / (n - 1), kink = Math.sin(q * 7 + s.seed * 20) * 0.13 * s.len * q * (1 - q);
+          F.pts[j].copy(s.from).addScaledVector(s.dir, q * len).addScaledVector(s.side, kink);
+          F.down[j] = q * 0.75;
+          F.run[j] = q * len + s.seed * 9;
+          F.wid[j] = s.w * (1 - q) ** 0.75 * (1 + 0.5 * k) + 0.02;
+        }
+        F.ribbon(n, s.seed, 1.25, smooth(0.35, 1, k) * 0.95);
+      }
+      // Wisps lift off it while it is hot.
+      if (t > 0.5 && t < cool) {
+        h.wisp += dt * this.n('wisps') * (1 - t / cool);
+        for (; h.wisp >= 1; h.wisp--) {
+          const p = h.at.clone().add(new THREE.Vector3(rnd(1), rnd(1), rnd(1)).multiplyScalar(this.n('craterSize') * 0.24)).addScaledVector(h.up, 0.2);
+          this.spawn(p, new THREE.Vector3(rnd(0.25), rnd(0.25), rnd(0.25)).addScaledVector(h.up, 0.5 + Math.random() * 0.6), 1.3 + Math.random() * 1.2, 0.06 + Math.random() * 0.06, -0.02, tint.clone().multiplyScalar(1.5), 0.5, 0.25);
+        }
+      }
+      const s = Math.max(0, 1 - t / lightT) ** 2 * this.n('impactLight') + 2.2 * S.cu.heat.value;
+      if (s > 0.05) fireSrc.push({ x: h.at.x + h.up.x * 1.3, y: h.at.y + h.up.y * 1.3, z: h.at.z + h.up.z * 1.3, r: tint.r * s, g: tint.g * s, b: tint.b * s, range: t < lightT ? h.r * 4 + 6 : 5, flicker: 0, seed: 9000 + i });
+      if (t >= stay && ks >= 1 && t > lightT) this.drop(h);
     }
+    setBlasts([...this.others, ...blasts], camera);
   }
 }
 
-const DUST0 = new THREE.Color(0.2, 0.15, 0.1);
-const DUST1 = new THREE.Color(0.34, 0.29, 0.23);
+/** How light the land is, 0.24 (night) .. 1, from the grade the picture has now. */
+export function daylight(moonlit = gradeU.moonlit.value as number): number {
+  return 1 - 0.76 * smooth(0, 0.3, moonlit);
+}
 
-/** The uniforms each ground disc material was built with (kept on the material). */
-const UNI = new WeakMap<THREE.Material, { t: { value: number }; col: { value: THREE.Color }; amp: { value: number } }>();
-function uniformsOf(m: THREE.Material): { t: { value: number }; col: { value: THREE.Color }; amp: { value: number } } {
-  return UNI.get(m)!;
+/** A crooked line of n points from a to b, off it by up to `off` of its length. */
+function jag(a: THREE.Vector3, b: THREE.Vector3, n: number, off: number): THREE.Vector3[] {
+  const l = a.distanceTo(b) * off;
+  return Array.from({ length: n }, (_, i) => {
+    const p = a.clone().lerp(b, i / (n - 1));
+    return i && i < n - 1 ? p.add(new THREE.Vector3(rnd(l), rnd(l), rnd(l))) : p;
+  });
 }

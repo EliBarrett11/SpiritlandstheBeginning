@@ -820,6 +820,23 @@ export class BuildingView {
     b.n++;
   }
 
+  /** The top of the roof over a building's middle (never its chimney), while it stands; null if none does there. */
+  roofTop(at: THREE.Vector3, out = new THREE.Vector3()): THREE.Vector3 | null {
+    for (const s of this.shown.values()) {
+      if (s.ruinS >= 0 || s.origin.distanceTo(at) > 3) continue;
+      for (const dr of buildingDraws(s)) {
+        if (dr.p < 1 || dr.down) continue;
+        const hm = this.models[dr.model][0];
+        let p: readonly number[] | undefined;
+        for (const q of [...hm.smoke, ...hm.flames.map((x) => x.p)]) if (Math.hypot(q[0], q[2]) < 1.3 && (!p || q[1] > p[1])) p = q;
+        if (!p) continue;
+        const px = p[0] * s.scale[0], pz = p[2] * s.scale[1];
+        return out.copy(s.origin).addScaledVector(s.x, px).addScaledVector(s.up, stretchY(p[1], s.scale[2]) - (px * px + pz * pz) / (2 * R)).addScaledVector(s.z, pz);
+      }
+    }
+    return null;
+  }
+
   /**
    * Step 8: the buildings' lights for the shared fire light list: each Campfire (warm, ~14 m, flickering), the doors
    * of Huts with someone home (dim; only at dusk and night) and the Spirit Circle's totem (faint turquoise, pulsing).

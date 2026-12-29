@@ -15,6 +15,7 @@ import * as THREE from 'three/webgpu';
 import { aimLight, buildScene } from './render/scene';
 import { Atmosphere, mistU } from './render/atmosphereGpu';
 import { Sea, bakeHeightCube, lakeField, rebakeHeightCube } from './render/sea';
+import { spellSight } from './render/spellSight';
 import { SpellView } from './render/spellView';
 import { SpellGhost } from './render/spellGhost';
 import { SeeThrough } from './render/seeThrough';
@@ -34,6 +35,7 @@ import { ASH_DUST, DUST, setFronts, uDust, uGreySky, uHere, uHighCloud, uMood, u
 import { StormView } from './render/stormFx';
 import { coverAt, fallAt, frontAt, skyState, stormAt as thunderAt, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU } from './render/clouds';
+import { ghosts, gradeSun } from './render/mistLight';
 import { RainView } from './render/rainFx';
 import { LeafView, PeakCloudView, PuffView, SandView, SnowView, SparkView } from './render/airFx';
 import { shareOf, weightsAt, type Share } from './render/weatherKinds';
@@ -59,7 +61,7 @@ import { Hearing } from './render/hearing';
 import { type EffectName, ORDER_SOUNDS, orderSound, type OrderSound, reach } from './ui/effects';
 import { Answers, orderSaid, type Said, type Speaker } from './ui/voices';
 import { CampfireFx, type CampfireSpot } from './render/campfireFx';
-import { hideInFog } from './render/fogTint';
+import { hideInFog, offDepth } from './render/fogTint';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
@@ -101,6 +103,7 @@ import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
+import { swellAt } from './render/swell';
 import { CUTOUT_LAYER, TreeView, uWind, WIND } from './render/trees';
 import { FellView } from './render/felling';
 import { OrderMarkers } from './render/orderMarkers';
@@ -222,6 +225,7 @@ async function boot(): Promise<void> {
   // picking it).
   setHalfTextures(!!gfx.simple);
   const { renderer, gpuInfo } = await createRenderer(app, { antialias: gfx.antialias, pixelRatio: pixelRatioFor(gfx.renderScale, window.devicePixelRatio) });
+  ghosts.smooth = gfx.antialias;
   console.info('[gpu]', gpuInfo);
   showGpuBadge(gpuInfo);
   showVersion();
@@ -291,7 +295,7 @@ async function boot(): Promise<void> {
   // Step 86: people and animals stand on the Frostmoor's frozen water (at its level) wherever it is still frozen.
   const iceSt = { face: 0, s: 0, t: 0 };
   const iceRules = world.terrain.ice;
-  const standGround = iceRules
+  const firmGround = iceRules
     ? (x: number, y: number, z: number): number => {
         const g = heightField.groundDir(x, y, z);
         const q = dirToFace(x, y, z, iceSt);
@@ -300,6 +304,8 @@ async function boot(): Promise<void> {
         return l > 0 && iceRules.frozen(q.face, k) ? Math.max(g, l / 100) : g;
       }
     : (x: number, y: number, z: number): number => heightField.groundDir(x, y, z);
+  // (Level Ground's swells carry people up and down.)
+  const standGround = (x: number, y: number, z: number): number => { const g = firmGround(x, y, z); return g + swellAt(x, y, z, R + g); };
   // Steps 65-66: the inland water's level for the ground shader (lake and river beds drawn like the sea bed).
   const inlandMap = new InlandWaterMap(shown.terrain.lakes, shown.terrain.heights, world.terrain.rivers);
   setInlandWater(inlandMap);
@@ -1063,6 +1069,7 @@ async function boot(): Promise<void> {
   const found = (o: { readonly point: number } | null | undefined): boolean => !!o && (!fogMap || world.vision.knows(playerTribe, o.point));
   /** Step 219: what is lit, burns or moves shows only where the tribe sees now. */
   const inSight = (o: { x: number; y: number; z: number }): boolean => !fogMap || fogMap.at(o.x, o.y, o.z) > 0.9;
+  spellSight.sees = inSight;
   const inFront = (x: number, y: number, t: number): boolean => {
     if (build.buildingAt(x, y) && build.hitT < t) return false;
     const g = cam.screenToGround(x, y);
@@ -1665,6 +1672,8 @@ async function boot(): Promise<void> {
     lava: lastSeen?.lava,
     viewer: () => PLAYER_VILLAGE,
     seen: (u) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, u.point),
+    weapons: (each) => people.hotWeapons(each),
+    figure: (id) => callers.figureOf(id) ?? kin.figureOf(id),
     ground: (x, y, z) => heightField.groundDir(x, y, z),
     redoRegion: (face, i0, j0, i1, j1) => {
       const d = [0, 0, 0];
@@ -1694,8 +1703,10 @@ async function boot(): Promise<void> {
     fire: kin.fire,
     textures,
     callers,
+    tribes: dressed,
     camera: cam.camera,
   });
+  spellView.spear.roofTop = (at) => huts.roofTop(at);
   scene.add(spellView.bolts.group);
   budget.register('Spells', 0.6);
   budget.register('Spirit console', 0.15);
@@ -3542,13 +3553,21 @@ async function boot(): Promise<void> {
   };
 
   // Step 219: what stands on land never seen is not drawn, and spells, fires and animals only where the tribe sees now.
+  const magic = [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group];
+  // Step 236: looked at before every frame, so a piece made during a match is never drawn unveiled (each is done once).
+  budget.register('Fog over spells', 0.1);
+  const veilMagic = (): void => {
+    for (const o of magic) offDepth(o);
+    offDepth(stormView.group);
+    if (fogMap) for (const o of magic) hideInFog(o, fogMap.cube, 'live', true);
+  };
   const veil = (): void => {
+    veilMagic();
     if (!fogMap) return;
     for (const v of [waterfallView, reedView, springView, hotView, desertMarks, jungleMarks, plainsMarks, mireMarks, ashVents, ashMarks, emberMarks, stoneMarks, shoreMarks, rocks, groveView, bonesView, archView, oldGiantView, blowholeView, needleView, headView, hallView])
       if (v) hideInFog(v.group, fogMap.cube, 'unknown');
     hideInFog(skyView.group, fogMap.cube, 'unknown');
     hideInFog(wildView.group, fogMap.cube, 'live');
-    for (const o of [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group]) hideInFog(o, fogMap.cube, 'live', true);
   };
   veil();
   await loading.stage('light');
@@ -3627,7 +3646,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
     if (framesDrawn === LOADED_FRAMES) spellView.prepared();
-    // (Things made since: a new spell's sheets, a grove.)
+    // (Things made since: a grove, a landmark.)
     if (framesDrawn % 90 === 0) veil();
     // Step 103: the first frames build what the warm-up left; then the loading screen goes.
     if (net) loadedOnline();
@@ -3699,10 +3718,17 @@ async function boot(): Promise<void> {
       budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
       kin.reservedLights = callers.nearLights;
       // Step 159: under a Mist Veil: the player's own go half see-through, others fade away (kin.ts), then are hidden.
-      for (const id of spellView.veiledFrom.keys()) kin.veiled.set(id, world.units.byId(id)?.tribe === PLAYER_VILLAGE % 4);
+      // (The player's own fade into the mist once the pack is round them.)
+      for (const [id, from] of spellView.veiledFrom) {
+        const own = world.units.byId(id)?.tribe === PLAYER_VILLAGE % 4;
+        if (!own || world.tick - from >= 5) kin.veiled.set(id, own);
+      }
       for (const id of kin.veiled.keys()) if (!spellView.veiledFrom.has(id)) kin.veiled.delete(id);
+      kin.called.clear();
+      for (const [id, g] of spellView.call.glow) kin.called.set(id, g);
+      spellView.zapped(kin.zapped);
       kin.fevered.clear();
-      for (const u of world.units.list) if (u.feverT > world.tick) kin.fevered.add(u.id);
+      for (const u of world.units.list) if (u.feverT > world.tick) kin.fevered.set(u.id, spellView.feverPaint(u.id, u.feverT, world.tick + alpha));
       kin.shades.clear();
       for (const m of [kin.stepping, callers.stepping]) {
         m.clear();
@@ -3746,11 +3772,11 @@ async function boot(): Promise<void> {
           seeThrough.gain.value = 0.9 / Math.max(0.5, renderer.toneMappingExposure);
           seeThrough.pixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, innerHeight);
           // Only people the player can see now (those in the fog are left out by the views' own lists).
-          kin.forShown((id, feet, tribe) => seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.85));
+          kin.forShown((id, feet, tribe) => !spellView.stepping.get(id)?.y && seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.85));
           for (const u of callerUnits) {
             if (u.state !== ALIVE || callers.hidden.has(u.id)) continue;
             const f = callers.feetOf(u.id);
-            if (f) seeThrough.add(f, 1.55, u.tribe, 1);
+            if (f && !spellView.stepping.get(u.id)?.y) seeThrough.add(f, 1.55, u.tribe, 1);
           }
         }
         seeThrough.end();
@@ -4062,6 +4088,7 @@ async function boot(): Promise<void> {
       sky.sunDir.copy(sunV);
       sky.moonDir.copy(moonV);
       fogU.sun.value.copy(sunV);
+      gradeSun.value.copy(sunV.dot(cam.rig.focus) > -0.04 * cam.rig.focus.length() ? sunV : moonV);
       starQ.setFromAxisAngle(pole, starAngle(day.hour));
       starM.makeRotationFromQuaternion(starQ);
       atmosphere.uStarRot.value.setFromMatrix4(starM);
@@ -4163,6 +4190,9 @@ async function boot(): Promise<void> {
         for (let k = fireIdx.length - 1; k >= 0; k--) if (fireSrc[fireIdx[k]] === NO_FIRE) fireIdx.splice(k, 1);
       }
       // Measured from the camera itself: close views get the shadow, the mid zoom (70 m up) does not need it.
+      const strikeSun = spellView.spear.sun;
+      fireShadow.flash = fireOn.shadow ? strikeSun : null;
+      if (strikeSun && !fireOn.shadow) fireSrc.push(strikeSun);
       if (fireOn.shadow) fireShadow.update(cam.camera.position, fireSrc, fireIdx, now / 1000);
       else {
         fireShadow.light.intensity = 0;
@@ -4253,7 +4283,10 @@ async function boot(): Promise<void> {
     const fl = spellView.spear.flash;
     if (fl !== flashShown) {
       flashShown = fl;
-      flashEl.style.opacity = fl > 0.005 ? fl.toFixed(3) : '0';
+      // (Below 0: a blink of darkness.)
+      flashEl.style.background = fl < 0 ? '#04030c' : '#f4f0ff';
+      flashEl.style.mixBlendMode = fl < 0 ? 'normal' : 'screen';
+      flashEl.style.opacity = Math.abs(fl) > 0.005 ? Math.abs(fl).toFixed(3) : '0';
     }
     let shakeOff = shakeAmp > 0.004 ? new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shakeAmp * 2) : null;
     if (quakeShake > 0.004) {
@@ -4262,6 +4295,7 @@ async function boot(): Promise<void> {
       shakeOff = shakeOff ? shakeOff.add(roll) : roll;
     }
     if (shakeOff) cam.camera.position.add(shakeOff);
+    budget.measure('Fog over spells', veilMagic);
     if (framesDrawn > LOADED_FRAMES) emptyMeshes.hide();
     // (Where everything stands is worked out once, not again for each pass: nothing moves while a frame is drawn.)
     scene.updateMatrixWorld();

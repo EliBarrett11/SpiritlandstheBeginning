@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BY_THEMSELVES, blowOf, Happenings, LANDS, strokeOf } from '../src/render/happenings';
-import { SPELL_BOLT, SPELL_COUNT, SPELL_DRAKE, SPELL_EMBERS, SPELL_SPEAR, SPELL_STAR, SPELL_SWARM, SPELL_WIND } from '../src/sim/spells';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_COUNT, SPELL_DRAKE, SPELL_EMBERS, SPELL_SPEAR, SPELL_STAR, SPELL_SWARM, SPELL_WIND } from '../src/sim/spells';
 import { CALLER, DO_BUILD, DO_CHOP, DO_HUNT, KIN, ORDER_ACT, ORDER_CHOP, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD } from '../src/sim/units';
 import { World } from '../src/sim';
 import { SKY_RULES } from '../src/sim/skystone';
@@ -22,7 +22,7 @@ describe('step 198: effects', () => {
     expect(reach('warn', 900, 0, 900).gain).toBe(EFFECTS.warn.gain);
   });
   it('gives every spell a sound: as it lands, or by what it brings', () => {
-    expect([...BY_THEMSELVES].sort((a, b) => a - b)).toEqual([SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_STAR, SPELL_SPEAR, SPELL_EMBERS, SPELL_DRAKE].sort((a, b) => a - b));
+    expect([...BY_THEMSELVES].sort((a, b) => a - b)).toEqual([SPELL_BRIDGE, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_STAR, SPELL_SPEAR, SPELL_EMBERS, SPELL_DRAKE].sort((a, b) => a - b));
     expect(Object.keys(LANDS).length + BY_THEMSELVES.length).toBe(SPELL_COUNT);
   });
   it('step 213: gives each kind of work, each fighter and each order its own', () => {
@@ -55,8 +55,8 @@ describe('step 198: effects', () => {
     const told: string[] = [], none: unknown[] = [], hurt = new Map<number, number>(), storms = new Map<number, { by: number }>();
     const shade: Record<string, unknown> = { id: 1, type: 0, role: 4, state: 0, converted: -1, castTick: -1, spell: -1, castAt: [0, 0, 0], p: [0, 0, 1], acting: false, act: 0, inside: false, fireB: 5, log: 0, basket: 0, vessel: 0, shelter: false, craft: 0, drill: 0 };
     const home = { id: 5, face: 0, i: 0, j: 0, progress: 1000, state: 2, fire: 0 };
-    const units = { list: [shade], struck: none, byId: () => undefined, buildingHurt: hurt, storms, wyrms: none, births: none, vessels: { list: none }, food: { herds: { list: none } }, woods: { active: none, state: none }, balls: none, impacts: none, bolts: none, swarms: none, winds: none, drakes: none,
-      graph: { idOf: [new Int32Array(9)], pos: [0, 0, 1] }, spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none } };
+    const units = { list: [shade], struck: none, byId: () => undefined, buildingHurt: hurt, storms, wyrms: none, births: none, vessels: { list: none }, food: { herds: { list: none } }, woods: { active: none, state: none }, balls: none, impacts: none, bolts: none, wardHits: none, swarms: none, winds: none, drakes: none,
+      graph: { idOf: [new Int32Array(9)], pos: [0, 0, 1] }, spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none, morphs: none, orbs: none } };
     const world = { tick: 5, units, buildings: { list: [home], byId: () => home } };
     const h = new Happenings(world as never, (what) => told.push(what), () => true, () => true);
     const next = (n = 1): void => { world.tick += n; h.update(); };
@@ -75,12 +75,12 @@ describe('step 198: effects', () => {
   });
   it('tells a blow, an axe stroke and a death once, and nothing of what was there before or is hidden', () => {
     const told: string[] = [];
-    const u = (id: number, more = {}): Record<string, unknown> => ({ id, type: 0, role: 1, state: 0, h: [1, 0, 0], converted: -1, castTick: -1, spell: -1, castAt: [0, 0, 0], p: [id, 0, 0], acting: false, act: 0, work: 0, inside: false, fireB: 0, douse: 0, tree: -1, order: 0, actId: -1, swingKind: 0, log: 0, basket: 0, vessel: 0, shelter: false, craft: 0, drill: 0, ...more });
+    const u = (id: number, more = {}): Record<string, unknown> => ({ id, type: 0, role: 1, state: 0, h: [1, 0, 0], converted: -1, veilT: 0, castTick: -1, spell: -1, castAt: [0, 0, 0], p: [id, 0, 0], acting: false, act: 0, work: 0, inside: false, fireB: 0, douse: 0, tree: -1, order: 0, actId: -1, swingKind: 0, log: 0, basket: 0, vessel: 0, shelter: false, craft: 0, drill: 0, ...more });
     const struck: unknown[] = [{ at: 3, from: 2, to: 1, shove: false }];
     const a = u(1), b = u(2), list = [a, b];
     const none: unknown[] = [];
-    const units = { list, struck, byId: (i: number) => list.find((x) => x.id === i), buildingHurt: new Map(), storms: new Map<number, unknown>(), wyrms: none, births: none, vessels: { list: none }, food: { herds: { list: none } }, woods: { active: none, state: none }, balls: none, impacts: none, bolts: none, swarms: none, winds: none, drakes: none,
-      spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none } };
+    const units = { list, struck, byId: (i: number) => list.find((x) => x.id === i), buildingHurt: new Map(), storms: new Map<number, unknown>(), wyrms: none, births: none, vessels: { list: none }, food: { herds: { list: none } }, woods: { active: none, state: none }, balls: none, impacts: none, bolts: none, wardHits: none, swarms: none, winds: none, drakes: none,
+      spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none, morphs: none, orbs: none } };
     const world = { tick: 5, units, buildings: { list: none, byId: () => null } };
     let sees = true;
     const h = new Happenings(world as never, (what) => told.push(what), () => sees, () => sees);
@@ -108,5 +108,17 @@ describe('step 198: effects', () => {
     a.state = 0;
     next(500);
     expect(told.length).toBe(4);
+    // A Mist Veil that runs out makes no sound; one they strike out of growls.
+    a.veilT = world.tick + 3;
+    next();
+    next(3);
+    a.veilT = 0;
+    next();
+    expect(told.length).toBe(4);
+    a.veilT = world.tick + 300;
+    next();
+    a.veilT = 0;
+    next();
+    expect(told.slice(4)).toEqual(['growl']);
   });
 });

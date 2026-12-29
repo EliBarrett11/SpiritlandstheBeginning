@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sdfGeometry, toModel, type Prim } from './sdfModel';
 import { takeShape } from './shapesAhead';
+import { wolfGeometry } from './wolfShape';
+import { guardianGeometry } from './wardShape';
 import { R, dirToFace, type FaceST } from './terrainMath';
 import { villageCount, villageDir } from './villages';
 import { cubePos, spherifyInt } from '../sim/cube';
@@ -1918,6 +1920,11 @@ type Shape = THREE.BufferGeometry | Record<string, THREE.BufferGeometry>;
 
 /** Step 107: the shapes every planet's wildlife starts with, and Saltshore's, by name (shapesWorker.ts builds them ahead). */
 export const ANIMAL_SHAPES = {
+  mistWolf: () => wolfGeometry(),
+  wardBison: () => guardianGeometry(0),
+  wardLion: () => guardianGeometry(1),
+  wardSerpent: () => guardianGeometry(2),
+  wardOwl: () => guardianGeometry(3),
   deer: () => deerGeometry(),
   rabbit: () => rabbitGeometry(),
   crow: () => crowGeometry(),
@@ -1976,7 +1983,7 @@ export function unpackShape(p: unknown): Shape {
 }
 
 /** The shape of this name: built ahead, else built now. */
-function shape<K extends keyof Shapes>(name: K): ReturnType<Shapes[K]> {
+export function shape<K extends keyof Shapes>(name: K): ReturnType<Shapes[K]> {
   const p = takeShape(name);
   return (p ? unpackShape(p) : { ...ANIMAL_SHAPES, ...SHORE_SHAPES }[name]()) as ReturnType<Shapes[K]>;
 }

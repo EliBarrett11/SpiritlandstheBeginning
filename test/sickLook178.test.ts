@@ -3,17 +3,15 @@ import * as THREE from 'three/webgpu';
 import { FeverFx, type FeverSick } from '../src/render/feverFx';
 import { FEVER_LOOK, lookNum } from '../src/render/spellLooks';
 import { R } from '../src/render/terrainMath';
-import type { FireFx } from '../src/render/fire';
 
 /** Wisps a second over `n` sick people, `far` metres from the camera. */
 function haze(n: number, far: number): number {
   let puffs = 0;
-  const fire = { cloud: () => void puffs++ } as unknown as FireFx;
-  const fx = new FeverFx(fire, () => {}, () => 0);
+  const fx = new FeverFx(() => 0);
   const cam = new THREE.PerspectiveCamera();
   cam.position.set(0, R + far, 0);
   const sick: FeverSick[] = Array.from({ length: n }, (_, id) => ({ id, head: new THREE.Vector3(id * 0.01, R + 1.55, 0), face: new THREE.Vector3(1, 0, 0), pow: 1 }));
-  for (let i = 0; i < 400; i++) fx.update(0.05, cam, [], [], sick, []);
+  for (let i = 0; i < 400; i++) { fx.update(0.05, cam, [], [], sick, []); puffs += fx.counts.puffs; }
   return puffs / 20;
 }
 

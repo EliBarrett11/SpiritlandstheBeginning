@@ -26,7 +26,7 @@ export const STEP_FLY = 0.45;
 export const GATHER_FLY = 1.25;
 const TAIL = 0.42;
 /** One who is stepping: how far they are light, how much of them is there, and whether it is a Last Gathering's ember light. */
-export interface Stepping { light: number; there: number; ember?: boolean }
+export interface Stepping { light: number; there: number; ember?: boolean; /** Over the ground (m; under it: negative). */ y?: number; /** Leaping up out of the water. */ leap?: boolean }
 /** The same as the number the people's shader reads (people.ts: 3 to 4 a Spirit Step, over 4 a Last Gathering). */
 export const steppingVeil = (s: Stepping): number => (s.ember ? 4.02 + 0.98 * s.light : 3.01 + 0.99 * s.light);
 const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
