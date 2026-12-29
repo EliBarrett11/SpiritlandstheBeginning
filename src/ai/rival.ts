@@ -31,6 +31,7 @@ import { GATHER_ENOUGH, GATHER_PLENTY, HEAP_ID, type Grove } from '../sim/food';
 import { GRID_N } from '../sim/planetConstants';
 import { SKY_RULES } from '../sim/skystone';
 import { ALIVE, CALLER, DO_CHOP, DO_PRAY, EVE_INSIDE, inFight, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
+import { WILD } from '../sim/wild';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
   SPELL_DRAKE, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
@@ -247,10 +248,14 @@ const DUSK_SPARE = 300;
 const MARCH_DETOUR_PCT = 130;
 /** A wave out longer than this (ticks, 8 min) comes home. */
 const WAVE_TICKS = 4800;
-/** Step 80: wild men it saw are remembered this long (ticks); it fetches those within WILD_TRIP_CM of home, walking
+/** Step 80: wild men it saw (or whose camp's smoke: step 209) are remembered this long (ticks); it fetches those within WILD_TRIP_CM of home, walking
  * her to within WILD_CLOSE_CM of them (her own eyes must see them to cast). */
 const WILD_MEMORY_TICKS = 1800;
-const WILD_TRIP_CM = 12000;
+const WILD_TRIP_CM = 13500;
+/** ... and as far as this for a large band. */
+const WILD_FAR_CM = 19000;
+/** Step 209: until this minute people called in count for more than anything else it could charge. */
+const WILD_EARLY_MIN = 12;
 const WILD_CLOSE_CM = 2000;
 
 type V = readonly [number, number, number] | readonly number[];
@@ -945,7 +950,7 @@ export class Rival {
         case SPELL_FEVER: return army >= 6 ? 45 + army : 5;
         case SPELL_MEND: return army >= 6 ? 35 : 10;
         case SPELL_SPEAR: return foeCaller ? 60 : 25;
-        case SPELL_CALL: return wanderers ? (minutes < 12 ? 75 : 55) : 0; // step 208: early on, before all else (more people sooner)
+        case SPELL_CALL: return !wanderers ? 0 : minutes < WILD_EARLY_MIN ? 75 : 55;
         case SPELL_HOWL: return foeArmy >= 6 ? 40 : 15;
         case SPELL_WIND: return minutes >= 10 ? 38 : 12;
         case SPELL_STEP: return deaths ? 30 + deaths * 10 : 15;
@@ -1000,7 +1005,9 @@ export class Rival {
     const v = this.village;
     // Step 196: everyone needs a home, and children come only to free places; homes going up count as built.
     const coming = own.filter((b) => b.type === HUT && b.progress < PROGRESS_FULL && b.fromSize < 0).length * BUILD.houses[0];
-    const free = U.housing[v] - U.population[v] + coming, capped = U.housing[v] + coming >= U.popCap;
+    // (Step 209: and early on, for the Wanderers it means to call.)
+    const called = this.world.tick < WILD_EARLY_MIN * 600 && this.wildMem.size ? WILD.homeSize : 0;
+    const free = U.housing[v] - U.population[v] + coming - called, capped = U.housing[v] + coming >= U.popCap;
     const full = free < (this.tune.freeHomes + 1) >> 1 && !capped;
     // Step 130: Huts ready to grow want the wood before another small one (a grown Hut brings more people).
     const ripe = own.filter((b) => U.canGrow(b) && b.growT >= BUILD.growTicks[b.size] * 100).length >= 2;
@@ -2217,6 +2224,9 @@ export class Rival {
     if (!inWindow(w.clock.s, CLOCK.dusk, CLOCK.dawn)) return;
     const home = w.units.villagePos(this.village);
     if (d2(c.p, home) < r2(HOME_CM)) return;
+    // (Not from a camp she has just walked out to, with the Call of Kin ready: she calls them first.)
+    const T = w.units.spells.tribes[this.village];
+    if (T && T.charges[SPELL_CALL] > 0 && [...this.wildMem.values()].some((x) => d2(x.p, c.p) <= r2(WILD_CLOSE_CM + 300))) return;
     w.issue({ kind: 'moveUnits', ids: [c.id], target: [home[0], home[1], home[2]] });
   }
 
@@ -2289,6 +2299,8 @@ export class Rival {
 
   private fetchWild(m: { caller: Unit | null }): void {
     const w = this.world, c = m.caller;
+    // Step 209: the smoke of camps far off tells it where they are, as it tells a player.
+    if (c) for (const b of w.wild.smokeFrom(c.p)) for (const id of b.ids) this.wildMem.set(id, { p: [b.camp[0], b.camp[1], b.camp[2]], at: w.tick });
     for (const u of this.wanderersSeen(null, 0)) this.wildMem.set(u.id, { p: [u.p[0], u.p[1], u.p[2]], at: w.tick });
     for (const [id, x] of this.wildMem) {
       const u = w.units.byId(id);
@@ -2296,11 +2308,15 @@ export class Rival {
     }
     if (!c || c.order === ORDER_CAST || c.vessel || c.board || this.onWave.size) return;
     const T = w.units.spells.tribes[this.village];
-    if (!T || T.charges[SPELL_CALL] <= 0 || !this.tune.spells.includes(SPELL_CALL)) return;
+    // (Easy never charges Call of Kin, but uses the one it starts with.)
+    if (!T || T.charges[SPELL_CALL] <= 0) return;
     const home = w.units.villagePos(this.village);
     let best: [number, number, number] | null = null, bestD = 0;
-    for (const x of this.wildMem.values()) {
-      if (d2(x.p, home) > r2(WILD_TRIP_CM)) continue;
+    const known = [...this.wildMem.values()];
+    for (const x of known) {
+      const far = d2(x.p, home);
+      if (far > r2(WILD_FAR_CM)) continue;
+      if (far > r2(WILD_TRIP_CM) && known.filter((o) => d2(o.p, x.p) <= r2(LAND.call.radiusCm)).length < WILD.midMin) continue;
       const d = d2(x.p, c.p);
       if (!best || d < bestD) { best = x.p; bestD = d; }
     }
@@ -2456,7 +2472,7 @@ export class Rival {
       }
     }
     // Call of Kin: Wanderers in reach join the tribe.
-    if (have(SPELL_CALL)) {
+    if (T.charges[SPELL_CALL] > 0) {
       let best: CastPlan | null = null;
       for (const u of this.wanderersSeen(c.p, reach(SPELL_CALL))) {
         const n = this.wanderersSeen(u.p, LAND.call.radiusCm).length;

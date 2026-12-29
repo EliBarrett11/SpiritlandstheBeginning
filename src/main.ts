@@ -47,8 +47,8 @@ import { CombatFx } from './render/combatFx';
 import { DizzyFx } from './render/dizzyFx';
 import { TerritoryBorder } from './render/territoryBorder';
 import { CombatOverlay } from './ui/combatOverlay';
-import { MapMarkers, MARK_FOOD, MARK_GOODS, MARK_HERD, MARK_SKY, TRIBE_MARK } from './ui/mapMarkers';
-import { HerdMemory } from './ui/herdMemory';
+import { MapMarkers, MARK_CAMP, MARK_FOOD, MARK_GOODS, MARK_HERD, MARK_SKY, TRIBE_MARK } from './ui/mapMarkers';
+import { campsSeen, HerdMemory } from './ui/herdMemory';
 import { HoverShape, logsTarget, treeTarget, type HoverTarget } from './render/hoverShape';
 import { AlertFeed } from './ui/alerts';
 import { sound } from './ui/sound';
@@ -1151,6 +1151,15 @@ async function boot(): Promise<void> {
     herdTick = world.tick;
     herdMemory.update(world.units.food.herds.list, (p) => !fogMap || world.vision.sees(playerTribe, p));
   };
+  // Step 209: the Wanderers' camps, seen or known by their smoke.
+  const campMemory = new HerdMemory();
+  let campTick = -1;
+  const lookForCamps = (): void => {
+    if (campTick === world.tick || !world.wild.level) return;
+    campTick = world.tick;
+    const G = world.units.graph, her = world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE && !u.phantomT);
+    campsSeen(campMemory, world.wild.bands, her ? world.wild.smokeFrom(her.p) : [], quickUnit, (p) => G.nearest(p, G.locate(p)), (p) => !fogMap || world.vision.sees(playerTribe, p));
+  };
   /** The Sky Stone, while it lies there whole and once its ground has been seen. */
   const skyFound = (): readonly number[] | null => {
     const S = world.units.sky;
@@ -1213,6 +1222,8 @@ async function boot(): Promise<void> {
       for (const o of world.units.food.heaps) if (!fogMap || world.vision.sees(tribe, o.point)) thing(o.p, 1.5, MARK_GOODS);
       lookForHerds();
       for (const h of herdMemory.sights.values()) thing(h.p, 3, MARK_HERD, !h.now);
+      lookForCamps();
+      for (const c of campMemory.sights.values()) thing(c.p, 4, MARK_CAMP, !c.now);
       const stone = skyFound();
       if (stone) thing(stone, 5, MARK_SKY);
     },
@@ -1667,6 +1678,8 @@ async function boot(): Promise<void> {
     for (const h of world.units.food.heaps) if (!fogMap || world.vision.sees(playerTribe, h.point)) out.push({ p: h.p, tribe: -1, kind: 'goods', type: MARK_GOODS });
     lookForHerds();
     for (const h of herdMemory.sights.values()) out.push({ p: h.p, tribe: -1, kind: 'herd', type: MARK_HERD, lost: !h.now });
+    lookForCamps();
+    for (const c of campMemory.sights.values()) out.push({ p: c.p, tribe: -1, kind: 'camp', type: MARK_CAMP, lost: !c.now });
     const stone = skyFound();
     if (stone) out.push({ p: stone, tribe: -1, kind: 'sky', type: MARK_SKY });
     for (const u of world.units.list) {

@@ -125,6 +125,8 @@ export const ICON_STORE = svg(`<path d="M2.5 11.5L12 4l9.5 7.5"/><path d="M5 10.
 /** Step 182: an antlered head (a herd), a basket and a log (goods on the ground), a fallen star cracking (the Sky Stone). */
 export const ICON_HERD = svg(`<path d="M9 11.5c0 5 1.2 9 3 9s3-4 3-9c-1.6-1.4-4.4-1.4-6 0z" fill="${INK}" fill-opacity=".3"/><path d="M9.6 11C6.5 10.4 4.8 8 4.6 4M6.2 8.6L3 8M14.4 11c3.1-.6 4.8-3 5-7M17.8 8.6L21 8"/>`);
 export const ICON_GOODS = svg(`<path d="M3 11.5h10l-1.2 6.6a1.6 1.6 0 0 1-1.6 1.4H5.8a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M4.4 11.5a3.6 3.6 0 0 1 7.2 0" stroke-width="1.4"/><circle cx="18" cy="16.4" r="3.2"/><circle cx="18" cy="16.4" r="1"/>`);
+/** Step 209: a skin shelter and a fire: a camp of Wanderers. */
+export const ICON_CAMP = svg(`<path d="M8.5 5L2.8 18.5h11.4z" fill="${INK}" fill-opacity=".25"/><path d="M7.2 3.2l1.3 1.8 1.3-1.8M8.5 12v6.5"/><path d="M18.4 11.2c1.9 2 2.9 3.5 2.9 5a2.9 2.9 0 0 1-5.8 0c0-1 .6-1.8 1.3-2.5.3.7.7 1 1.1 1.1.4-1.2.6-2.3.5-3.6z" fill="${INK}" fill-opacity=".45"/>`);
 export const ICON_SKY = svg(`<path d="M12 3c3.6 2.8 5.6 6.6 5.6 10.4 0 4.2-2.4 7.1-5.6 7.1s-5.6-2.9-5.6-7.1C6.4 9.6 8.4 5.8 12 3z" fill="${INK}" fill-opacity=".2"/><path d="M12 6.5l-1.8 4 3.4 2.4-2.2 4.2"/>`);
 export const ICON_BALLOON = svg(`<path d="M12 2.8c3.9 0 6.5 2.9 6.5 6.4 0 3.2-2.7 5.4-4.3 7.3h-4.4C8.2 14.6 5.5 12.4 5.5 9.2c0-3.5 2.6-6.4 6.5-6.4z"/><path d="M9.8 16.5l.6 2.2M14.2 16.5l-.6 2.2"/><rect x="9.5" y="18.7" width="5" height="2.6" rx=".6"/>`);
 export const ICON_LAND = svg(`<path d="M12 3.5v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M3.5 19.5h17"/>`);
