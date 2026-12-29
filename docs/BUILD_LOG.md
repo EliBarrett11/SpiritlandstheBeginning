@@ -4,6 +4,23 @@ Newest entry at the top.
 
 ---
 
+## Step 216: softer rain (2026-12-29)
+
+Elliott, after playing v215: "The rain sound needs to be softer and better quality." The old rain was a bright hiss with about 300 tiny tones in it every second, which fizzed like something frying.
+
+- `rain` in `art/sound/make_sounds.py` is made anew without any tones: a dark, breathing curtain of rain, a patter of drops close by (short breaths of noise), and now and then a fat drop. Far less treble.
+- 4 dB quieter in the mix (`rain` in `src/ui/soundscape.ts`, -5 to -9 dB).
+
+Elliott heard the old beside the new on the sound page and said yes to going live.
+
+**Tests:** TESTLINE
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 3 | 5 | 3 | 0 | about 12 |
+
 ## Step 215: the sounds that were missing (2026-12-29)
 
 The other half of the sound plan: 19 things that made no sound at all. Elliott asked for all of them to go live to be tested in the game.
