@@ -28,11 +28,11 @@ import { FireFx } from './fire';
 import { SPHERE_UNITS } from '../sim/cube';
 import { COMBAT, ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
-import { NEAR_M, NEAR_MAX, FADE_M, SPIRIT_SCALE, type PeopleView, type Posed, type Sex } from './people';
+import { NEAR_M, NEAR_MAX, FADE_M, GREY_HAIR, SPIRIT_SCALE, type PeopleView, type Posed, type Sex } from './people';
 import type { Fighter, Fighters } from './callerFight';
 import { BLOW_S, CAST_S, FIGHT_STAND, SHIELD_FRONT, STRIKES, blowOf, fightGait, hurtBy, lowBlow } from './brawl';
 import { nudgeTumble } from './tumble';
-import { BRISK_FROM, GAITS, PEOPLE_ROLES, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
+import { BRISK_FROM, GAITS, NOMAD_DOWN_S, PEOPLE_ROLES, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
 import { steppingVeil, type Stepping } from './stepFx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -825,6 +825,8 @@ interface Person {
    *  going in at a Hut door (1 outside .. 0 inside). */
   eve: number;
   eveStance: string | null;
+  /** A Wanderer sitting at its camp: for how long (s; below 0: still standing, about to), or null. */
+  sitT: number | null;
   eveFade: number;
   chopW: number;
   /** Effects: the base work clip and its frame last time (to catch strokes), last footfall phase, last ripple. */
@@ -1624,7 +1626,7 @@ export class KinView {
       wading: false, sick: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
-      lift: 0, floating: false, floatM: 0, sink: 0, fadeMul: 1, veilW: 0, veilOwn: true, feverW: 0, sickW: 0, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
+      lift: 0, floating: false, floatM: 0, sink: 0, fadeMul: 1, veilW: 0, veilOwn: true, feverW: 0, sickW: 0, eve: 0, eveStance: null, sitT: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
       inside: false, uSneak: false, warSt: null, dummyHit: -1, converted: -2, work: 0, danceA: 0, item: null,
     };
   }
@@ -1892,6 +1894,13 @@ export class KinView {
     // Step 53 (Elliott): an Emberthrower fighting from a vessel stands in it, faces its target and throws.
     const vFight = p.ust === ALIVE && !!u.vessel && u.role === ROLE_EMBER && !!(u.foeU || u.foeB) && u.acting && (u.face[0] !== 0 || u.face[1] !== 0 || u.face[2] !== 0);
     const eveSt = p.ust !== ALIVE ? null : u.vessel ? (vFight ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : u.wildSit ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    // The Wanderers sit down at their fire each in their own time, and get up again; one being called kneels.
+    const camps = u.wildSit && !u.callT && !u.walking && !u.vessel && !u.listen && p.ust === ALIVE;
+    if (camps) p.sitT ??= -2.5 * Math.random();
+    else {
+      if (p.sitT !== null && p.sitT > 0 && !u.walking && !u.callT && !p.ov && p.ust === ALIVE) p.ov = { name: 'rise', t: 0, as: 'nomad-up' };
+      p.sitT = null;
+    }
     // Step 207: under a chant: the knees give, they sway, and rise as it wins them.
     p.heed = u.listen && !u.vessel && p.ust === ALIVE && this.isNew(p) ? u.listenT / 10 : -1;
     if (p.heed >= 0) {
@@ -3153,6 +3162,10 @@ export class KinView {
     // Step 11a: a fight's own clip (sword, fireball push, shove), played from its start as the rules' swing.
     const ovSide = !!p.ov && o.name === p.ov.name && !!p.ov.as;
     let clip = ovSide ? (p.ov!.as as string) : mapClip(o.name, ctx);
+    if (p.sitT !== null && clip === 'kneel' && !ovSide) {
+      if (p.sitT < 0) return { clip: 'idle', t: 0, hold: false, rest: true };
+      return p.sitT < NOMAD_DOWN_S ? { clip: 'nomad-down', t: p.sitT, hold: true } : { clip: 'nomad-sit', t: p.sitT - NOMAD_DOWN_S, hold: false };
+    }
     if (!clip) return null;
     // Step 117: everyone has their own walk and run, each kind of warrior its own.
     if (!ovSide) clip = gaitOf(p.drawRole, p.id, p.inFight ? fightGait(p.drawRole, clip) : clip);
@@ -3216,6 +3229,7 @@ export class KinView {
       const s = { clip: p.ust === DROWNED ? 'drown' : 'die-landed', t: p.fallT, hold: true };
       return { a: s, b: s, w: 0 };
     }
+    if (p.sitT !== null) p.sitT += this.lastDt * p.rate;
     let a = this.newSide(p, p.rowA, file);
     let b = p.rowB === p.rowA ? a : this.newSide(p, p.rowB, file);
     let w = p.blend;
@@ -3254,7 +3268,8 @@ export class KinView {
     const sw = !!L && L.frame === this.frameNo - 1 && poseCut(L, pose, dt);
     if (sw) {
       p.deadT = 0;
-      p.deadDur = p.ust !== ALIVE ? 0.2 : p.inFight ? 0.18 : 0.3;
+      // (Up from the ground and off at once: a longer way than most.)
+      p.deadDur = p.ust !== ALIVE ? 0.2 : p.inFight ? 0.18 : L!.a === 'nomad-sit' ? 0.55 : 0.3;
     } else p.deadT += dt;
     p.lastPose = { a: pose.a.clip, at: pose.a.t, ah: pose.a.hold, b: pose.b.clip, bt: pose.b.t, bh: pose.b.hold, w: pose.w, frame: this.frameNo };
     return sw;
@@ -3340,7 +3355,7 @@ export class KinView {
     const t1 = performance.now();
     const item = {
       slot, id: p.id, sex, outfit: outfitOf(p.drawRole), feet: p.feet, q, scale, tribe: p.drawTribe,
-      tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33),
+      tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33) + (p.drawRole === ROLE_WANDERER ? GREY_HAIR : 0),
       seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), (body ? (p.windFly && p.ust === FLYING ? 9 : 3.5) : 1.4) * scale)),
       near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: (this.stepping.get(p.id)?.light ?? 0) > 0 ? steppingVeil(this.stepping.get(p.id)!) : this.shades.get(p.id)?.own && p.veilW <= 0 ? 3 : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : p.sickW > 0.01 ? 5 + p.sickW : 0,
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w, frame1: a1, frac: fa, frameB1: b1, fracB: fb, drop: p.slope.drop,

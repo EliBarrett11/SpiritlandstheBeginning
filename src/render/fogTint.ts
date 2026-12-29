@@ -55,6 +55,18 @@ export function fogged(rgb: N, f: N, wp: N): { rgb: N; k: N } {
   return { rgb: mix(rgb.mul(0.045).add(fogU.nightUnknown.mul(night)), mix(dim, rgb, seen), known), k: mix(float(0.045), mix(float(0.42), float(1), seen), known) };
 }
 
+/**
+ * A colour that is to show through the fog of war at its own strength (smoke seen from afar): brightened by as much as the
+ * post pass darkens this pixel, by the ground behind it. Nothing changes against the sky, or where the land is seen.
+ */
+export function throughFog(rgb: N, wp: N): N {
+  const o = cameraPosition, d = normalize(wp.sub(o)), b = dot(o, d), c = dot(o, o).sub(PLANET_RADIUS * PLANET_RADIUS), h = b.mul(b).sub(c);
+  const node = cubeTexture(blank, o.add(d.mul(b.negate().sub(h.max(0).sqrt()))));
+  cardNodes.push(node);
+  const behind = b.lessThan(0).and(h.greaterThan(0));
+  return rgb.div(select(behind, mix(float(1), fogged(rgb, node.r, wp).k, fogU.on), float(1)));
+}
+
 /** A cut-out card's final colour (world position wp) under the fog, where nothing solid is behind it. */
 export function cardFog(rgb: N, wp: N): N {
   const node = cubeTexture(blank, wp);

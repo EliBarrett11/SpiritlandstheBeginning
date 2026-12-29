@@ -4,9 +4,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GAITS, PEOPLE_CLIPS, clipSeconds, type ClipsFile } from '../src/render/peopleClips';
 import { LEAN_MAX, footShift, gaitOf, hipDrop, newLean, onFeet, stepLean } from '../src/render/stride';
-import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../src/sim/units';
+import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../src/sim/units';
 
-const ROLES = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE];
+const ROLES = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE, ROLE_WANDERER];
 const ways = (role: number, clip: string): Set<string> => new Set(Array.from({ length: 200 }, (_, id) => gaitOf(role, id, clip)));
 
 describe('Step 117: whose walk is whose', () => {
