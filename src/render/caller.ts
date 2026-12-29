@@ -762,6 +762,15 @@ export class CallerView implements Fighters {
     const pose = c.ust === DEAD || c.ust === DROWNED || c.ust === FLYING ? 'gone' : c.fall && c.fall.riseT > 0.2 ? 'rising' : c.fall || c.ust !== ALIVE ? 'lying' : 'up';
     return { id, dir: c.dir, feet: c.feet, head: c.head, blow: c.fight.last ?? '', pose, tall: true };
   }
+  /** Step 225: the Shamans the player sees on their feet, for those who worship them (kin.ts). */
+  leaders(units: readonly Unit[]): { tribe: number; feet: THREE.Vector3; still: boolean }[] {
+    const out: { tribe: number; feet: THREE.Vector3; still: boolean }[] = [];
+    for (const u of units) {
+      const c = this.callers.get(u.id);
+      if (c && u.state === ALIVE && !c.fall && !u.vessel && !u.inside && !this.hidden.has(u.id)) out.push({ tribe: u.tribe, feet: c.feet, still: !u.walking && c.speed < 0.5 });
+    }
+    return out;
+  }
   boneOf(id: number, bone: string, out: THREE.Vector3): boolean {
     const c = this.callers.get(id), a = this.people?.a;
     if (!c || !a) return false;

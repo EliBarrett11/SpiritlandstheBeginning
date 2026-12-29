@@ -19,7 +19,7 @@ Elliott: "Stoneheads are not working correctly, they can't be easily selected to
 
 The rules changed, so saved matches from before cannot be continued.
 
-**Tests:** new `test/worship217.test.ts`. The full tests: @@. Looked at in the built game on the software GPU (heads clicked from 22, 90 and 260 m up; no screenshots kept, no speed run).
+**Tests:** new `test/worship217.test.ts`. The full tests: 1,362 of 1,362, before joining steps 224 and 225 (which changed nothing in `src/sim`; 10a, 10b and 12a, the speed tests known to miss their 4 ms on the cloud machine, were left out); after it the types, the build, and the tests of this step, 224, 225, the heads, the Hall and the orders again. Looked at in the built game on the software GPU (heads clicked from 22, 90 and 260 m up; no screenshots kept, no speed run).
 
 **For Elliott:** Earthshake, Rising Path and Level Ground have no sign of their own (a plain circle in the spell panel, so over a head too).
 
@@ -28,6 +28,54 @@ The rules changed, so saved matches from before cannot be continued.
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
 | 3 | 3 | 20 | 8 | 2 | about 36 |
+
+---
+
+## Step 225: idle people worship their Shaman (2026-12-29)
+
+Elliott: "Oh and idle units nearby the Shaman should worship in her direction, she is their leader after all!"
+
+- **Who:** anyone with nothing to do within 12 m of their own Shaman while she stands still (they stay down until she is more than 15 m off): Kin standing about or talking, and idle warriors. Not those at work, under any order (guards too), carrying, wading, sick, just struck, or at the evening fire.
+- **How:** each in their own time they turn to her and go down on one knee. Kin then raise their arms and bow to the ground, one to three times, and rest on the knee between. Warriors keep the knee and bow the head, as their hands are full. If she walks round them they slowly turn with her.
+- **Never in the way:** it is only drawn (`src/render/worship.ts`, `worship` in `kin.ts`). The rules know nothing of it: no mana, no order held up, no work left, saved matches go on. An order breaks it off at once; with an enemy the player can see within 22 m they get up quickly and nobody kneels.
+- **Shades:** a disguised Shade kneels to the Shaman of the tribe it poses as, bowing as a Kin does, and raises no alarm. Nobody kneels towards a Shaman the player cannot see, so a rival's people don't give her place away.
+- Practice is not heard from a warrior who is kneeling.
+
+**Tests:** new `test/worship225.test.ts` (who worships, the order of the poses, up again in time, no leap between clips). The full tests: 1,368 of 1,368, before joining step 224 (10a, 10b and 12a miss their 4 ms on this machine, up to about 9 ms, and were run with the 16 ms the publish uses; nothing in `src/sim` changed); after it the types, this step's tests and those of the orders again. `tools/look-225.mjs` in the running game on the software GPU: 17 of 17 idle people round her knelt, facing her, and all 17 were up and walking for an order. The bows to the ground were checked only by the tests, not seen, as that machine is too slow. No speed run on the graphics card. The rules' mark for online play is unchanged by this step.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 4 | 16 | 12 | 1 | about 36 |
+
+Wasted: the game loads for 100 s and runs at a crawl on the software GPU; the full tests took 14 minutes.
+
+---
+
+## Step 224: the banners choose the nearest one, idle or busy (2026-12-29)
+
+Elliott: choosing units with the banners has been "immensely useful", but "it's missing the option to select the nearest unit instead of an idle one". No rule changes, so saved matches go on.
+
+- **Two stones beside the banners:** Idle only (as it was, and what a match begins with) and Idle or busy. The second makes a click on a banner choose the nearest one of that kind to the middle of the view, whatever they are doing.
+- **Right-click a banner:** always the nearest, idle or busy, without touching the stones.
+- Both work as the idle choice does: each click adds one more, Shift takes all of them, On screen keeps to those in view. After an order the next click starts a new group.
+- Not chosen this way: those aboard a canoe or balloon (click the vehicle) and those shut inside a Hut or a lodge.
+- When nobody is idle, the message says to right-click for a busy one. The controls page (F9) has both.
+
+**Code:** `src/input/bannerPick.ts` (whom a click takes, when it starts afresh: pure, tested), `bannerTap` in `src/input/orders.ts`, `src/ui/banners.ts`.
+
+**Tests:** new `test/banners224.test.ts`. It covers the choice itself and a real match's rules with busy and idle Kin. `npm test`, main part: 222 of 222 files, 1,342 tests passed and 20 skipped; six tests in the new file ran after it. The speed tests of 10a, 10b and 12a missed their 4 ms on the cloud machine, as before; nothing in `src/sim` or `src/ai` changed. The banners were clicked and looked at on a page of their own. **Not tried in the running game:** a match would not load on the cloud machine's software graphics (three tries). No speed run.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 1 | 16 | 13 | 1 | about 32 |
+
+Wasted: about 12 minutes waiting for the game to load without a graphics card.
+
+---
 
 ## Step 223: softer rain (2026-12-29)
 
@@ -45,6 +93,8 @@ Elliott heard the old beside the new on the sound page and said yes to going liv
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
 | 1 | 3 | 5 | 3 | 0 | about 12 |
+
+---
 
 ## Step 215: the sounds that were missing (2026-12-29)
 
