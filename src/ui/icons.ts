@@ -139,6 +139,8 @@ export const ICON_LAND = svg(`<path d="M12 3.5v11"/><path d="M7.5 10.5L12 15l4.5
 /** Step 102: patrol: two posts and the beat between them. */
 export const ICON_PATROL = svg(`<circle cx="5" cy="16.5" r="2.2"/><circle cx="19" cy="16.5" r="2.2"/><path d="M6.5 12c2.5-4.5 8.5-4.5 11 0M15.2 11.4l2.6.8.7-2.7"/><path d="M9.5 16.5h5" stroke-dasharray="1.6 1.6"/>`);
 
+/** Step 217: a spell's glyph (its 40 x 40 path) as an icon. */
+export const glyphIcon = (d: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="24" height="24" fill="none" stroke="${INK}" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="2.9" d="${d}"/></svg>`;
 /** Step 194: an icon at a size, in the colour of the words round it. */
 export function ic(icon: string, px = 24): string {
   return icon.replace(/<svg /, '<svg class="ic" aria-hidden="true" ').replace(/width="\d+" height="\d+"/, `width="${px}" height="${px}"`).replace(/ stroke="#[0-9a-f]+"| stroke-width="1\.7"/g, '');

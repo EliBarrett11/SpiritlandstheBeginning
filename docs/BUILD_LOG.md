@@ -38,6 +38,55 @@ Minutes to 100 people, a scripted player without enemies (seeds 1, 4, 7): stayin
 
 - **Found on the way:** a Hard tribe with a tower across a long cliff called its army back and forth to it; that walk is longer than one path search, so people went straight, over the cliff into the sea (62 drowned in one match). A forward base must now be within a 120 m walk (`FORWARD_WALK_CM`). The same can still happen to a player who orders a walk of more than about 150 m round water or cliffs.
 
+## Step 226: worship at the ancient sites (2026-12-29; step 217 in the code)
+
+Elliott: "Stoneheads are not working correctly, they can't be easily selected to worship with any units. They need a UI display update that matches our buildings. The same for the Shaman temple structure." (Taken to be the Hall of the First Ones.)
+
+**What was wrong:** only Kin could pray at a Watcher Head, on purpose since step 62, and nothing said so: anyone else just walked there. Only the stone itself took the click, and a click never chose the head.
+
+- **Anyone can pray at a Watcher Head:** Kin, every kind of warrior and the Spiritcaller, each counting as one (still ten at most). A warrior at prayer gets up to meet an enemy that comes near and kneels again after. When the head falls asleep they stand there, ready. Rivals still send only Kin.
+- **Easy to hit:** a click counts from the ring of light up to the floating spell, and within 24 px of it from far off. The mouse over it draws a gold line round it and says "Pray". People kneeling behind the stone are no longer picked through it. The Hall takes clicks on its rock too.
+- **Clicked like a building:** what floats over it stays, with gold rings: Send one, Five more, All back; for the Hall, Send your Spiritcaller.
+- **What floats over them** (`headMark`, `hallMark` in `src/ui/markInfo.ts`): the spell, how far the prayer is, how many pray, the time left, the spells left, and whether another tribe holds it up; asleep, when it wakes. The Hall: what its blessing gives and how the prayer goes. Out of sight, a head tells nothing of what goes on there.
+- **The spell over a head** is drawn in the same style (a notched ring and diamonds, no dark disc), and gives way to the words.
+- **Says why not:** asleep, no way there on foot (Watcher Heads across the sea), the Hall's rock too steep, or the Hall being for the Spiritcaller alone (its blessing is for one Spiritcaller, so that stays).
+
+The rules changed, so saved matches from before cannot be continued.
+
+**Tests:** new `test/worship217.test.ts`. The full tests: 1,362 of 1,362, before joining steps 224 and 225 (which changed nothing in `src/sim`; 10a, 10b and 12a, the speed tests known to miss their 4 ms on the cloud machine, were left out); after it the types, the build, and the tests of this step, 224, 225, the heads, the Hall and the orders again. Looked at in the built game on the software GPU (heads clicked from 22, 90 and 260 m up; no screenshots kept, no speed run).
+
+**For Elliott:** Earthshake, Rising Path and Level Ground have no sign of their own (a plain circle in the spell panel, so over a head too).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 3 | 20 | 8 | 2 | about 36 |
+
+---
+
+## Step 225: idle people worship their Shaman (2026-12-29)
+
+Elliott: "Oh and idle units nearby the Shaman should worship in her direction, she is their leader after all!"
+
+- **Who:** anyone with nothing to do within 12 m of their own Shaman while she stands still (they stay down until she is more than 15 m off): Kin standing about or talking, and idle warriors. Not those at work, under any order (guards too), carrying, wading, sick, just struck, or at the evening fire.
+- **How:** each in their own time they turn to her and go down on one knee. Kin then raise their arms and bow to the ground, one to three times, and rest on the knee between. Warriors keep the knee and bow the head, as their hands are full. If she walks round them they slowly turn with her.
+- **Never in the way:** it is only drawn (`src/render/worship.ts`, `worship` in `kin.ts`). The rules know nothing of it: no mana, no order held up, no work left, saved matches go on. An order breaks it off at once; with an enemy the player can see within 22 m they get up quickly and nobody kneels.
+- **Shades:** a disguised Shade kneels to the Shaman of the tribe it poses as, bowing as a Kin does, and raises no alarm. Nobody kneels towards a Shaman the player cannot see, so a rival's people don't give her place away.
+- Practice is not heard from a warrior who is kneeling.
+
+**Tests:** new `test/worship225.test.ts` (who worships, the order of the poses, up again in time, no leap between clips). The full tests: 1,368 of 1,368, before joining step 224 (10a, 10b and 12a miss their 4 ms on this machine, up to about 9 ms, and were run with the 16 ms the publish uses; nothing in `src/sim` changed); after it the types, this step's tests and those of the orders again. `tools/look-225.mjs` in the running game on the software GPU: 17 of 17 idle people round her knelt, facing her, and all 17 were up and walking for an order. The bows to the ground were checked only by the tests, not seen, as that machine is too slow. No speed run on the graphics card. The rules' mark for online play is unchanged by this step.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 4 | 16 | 12 | 1 | about 36 |
+
+Wasted: the game loads for 100 s and runs at a crawl on the software GPU; the full tests took 14 minutes.
+
+---
+
 ## Step 224: the banners choose the nearest one, idle or busy (2026-12-29)
 
 Elliott: choosing units with the banners has been "immensely useful", but "it's missing the option to select the nearest unit instead of an idle one". No rule changes, so saved matches go on.

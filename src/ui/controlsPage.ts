@@ -91,6 +91,11 @@ export const CONTROLS: readonly Group[] = [
     ['Right-click an enemy Hut', 'The selected warriors go in and drive its people out, then tear it down'],
     ['Click a Hut', 'Who lives there, the next child and how it grows; click a figure to go to that person'],
   ]],
+  ['Ancient sites', [
+    ['Right-click a Watcher Head', 'Anyone chosen prays there for the spell it shows; more people, sooner (up to ten)'],
+    ['Right-click the Hall', 'Your Spiritcaller is blessed at its altar, once a match'],
+    ['Click either', 'How it is doing floats over it, with what it can do'],
+  ]],
   ['Lodges', [
     ['T', 'Train one more'],
     ['Shift + T', 'Train five more'],
