@@ -25,7 +25,7 @@ import { chargePct } from '../sim/spellNature';
 import { SKY_STORM } from '../sim/skyKinds';
 import type { World } from '../sim/world';
 import { isqrt, pointIndex } from '../sim/cube';
-import { BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
+import { BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, foldSpot, nearestFacing, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { BUILD, COMBAT, FOOD } from '../sim/economy';
 import { GATHER_ENOUGH, GATHER_PLENTY, HEAP_ID, type Grove } from '../sim/food';
 import { GRID_N } from '../sim/planetConstants';
@@ -1213,11 +1213,11 @@ export class Rival {
         // Every other cell only (plots need room between them anyway).
         if ((di + dj) & 1) continue;
         const pi = c.i + di, pj = c.j + dj;
-        if (pi < 1 || pj < 1 || pi >= GRID_N || pj >= GRID_N) continue;
         if (++tries > 600) return null;
-        const facing = nearestFacing(-di, -dj);
-        if (U.canPlaceHut(this.village, c.face, pi, pj, facing, type) !== 'ok') continue;
-        return { face: c.face, i: pi, j: pj, facing };
+        // (Step 242: past an edge of the face: over the join.)
+        const at = foldSpot(c.face, pi, pj, nearestFacing(-di, -dj));
+        if (U.canPlaceHut(this.village, at.face, at.i, at.j, at.facing, type) !== 'ok') continue;
+        return at;
       }
     }
     return null;
@@ -1553,7 +1553,8 @@ export class Rival {
     const lo = r2(LAND_CM - 1000), hi = r2(water ? SHORE_CM : LAND_CM + 1000);
     const lands = (p: number): boolean => {
       if (!water) return h(p) > 60;
-      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) if (water[g.nList[k]]) return true;
+      // (Step 238: and one its people can climb out on.)
+      if (U.vessels.foothold(p)) for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) if (water[g.nList[k]]) return true;
       return false;
     };
     for (let head = 0; head < q.length && q.length < 12000; head++) {

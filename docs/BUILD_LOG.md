@@ -4,6 +4,187 @@ Newest entry at the top.
 
 ---
 
+## Step 243: Sea's Hunger's new look (2026-12-29)
+
+The twelfth spell of Elliott's round through all the effects (after Whirlwind, on `main` since steps 240 to 242). He agreed the plan
+first and approved the film. Looks and sounds only: the rules and the mana are the same.
+
+- **The bite:** a ring of teeth made of water stands up round the land and the ground inside cracks. It breaks into slabs that go
+  under, a column of water shoots up out of the hole, the sea falls in over the rim, and a whirlpool turns at the bottom with a
+  great eye that opens in it.
+- **What stood there goes down with it:** homes, stones, posts and fires sink with the ground, loose things float and are drawn in, and
+  fires go out under the water.
+- **The camera** keeps its view over the rim when the land under it sinks (`held()` in `cameraRig.ts`).
+- **Sounds:** what answers her from below, the bite, and the whirlpool (`deepcall`, `seabite`, `seaswirl`).
+- **Fog of war:** a rival's Sea's Hunger under the fog shows nothing.
+- Files: `hungerWorld.ts` (runs it), `hungerRun.ts` (its timing: pure, tested), `hungerGround.ts`, `hungerWater.ts`, `hungerSlabs.ts`,
+  `hungerFloat.ts`, `landUnder.ts`; `hungerFx.ts` is gone.
+
+**Tests:** 1,508 of 1,511 pass. The three that miss are the tick-time tests (10a, 10b, 12a; 4.5 ms and up against 4), which miss on this PC
+without this step too. New: `test/seasHungerLook.test.ts`. All shaders accepted; no sound file missing.
+**Speed:** on Elliott's PC at 2560 x 1440 on Ultra: 60 fps, one slow frame (33 ms) in 28 s of casting it again and again.
+**Pictures:** none in the repo; the film is in the project (`seas-hunger.mp4`).
+
+**Left:** Trance Song (built, with Elliott for review), Shadow Host, Earthshake, Ember Rain, Night Drake, Fire Mountain, Last Gathering.
+
+| Time | Minutes |
+|---|---|
+| Building, looking and tuning, with film and checks | about 80 |
+| Joining with 240 to 242, checks again | about 25 |
+| **Total** | **about 105** |
+
+## Step 242: buildings are easier to place (2026-12-29)
+
+Elliott, after the first online match: buildings were hard to place, "always too close to the edge or on uneven earth"; could the
+Kin flatten the land with their jumps first?
+
+- **"Too near the edge" was the joins of the planet's six faces**, which nobody can see. Nothing could stand within two grid points
+  of one; on about half the starts that took 20 to 38 % of the land round the village. A plot now goes on over a join: its cells
+  count on past the face's edge (`foldPoint`, `foldCell`, `foldDir` in `src/sim/cube.ts`, the graph's `at`, `gridToDir` for
+  drawing). Only a small patch round the eight corners of the cube, where three faces meet, is still refused
+  (`cornerShare`).
+- **Slopes:** a plot may now span 6.5 m from its lowest to its highest corner (was 3 m; `steepRangeCm`). The Kin jump it flat to its middle
+  height, and the ground round it is eased (`Buildings.banks`), so no bank is left too steep to walk. Where that would not come to rest within
+  4 points (cliffs), the plot is refused. Steeper plots take longer to level (up to about twice) and move in smaller steps.
+- **The plot under the mouse** moves to the nearest spot that fits within two steps (as the Dock's did, further), and keeps facing the
+  same way over a join. It says when the Kin will flatten a slope first.
+- **Clearer words** when a spot is refused.
+- **Found on the way:** a village right on a join started without its Campfire (both sides on map 2). Fixed.
+- Rivals and starting villages use the ground over a join too. Maps are laid out by the gentle-ground rule as before.
+- Trees and rocks on the banks move with the ground. The ground's redraw by a join costs half of what it did (the list of ghost points
+  is kept).
+- The rules changed: old saves end, and both players online need this version.
+
+**Tests:** 1,502 passed (steps 240 to 242 together). The other three are the tick-time tests (10a, 10b, 12a), which miss on this slow
+cloud machine; `main` before these steps misses them there by about the same. `npm run check:online`: 15 checksums compared, 0 differ. New: `test/place242.test.ts`.
+**Speed:** not measured (cloud machine).
+**Pictures:** none in the repo; looked at in the cloud browser (`tools/look-242.mjs`).
+
+**For Elliott:** two numbers to turn if wanted: how steep (`steepRangeCm`) and how much longer a slope takes (`slopeWorkPct`), in
+`src/sim/buildings.ts`.
+
+| Time | Minutes |
+|---|---|
+| Reading, planning | 5 |
+| Coding | 5 |
+| Tests | 45 (with the online check) |
+| Looking at it | 10 |
+| Fixing, joining with 240 and 241 | about 20 |
+| **Total** | **about 85** |
+
+Slow part: the cloud browser and the full tests. The first look waited on people files that had not been copied (`npm run people`).
+
+---
+
+## Step 241: Watch Towers call their own watch, and keep it (2026-12-29)
+
+Elliott: a Watch Tower should find the nearest unit of each type and have it come by itself, as lodges do; and units in towers
+should be selectable only from the tower, so that they don't leave it when nearby units are picked for a fight.
+
+- **Click a finished Watch Tower:** a ring for each kind floats over it (Shieldbearer, Emberthrower, Truthsinger, Shade,
+  Spiritcaller). One click and the nearest idle one that can walk there comes and climbs up; with none idle, the nearest busy
+  one that isn't fighting. A Shade in disguise or on Lookout counts as busy. Greyed out: nobody of that kind is free.
+- **Taking over:** call another kind and whoever is up stays until the new one is at the door, then comes down.
+- **Come down** empties the tower; **Call back** stops whoever is on the way.
+- **Chosen only from the tower:** clicks, boxes, double-clicks, army badges, unit banners, "whole army" and numbered groups
+  pass over someone who is up. The lit ring of the tower ("Choose") chooses them. Whoever climbs up also drops out of the
+  selection. The Spiritcaller can still be chosen with their own banner, F4 or a spell stone, since casting needs it.
+- Right-clicking a tower works as before. Kin still can't man a tower.
+
+This changes the rules: old saves end, and online both players need this version.
+
+Code: `towerCall`, `towerOut`, `towerPick`, `leaveTower` in `src/sim/units.ts`; `towerActions` in `src/ui/markInfo.ts`; `towerAct` in
+`src/input/buildMode.ts`; `pickable`, `leaveWatch` in `src/input/orders.ts`. Tests: `test/tower241.test.ts`; try-out: `tools/look-241.mjs`.
+
+**Tests:** 1,497 of 1,500 passed (steps 240 and 241 on top of 239; `wood`'s speed check missed in the full run and passed on its own). The
+other three are the tick-time tests (10a, 10b, 12a), which this slow cloud machine always misses. In the running game: the tower called
+a Shieldbearer, who climbed up; "Choose" chose them; a box over the whole view then took the other five warriors and not them.
+
+**Time report** (minutes, about): reading and planning 5, coding 5, tests 50, look in the game 15, shader check 35; total 110.
+Lost time: the shader check runs this cloud machine out of memory (see step 240).
+
+## Step 240: Whirlwind's new look (2026-12-29)
+
+Elliott approved the look. Drawing and sound only: the rules are untouched.
+
+- The storm is a body of turning dust: a cloud sinks, dust climbs to meet it, in the colours of the land it crosses. Now and then
+  the dust draws together into a dancer with a carved mask, always at its end, when she bows and it comes apart.
+- Grass and trees lean in to it, it leaves a scar that slowly heals (foam over water), and what it tears up rains down.
+- New sounds: it comes, a home is torn at, all it carried comes down.
+
+Code: `src/render/wind*.ts` (`windWorld.ts` first; `windFx.ts` is gone), `WIND_LOOK` in `spellLooks.ts`. Tests: `test/whirlwind240.test.ts`.
+
+**Tests:** run together with step 241. The shader check on the software GPU: no shader reads more than 16 textures. Chrome took them all
+on planets with the first five terrains and with two of the later ones; with the last three the browser ran out of memory on this
+machine before it was done, and the version before does the same here.
+
+---
+
+## Step 239: a darker fog of war (2026-12-29)
+
+Elliott: "I'll prefer our usual fog but just darker in colour like most RTS games use." (He first asked about rolling
+clouds; they were built and shown to him, and he decided against them. Not in the game.)
+
+- **Land and sea never seen** are now near black instead of clay grey, by day and by night, on the planet, the minimap and
+  the big map. Hills and coasts still stand out faintly. Explored land out of sight looks as before.
+- Only colours changed (`fogU.unknownLand`, `unknownSea`, `unknownNight` in `src/render/fogTint.ts`; `unknownColour` in
+  `src/ui/minimapMath.ts`), so nothing costs more and the rules and saves are untouched.
+
+**Tests:** 1,477 passed. The three tick-time tests (10a, 10b, 12a: no tick over 4 ms) miss on this slow cloud machine, as they did
+before; the rules were not touched. After the pictures the fog was made one notch darker still, not looked at again.
+**Speed:** not measured (cloud machine); no shader work was added.
+**Pictures:** none in the repo; looked at in the cloud browser by day and by night.
+
+**For Elliott:** if it should be darker or lighter still, it is one number.
+
+| Time | Minutes |
+|---|---|
+| Reading, planning | 1 |
+| Coding | 2 |
+| Tests | 20 |
+| Looking at it | 14 |
+| Fixing | 0 |
+| **Total** | **about 37** |
+
+Slow part: the cloud browser needs about 4 minutes to reach a picture. The clouds that were tried first took about 50
+minutes and are not counted here.
+
+---
+
+## Step 238: nobody drowns stepping ashore, canoes are rowed, balloon riders stand still (2026-12-29)
+
+Elliott: people landing from a boat at a cliff face drowned at once, and people in vehicles shuffled their feet while moving.
+
+- **Why they drowned:** a canoe put people on the nearest dry point of the map's grid. At a cliff's edge that point is dry, but
+  the ground right round it falls into deep water, and the deep-water rule goes by the ground round someone.
+- **Landing now:** people step out only onto low ground (at most 2.5 m above the sea) where they really can stand, and spread
+  out only over ground they could have walked. A canoe sent to a cliff goes to the nearest such shore from which one can walk
+  to the place that was clicked, and the people walk on from there. If there is no such shore, they stay aboard. The game
+  says so in both cases when the order is given. Computer rivals choose their landings by the same rule.
+- **A canoe no longer swings to and fro** for ever at some tight corners between shallows.
+- **Rowing:** everyone in a canoe but the Spiritcaller kneels and paddles, all in time, left and right by turns. When it lies still the
+  paddles rest across their thighs. Weapons, shields and drums are put away while they hold a paddle; an Emberthrower still
+  stands up to throw. In a balloon people simply stand. The Spiritcaller stands still in both.
+
+This changes the rules: old saves end, and online both players need this version.
+
+Code: `foothold`, `landfall`, `shorePoint` in `src/sim/vessels.ts`; `footing`, `wadeOut`, `emptyVessel` in `src/sim/units.ts`;
+`src/render/rowing.ts` (who rows how), `makePaddle` in `people.ts`; the clips `paddle-l`, `paddle-r`, `paddle-rest-l`,
+`paddle-rest-r` from `tools/paddle.mjs` in the people repo. Tests: `test/landing238.test.ts`, `test/rowing238.test.ts`;
+`tools/landing-probe.ts` lands many canoes and counts.
+
+**Tests:** 1,475 of 1,481 passed in the full run. The rest: two timing checks (`wood`, `vision14c`) and a set-up time-out (`stone96`),
+which pass when run again without other work beside them (`wood` now and then misses its limit here, on the version before too); the
+three tick-time tests (10a, 10b, 12a), which this slow cloud machine always misses; and the match of two Hard rivals, which now
+plays on map 16 (ends at 41 minutes). After joining the darker fog (239): type check, fog tests and the ones above again.
+Landings tried by the probe: before, up to 7 of 75 people drowned on a map; now none of about 1,085 on four maps (and none of 265 in the last check). In
+`vessels152` "open water" now also means away from shallows (a cliff's foot counts as no shore any more). Seen in the running
+game on the software GPU: a canoe with five rowing. Speed not measured (no real GPU here): one more kind of held object is drawn.
+An order to land takes 6 to 10 ms once on this machine, up to 50 ms with other work beside it.
+
+**Time report** (minutes, about): reading and planning 15, coding 25, clips 10, tests 65, look in the game 30; total 145.
+Lost time: the game takes 200 s to load on the software GPU, and two looks had to be repeated.
+
 ## Step 237 (built as 234): Shades in disguise, made clear and made to last (2026-12-29)
 
 Elliott: "it is not clear how a player uses the Spy disguise ability." (The game's name for the Spy is Shade.)

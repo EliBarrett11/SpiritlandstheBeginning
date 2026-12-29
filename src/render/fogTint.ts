@@ -25,10 +25,11 @@ export const fogU = {
   /** At night, explored land keeps this share of its light (0.42 by day). */
   nightKnown: uniform(0.62),
   nightTint: uniform(new THREE.Vector3(0.82, 0.96, 1.22)),
-  /** Step 219: land and sea nobody of yours has seen: a bare relief, the same everywhere (scene units), and at night. */
-  unknownLand: uniform(new THREE.Vector3(0.088, 0.08, 0.069)),
-  unknownSea: uniform(new THREE.Vector3(0.0085, 0.017, 0.027)),
-  unknownNight: uniform(new THREE.Vector3(0.08, 0.09, 0.12)),
+  /** Step 219: land and sea nobody of yours has seen: a bare relief, the same everywhere (scene units), and at night.
+   * Near black (step 239, Elliott): only the hills and the coasts still stand out a little. */
+  unknownLand: uniform(new THREE.Vector3(0.0105, 0.011, 0.012)),
+  unknownSea: uniform(new THREE.Vector3(0.0016, 0.0027, 0.0045)),
+  unknownNight: uniform(new THREE.Vector3(0.34, 0.38, 0.48)),
 };
 
 /** Until the real fog map exists: one white texel a face (all seen, nothing darkened). */

@@ -37,7 +37,7 @@
 import { SKY_NIGHT, SKY_STORM } from './skyKinds';
 import { STORM_CHAIN, strengthOn } from './spellNature';
 import type { Weather } from './weather';
-import { cubePos, FACES, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint } from './cube';
+import { cubePos, FACES, foldCell, foldPoint, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint } from './cube';
 import { FACE_POINTS, GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
 import { VILLAGE_DIAMETER_M, type Terrain } from './terrain';
@@ -54,7 +54,7 @@ import { ASH_RULES, ventPoints } from './ash';
 import { markLeviathan } from './shoreMarks';
 import { landmarkSpots } from './ease';
 import { KIND_FOREST, KIND_NEEDLE, type BoulderList } from './boulders';
-import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
+import { BUILDING_RULES, byJoin, foldSpot, typeCells, CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
 import { BUILD, COMBAT, COMBAT2, EASE, ECONOMY, FOOD, FORMATION, HERD, HOME_WAR, KNOLLS, PATHING, WAR } from './economy';
@@ -479,6 +479,11 @@ type UnitOrder =
   | { readonly kind: 'guard'; readonly ids: readonly number[]; readonly target: readonly [number, number, number]; readonly her?: boolean }
   /** Step 14d: warriors sent to man a finished Watch Tower: the nearest climbs to its platform, the rest guard its foot. */
   | { readonly kind: 'postTower'; readonly ids: readonly number[]; readonly tower: number }
+  /** Step 241 (Elliott): a Watch Tower calls the nearest of a kind to keep watch on it (role 1-4 the warriors, 0 the
+   *  Spiritcaller); whoever is up stays until the new one is at the door. */
+  | { readonly kind: 'towerCall'; readonly tower: number; readonly role: number }
+  /** Step 241: whoever is up on a Watch Tower comes down, and whoever is on the way there is let go. */
+  | { readonly kind: 'towerOut'; readonly tower: number }
   | { readonly kind: 'holdGround'; readonly ids: readonly number[]; readonly on: boolean }
   /** Step 10b: Shades sneak (1.8 m/s) or not. */
   | { readonly kind: 'sneak'; readonly ids: readonly number[]; readonly on: boolean }
@@ -543,7 +548,7 @@ type UnitOrder =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'prayers', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'prayers', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'towerCall', 'towerOut', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** What a village's (or a selection's) Kin are doing, for the interface. */
 export interface WorkCounts { chopping: number; gathering: number; carrying: number; moving: number; idle: number; building: number; training: number; total: number }
@@ -1023,6 +1028,13 @@ export class PointGraph {
   /** Per face, (N+1)^2: point id. */
   readonly idOf: Int32Array[];
 
+  /** Step 242: the id of a grid point, also counted on past an edge of its face (over the join). */
+  at(face: number, i: number, j: number): number {
+    if (i >= 0 && j >= 0 && i <= N && j <= N) return this.idOf[face][pointIndex(i, j)];
+    const p = foldPoint(face, i, j);
+    return this.idOf[p.face][pointIndex(p.i, p.j)];
+  }
+
   constructor() {
     const S = 2 * N + 1;
     const keyOf = (c: readonly number[]): number => ((c[0] + N) * S + (c[1] + N)) * S + (c[2] + N);
@@ -1417,7 +1429,7 @@ export class Units {
       const r = unitsFromCm(Math.trunc(boulders.diamCm[k] / 2) + 250);
       for (let pt = 0; pt < this.graph.count; pt++) if (dist2([this.graph.pos[pt * 3], this.graph.pos[pt * 3 + 1], this.graph.pos[pt * 3 + 2]], c) <= r * r) reef[pt] = 1;
     }
-    this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0, reef);
+    this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0, reef, (pt) => this.footing(pt), (pt) => this.landRound(pt));
     this.spells = new Spells({
       graph: this.graph,
       heightAt: (pt) => this.heightAt(pt),
@@ -2556,12 +2568,11 @@ export class Units {
       // height of its corners; how far it was tilted on the way is kept for the damage when the spell ends.)
       for (const b of this.buildings.list) {
         if (b.state === DESTROYED || this.wrecks.some((w) => w[0] === b.id)) continue;
-        const ids = g.idOf[b.face];
         let moved = 0, touched = false, allRide = !!riding && b.type !== DOCK, anyRide = false;
         const hs: number[] = [];
         for (let c = 0; c < b.cells.length; c += 2)
           for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-            const id = ids[pointIndex(b.cells[c] + di, b.cells[c + 1] + dj)];
+            const id = g.at(b.face, b.cells[c] + di, b.cells[c + 1] + dj);
             hs.push(this.heightAt(id));
             if (riding?.has(id)) anyRide = true;
             const base = this.groundBase.get(id);
@@ -2662,10 +2673,9 @@ export class Units {
     });
     for (const b of this.buildings.list) {
       if (b.state === DESTROYED || b.fire > 0) continue;
-      const ids = g.idOf[b.face];
       let on = false;
       for (let c = 0; c < b.cells.length && !on; c += 2)
-        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (ids[pointIndex(b.cells[c] + di, b.cells[c + 1] + dj)] === pt) on = true;
+        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (g.at(b.face, b.cells[c] + di, b.cells[c + 1] + dj) === pt) on = true;
       if (on) this.buildings.apply({ kind: 'burn', id: b.id });
     }
     const flee = unitsFromCm(LAND.lava.fleeCm);
@@ -2903,10 +2913,9 @@ export class Units {
     void p;
     const g = this.graph;
     for (const b of this.buildings.list) {
-      if (b.state === DESTROYED || b.face !== g.face[pt]) continue;
-      const ids = g.idOf[b.face];
+      if (b.state === DESTROYED) continue;
       for (let c = 0; c < b.cells.length; c += 2)
-        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (ids[pointIndex(b.cells[c] + di, b.cells[c + 1] + dj)] === pt) return true;
+        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (g.at(b.face, b.cells[c] + di, b.cells[c + 1] + dj) === pt) return true;
     }
     return false;
   }
@@ -4415,6 +4424,8 @@ export class Units {
       case 'patrol':
       case 'guard':
       case 'postTower':
+      case 'towerCall':
+      case 'towerOut':
       case 'holdGround':
       case 'sneak':
       case 'lookout':
@@ -5591,13 +5602,12 @@ export class Units {
     let s = this.infos.get(b.id);
     if (s) return s;
     const f = this.siteFrame(b);
-    const ids = this.graph.idOf[b.face];
     const g = this.graph;
     let hx = 0, hz = 0;
     for (let k = 0; k < b.cells.length; k += 2)
       for (let dj = 0; dj <= 1; dj++)
         for (let di = 0; di <= 1; di++) {
-          const id = ids[pointIndex(b.cells[k] + di, b.cells[k + 1] + dj)];
+          const id = g.at(b.face, b.cells[k] + di, b.cells[k + 1] + dj);
           const d = [g.pos[id * 3] - f.c[0], g.pos[id * 3 + 1] - f.c[1], g.pos[id * 3 + 2] - f.c[2]];
           hx = Math.max(hx, Math.abs(Math.trunc(dot(d, f.x) / Q)));
           hz = Math.max(hz, Math.abs(Math.trunc(dot(d, f.z) / Q)));
@@ -5652,7 +5662,7 @@ export class Units {
     if (type === CIRCLE && this.buildings.list.some((b) => b.type === CIRCLE && b.state !== DESTROYED && this.villageOfSite(b) === v)) return 'circle';
     const c = this.buildings.check(face, i, j, facing, true, type);
     if (c.result !== 'ok') return c.result;
-    const ids = this.graph.idOf[face];
+    const g = this.graph;
     // Step 16a: a Dock's shore half (its first four cells) must be in the village's Dock area (further out than for the rest).
     // Step 50 (Elliott): a Watch Tower may stand anywhere on the map (to claim land away from home).
     if (type === TOWER) return 'ok';
@@ -5660,7 +5670,7 @@ export class Units {
     if (type === STOREHOUSE) {
       for (let k = 0; k < c.cells.length; k += 2)
         for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) {
-          const z = this.zone[ids[pointIndex(c.cells[k] + di, c.cells[k + 1] + dj)]];
+          const z = this.zone[g.at(face, c.cells[k] + di, c.cells[k + 1] + dj)];
           if (z && !(z & (1 << v))) return 'area';
         }
       return 'ok';
@@ -5669,8 +5679,22 @@ export class Units {
     const n = type === DOCK ? 8 : c.cells.length;
     const bit = 1 << v;
     for (let k = 0; k < n; k += 2)
-      for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) if (!(zone[ids[pointIndex(c.cells[k] + di, c.cells[k + 1] + dj)]] & bit)) return 'area';
+      for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) if (!(zone[g.at(face, c.cells[k] + di, c.cells[k + 1] + dj)] & bit)) return 'area';
     return 'ok';
+  }
+
+  /** Step 242: whether a plot here lies on a slope the Kin cut and fill first (it takes them longer). */
+  slopeAt(face: number, i: number, j: number, facing: number, type: number): boolean {
+    if (type === DOCK) return false;
+    const cells = typeCells(type, i, j, facing);
+    let lo = Infinity, hi = -Infinity;
+    for (let k = 0; k < cells.length; k += 2)
+      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const h = this.heightAt(this.graph.at(face, cells[k] + di, cells[k + 1] + dj));
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+      }
+    return hi - lo > BUILDING_RULES.maxRangeCm;
   }
 
   private placeHut(cmd: Extract<UnitCommand, { kind: 'placeHut' }>): void {
@@ -5685,11 +5709,14 @@ export class Units {
     const cells = this.buildings.treeCells(b.face, b.cells);
     if (cells.length) {
       const want = new Set<number>();
-      for (let k = 0; k < cells.length; k += 2) want.add(cells[k + 1] * N + cells[k]);
+      for (let k = 0; k < cells.length; k += 2) {
+        const at = foldCell(b.face, cells[k], cells[k + 1]);
+        want.add((at.face * N + at.j) * N + at.i);
+      }
       const T = this.woods.trees;
       const c = this.info(b).c;
       this.woods.forNear(this.pointOf(c), c, unitsFromCm(1400), (t) => {
-        if (T.face[t] === b.face && want.has(T.j[t] * N + T.i[t]) && this.woods.state[t] !== T_GONE) b.trees.push(t);
+        if (want.has((T.face[t] * N + T.j[t]) * N + T.i[t]) && this.woods.state[t] !== T_GONE) b.trees.push(t);
       });
       b.trees.sort((a, z) => a - z);
       for (const t of b.trees) this.woods.mark(t, true);
@@ -6017,9 +6044,9 @@ export class Units {
         const [di, dj] = side === 0 ? [ring, -ring + k] : side === 1 ? [ring - k, ring] : side === 2 ? [-ring, ring - k] : [-ring + k, -ring];
         const pi = c.i + di, pj = c.j + dj;
         if (taken.some(([ti, tj]) => Math.max(Math.abs(ti - pi), Math.abs(tj - pj)) < 6)) continue;
-        const facing = nearestFacing(-di, -dj);
-        if (this.buildings.check(c.face, pi, pj, facing).result !== 'ok' || this.canPlaceHut(v, c.face, pi, pj, facing) !== 'ok') continue;
-        const b = this.buildings.place({ kind: 'place', face: c.face, i: pi, j: pj, facing, progress: PROGRESS_FULL });
+        const at = foldSpot(c.face, pi, pj, nearestFacing(-di, -dj));
+        if (this.buildings.check(at.face, at.i, at.j, at.facing, false, HUT, true).result !== 'ok' || this.canPlaceHut(v, at.face, at.i, at.j, at.facing) !== 'ok') continue;
+        const b = this.buildings.place({ kind: 'place', ...at, progress: PROGRESS_FULL });
         if (typeof b === 'string') continue;
         b.village = v;
         huts.push(b);
@@ -6056,9 +6083,9 @@ export class Units {
         for (let a = 0; a < 8 * ring; a++) {
           const side = Math.trunc(a / (2 * ring)), k = a % (2 * ring);
           const [di, dj] = side === 0 ? [ring, -ring + k] : side === 1 ? [ring - k, ring] : side === 2 ? [-ring, ring - k] : [-ring + k, -ring];
-          const i = c.i + di, j = c.j + dj, facing = nearestFacing(-di, -dj);
-          if (this.canPlaceHut(v, c.face, i, j, facing, STOREHOUSE) !== 'ok' || this.buildings.check(c.face, i, j, facing, false, STOREHOUSE).result !== 'ok') continue;
-          const b = this.buildings.place({ kind: 'place', type: STOREHOUSE, face: c.face, i, j, facing, progress: PROGRESS_FULL });
+          const { face, i, j, facing } = foldSpot(c.face, c.i + di, c.j + dj, nearestFacing(-di, -dj));
+          if (this.canPlaceHut(v, face, i, j, facing, STOREHOUSE) !== 'ok' || this.buildings.check(face, i, j, facing, false, STOREHOUSE, true).result !== 'ok') continue;
+          const b = this.buildings.place({ kind: 'place', type: STOREHOUSE, face, i, j, facing, progress: PROGRESS_FULL });
           if (typeof b === 'string') continue;
           const at = this.siteFrame(b).c, r = this.bRadius(b);
           if (gap && others.some((o) => dist2(this.siteFrame(o).c, at) < (this.bRadius(o) + r + gap) ** 2)) {
@@ -6173,7 +6200,7 @@ export class Units {
         const crew = this.crewLevel.get(b.id) ?? 0;
         if (!crew) continue;
         b.levelWork = Math.min(b.levelNeed, b.levelWork + crew);
-        const step = Math.trunc((b.levelWork * BUILD.levelSteps) / b.levelNeed);
+        const step = Math.trunc((b.levelWork * b.levelSteps) / b.levelNeed);
         if (step > b.levelStep) this.buildings.levelSite(b, step);
         if (b.levelWork >= b.levelNeed) for (const u of this.list) if (u.site === b.id && u.order === ORDER_BUILD && u.job === JOB_LEVEL) this.buildNext(u);
         continue;
@@ -6696,7 +6723,7 @@ export class Units {
       const lo = new Int32Array(n * n), hi = new Int32Array(n * n);
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
-          const got = i * 2 < N && j * 2 < N ? this.buildings.check(f, i * 2, j * 2, 0, true).result : 'edge';
+          const got = i * 2 < N && j * 2 < N ? this.buildings.check(f, i * 2, j * 2, 0, true, HUT, true).result : 'edge';
           const ok = got === 'ok' ? 1 : 0;
           const could = ok || ((got === 'steep' || got === 'level' || got === 'boulder') && fixed[ids[j * 2 * (N + 1) + i * 2]] > 1) ? 1 : 0;
           const k = (j + 1) * w + i + 1;
@@ -7734,11 +7761,11 @@ export class Units {
   private plotHalfCm(b: Building, f: { c: V; x: V; z: V }): number {
     let h = this.plotHalf.get(b.id);
     if (h !== undefined) return h;
-    const ids = this.graph.idOf[b.face], g = this.graph;
+    const g = this.graph;
     let far = 0;
     for (let k = 0; k < b.cells.length; k += 2)
       for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        const id = ids[pointIndex(b.cells[k] + di, b.cells[k + 1] + dj)];
+        const id = g.at(b.face, b.cells[k] + di, b.cells[k + 1] + dj);
         const d = [g.pos[id * 3] - f.c[0], g.pos[id * 3 + 1] - f.c[1], g.pos[id * 3 + 2] - f.c[2]];
         far = Math.max(far, Math.abs(Math.trunc(dot(d, f.x) / Q)), Math.abs(Math.trunc(dot(d, f.z) / Q)));
       }
@@ -7876,6 +7903,55 @@ export class Units {
     return b.type === TOWER && b.progress >= PROGRESS_FULL && b.state !== DESTROYED;
   }
 
+  /** Step 241: which kind someone counts as for a Watch Tower: 1-4 the warriors, 0 the Spiritcaller, -1 nobody it takes. */
+  towerKind(u: Unit): number {
+    return u.type === CALLER ? 0 : isWarrior(u) ? u.role : -1;
+  }
+
+  /** Step 241: who is up on a Watch Tower, and who is on the way to it. */
+  towerFolk(tower: number): Unit[] {
+    return tower > 0 ? this.list.filter((u) => u.tower === tower && u.state === ALIVE) : [];
+  }
+
+  /** Step 241: those of a kind that a Watch Tower may call: not in a fight, a home, a lodge, a vessel, or on a tower already. */
+  towerAble(b: Building, role: number): Unit[] {
+    const v = this.villageOfSite(b);
+    return this.list.filter((u) => u.village === v && u.state === ALIVE && this.towerKind(u) === role && !u.tower && !u.onTower && !u.inside && !u.vessel && !u.phantomT && !u.listen && !u.foeU && !u.foeB && !u.fireB && !this.casting(u));
+  }
+
+  /**
+   * Step 241 (Elliott): whom a Watch Tower calls: the nearest idle one of the kind that can walk there; with none idle the
+   * nearest busy one (as a lodge does with Kin). A Shade in disguise or on its Lookout is busy.
+   */
+  towerPick(b: Building, role: number): Unit | null {
+    const able = this.towerAble(b, role);
+    if (!able.length) return null;
+    const door = this.info(b).door, land = this.paths.reachFrom(this.pointOf(door));
+    const busy = (u: Unit): number => (u.order !== ORDER_NONE || u.board || u.lookout || u.chantOn || u.disguisedAs >= 0 ? 1 : 0);
+    return able.filter((u) => land[u.point] === 1).sort((a, z) => busy(a) - busy(z) || dist2(a.p, door) - dist2(z.p, door) || a.id - z.id)[0] ?? null;
+  }
+
+  /** Step 54: the Spiritcaller on her way up a Watch Tower. */
+  private herToTower(her: Unit, tower: number, door: V): void {
+    this.clearWork(her, true);
+    this.stopAct(her);
+    if (her.order === ORDER_CAST) this.endCast(her);
+    her.foeU = 0;
+    her.foeB = 0;
+    her.order = ORDER_GUARD;
+    her.guard[0] = door[0]; her.guard[1] = door[1]; her.guard[2] = door[2];
+    her.tower = tower;
+    her.walking = false;
+  }
+
+  /** Step 241: down from a Watch Tower to a place at its foot, or no longer on the way to it; then idle. A fight goes on. */
+  private leaveTower(u: Unit): void {
+    const up = u.onTower, door: V = [u.guard[0], u.guard[1], u.guard[2]];
+    if (this.towerFight(u)) return this.offTower(u);
+    this.offTower(u);
+    this.formationMove([u], up ? this.spotNear(door, 3, 130) : [u.p[0], u.p[1], u.p[2]], false, ORDER_MOVE);
+  }
+
   private warriorsOf(ids: readonly number[]): Unit[] {
     return ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && isWarrior(u));
   }
@@ -8002,15 +8078,7 @@ export class Units {
               this.setPost(w, g);
             }
           for (const o of this.list) if (o !== her && o.type === CALLER && o.tower === b.id) o.tower = 0;
-          this.clearWork(her, true);
-          this.stopAct(her);
-          if (her.order === ORDER_CAST) this.endCast(her);
-          her.foeU = 0;
-          her.foeB = 0;
-          her.order = ORDER_GUARD;
-          her.guard[0] = door[0]; her.guard[1] = door[1]; her.guard[2] = door[2];
-          her.tower = b.id;
-          her.walking = false;
+          this.herToTower(her, b.id, door);
         }
         const manned = !!her || this.list.some((w) => w.tower === b.id && w.state === ALIVE && (w.order === ORDER_GUARD || this.towerFight(w)) && !us.includes(w));
         us.forEach((u, k) => {
@@ -8023,6 +8091,26 @@ export class Units {
         });
         break;
       }
+      case 'towerCall': {
+        const b = this.building(cmd.tower);
+        if (!b || !this.towerReady(b) || this.towerFolk(b.id).some((w) => this.towerKind(w) === cmd.role)) return;
+        const u = this.towerPick(b, cmd.role);
+        if (!u) return;
+        for (const w of this.towerFolk(b.id)) if (!w.onTower) this.leaveTower(w);
+        const door = this.info(b).door;
+        if (u.type === CALLER) {
+          this.herToTower(u, b.id, door);
+          break;
+        }
+        this.warOrder(u, ORDER_GUARD);
+        u.guard[0] = door[0]; u.guard[1] = door[1]; u.guard[2] = door[2];
+        u.tower = b.id;
+        this.setPost(u, door);
+        break;
+      }
+      case 'towerOut':
+        for (const w of this.towerFolk(cmd.tower)) if (!this.casting(w)) this.leaveTower(w); // (step 186: not before her spell is away)
+        break;
       case 'holdGround':
         for (const u of this.warriorsOf(cmd.ids)) {
           this.warOrder(u, ORDER_NONE);
@@ -8480,8 +8568,16 @@ export class Units {
         const b = this.building(u.tower);
         if (!b || !this.towerReady(b)) u.tower = 0;
       }
-      const up = u.tower > 0 && dist2(u.p, u.guard) <= unitsFromCm(80) * unitsFromCm(80);
-      if (up && !u.onTower) u.towerSoak = COMBAT.towerSoak;
+      let up = u.tower > 0 && dist2(u.p, u.guard) <= unitsFromCm(80) * unitsFromCm(80);
+      if (up && !u.onTower) {
+        // Step 241: whoever kept watch comes down now that this one is here (her spell goes off first).
+        const was = this.list.find((w) => w !== u && w.onTower && w.tower === u.tower && w.state === ALIVE);
+        if (was && this.casting(was)) up = false;
+        else {
+          if (was) this.leaveTower(was);
+          u.towerSoak = COMBAT.towerSoak;
+        }
+      }
       u.onTower = up;
       // Step 54: the Spiritcaller sent to a tower walks to its door and climbs up (no drill or dummies for her).
       if (u.type === CALLER && u.tower && u.state === ALIVE && u.order === ORDER_GUARD) {
@@ -9727,19 +9823,19 @@ export class Units {
 
   /** Step 8: a building's middle (sphere) and local frame: x across, z the way it faces (tangents, length Q). */
   private siteFrame(b: Building): { c: V; x: V; z: V } {
-    const ids = this.graph.idOf[b.face];
     const g = this.graph;
     const sum = [0, 0, 0];
     let n = 0;
     for (let k = 0; k < b.cells.length; k += 2)
       for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        const id = ids[pointIndex(b.cells[k] + di, b.cells[k + 1] + dj)];
+        const id = g.at(b.face, b.cells[k] + di, b.cells[k + 1] + dj);
         sum[0] += g.pos[id * 3]; sum[1] += g.pos[id * 3 + 1]; sum[2] += g.pos[id * 3 + 2];
         n++;
       }
     const c = onSphere([Math.trunc(sum[0] / n), Math.trunc(sum[1] / n), Math.trunc(sum[2] / n)]);
     const [fi, fj] = FACING_DIRS[b.facing];
-    const a = ids[pointIndex(b.i, b.j)], e = ids[pointIndex(b.i + fi, b.j + fj)];
+    // Step 242: by a join of the planet's faces the grid bends: the way it faces is the mean of both sides (as hutFrame).
+    const m = byJoin(b.i, b.j) ? 2 : 0, a = g.at(b.face, b.i - fi * m, b.j - fj * m), e = g.at(b.face, b.i + fi * (m || 1), b.j + fj * (m || 1));
     const z = scaleTo(tangent([g.pos[e * 3] - g.pos[a * 3], g.pos[e * 3 + 1] - g.pos[a * 3 + 1], g.pos[e * 3 + 2] - g.pos[a * 3 + 2]], c), Q);
     const x = scaleTo(crossR(c, z), Q);
     return { c, x, z };
@@ -9839,15 +9935,15 @@ export class Units {
         }
         continue;
       }
-      const ids = this.graph.idOf[b.face];
+      const at = (i: number, j: number): number => this.graph.at(b.face, i, j);
       for (let k = 0; k < b.cells.length && this.blocks(b); k += 2) {
         const i = b.cells[k], j = b.cells[k + 1];
         const c: V = [0, 0, 0];
         for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-          const id = ids[pointIndex(i + di, j + dj)];
+          const id = at(i + di, j + dj);
           c[0] += this.graph.pos[id * 3]; c[1] += this.graph.pos[id * 3 + 1]; c[2] += this.graph.pos[id * 3 + 2];
         }
-        this.huts.add(onSphere(c), UNIT_RULES.hutCellR, ids[pointIndex(i, j)]);
+        this.huts.add(onSphere(c), UNIT_RULES.hutCellR, at(i, j));
       }
       // Step 10b: the cells' circles leave a pocket at each inner corner (a body fits between four of them, 2.1 m
       // from each middle); a Kin pushed in there was stuck with no path out. Each corner shared by four cells of the
@@ -9864,7 +9960,7 @@ export class Units {
             done.add(key);
             const n = (has.has(key) ? 1 : 0) + (has.has(key - 1) ? 1 : 0) + (has.has(key - (N + 1)) ? 1 : 0) + (has.has(key - (N + 1) - 1) ? 1 : 0);
             if (n < 3) continue;
-            const id = ids[pointIndex(i, j)];
+            const id = at(i, j);
             this.huts.add([this.graph.pos[id * 3], this.graph.pos[id * 3 + 1], this.graph.pos[id * 3 + 2]], n === 4 ? UNIT_RULES.hutCellR : unitsFromCm(90), id);
           }
       }
@@ -9901,8 +9997,7 @@ export class Units {
       // The door: two grid points out from the plot's middle the way it faces (a place to stroll to).
       const [di, dj] = FACING_DIRS[b.facing];
       const ii = b.i + 2 * di, jj = b.j + 2 * dj;
-      if (ii < 0 || jj < 0 || ii > N || jj > N) continue;
-      const door = ids[pointIndex(ii, jj)];
+      const door = at(ii, jj);
       const hers = this.villageOfSite(b);
       if (b.type === HUT && b.progress >= PROGRESS_FULL && this.safe[door] === -1 && hers >= 0 && hers < nv) this.addOutpost(door, hers);
       const v = this.safe[door];
@@ -10971,26 +11066,46 @@ export class Units {
     if (u.state === DEAD && this.deep(u.p, u.point)) u.state = DROWNED;
   }
 
-  /** Where people step out of a vessel: a canoe's shore (or the nearest ground it can find), beside a landed balloon. -1 none. */
+  /** Where people step out of a vessel: a canoe's shore, beside a landed balloon. -1: nowhere (they stay aboard). */
   private landingPoint(v: Vessel): number {
-    const VS = this.vessels;
     if (v.kind === BALLOON) return v.grounded ? v.point : -1;
-    const sp = VS.shorePoint(v);
-    if (sp >= 0) return sp;
-    const path = VS.search(v.point, (pt) => VS.walkable(pt), () => true, 60);
-    return path && path.length ? path[path.length - 1] : -1;
+    return this.vessels.shorePoint(v);
   }
 
   /**
+   * Step 238: whether someone put on a grid point stands there, with a hand's width to spare: people drown by the mix of
+   * heights round them, so on a cliff's edge or a steep bank the point itself can be dry and still drown them.
+   */
+  private footing(pt: number): boolean {
+    return !this.paths.blocked[pt] && !this.below(this.vessels.posOf(pt), pt, VESSEL.wadeCm - PATHING.deepCm);
+  }
+
+  /** Step 238: every point one can walk to from here (kept for the rest of the tick: a fleet is often sent to one shore). */
+  private landRound(pt: number): Uint8Array {
+    if (this.landAt.tick !== this.tickNo) this.landAt = { tick: this.tickNo, all: [] };
+    const known = this.landAt.all.find((r) => r[pt]);
+    if (known) return known;
+    const r = this.paths.reachFrom(pt);
+    this.landAt.all.push(r);
+    return r;
+  }
+  private landAt: { tick: number; all: Uint8Array[] } = { tick: -1, all: [] };
+
+  /**
    * Step 152: where n people climb out of a canoe: each on a grid point of its own, clear of the deep (packed on the one
-   * nearest point, they pushed each other off the edge and drowned).
+   * nearest point, they pushed each other off the edge and drowned). Step 238: only up ground they could have walked.
    */
   private wadeOut(lp: number, n: number): number[] {
-    const VS = this.vessels, out: number[] = [];
-    VS.search(lp, (pt) => {
-      if (this.heightAt(pt) >= -PATHING.deepCm + VESSEL.wadeCm && !this.paths.blocked[pt]) out.push(pt);
-      return out.length >= n;
-    }, (pt) => VS.walkable(pt), 400);
+    const g = this.graph, out: number[] = [], seen = new Set<number>([lp]), q = [lp];
+    for (let k = 0; k < q.length && k < 400 && out.length < n; k++) {
+      if (this.footing(q[k])) out.push(q[k]);
+      for (let e = g.nStart[q[k]]; e < g.nStart[q[k] + 1]; e++) {
+        const nb = g.nList[e];
+        if (seen.has(nb) || !this.vessels.walkable(nb) || !this.paths.canStep(q[k], nb)) continue;
+        seen.add(nb);
+        q.push(nb);
+      }
+    }
     return out.length ? out : [lp];
   }
 
@@ -10999,13 +11114,19 @@ export class Units {
    * stand there. maker: the Kin who made it goes back to its day.
    */
   private emptyVessel(v: Vessel, walkTo: V | null, maker = false): void {
-    const lp = this.landingPoint(v);
-    if (lp < 0) return;
+    let lp = this.landingPoint(v);
+    if (lp < 0) {
+      // Step 238: no shore here one could climb: they stay aboard. (Whoever made it steps back onto the Dock's landward side.)
+      const b = maker ? this.building(v.home) : undefined;
+      if (!b) return;
+      lp = this.pointOf(this.yardSpot(b));
+    }
     const at = this.vessels.posOf(lp);
     const e = this.basis(at);
     const slots = Units.hexSlots(6, UNIT_RULES.groupSpacing);
     const ashore = v.kind === BOAT ? this.wadeOut(lp, v.seats.length) : [];
     let n = 0;
+    const walk: number[] = [];
     for (let k = 0; k < v.seats.length; k++) {
       const u = this.byId(v.seats[k]);
       if (!u) continue;
@@ -11028,12 +11149,11 @@ export class Units {
       }
       this.halt(u);
       if (maker) this.goLife(u);
-      else if (walkTo) {
-        const t = this.offset(walkTo, this.basis(walkTo), a, b);
-        this.startMove(u, t);
-        this.seek(u, t);
-      } else if (u.type === KIN && !isWarrior(u)) this.goLife(u);
+      else if (walkTo) walk.push(u.id);
+      else if (u.type === KIN && !isWarrior(u)) this.goLife(u);
     }
+    // Step 238: they walk on as any group does (each to a place it can stand on).
+    if (walkTo && walk.length) this.apply({ kind: 'moveUnits', ids: walk, target: walkTo });
     this.vessels.version++;
   }
 

@@ -71,7 +71,7 @@ export function dirToMap(F: MapFrame, dir: readonly number[], cap = CAP_RAD): { 
 
 /** Step 219: land and sea nobody of yours has seen: their shape and nothing else (no greens, no peaks picked out). */
 export function unknownColour(h: number, shade: number): number {
-  const c = h < 0 ? [15, 21, 29] : [52, 49, 45];
+  const c = h < 0 ? [7, 10, 14] : [27, 27, 28];
   // (The sea is flat; the land's slopes stand out a little more than on known ground.)
   const k = h < 0 ? 1 : Math.max(0.5, Math.min(1.7, 1 + (shade - 1) * 2));
   return (Math.round(c[0] * k) << 16) | (Math.round(c[1] * k) << 8) | Math.round(c[2] * k);

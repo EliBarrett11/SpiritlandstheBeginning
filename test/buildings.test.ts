@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { DEFAULT_SEED } from '../src/sim/terrain';
 import { GRID_N } from '../src/sim/planetConstants';
-import { pointIndex } from '../src/sim/cube';
+import { foldCell, foldPoint, pointIndex } from '../src/sim/cube';
 import {
   BUILDING_RULES, DAMAGED, DESTROYED, FINISHED, HEALTH_FULL, PLOT, PROGRESS_FULL, SIZE_LARGE, SIZE_MEDIUM,
   STAGE_STARTS, hutCells, stageOf, type Building, type PlaceResult,
@@ -19,7 +19,7 @@ function findSpot(w: World, v = 0, facing = 0, skip = 0): { face: number; i: num
       for (let di = -r; di <= r; di++) {
         if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
         const i = c.i + di, j = c.j + dj;
-        if (w.buildings.check(c.face, i, j, facing).result === 'ok' && found++ === skip) return { face: c.face, i, j };
+        if (w.buildings.check(c.face, i, j, facing, false, 0, true).result === 'ok' && i > 6 && j > 6 && i < N - 6 && j < N - 6 && found++ === skip) return { face: c.face, i, j };
       }
   throw new Error('no spot');
 }
@@ -88,7 +88,9 @@ describe('building rules (step 6b)', () => {
         for (const q of pts) if (Math.abs((q % (N + 1)) - i) <= 1 && Math.abs(Math.floor(q / (N + 1)) - j) <= 1) near = true;
         if (near) {
           ring++;
-          expect(hs[p]).toBe(Math.floor((before[p] + b.levelCm) / 2));
+          // (Step 242: ground that belongs to another building stays.)
+          const theirs = [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([x, y]) => w.buildings.occupiedAt(s.face, i + x, j + y));
+          expect(hs[p]).toBe(theirs ? before[p] : Math.floor((before[p] + b.levelCm) / 2));
         } else expect(hs[p]).toBe(before[p]);
       }
     expect(ring).toBe(20); // the ring round a 3 x 5 block of points: 5 x 7 - 15
@@ -113,23 +115,22 @@ describe('building rules (step 6b)', () => {
             seen.add(c.result);
             if (c.result !== 'ok') continue;
             ok++;
-            const hs = w.terrain.heights[f];
             let lo = Infinity, hi = -Infinity;
             for (let k = 0; k < c.cells.length; k += 2) {
-              const key = (f * N + c.cells[k + 1]) * N + c.cells[k];
+              const cell = foldCell(f, c.cells[k], c.cells[k + 1]), key = (cell.face * N + cell.j) * N + cell.i;
               expect(treeCell.has(key)).toBe(false);
               expect(boulderCell.has(key)).toBe(false);
               for (let y = 0; y <= 1; y++)
                 for (let x = 0; x <= 1; x++) {
-                  const h = hs[pointIndex(c.cells[k] + x, c.cells[k + 1] + y)];
+                  const p = foldPoint(f, c.cells[k] + x, c.cells[k + 1] + y), h = w.terrain.heightAt(p.face, p.i, p.j);
                   lo = Math.min(lo, h);
                   hi = Math.max(hi, h);
-                  expect(c.cells[k] + x).toBeGreaterThanOrEqual(BUILDING_RULES.edgeMargin);
-                  expect(c.cells[k] + x).toBeLessThanOrEqual(N - BUILDING_RULES.edgeMargin);
+                  expect(c.cells[k] + x).toBeGreaterThanOrEqual(-4);
+                  expect(c.cells[k] + x).toBeLessThanOrEqual(N + 4);
                 }
             }
             expect(lo).toBeGreaterThanOrEqual(BUILDING_RULES.minHeightCm);
-            expect(hi - lo).toBeLessThanOrEqual(BUILDING_RULES.maxRangeCm);
+            expect(hi - lo).toBeLessThanOrEqual(BUILDING_RULES.steepRangeCm);
           }
     expect(ok).toBeGreaterThan(200);
     for (const r of ['water', 'steep', 'edge', 'tree', 'boulder'] as PlaceResult[]) expect(seen.has(r), r).toBe(true);

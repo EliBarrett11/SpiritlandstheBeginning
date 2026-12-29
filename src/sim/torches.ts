@@ -12,8 +12,8 @@
  * can be put out, so matches and the AI duels play exactly as before. Day or night is the renderer's business: the
  * rules keep the posts lit all day, the renderer only draws their flames when it is dark.
  */
-import { pointIndex, SPHERE_UNITS } from './cube';
-import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
+import { foldPoint, pointIndex, SPHERE_UNITS } from './cube';
+import { PLANET_RADIUS_M } from './planetConstants';
 import { BALLOON_HUT, CAMPFIRE, DESTROYED, DAMAGED, FACING_DIRS, FINISHED, HUT, isLodge, TOWER, type Building, type Buildings } from './buildings';
 import { ALIVE, ROLE_KIN, ROLE_WANDERER, type Unit, type Units } from './units';
 import type { Terrain } from './terrain';
@@ -139,7 +139,7 @@ export class Torches {
 
   private add(kind: number, b: Building, v: number, face: number, i: number, j: number, units: Units): boolean {
     const g = units.graph;
-    if (i < 0 || j < 0 || i > GRID_N || j > GRID_N) return false;
+    ({ face, i, j } = foldPoint(face, i, j));
     const pid = g.idOf[face][pointIndex(i, j)];
     if (pid === undefined || pid < 0) return false;
     if (this.terrain.heightAt(face, i, j) <= 0) return false;

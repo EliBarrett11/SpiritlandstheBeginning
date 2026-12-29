@@ -41,15 +41,15 @@ const REACH_SIGHT = new THREE.Color(0.95, 0.92, 0.8);
 /** What a plot that can't go somewhere says (the ghost's tooltip). */
 const REASONS: Record<Exclude<PlaceResult, 'ok'>, string> = {
   circle: 'You already have a Spirit Circle (one at a time)',
-  area: 'Outside the village area',
-  edge: 'Too near the edge of the land',
-  water: 'Water',
-  steep: 'Too steep',
-  level: 'Too steep (the ground falls away)',
+  area: 'Outside your land: build nearer your other buildings',
+  edge: 'Nothing can be built on this small patch: try a few steps away',
+  water: 'Too close to the water',
+  steep: 'Too steep, even for the Kin to flatten',
+  level: 'Too steep, even for the Kin to flatten',
   tree: 'A tree is in the way',
   boulder: 'A boulder is in the way',
   occupied: 'Overlapping another building',
-  walkway: 'Keep a walkway clear round buildings',
+  walkway: 'Too close to another building: leave room to walk between',
   shore: 'The front half must reach the water',
   shallow: 'The pier end needs deeper water',
   cliff: 'The shore is too high above the water',
@@ -667,8 +667,9 @@ export class BuildInput {
         const name = isLodge(t) ? LODGES[t - LODGE_SHIELD].name : t === TOWER ? 'Watch Tower' : t === DOCK ? 'Dock' : t === BALLOON_HUT ? 'Balloon Hut' : t === CAMPFIRE ? 'Campfire' : t === CIRCLE ? 'Spirit Circle' : t === STOREHOUSE ? 'Storehouse' : 'Hut';
         const most = maxBuildersOf(t, 0);
         const where = g.snapped ? ' · moved to the nearest spot that fits' : '';
+        const slope = ok && this.world.units.slopeAt(g.face, g.i, g.j, g.facing, t) ? ' · the Kin flatten the slope first' : '';
         const why = t === DOCK && !ok ? ' · no Dock spot near: look along the coast' : '';
-        const text = ok ? `${name} · ${woodNeedOf(t, 0)} wood · ${own ? `${Math.min(own, most)} selected Kin build it` : 'the 3 nearest idle Kin build it'}${this.tipMore()}${where}` : REASONS[g.result as Exclude<PlaceResult, 'ok'>] + why;
+        const text = ok ? `${name} · ${woodNeedOf(t, 0)} wood · ${own ? `${Math.min(own, most)} selected Kin build it` : 'the 3 nearest idle Kin build it'}${slope}${this.tipMore()}${where}` : REASONS[g.result as Exclude<PlaceResult, 'ok'>] + why;
         if (this.tip.textContent !== text) this.tip.textContent = text;
         this.tip.classList.toggle('ok', ok);
         this.tip.style.display = '';
@@ -850,7 +851,27 @@ export class BuildInput {
     else if (id.startsWith('pray')) this.onPray(Number(id.slice(4)));
     else if (id === 'make' || id === 'make3') this.makeVessels(id === 'make' ? 1 : 3);
     else if (id === 'show') this.showReady();
+    else if (id.startsWith('tower')) this.towerAct(id);
     else if (id.startsWith('route')) this.routeOrder(Number(id.slice(5)));
+  }
+
+  /** Step 241 (Elliott): the selected Watch Tower calls the nearest of a kind, brings whoever is there down, or chooses the one up. */
+  private towerAct(id: string): void {
+    const U = this.world.units, b = this.hutId >= 0 ? U.building(this.hutId) : undefined;
+    if (!b || !U.towerReady(b) || U.villageOfSite(b) !== PLAYER_VILLAGE) return;
+    if (id === 'towerout') {
+      this.world.issue({ kind: 'towerOut', tower: b.id });
+      return;
+    }
+    const role = Number(id.slice(5)), up = U.towerFolk(b.id).find((u) => u.onTower);
+    if (up && U.towerKind(up) === role) {
+      this.kin.selected.clear();
+      this.kin.selected.add(up.id);
+    } else if (U.towerPick(b, role)) this.world.issue({ kind: 'towerCall', tower: b.id, role });
+    else {
+      this.orders.say(U.towerAble(b, role).length ? 'There is no way to this Watch Tower on foot for them' : 'Nobody is free to come');
+      this.orders.refused?.();
+    }
   }
 
   /** Step 102: rings on the ground for a Watch Tower: how far an Emberthrower on it throws (amber) and how far it sees (pale). */

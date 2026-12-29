@@ -66,6 +66,50 @@ export function copiesOf(p: Vec3i): CubePoint[] {
   return out;
 }
 
+/**
+ * Step 242: past an edge of its face a grid goes on over the join, on the face next to it. For each face the four sides
+ * (i < 0, i > N, j < 0, j > N): the face there.
+ */
+const NEXT_FACE: readonly (readonly number[])[] = FACES.map((f) => {
+  const at = (d: Vec3i, s: number): number => FACES.findIndex((g) => g.n[0] === d[0] * s && g.n[1] === d[1] * s && g.n[2] === d[2] * s);
+  return [at(f.u, -1), at(f.u, 1), at(f.v, -1), at(f.v, 1)];
+});
+/** The same point named by the face past side `side` of `face` (0: i < 0, 1: i > N, 2: j < 0, 3: j > N). */
+function pastSide(face: number, side: number, i: number, j: number): CubePoint {
+  const { n, u, v } = FACES[face], to = NEXT_FACE[face][side], g = FACES[to];
+  // How far past the edge, in cube units; along the edge the place stays the same.
+  const past = 2 * (side === 0 ? -i : side === 1 ? i - GRID_N : side === 2 ? -j : j - GRID_N);
+  const cu = side === 0 ? -GRID_N : side === 1 ? GRID_N : 2 * i - GRID_N;
+  const cv = side === 2 ? -GRID_N : side === 3 ? GRID_N : 2 * j - GRID_N;
+  const cn = GRID_N - past;
+  const p: Vec3i = [n[0] * cn + u[0] * cu + v[0] * cv, n[1] * cn + u[1] * cu + v[1] * cv, n[2] * cn + u[2] * cu + v[2] * cv];
+  return { face: to, i: (dot(p, g.u) + GRID_N) / 2, j: (dot(p, g.v) + GRID_N) / 2 };
+}
+const sideOf = (i: number, j: number, hi: number): number => (i < 0 ? 0 : i > hi ? 1 : j < 0 ? 2 : j > hi ? 3 : -1);
+
+/** Step 242: a grid point of a face's grid carried on past one of its edges, as the face it lies on names it. (Past two edges there is no such point: the first is taken, held at the corner.) */
+export function foldPoint(face: number, i: number, j: number): CubePoint {
+  const side = sideOf(i, j, GRID_N);
+  if (side < 0) return { face, i, j };
+  if (side < 2) j = j < 0 ? 0 : j > GRID_N ? GRID_N : j;
+  return pastSide(face, side, i, j);
+}
+/** Step 242: the same for a cell (named by its low corner). */
+export function foldCell(face: number, i: number, j: number): CubePoint {
+  const side = sideOf(i, j, GRID_N - 1);
+  if (side < 0) return { face, i, j };
+  if (side < 2) j = j < 0 ? 0 : j > GRID_N - 1 ? GRID_N - 1 : j;
+  const a = pastSide(face, side, i, j), b = pastSide(face, side, i + 1, j + 1);
+  return { face: a.face, i: Math.min(a.i, b.i), j: Math.min(a.j, b.j) };
+}
+/** Step 242: a grid direction (one step or none along i and j) at a point past an edge, as the face there has it. */
+export function foldDir(face: number, i: number, j: number, di: number, dj: number): [number, number] {
+  const side = sideOf(i, j, GRID_N);
+  if (side < 0) return [di, dj];
+  const a = pastSide(face, side, i, j), b = pastSide(face, side, i + di, j + dj);
+  return [b.i - a.i, b.j - a.j];
+}
+
 /** Integer square root: floor(sqrt(x)) for 0 <= x < 2^53, by Newton's method (no float sqrt). */
 export function isqrt(x: number): number {
   if (x < 2) return x < 0 ? 0 : x;
