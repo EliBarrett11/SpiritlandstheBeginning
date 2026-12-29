@@ -7,10 +7,11 @@ import type { World } from '../sim';
 import { DESTROYED, PROGRESS_FULL, type Building } from '../sim/buildings';
 import { pointIndex } from '../sim/cube';
 import { ECONOMY } from '../sim/economy';
-import { SPELL_BIND, SPELL_BRIDGE, SPELL_CALL, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_STEP, SPELL_SUN, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELLS } from '../sim/spells';
+import { SPELLS, SPELL_BIND, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_DRAKE, SPELL_EMBERS, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_SPEAR, SPELL_STEP, SPELL_SUN, SPELL_SWARM, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELL_WIND } from '../sim/spells';
 import { ALIVE, CALLER, DEAD, DO_BUILD, DO_CHOP, DO_HUNT, DO_LEVEL, DOWN, DROWNED, FLYING, ROLE_SHADE, ROLE_SHIELD, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
 import type { EffectName } from '../ui/effects';
+import type { Word } from '../ui/voices';
 import { CHOP_STROKES } from './peopleClips';
 
 type P = readonly number[];
@@ -22,6 +23,12 @@ export const LANDS: Readonly<Record<number, EffectName>> = {
   [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'curse', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'bless', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
   [SPELL_STEP]: 'leap', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
 };
+/** Step 214: the word she calls as she casts (ui/voices.ts). A spell without one is heard by her plain call. */
+export const SPELL_WORDS: Readonly<Record<number, Word>> = {
+  [SPELL_BOLT]: 'bolt', [SPELL_SPEAR]: 'spear', [SPELL_EMBERS]: 'embers', [SPELL_CALL]: 'call', [SPELL_WIND]: 'wind', [SPELL_WARD]: 'ward', [SPELL_MOUNTAIN]: 'mountain',
+  [SPELL_QUAKE]: 'quake', [SPELL_LEVEL]: 'level', [SPELL_BRIDGE]: 'bridge', [SPELL_SICK]: 'sick', [SPELL_HUNGER]: 'hunger', [SPELL_SWARM]: 'swarm', [SPELL_VEIL]: 'veil',
+  [SPELL_TRANCE]: 'trance', [SPELL_FEVER]: 'fever', [SPELL_DRAKE]: 'drake', [SPELL_HOST]: 'host', [SPELL_STEP]: 'step', [SPELL_GATHER]: 'gather',
+};
 /** What goes on for a while is sounded again this often (ticks; its files are a little longer). */
 const AGAIN = { earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90 } as const;
 /** One stroke of the hammer or the levelling jump, ticks. */
@@ -32,6 +39,7 @@ interface WasBuilding { done: boolean; gone: boolean; fire: boolean }
 
 export class Happenings {
   private tick = -1;
+  private quiet = true;
   private readonly units = new Map<number, WasUnit>();
   private readonly buildings = new Map<number, WasBuilding>();
   private readonly felled = new Set<number>();
@@ -45,6 +53,8 @@ export class Happenings {
     private readonly seesAt: (p: P) => boolean,
     /** Whether the figures near the camera sound this one's hammer themselves (in time with the arm). */
     private readonly drawn: (p: P) => boolean = () => false,
+    /** Step 214: she calls a spell's word (told only of one the player sees); false: it could not be said. */
+    private readonly says: (word: Word, her: Unit) => boolean = () => false,
   ) {}
 
   update(): void {
@@ -54,6 +64,7 @@ export class Happenings {
     const quiet = since < 0 || T < since || T - since > 40;
     this.tick = T;
     const tell = (what: EffectName, at: P, sees = this.seesAt(at)): void => { if (!quiet && sees) this.tell(what, at); };
+    this.quiet = quiet;
     this.people(T, since, tell);
     this.places(T, since, tell);
     this.magic(T, since, tell);
@@ -89,7 +100,11 @@ export class Happenings {
       // (The great spells are everyone's: the whole world hears them.)
       if (what) tell(what, p.at, what === 'great' || this.seesAt(p.at));
     }
-    if (u.castTick >= 0) { tell('call', u.p, this.seesUnit(u)); p.at = [...u.castAt]; p.spell = u.spell; }
+    if (u.castTick >= 0) {
+      const word = SPELL_WORDS[u.spell], sees = this.seesUnit(u);
+      if (!(word && sees && !this.quiet && this.says(word, u))) tell('call', u.p, sees);
+      p.at = [...u.castAt]; p.spell = u.spell;
+    }
     p.cast = u.castTick;
   }
 

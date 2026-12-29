@@ -56,6 +56,7 @@ import { sound } from './ui/sound';
 import { Happenings } from './render/happenings';
 import { Hearing } from './render/hearing';
 import { type EffectName, reach } from './ui/effects';
+import { Answers, orderSaid, type Said, type Speaker } from './ui/voices';
 import { CampfireFx, type CampfireSpot } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
@@ -1673,7 +1674,20 @@ async function boot(): Promise<void> {
   const seesPlace = (p: readonly number[]): boolean => !fogMap || fogMap.at(p[0], p[1], p[2]) > 0.9;
   const happenings = new Happenings(world, (what, p) => soundOf(what, { x: p[0], y: p[1], z: p[2] }),
     (u) => !kin.hidden.has(u.id) && !callers.hidden.has(u.id), seesPlace,
-    (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2);
+    (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2,
+    (word, her) => sound.word(word, reach('call', ...hearing.where({ x: her.p[0], y: her.p[1], z: her.p[2] }, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude), her.village, her.village === PLAYER_VILLAGE));
+  // Step 214: your people answer when you choose them or give them an order (only you hear it, and only your own speak).
+  const answers = new Answers();
+  const answer = (ids: Iterable<number>, said: Said): void => {
+    const who: Speaker[] = [];
+    for (const id of ids) {
+      const u = world.units.byId(id);
+      if (u && u.village === PLAYER_VILLAGE && u.state === ALIVE && !u.phantomT) who.push({ id, role: u.role, caller: u.type === CALLER, man: kinLook(u.appearance).man });
+    }
+    const line = answers.next(who, said, performance.now() / 1000);
+    if (line) sound.answer(line);
+  };
+  let chosenWas = new Set<number>();
   const heardAt = new THREE.Vector3();
   let pickedWas = '', placedWas = -1;
   const tellEffects = (): void => {
@@ -1682,6 +1696,10 @@ async function boot(): Promise<void> {
     const first = kin.selected.values().next().value, picked = `${kin.selected.size}.${first ?? ''}`;
     if (picked !== pickedWas && first !== undefined) sound.effect('pick');
     pickedWas = picked;
+    // (Someone new among the chosen; one who dies or is let go is no choice.)
+    const fresh = [...kin.selected].filter((id) => !chosenWas.has(id));
+    if (fresh.length) answer(fresh, 'pick');
+    if (fresh.length || chosenWas.size !== kin.selected.size) chosenWas = new Set(kin.selected);
     // (A plot of yours put down.)
     let plots = 0;
     for (const b of world.buildings.list) if (b.village === PLAYER_VILLAGE) plots++;
@@ -1693,6 +1711,10 @@ async function boot(): Promise<void> {
     sound.ready();
     kin.ordered = () => sound.effect('order');
     kin.heard = soundOf;
+    handGave.push((cmd) => {
+      const said = orderSaid(cmd.kind);
+      if (said) answer('ids' in cmd && cmd.ids ? cmd.ids : (cmd.kind === 'setFire' || cmd.kind === 'hallPray') ? [cmd.id] : [], said);
+    });
     alerts.heard = (kind) => sound.effect(kind === 'attack' ? 'warn' : kind === 'spell' ? 'omen' : kind === 'good' ? 'good' : 'note');
   }
   // Step 133: a spell shakes the screen only where the player can see it happen.
