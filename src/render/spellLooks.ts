@@ -756,8 +756,8 @@ export const WAR_LOOK: LookValues = {
   lamp: 1.3, // their light on the ground by night
 };
 
-/** Shadow Host (step 165): src/render/hostFx.ts (the pool, the threads, the smoke), the shadows' own look in people.ts,
- *  the cast in caller.ts. */
+/** Shadow Host (steps 165, 245): src/render/hostFx.ts (what happens), hostGround.ts, hostShapes.ts, eclipse.ts, the
+ *  shadows' own look in people.ts, the cast in caller.ts. When: hostRun.ts. */
 export const HOST_LOOK: LookValues = {
   // Colours.
   beadColour: '#7f8cc4', // her bead: a cold dusk
@@ -765,13 +765,24 @@ export const HOST_LOOK: LookValues = {
   lightColour: '#93a8ff', // the cold light in it
   smokeColour: '#14141f', // its smoke where it thins
   shadeColour: '#050509', // what their own side sees them as
-  rimColour: '#4a62d6', // the cold light at their edges
+  rimColour: '#5f78cf', // the cold light at their edges
+  coreColour: '#eef4ff', // the white fire round the black moon, and their eyes
   beadGlow: 1.2,
-  pool: 5, // m across its middle
-  vein: 0.25,
+  pool: 5.2, // how far out it reaches (m)
+  brim: 0.75, // the cold fire round it
+  // The black moon: how big (m), how high over the place and how far behind it as the player looks, its fire, the dusk under it.
+  moon: 4.4,
+  high: 5.5,
+  behind: 5,
+  corona: 1.05,
+  dusk: 0.86,
+  duskReach: 30, // m
+  nightGlow: 0.5, // how bright its own light is by night
   // The shadows.
-  shade: 0.985, // how far their colours sink into the dark
-  shadeRim: 0.3, // the cold light at their edges
+  shade: 0.998, // how far their colours sink into the dark
+  shadeRim: 0.55, // the cold light at their edges
+  within: 0.0035, // the cold smoke moving inside them
+  eyes: 4, // their eyes
   trail: 7, // smoke a second off a runner
 };
 

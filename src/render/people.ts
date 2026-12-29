@@ -1697,6 +1697,19 @@ function bonesOf(n: N): N {
   const skull = smoothstep(1.5, 1.53, y).mul(smoothstep(0.45, 0.75, mid)), eye = smoothstep(0.024, 0.017, vec2(ax.sub(0.034), y.sub(1.645)).length()), nose = smoothstep(0.014, 0.008, vec2(ax, y.sub(1.6).mul(0.7)).length()), teeth = smoothstep(0.02, 0.014, abs(y.sub(1.552))).mul(smoothstep(0.1, -0.3, sin(P.x.mul(420))));
   return max(limb, max(max(rib, max(spine, max(hips, girdle))).mul(body), skull.mul(max(eye, max(nose, teeth)).mul(step(0, P.z)).oneMinus()))).min(1);
 }
+/** Shadow Host (hostRun.ts shadeNow): 2.005 to 2.505 the dark still on one of them, from the feet up; from there on its
+ *  own side's shadow (own), its eyes lighting. */
+function hostOf(mist: N, body: boolean): { over: N; lip: N; own: N; eyes: N } {
+  const s = max(float(0), mist.sub(2.005)).min(float(1)).mul(step(mist, 3.005)), d = s.mul(2).min(1), on = step(float(0.0005), s), own = step(float(0.505), s);
+  if (!body) return { over: d, lip: float(0), own, eyes: s.sub(0.51).mul(2.1).clamp(0, 1) };
+  const P = positionGeometry, y = P.y.add(mx_noise_float(P.mul(vec3(9, 3.5, 9))).mul(0.16)).sub(d.mul(2.35).sub(0.2));
+  return { over: smoothstep(0.03, -0.03, y).max(own).mul(on), lip: smoothstep(0.05, 0, abs(y)).mul(on).mul(own.oneMinus()), own, eyes: s.sub(0.51).mul(2.1).clamp(0, 1) };
+}
+/** Their cloaks are torn to smoke at the hem: ragged holes that drift up and heal. */
+function torn(mist: N): N {
+  const P = positionGeometry, low = smoothstep(1.25, 0.25, P.y), n = mx_noise_float(P.mul(vec3(11, 5, 11)).add(vec3(0, time.mul(-1.6), time.mul(0.3)))).add(mx_noise_float(P.mul(vec3(30, 13, 30)).add(vec3(0, time.mul(-3.1), 7))).mul(0.45));
+  return hostOf(mist, false).own.lessThan(0.5).or(n.lessThan(low.mul(-0.95).add(0.62)));
+}
 /** Step 159: someone under a Mist Veil: their colours wash out into the mist, most at the edges of the body. */
 /** war: War Fever's paint (warPaintOn), dark under its own light; it stays as ash when it has cooled, and flakes off. */
 /** flesh: where it is bare skin (0..1), which shows a fever's veins. */
@@ -1705,7 +1718,7 @@ function veiled(col: N, mist: N, n: N | null, war: N | null = null, flesh: N | n
   if (war) { const a = lookColour(WAR_LOOK.ashColour); col = mix(col, vec3(a.r, a.g, a.b), war.x.mul(0.85).mul(smoothstep(1, 0.86, warOf(mist).cool))); }
   // (Step 165: over 2, one of a Shadow Host as its own side sees it: sunk into the dark.)
   const sh = lookColour(HOST_LOOK.shadeColour);
-  col = mix(col, vec3(sh.r, sh.g, sh.b), max(float(0), mist.sub(2.005)).min(float(1)).mul(step(mist, 3.005)).mul(lookNum(HOST_LOOK, 'shade')));
+  col = mix(col, vec3(sh.r, sh.g, sh.b), hostOf(mist, !!n).over.mul(lookNum(HOST_LOOK, 'shade')));
   // (Step 178: over 5, someone with the Wasting Fever: their colour drains to a sallow green.)
   const pale = lookColour(FEVER_LOOK.bodyColour);
   col = mix(col, vec3(pale.r, pale.g, pale.b).mul(dot(col, vec3(0.3, 0.59, 0.11)).mul(flesh ? mix(float(lookNum(FEVER_LOOK, 'bodyGain')), float(lookNum(FEVER_LOOK, 'fleshGain')), flesh) : float(lookNum(FEVER_LOOK, 'bodyGain'))).add(flesh ? flesh.mul(lookNum(FEVER_LOOK, 'fleshLift')).add(lookNum(FEVER_LOOK, 'bodyLift')) : float(lookNum(FEVER_LOOK, 'bodyLift')))), sickly(mist).mul(flesh ? mix(float(lookNum(FEVER_LOOK, 'body')), float(lookNum(FEVER_LOOK, 'flesh')), flesh) : float(lookNum(FEVER_LOOK, 'body'))));
@@ -1735,6 +1748,9 @@ function through(mist: N, n: N | null): N {
 const seenThrough = (mist: N, n: N | null): N => (ghosts.smooth ? float(1).greaterThan(0) : interleavedGradientNoise(screenCoordinate.xy).greaterThanEqual(through(mist, n)));
 /** Where they are smoothed, by the smoothing itself (a part of each point's samples; the dots only blur its four steps). */
 function ghostly(m: THREE.MeshStandardNodeMaterial, mist: N, n: N | null): void {
+  // (Black as a hole: a shadow gives back nothing of the sky. As metal it shines in its own colour, which is none.)
+  const dark = hostOf(mist, !!n).over;
+  m.metalnessNode = m.metalnessNode ? max(m.metalnessNode as N, dark) : dark;
   if (!ghosts.smooth) return;
   const gone = through(mist, n), left = gone.oneMinus().add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.25).mul(smoothstep(0, 0.1, gone))).clamp(0, 1);
   m.alphaToCoverage = true;
@@ -1752,14 +1768,24 @@ function mistEdge(mist: N, rim: N): N {
   return vec3(c.r, c.g, c.b).mul(pow(rim, float(2.2)).mul(mistSwirl().mul(0.5).add(0.75)).add(inside).mul(mistOver(veil)).add(line.mul(0.5))).mul(veilLight).mul(lookNum(VEIL_LOOK, 'ghostGlow')).mul(step(float(0.004), veil));
 }
 /** Step 164: the same number over 1 is War Fever (1 + how strong): their edges glow like coals, beating with the blood. */
+/** What moves inside a shadow, and its eyes, and the thin cold line where the dark runs off one. */
+function smoke(own: N): N {
+  const P = positionGeometry, n = mx_noise_float(P.mul(vec3(6, 3, 6)).add(vec3(0, time.mul(-0.9), time.mul(0.2))));
+  return mix(float(1), n.mul(1.5).add(0.95).clamp(0.12, 2.2), own);
+}
+function hostLights(H: { lip: N; own: N; eyes: N }): N {
+  const P = positionGeometry, l = lookColour(HOST_LOOK.lightColour), w = lookColour(HOST_LOOK.coreColour), e = vec2(abs(P.x).sub(0.034), P.y.sub(1.645).sub(abs(P.x).sub(0.034).mul(0.35)).mul(1.9)).length(), front = step(0.02, P.z);
+  const eye = smoothstep(0.024, 0.012, e).mul(front), round = smoothstep(0.08, 0, e).pow(2).mul(front).mul(0.09);
+  return vec3(w.r, w.g, w.b).mul(eye).add(vec3(l.r, l.g, l.b).mul(round)).mul(H.eyes).mul(lookNum(HOST_LOOK, 'eyes')).mul(warLight.mul(0.5).add(0.5)).add(vec3(l.r, l.g, l.b).mul(H.lip.mul(0.5)));
+}
 function fevered(mist: N, n: N | null, war: N | null = null): N {
-  const c = lookColour(WAR_LOOK.bodyColour), W = warOf(mist), k = W.drawn.mul(W.cool.oneMinus()), s = max(float(0), mist.sub(2.005)).min(float(1)).mul(step(mist, 3.005)), ember = step(float(4.004), mist), g = max(float(0), mist.sub(3.005).sub(ember)).min(float(1)).mul(step(mist, 5.005)), sk = lookColour(FEVER_LOOK.rimColour), l = lookColour(STEP_LOOK.lightColour), w = lookColour(STEP_LOOK.coreColour), l2 = lookColour(GATHER_LOOK.bodyColour), w2 = lookColour(GATHER_LOOK.coreColour), h = lookColour(HOST_LOOK.rimColour);
+  const c = lookColour(WAR_LOOK.bodyColour), W = warOf(mist), k = W.drawn.mul(W.cool.oneMinus()), H = hostOf(mist, !!n), ember = step(float(4.004), mist), g = max(float(0), mist.sub(3.005).sub(ember)).min(float(1)).mul(step(mist, 5.005)), sk = lookColour(FEVER_LOOK.rimColour), l = lookColour(STEP_LOOK.lightColour), w = lookColour(STEP_LOOK.coreColour), l2 = lookColour(GATHER_LOOK.bodyColour), w2 = lookColour(GATHER_LOOK.coreColour), h = lookColour(HOST_LOOK.rimColour);
   const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.7)) : float(0.35);
   const zg = lookColour(SPEAR_LOOK.glowColour), zc = lookColour(SPEAR_LOOK.coreColour);
   const beat = warBeat.mul(0.75).add(0.45), hot = lookColour(WAR_LOOK.paintColour), low = lookColour(WAR_LOOK.deepColour);
   return vec3(c.r, c.g, c.b).mul(k).mul(beat).mul(pow(rim, float(1.9)).mul(lookNum(WAR_LOOK, 'bodyRim')).add(lookNum(WAR_LOOK, 'body'))).mul(warLight)
     .add(war ? mix(vec3(hot.r, hot.g, hot.b), vec3(low.r, low.g, low.b), W.cool.mul(1.4).min(1)).mul(war.x.mul(beat).mul(W.cool.oneMinus()).mul(lookNum(WAR_LOOK, 'paint')).add(war.y.mul(lookNum(WAR_LOOK, 'paint') * 1.6))).mul(warLight.mul(0.6).add(0.4)) : vec3(0))
-    .add(vec3(h.r, h.g, h.b).mul(s).mul(pow(rim, float(3))).mul(lookNum(HOST_LOOK, 'shadeRim')))
+    .add(vec3(h.r, h.g, h.b).mul(H.over).mul(pow(rim, float(2.4)).mul(n ? smoke(H.own) : float(0.3))).mul(lookNum(HOST_LOOK, 'shadeRim'))).add(vec3(h.r, h.g, h.b).mul(H.over).mul(n ? smoke(H.own).pow(2) : pow(mx_noise_float(positionWorld.mul(3.2).add(vec3(0, time.mul(0.35), time.mul(0.5)))).mul(1.6).add(0.75).max(0.05), float(2)).mul(5)).mul(lookNum(HOST_LOOK, 'within')).mul(warLight)).add(n ? hostLights(H) : vec3(0))
     // (A Shadow Host's cold edges; step 166: and the light of those on a Spirit Step; over 4 in the ember of a Last Gathering.)
     .add(mix(vec3(l.r, l.g, l.b), vec3(l2.r, l2.g, l2.b), ember).mul(lookNum(STEP_LOOK, 'body')).add(mix(vec3(w.r, w.g, w.b), vec3(w2.r, w2.g, w2.b), ember).mul(rim).mul(lookNum(STEP_LOOK, 'bodyRim'))).add(starlit(ember.oneMinus())).mul(g).mul(mix(warLight.mul(0.8).add(0.2), float(1), ember)))
     // (step 178: the sick: a slow, unwell green at their edges, swelling and sinking like a shallow breath.)
@@ -2015,8 +2041,8 @@ export class PeopleView {
     col = mix(col, recolour(gar.rgb, sk.tribe, dyeOn), step(3.5, pid));
     m.colorNode = wetColour(col, 0.22);
     if (A.glow) m.emissiveNode = this.embers(gar.rgb, fixedArray(A.glow, 'float').element(int(cell)).mul(step(3.5, pid)), sk.tint);
-    m.roughnessNode = wetRough(mix(float(0.62), float(0.88), step(2.5, pid)), 0.42);
-    m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(worn(sk.veil)).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
+    m.roughnessNode = max(wetRough(mix(float(0.62), float(0.88), step(2.5, pid)), 0.42), hostOf(sk.veil, false).own);
+    m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(worn(sk.veil)).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5))).and(torn(sk.veil).or(pid.lessThan(3.5)));
     m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm, war, step(pid, float(1.5)));
     m.emissiveNode = A.glow ? (m.emissiveNode as N).add(fevered(sk.veil, sk.nrm, war)) : fevered(sk.veil, sk.nrm, war);
     ghostly(m, sk.veil, sk.nrm);
@@ -2055,8 +2081,8 @@ export class PeopleView {
       if (A.glow) m.emissiveNode = this.embers(c.rgb, fixedArray(A.glow, 'float').element(int(cell)), sk.tint);
       m.emissiveNode = A.glow ? (m.emissiveNode as N).add(fevered(sk.veil, sk.nrm, war)) : fevered(sk.veil, sk.nrm, war);
       m.normalNode = (tsl as any).normalMap(nm.rgb, vec2(0.8, 0.8));
-      m.roughnessNode = wetRough(fixedArray(A.rough, 'float').element(int(cell)), 0.45);
-      m.maskNode = keepF.and(c.a.greaterThan(0.45));
+      m.roughnessNode = max(wetRough(fixedArray(A.rough, 'float').element(int(cell)), 0.45), hostOf(sk.veil, false).own);
+      m.maskNode = keepF.and(c.a.greaterThan(0.45)).and(torn(sk.veil));
       m.alphaToCoverage = true;
       ghostly(m, sk.veil, sk.nrm);
     }
@@ -2086,7 +2112,7 @@ export class PeopleView {
     const n = mix(mix(texture(T['headN' + bumps], u).rgb, texture(T['bodyN' + bumps], u).rgb, isBody), vec3(0.5, 0.5, 1), isEye);
     m.normalNode = (tsl as any).normalMap(n, vec2(1, -1));
     const orm = mix(texture(T.headOrm, u), texture(spiritTribe >= 0 ? T.bodyOrmHSp : ember ? T.bodyOrmHE : kind === 'nomad' ? T.bodyOrmHN : T.bodyOrmH, u), isBody);
-    m.roughnessNode = wetRough(mix(orm.g.max(0.45), float(0.25), isEye), 0.3);
+    m.roughnessNode = max(wetRough(mix(orm.g.max(0.45), float(0.25), isEye), 0.3), hostOf(sk.veil, false).own);
     m.aoNode = mix(orm.r, float(1), isEye);
     m.metalnessNode = float(0);
     m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm, war, isEye.oneMinus());

@@ -1368,6 +1368,45 @@ def mothwake(r):
     return far(add((fl * np.linspace(1, 0, len(fl)), 0, 0.8), (swish(r, 0.9, 350, 2100, 0.25, 1.5), 0.1, 0.6), (swish(r, 1.1, 3000, 8000, 0.3, 1.8), 0.4, 0.14), (np.zeros(int(d * SR)), 0, 0)), r, 1.6, 3400, 0.36)
 
 
+def darkbreath(r):
+    # Shadow Host's cast: one long breath drawn in, dark and close, and a deep rumble that grows under it and stops with it. (Room is left for her word.)
+    d = 3.0
+    t = secs(d)
+    n = len(t)
+    u = np.clip(t / 2.75, 0, 1)
+    env = u ** 1.7 * np.clip((2.9 - t) / 0.22, 0, 1)
+    air = throat(r, white(r, n) * slow(r, d, 0.09, 0.7, 1)[:n], ((480, 1.5, 0.9), (1250, 1.35, 0.7), (2700, 1.3, 0.35))) * env
+    low = band(pink(r, n), 24, 95) * slow(r, d, 0.16, 0.4, 1)[:n] * u ** 1.2 * np.clip((3.0 - t) / 0.25, 0, 1)
+    ink = add(*[(swish(r, r.uniform(0.35, 0.7), 260, 1500, 0.7, 1.6), r.uniform(0.6, 2.1), r.uniform(0.12, 0.3)) for _ in range(9)])
+    return far(add((air / np.abs(air).max(), 0, 0.8), (low / np.abs(low).max(), 0, 1.25), (ink, 0, 0.5)), r, 2.4, 2200, 0.32)
+
+
+def hostclimb(r):
+    # They climb out: the ground gives a deep heave, nails and shields scrape over stone, one after another, and the dark runs off them.
+    d = 3.4
+    t = secs(d)
+    n = len(t)
+    low = band(pink(r, n), 26, 110) * slow(r, d, 0.13, 0.3, 1)[:n] * np.clip(t / 0.12, 0, 1) * np.exp(-t / 1.1)
+    parts = [(low / np.abs(low).max(), 0, 1.3)]
+    for i in range(11):  # (scrapes: noise that catches and slips)
+        m = r.uniform(0.28, 0.6)
+        k = len(secs(m))
+        catch = np.abs(slow(r, m, 0.013, -1, 1)[:k]) ** 1.6
+        c = r.uniform(420, 1300)
+        parts.append((band(white(r, k), c * 0.6, c * 2.1) * catch * np.sin(np.pi * np.linspace(0, 1, k)) ** 0.7, 0.12 + 1.5 * r.random(), r.uniform(0.25, 0.6)))
+        parts.append((band(pink(r, k), 90, 320) * np.sin(np.pi * np.linspace(0, 1, k)) ** 2, 0.12 + 1.5 * r.random(), r.uniform(0.2, 0.45)))
+    parts.append((grains(r, 1.9, 40, 140, 900, 0.5), 0.25, 0.5))
+    parts += [(swish(r, r.uniform(0.4, 0.7), 180, 1300, 0.3, 1.6), at, 0.4) for at in (1.2, 1.5, 1.75)]
+    return far(add(*parts), r, 2.2, 2600, 0.3)
+
+
+def emptycloak(r):
+    # One of them struck: cloth that splits with nobody in it, and dry ash that sinks away.
+    k = len(secs(0.24))
+    rip = band(white(r, k), 500, 2600) * np.abs(slow(r, 0.24, 0.006, -1, 1)[:k]) * np.linspace(1, 0, k) ** 1.3
+    return far(add((swish(r, 0.34, 110, 900, 0.18, 1.5), 0, 1.3), (rip, 0.01, 0.55), (swish(r, 0.9, 700, 3600, 0.15, 1.8), 0.1, 0.3), (grains(r, 0.9, 60, 900, 3200, 0.8), 0.12, 0.22)), r, 0.9, 3000, 0.22)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
@@ -1378,7 +1417,8 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("dustblow", dustblow, 2), ("plague", plague, 2), ("cough", cough, 5), ("lastdust", lastdust, 2), ("stillpool", stillpool, 2), ("upwater", upwater, 2),
            ("windrise", windrise, 2), ("windtear", windtear, 3), ("windfall", windfall, 2),
            ("deepcall", deepcall, 2), ("seabite", seabite, 2), ("seaswirl", seaswirl, 2),
-           ("mothsong", mothsong, 2), ("mothwings", mothwings, 2), ("mothwake", mothwake, 2))
+           ("mothsong", mothsong, 2), ("mothwings", mothwings, 2), ("mothwake", mothwake, 2),
+           ("darkbreath", darkbreath, 2), ("hostclimb", hostclimb, 2), ("emptycloak", emptycloak, 3))
 
 
 def level(x, struck=False):

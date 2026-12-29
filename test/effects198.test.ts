@@ -55,7 +55,7 @@ describe('step 198: effects', () => {
     const told: string[] = [], none: unknown[] = [], hurt = new Map<number, number>(), storms = new Map<number, { by: number }>();
     const shade: Record<string, unknown> = { id: 1, type: 0, role: 4, state: 0, converted: -1, castTick: -1, spell: -1, castAt: [0, 0, 0], p: [0, 0, 1], acting: false, act: 0, inside: false, fireB: 5, log: 0, basket: 0, vessel: 0, shelter: false, craft: 0, drill: 0 };
     const home = { id: 5, face: 0, i: 0, j: 0, progress: 1000, state: 2, fire: 0 };
-    const units = { list: [shade], struck: none, byId: () => undefined, buildingHurt: hurt, storms, wyrms: none, births: none, vessels: { list: none }, food: { herds: { list: none } }, woods: { active: none, state: none }, balls: none, impacts: none, bolts: none, wardHits: none, swarms: none, winds: none, drakes: none,
+    const units = { list: [shade], struck: none, byId: () => undefined, buildingHurt: hurt, storms, wyrms: none, births: none, vessels: { list: none }, food: { herds: { list: none } }, woods: { active: none, state: none }, balls: none, impacts: none, bolts: none, wardHits: none, pops: none, swarms: none, winds: none, drakes: none,
       graph: { idOf: [new Int32Array(9)], pos: [0, 0, 1] }, spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none, morphs: none, orbs: none } };
     const world = { tick: 5, units, buildings: { list: [home], byId: () => home } };
     const h = new Happenings(world as never, (what) => told.push(what), () => true, () => true);
@@ -79,7 +79,7 @@ describe('step 198: effects', () => {
     const struck: unknown[] = [{ at: 3, from: 2, to: 1, shove: false }];
     const a = u(1), b = u(2), list = [a, b];
     const none: unknown[] = [];
-    const units = { list, struck, byId: (i: number) => list.find((x) => x.id === i), buildingHurt: new Map(), storms: new Map<number, unknown>(), wyrms: none, births: none, vessels: { list: none }, food: { herds: { list: none } }, woods: { active: none, state: none }, balls: none, impacts: none, bolts: none, wardHits: none, swarms: none, winds: none, drakes: none,
+    const units = { list, struck, byId: (i: number) => list.find((x) => x.id === i), buildingHurt: new Map(), storms: new Map<number, unknown>(), wyrms: none, births: none, vessels: { list: none }, food: { herds: { list: none } }, woods: { active: none, state: none }, balls: none, impacts: none, bolts: none, wardHits: none, pops: none, swarms: none, winds: none, drakes: none,
       spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none, morphs: none, orbs: none } };
     const world = { tick: 5, units, buildings: { list: none, byId: () => null } };
     let sees = true;
