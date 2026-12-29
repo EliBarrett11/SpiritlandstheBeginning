@@ -4,6 +4,28 @@ Newest entry at the top.
 
 ---
 
+## Step 225: idle people worship their Shaman (2026-12-29)
+
+Elliott: "Oh and idle units nearby the Shaman should worship in her direction, she is their leader after all!"
+
+- **Who:** anyone with nothing to do within 12 m of their own Shaman while she stands still (they stay down until she is more than 15 m off): Kin standing about or talking, and idle warriors. Not those at work, under any order (guards too), carrying, wading, sick, just struck, or at the evening fire.
+- **How:** each in their own time they turn to her and go down on one knee. Kin then raise their arms and bow to the ground, one to three times, and rest on the knee between. Warriors keep the knee and bow the head, as their hands are full. If she walks round them they slowly turn with her.
+- **Never in the way:** it is only drawn (`src/render/worship.ts`, `worship` in `kin.ts`). The rules know nothing of it: no mana, no order held up, no work left, saved matches go on. An order breaks it off at once; with an enemy the player can see within 22 m they get up quickly and nobody kneels.
+- **Shades:** a disguised Shade kneels to the Shaman of the tribe it poses as, bowing as a Kin does, and raises no alarm. Nobody kneels towards a Shaman the player cannot see, so a rival's people don't give her place away.
+- Practice is not heard from a warrior who is kneeling.
+
+**Tests:** new `test/worship225.test.ts` (who worships, the order of the poses, up again in time, no leap between clips). The full tests: 1,368 of 1,368, before joining step 224; after it the types, this step's tests and those of the orders again. `tools/look-225.mjs` in the running game on the software GPU: 17 of 17 idle people round her knelt, facing her, and all 17 were up and walking for an order. The bows to the ground were checked only by the tests, not seen, as that machine is too slow. No speed run on the graphics card. The rules' mark for online play is unchanged by this step.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 4 | 16 | 12 | 1 | about 36 |
+
+Wasted: the game loads for 100 s and runs at a crawl on the software GPU; the full tests took 14 minutes.
+
+---
+
 ## Step 223: softer rain (2026-12-29)
 
 Elliott, after playing v215: "The rain sound needs to be softer and better quality." The old rain was a bright hiss with about 300 tiny tones in it every second, which fizzed like something frying.

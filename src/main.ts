@@ -1677,6 +1677,7 @@ async function boot(): Promise<void> {
     (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2,
     (b) => alerts.tellsOf(b),
     (word, her) => sound.word(word, reach('call', ...hearing.where({ x: her.p[0], y: her.p[1], z: her.p[2] }, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude), her.village, her.village === PLAYER_VILLAGE));
+  happenings.kneeling = kin.kneeling;
   // Step 214: your people answer when you choose them or give them an order (only you hear it, and only your own speak).
   const answers = new Answers();
   const answer = (ids: Iterable<number>, said: Said): void => {
@@ -2559,6 +2560,8 @@ async function boot(): Promise<void> {
       taskRun: (ids?: number[]) => world.issue({ kind: 'taskRun', ids: ids ?? [...kin.selected] }),
       lifeShares: () => world.units.lifeShares(),
       person: (id: number) => kin.personAt(id),
+      /** Step 225, tools: how someone worships their Shaman now. */
+      worship: (id: number) => kin.worshipOf(id),
       /** Step 13a: the new people this frame (crowd, near, props, draws, triangles). */
       people: () => ({ ...people.stats }),
       issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
@@ -3611,6 +3614,7 @@ async function boot(): Promise<void> {
       kin.sunDir.copy(sunV);
       for (const v of world.units.food.eaters) kin.hungry[v] = world.units.food.fed[v] === FED_HUNGRY;
       kin.struck = world.units.struck;
+      kin.leaders = callers.leaders(callerUnits);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       budget.measure('Units through cover', () => {
         seeThrough.begin(cam.camera.position);
