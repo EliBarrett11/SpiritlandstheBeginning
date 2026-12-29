@@ -1,9 +1,9 @@
-// Step 240: a Watch Tower's rings in the running game (software GPU): it calls a Shieldbearer, who is then chosen from the tower.
-// SOFTWARE_GPU=1 xvfb-run -a node tools/look-240.mjs (after npm run build); pictures in OUT (default /tmp/look-240).
+// Step 241: a Watch Tower's rings in the running game (software GPU): it calls a Shieldbearer, who is then chosen from the tower.
+// SOFTWARE_GPU=1 xvfb-run -a node tools/look-241.mjs (after npm run build); pictures in OUT (default /tmp/look-241).
 import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchBrowser, startPreview, BASE_URL } from './launch.mjs';
-const out = process.env.OUT || '/tmp/look-240';
+const out = process.env.OUT || '/tmp/look-241';
 mkdirSync(out, { recursive: true });
 const preview = await startPreview();
 const { browser } = await launchBrowser();

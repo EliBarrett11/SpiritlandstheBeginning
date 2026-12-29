@@ -979,7 +979,7 @@ async function boot(): Promise<void> {
   // Step 196: a figure on a home: the camera goes to that person, chosen when it is yours.
   build.flyToPerson = (u) => {
     kin.selected.clear();
-    if (!u.onTower) kin.selected.add(u.id); // (step 240: up on a Watch Tower only the tower chooses them)
+    if (!u.onTower) kin.selected.add(u.id); // (step 241: up on a Watch Tower only the tower chooses them)
     cam.rig.flyTo(new THREE.Vector3(u.p[0], u.p[1], u.p[2]).normalize());
   };
   // Step 133: other tribes' buildings once found; what the mouse says over the Sky Stone; the card of what was clicked.

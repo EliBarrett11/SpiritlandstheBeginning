@@ -854,7 +854,7 @@ export class BuildInput {
     else if (id.startsWith('route')) this.routeOrder(Number(id.slice(5)));
   }
 
-  /** Step 240 (Elliott): the selected Watch Tower calls the nearest of a kind, brings whoever is there down, or chooses the one up. */
+  /** Step 241 (Elliott): the selected Watch Tower calls the nearest of a kind, brings whoever is there down, or chooses the one up. */
   private towerAct(id: string): void {
     const U = this.world.units, b = this.hutId >= 0 ? U.building(this.hutId) : undefined;
     if (!b || !U.towerReady(b) || U.villageOfSite(b) !== PLAYER_VILLAGE) return;

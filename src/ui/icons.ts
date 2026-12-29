@@ -17,7 +17,7 @@ export const ICON_WOOD = svg(
 export const ICON_TIME = svg(`<path d="M6.5 3.5h11M6.5 20.5h11M8 3.5c0 5 3 6 4 8.5 1-2.5 4-3.5 4-8.5M8 20.5c0-5 3-6 4-8.5 1 2.5 4 3.5 4 8.5"/>`);
 /** A standing figure. */
 export const ICON_KIN = svg(`<circle cx="12" cy="5.5" r="2.6"/><path d="M12 8.5v7M7.5 11.5l4.5-2 4.5 2M9 21l3-5.5 3 5.5"/>`);
-/** Step 240: your Spiritcaller: a figure in a crown of feathers, with a staff. */
+/** Step 241: your Spiritcaller: a figure in a crown of feathers, with a staff. */
 export const ICON_CALLER = svg(`<circle cx="10.5" cy="8.2" r="2.4"/><path d="M8.2 6.2L6.4 3M10.5 5.5V2M12.8 6.2L14.6 3M10.5 10.8v5.4M6.8 13.6l3.7-1.6 7.5 1.2M7 21.5l3.5-5.3 3.5 5.3M18 6.5v15"/><circle cx="18" cy="5" r="1.4"/>`);
 /** A figure with a small rest mark (z) by its head. */
 export const ICON_IDLE = svg(`<circle cx="10" cy="6" r="2.6"/><path d="M10 9v6.5M6.5 12l3.5-1.6 3.5 1.6M7.5 21l2.5-5.5 2.5 5.5"/><path d="M16 3.5h4l-4 4h4" stroke-width="1.4"/>`);

@@ -1,4 +1,4 @@
-// Step 240 (Elliott): a Watch Tower calls the nearest of a kind itself, and whoever is up on one is chosen only from it.
+// Step 241 (Elliott): a Watch Tower calls the nearest of a kind itself, and whoever is up on one is chosen only from it.
 import * as THREE from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { World } from '../src/sim/world';
@@ -25,7 +25,7 @@ function setUp(): { w: World; b: Building; shields: Unit[]; embers: Unit[]; her:
 }
 const until = (w: World, ok: () => boolean): boolean => { for (let k = 0; k < 900 && !ok(); k++) w.step(); return ok(); };
 
-describe('Step 240: a Watch Tower calls someone itself', () => {
+describe('Step 241: a Watch Tower calls someone itself', () => {
   it('the nearest idle one of the kind comes, before a nearer busy one; busy ones when nobody is idle', () => {
     const { w, b, shields } = setUp();
     expect(shields.every((u) => u.order === ORDER_NONE)).toBe(true);
@@ -101,7 +101,7 @@ describe('Step 240: a Watch Tower calls someone itself', () => {
   });
 });
 
-describe('Step 240: whoever is up is chosen only from the tower', () => {
+describe('Step 241: whoever is up is chosen only from the tower', () => {
   const page = () => {
     const s = setUp(), { w, b, shields } = s;
     w.issue({ kind: 'towerCall', tower: b.id, role: ROLE_SHIELD });

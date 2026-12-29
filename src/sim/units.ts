@@ -479,10 +479,10 @@ type UnitOrder =
   | { readonly kind: 'guard'; readonly ids: readonly number[]; readonly target: readonly [number, number, number]; readonly her?: boolean }
   /** Step 14d: warriors sent to man a finished Watch Tower: the nearest climbs to its platform, the rest guard its foot. */
   | { readonly kind: 'postTower'; readonly ids: readonly number[]; readonly tower: number }
-  /** Step 240 (Elliott): a Watch Tower calls the nearest of a kind to keep watch on it (role 1-4 the warriors, 0 the
+  /** Step 241 (Elliott): a Watch Tower calls the nearest of a kind to keep watch on it (role 1-4 the warriors, 0 the
    *  Spiritcaller); whoever is up stays until the new one is at the door. */
   | { readonly kind: 'towerCall'; readonly tower: number; readonly role: number }
-  /** Step 240: whoever is up on a Watch Tower comes down, and whoever is on the way there is let go. */
+  /** Step 241: whoever is up on a Watch Tower comes down, and whoever is on the way there is let go. */
   | { readonly kind: 'towerOut'; readonly tower: number }
   | { readonly kind: 'holdGround'; readonly ids: readonly number[]; readonly on: boolean }
   /** Step 10b: Shades sneak (1.8 m/s) or not. */
@@ -7883,24 +7883,24 @@ export class Units {
     return b.type === TOWER && b.progress >= PROGRESS_FULL && b.state !== DESTROYED;
   }
 
-  /** Step 240: which kind someone counts as for a Watch Tower: 1-4 the warriors, 0 the Spiritcaller, -1 nobody it takes. */
+  /** Step 241: which kind someone counts as for a Watch Tower: 1-4 the warriors, 0 the Spiritcaller, -1 nobody it takes. */
   towerKind(u: Unit): number {
     return u.type === CALLER ? 0 : isWarrior(u) ? u.role : -1;
   }
 
-  /** Step 240: who is up on a Watch Tower, and who is on the way to it. */
+  /** Step 241: who is up on a Watch Tower, and who is on the way to it. */
   towerFolk(tower: number): Unit[] {
     return tower > 0 ? this.list.filter((u) => u.tower === tower && u.state === ALIVE) : [];
   }
 
-  /** Step 240: those of a kind that a Watch Tower may call: not in a fight, a home, a lodge, a vessel, or on a tower already. */
+  /** Step 241: those of a kind that a Watch Tower may call: not in a fight, a home, a lodge, a vessel, or on a tower already. */
   towerAble(b: Building, role: number): Unit[] {
     const v = this.villageOfSite(b);
     return this.list.filter((u) => u.village === v && u.state === ALIVE && this.towerKind(u) === role && !u.tower && !u.onTower && !u.inside && !u.vessel && !u.phantomT && !u.listen && !u.foeU && !u.foeB && !u.fireB && !this.casting(u));
   }
 
   /**
-   * Step 240 (Elliott): whom a Watch Tower calls: the nearest idle one of the kind that can walk there; with none idle the
+   * Step 241 (Elliott): whom a Watch Tower calls: the nearest idle one of the kind that can walk there; with none idle the
    * nearest busy one (as a lodge does with Kin). A Shade in disguise or on its Lookout is busy.
    */
   towerPick(b: Building, role: number): Unit | null {
@@ -7924,7 +7924,7 @@ export class Units {
     her.walking = false;
   }
 
-  /** Step 240: down from a Watch Tower to a place at its foot, or no longer on the way to it; then idle. A fight goes on. */
+  /** Step 241: down from a Watch Tower to a place at its foot, or no longer on the way to it; then idle. A fight goes on. */
   private leaveTower(u: Unit): void {
     const up = u.onTower, door: V = [u.guard[0], u.guard[1], u.guard[2]];
     if (this.towerFight(u)) return this.offTower(u);
@@ -8550,7 +8550,7 @@ export class Units {
       }
       let up = u.tower > 0 && dist2(u.p, u.guard) <= unitsFromCm(80) * unitsFromCm(80);
       if (up && !u.onTower) {
-        // Step 240: whoever kept watch comes down now that this one is here (her spell goes off first).
+        // Step 241: whoever kept watch comes down now that this one is here (her spell goes off first).
         const was = this.list.find((w) => w !== u && w.onTower && w.tower === u.tower && w.state === ALIVE);
         if (was && this.casting(was)) up = false;
         else {

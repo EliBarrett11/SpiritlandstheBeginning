@@ -192,11 +192,11 @@ export class OrderInput {
     window.addEventListener('blur', () => (this.shift = false));
   }
 
-  /** Step 240: those of yours up on a Watch Tower at the last look. */
+  /** Step 241: those of yours up on a Watch Tower at the last look. */
   private readonly perched = new Set<number>();
 
   /**
-   * Step 240 (Elliott): someone up on a Watch Tower is chosen only from the tower itself, so that it is not left by
+   * Step 241 (Elliott): someone up on a Watch Tower is chosen only from the tower itself, so that it is not left by
    * accident: whoever goes up drops out of the selection (your Spiritcaller stays when she alone is chosen: her spells).
    */
   private leaveWatch(): void {
@@ -212,7 +212,7 @@ export class OrderInput {
     }
   }
 
-  /** Step 240: of these people, those a selection may take: not the ones up on a Watch Tower. */
+  /** Step 241: of these people, those a selection may take: not the ones up on a Watch Tower. */
   pickable(ids: readonly number[]): number[] {
     return ids.filter((id) => !this.world.units.byId(id)?.onTower);
   }

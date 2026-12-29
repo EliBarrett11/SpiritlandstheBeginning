@@ -256,7 +256,7 @@ const PRAY_ACTIONS: MarkAction[] = [
   { id: 'pray-1', label: 'One fewer', face: ICON_STOP, tip: 'One Kin goes back to village life' },
 ];
 
-/** Step 240 (Elliott): a ring for each kind a Watch Tower can call; the ring of whoever is up chooses that one. */
+/** Step 241 (Elliott): a ring for each kind a Watch Tower can call; the ring of whoever is up chooses that one. */
 function towerActions(U: World['units'], b: Building, up: Unit | undefined, coming: Unit | undefined): MarkAction[] {
   const rings: MarkAction[] = [1, 2, 3, 4, 0].map((role) => {
     const name = role ? ROLE_ONE[role] : 'Spiritcaller', id = `tower${role}`, face = role ? ROLE_ICONS[role] : ICON_CALLER, one = role ? `The nearest ${name}` : 'Your Spiritcaller';
