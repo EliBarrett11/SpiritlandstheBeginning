@@ -523,7 +523,7 @@ export const COMBAT = {
   roomCm: 200,
   roomStepCm: 8,
   /** Those running in to a fight steer this far clear of each other. */
-  runInCm: 200,
+  runInCm: 160,
   /** Whoever comes into a fight goes, from roundCm away, to a side of its enemy with clearCm free round it. */
   roundCm: 450,
   clearCm: 125,

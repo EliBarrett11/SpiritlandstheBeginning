@@ -11523,8 +11523,6 @@ export class Units {
         }
       }
     }
-    // Step 207: within reach but on top of somebody: on round the enemy to a free side first.
-    if (!this.combat2 && foe && u.walking && foe.state === ALIVE && this.melee(u) && this.goRound(u, foe, d2v)) return;
     this.stand(u, tp);
     // Step 54 (Elliott): no blow reaches someone up in a tower; a melee enemy at its door goes in and pulls them out.
     if (foe && foe.onTower && this.melee(u)) {
