@@ -67,7 +67,7 @@ export function settingsLine(s: LobbySettings): string {
   const c = setupOf(s);
   const planet = presetOf(c.planet)?.name ?? terrainNames(c.planet).join(', ');
   return [
-    `Map ${c.seed}`, planet, `up to ${c.pop} people each`, `${START_SIZES[c.start].name.toLowerCase()} village`, c.fog ? 'fog of war' : 'no fog',
+    `Map ${c.seed}`, planet, `up to ${c.pop} people each`, `start: ${START_SIZES[c.start].name}`, c.fog ? 'fog of war' : 'no fog',
     `wild men ${WILD_LEVEL_NAMES[c.wild].toLowerCase()}`, `weather ${WEATHER_LEVEL_NAMES[c.weather].toLowerCase()}`, `speed ${c.speed}×`,
   ].join(' · ');
 }

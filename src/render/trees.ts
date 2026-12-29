@@ -4,7 +4,7 @@ import {
   abs, attribute, batchColor, cameraPosition, cameraViewMatrix, clamp, cross, dot, float, floor, Fn, fract, fwidth,
   interleavedGradientNoise, length, log2, max, mix, normalize, positionGeometry, positionLocal, positionWorld, pow,
   screenCoordinate, select, sin, smoothstep, sqrt, texture, transformNormalToView, uniformArray, uv, varying,
-  vec2, vec3, vec4, atan, asin, int, mod, min, output,
+  vec2, vec3, vec4, atan, asin, int, mod, min,
 } from 'three/tsl';
 import type { TreeList } from '../sim/trees';
 import { GIANT, isElder, OLD_GIANT, SALTPALM, TREE_VARIANTS, WINDPINE } from '../sim/trees';
@@ -12,7 +12,7 @@ import { decodeBC1, decodeBC3, decodeBC5 } from './bcDecode';
 import { PLANET_RADIUS } from './planet';
 import { seaTime } from './sea';
 import { sunShade, windBoost } from './weather';
-import { cardFog } from './fogTint';
+import { leafMask } from './fogTint';
 import { cubeToDir, dirToFace, type FaceST } from './terrainMath';
 import { GRID_N } from '../sim/planetConstants';
 import {
@@ -376,8 +376,8 @@ function leafMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   const dist = length(uEye.sub(positionWorld));
   // (The batch colour multiplies in; its alpha is the special row, divided back out here.)
   mat.colorNode = vec4(albedo, fineAlpha(layer, c.a).div(batchColor.a));
-  // Step 14c: leaves against the sky darken under the fog of war themselves (they are not in the depth prepass).
-  mat.outputNode = vec4(cardFog(output.rgb, positionWorld), output.a);
+  // Step 14c, 219: leaves tell the post pass their own place in the fog of war (they are not in the depth prepass).
+  mat.mrtNode = leafMask(positionWorld);
   mat.maskNode = lodVisible(varying(info.y), dist).and(specKeep(lp));
   mat.maskShadowNode = nearShadowVisible(varying(info.y), dist).and(specKeep(lp));
   mat.alphaTest = 0.5;
@@ -589,7 +589,7 @@ function impostorMaterial(atlas: Atlas, cols: number): THREE.MeshStandardNodeMat
   const a = min(c.a.mul(float(1).add(lod.mul(0.45))), 1);
   const albedo = c.rgb.div(max(c.a, 0.02)).mul(vTint);
   mat.colorNode = vec4(albedo, a);
-  mat.outputNode = vec4(cardFog(output.rgb, positionWorld), output.a);
+  mat.mrtNode = leafMask(positionWorld);
   mat.maskNode = dither().greaterThanEqual(midAmount(vDist));
   mat.maskShadowNode = dither().greaterThanEqual(nearAmount(vDist));
   mat.alphaTest = 0.5;
@@ -959,8 +959,18 @@ export class TreeView {
 
   /** Step 9a: takes a tree out of (or back into) the normal drawing: near, mid and impostor. */
   setHidden(k: number, on: boolean): void {
-    if (!!this.hiddenT[k] === on) return;
-    this.hiddenT[k] = on ? 1 : 0;
+    this.hide(k, on ? this.hiddenT[k] | 1 : this.hiddenT[k] & ~1);
+  }
+
+  /** Step 219: a tree where the player has never looked is not drawn at all, felled or not. */
+  setUnknown(k: number, on: boolean): void {
+    this.hide(k, on ? this.hiddenT[k] | 2 : this.hiddenT[k] & ~2);
+  }
+
+  private hide(k: number, flags: number): void {
+    const was = this.hiddenT[k], on = flags > 0;
+    this.hiddenT[k] = flags;
+    if (was > 0 === on || k === this.elder) return void (this.dirty = true);
     const a = this.impostors.geometry.getAttribute('iData') as THREE.InstancedBufferAttribute;
     (a.array as Float32Array)[k * 4 + 1] = on ? 0 : this.placed.scale[k];
     a.needsUpdate = true;
@@ -1125,7 +1135,7 @@ export class TreeView {
       }
     }
     // Step 95: the Crimson Elder, at any distance.
-    if (this.elder >= 0 && slot < this.capacity) {
+    if (this.elder >= 0 && !(this.hiddenT[this.elder] & 2) && slot < this.capacity) {
       _m.fromArray(p.matrix, this.elder * 16);
       _c.setRGB(0.86, 0.72, 0.9);
       for (const m of [this.bark, this.leaves]) {
@@ -1183,6 +1193,7 @@ export class TreeView {
         const b = (_fs.face * BUCKETS + cj) * BUCKETS + ci;
         for (let q = p.bucketStart[b]; q < p.bucketStart[b + 1]; q++) {
           const k = p.order[q];
+          if (this.hiddenT[k] & 2) continue; // (Step 219: the camera must not rise over trees nobody has found.)
           const r = R + p.ground[k];
           const dx = p.pos[k * 3] / r - x, dy = p.pos[k * 3 + 1] / r - y, dz = p.pos[k * 3 + 2] / r - z;
           const d = Math.sqrt(dx * dx + dy * dy + dz * dz) * R;

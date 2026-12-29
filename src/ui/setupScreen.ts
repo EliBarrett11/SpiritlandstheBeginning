@@ -1,60 +1,90 @@
 /**
- * The match setup (step 18; the Planet panel: terrain types P1): the map with a planet preview, tribe, rivals, fog, start
- * and the rest, then Begin. Step 103: it runs before the game is loaded, over the title's painting; the planets are shaped
- * in a worker (setupWorker.ts). May not import anything that derives from the planet's size (src/sim/matchOptions.ts).
+ * The new match window (step 18; new in step 221, design approved by Elliott 2026-12-29). The planet stands on the left; the
+ * first page beside it has only the main choices (tribe, rivals, what one starts with), and two further pages the rest:
+ * More options and Change planet. Step 103: it runs before the game is loaded, over the title's painting; the planets are
+ * shaped in a worker (setupWorker.ts). May not import anything that derives from the planet's size (src/sim/matchOptions.ts).
  */
-import { TRIBE_NAMES, TRIBE_WAYS, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES } from '../sim/matchOptions';
+import './setup.css';
+import { TRIBE_NAMES, WEATHER_CALM, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES, WILD_NORMAL } from '../sim/matchOptions';
 import { planetFor } from '../sim/planetConstants';
 import {
   cleanSettings, LANDMARK_LEVELS, MIX_MAX, MOUNTAIN_LEVELS, parsePlanetCode, planetCode, SALTSHORE, sameSettings, TERRAINS,
   WATER_LEVELS, type PlanetSettings,
 } from '../sim/planetSettings';
-import { landLine, PRESET_GROUPS, presetOf, randomPlanet, terrainLine } from './planetChoices';
+import { globeOf, PLAIN, PRESET_GROUPS, presetOf, randomPlanet, terrainLine } from './planetChoices';
 import { arcM, byDistanceFrom, defaultPop, newLuck, POP_LIMITS, rivalsOf, SPEEDS, START_SIZES, type MatchSetup } from './matchSetup';
 import { onDisc, PREVIEW_RES, previewFrame } from './setupPreview';
 import type { MapAsk, MapReply } from './setupWorker';
 
 const LEVELS = ['Easy', 'Normal', 'Hard'] as const;
-const LEVEL_TIP = [
-  'A slow rival: one lodge, small raids from about 12 minutes.',
-  'A fair rival: two lodges, a Watch Tower, raids from about 8 minutes, spells.',
-  'A hard rival: three lodges, more warriors, raids from about 5 minutes.',
-];
-
 const MAP_MAX = 9999;
-const TRIBE_TIP = [
-  'The Bison clan: red, horned mask, a crown of red feathers.',
-  'The Lion clan: indigo, carved stone lion mask and mane.',
-  'The Serpent clan: green, snake mask and cobra hood.',
-  'The Owl clan: saffron, barn-owl mask and a great feather halo.',
-];
-
-/** The preview's size (CSS px) and pixel grid. */
-const PREVIEW = 232;
 /** Kin pace on orders (m/s, step 38), for the times shown. */
 const KIN_MS = 3.3;
+/** Each tribe's colour here, and its Spiritcaller's picture. */
+const TRIBE_COLOURS = ['#a5382b', '#3f57a8', '#2f7a45', '#cf9230'];
+const START_WORDS = ['16 Kin and a stack of logs. You build every home.', '16 Kin, 4 Huts and a Storehouse.', '24 Kin, 6 Huts and a Storehouse.'];
 
-/** A shaped map: the village centres (unit directions) and the share of the planet above the sea, 0..1. */
-interface SetupMap { villages: number[][]; land: number }
+/** A shaped map: the village centres (unit directions). */
+interface SetupMap { villages: number[][] }
+type Page = 'main' | 'more' | 'planet';
+/** One of the finer choices: its words, its names, what it is now, what is normal, and how to change it. */
+interface Option { label: string; what: string; names: readonly string[]; get(): number; normal(): number; set(k: number): void; shown?(): boolean }
 
-const el = (tag: string, cls: string, text?: string): HTMLElement => {
+const file = (path: string): string => `${import.meta.env.BASE_URL}ui/${path}`;
+const el = (tag: string, cls: string, ...inside: (Node | string)[]): HTMLElement => {
   const e = document.createElement(tag);
-  e.className = cls;
-  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  e.append(...inside);
   return e;
 };
+/** A button. `key` finds it again after the page is drawn anew, so it keeps the keyboard's focus. */
+const button = (key: string, cls: string, fn: () => void, ...inside: (Node | string)[]): HTMLButtonElement => {
+  const b = el('button', cls, ...inside) as HTMLButtonElement;
+  b.type = 'button';
+  b.dataset.key = key;
+  b.addEventListener('click', fn);
+  return b;
+};
+const picked = (b: HTMLButtonElement, on: boolean): HTMLButtonElement => {
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
+  return b;
+};
+const picture = (src: string): HTMLImageElement => {
+  const i = document.createElement('img');
+  i.src = src;
+  i.alt = '';
+  return i;
+};
+
+/** The little drawings of the three starts. */
+const hut = (x: number, y: number, s: number): string => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cy="1" rx="17" ry="3" fill="#0a0502" opacity=".6"/><path d="M-15 0Q-14-15 0-21Q14-15 15 0Z" fill="#8a6335"/><path d="M0-21Q14-15 15 0H4Q8-12 0-21Z" fill="#5c3f20"/><path d="M-4 0v-8q4-5 8 0v8Z" fill="#ffb85a"/></g>`;
+const circle = (s: number): string => `<g transform="translate(100 52) scale(${s})"><ellipse rx="34" ry="8" fill="#0a0502" opacity=".55"/>${[[-28, -2, 16], [-17, -6, 20], [0, -7, 25], [17, -6, 20], [28, -2, 16]].map(([a, b, h]) => `<path d="M${a - 4} ${b}l1.5 ${-h}l4 -2l2.5 3l1 ${h - 1}Z" fill="#8d8a80"/><path d="M${a + 1} ${b}l.5 ${-h - 2}l2 3l1 ${h - 1}Z" fill="#5d5a53"/>`).join('')}<path d="M-5 3q-4-8 5-17q8 9 4 17Z" fill="#4fdcc8"/><path d="M-2 3q-2-5 2-10q4 5 2 10Z" fill="#e6fff8"/></g>`;
+const START_PICTURES = [
+  `${circle(1)}<g transform="translate(158 53)"><path d="M-15 0h30M-10-6h20M-5-12h10" stroke="#8a6335" stroke-width="6" stroke-linecap="round"/></g>`,
+  circle(0.7) + hut(34, 54, 0.95) + hut(64, 40, 0.7) + hut(138, 40, 0.7) + hut(168, 54, 0.95),
+  circle(0.6) + hut(20, 55, 1) + hut(48, 40, 0.75) + hut(72, 31, 0.5) + hut(130, 31, 0.5) + hut(154, 40, 0.75) + hut(182, 55, 1),
+];
 
 export class SetupScreen {
-  readonly el = el('div', 'match-screen match-title');
+  readonly el = el('div', 'ns-screen');
   private setup: MatchSetup;
-  /** The Planet panel's mode: 0 Random, 1 Preset, 2 Custom. */
-  private planetMode: number;
+  private page: Page = 'main';
+  /** The planet page's sliders are open. */
+  private custom: boolean;
+  /** The planet as it is now came from Surprise me. */
+  private rolled = false;
   /** The rival's place by distance (0 nearest), kept when the map changes; null until the first map is in. */
   private rivalRank: number | null = null;
-  private readonly refresh: (() => void)[] = [];
-  private previewCanvas!: HTMLCanvasElement;
-  private mapInfo!: HTMLElement;
-  private seedLabel!: HTMLElement;
+  private readonly box = el('div', 'ns');
+  private readonly disc = el('div', 'ns-disc');
+  private readonly canvas = document.createElement('canvas');
+  private readonly planetName = el('div', 'ns-name sc');
+  private readonly facts = el('div', 'ns-facts');
+  private readonly landButtons = el('div', 'ns-row');
+  private readonly side = el('section', '');
+  private readonly foot = el('div', 'ns-foot');
+  private readonly options: readonly Option[];
   private drawTimer = 0;
   private readonly worker = new Worker(new URL('./setupWorker.ts', import.meta.url), { type: 'module', name: 'planet-preview' });
   private readonly waiting = new Map<number, { ok: (m: MapReply) => void; no: (e: Error) => void }>();
@@ -67,7 +97,8 @@ export class SetupScreen {
   /** Step 160: `online` are the other tribes' villages in an online lobby: the lobby has the tribes and players, this screen the rest. */
   constructor(setup: MatchSetup, private readonly h: { begin(setup: MatchSetup): void; back(): void }, private readonly online: readonly number[] | null = null) {
     this.setup = { ...setup };
-    this.planetMode = presetOf(setup.planet) ? 1 : 2;
+    this.custom = !presetOf(setup.planet);
+    this.options = this.buildOptions();
     this.worker.onmessage = (e: MessageEvent<MapReply>) => {
       this.waiting.get(e.data.id)?.ok(e.data);
       this.waiting.delete(e.data.id);
@@ -76,13 +107,25 @@ export class SetupScreen {
       for (const w of this.waiting.values()) w.no(new Error(e.message || 'the planet preview failed'));
       this.waiting.clear();
     };
-    this.el.append(this.buildSetup());
-    this.refreshAll();
+    this.canvas.width = this.canvas.height = PREVIEW_RES;
+    this.canvas.setAttribute('role', 'img');
+    this.canvas.setAttribute('aria-label', 'The whole planet, with where each tribe starts');
+    this.disc.append(this.canvas);
+    this.box.append(el('div', 'ns-in',
+      el('h1', '', this.online ? 'Match settings' : 'New match'),
+      el('div', 'ns-cols', el('section', 'ns-land', this.disc, this.planetName, this.facts, this.landButtons), this.side),
+      this.foot));
+    this.el.append(this.box);
+    this.fit();
+    window.addEventListener('resize', this.fit);
+    this.draw();
+    void this.showMap();
   }
 
   /** Stops the worker (its planets go with it). */
   dispose(): void {
     clearTimeout(this.drawTimer);
+    window.removeEventListener('resize', this.fit);
     this.worker.terminate();
     this.el.remove();
   }
@@ -100,6 +143,19 @@ export class SetupScreen {
     this.h.begin({ ...this.setup, luck: newLuck() });
   }
 
+  /** Back to the first page (Escape, Enter); false when it is there already. */
+  home(): boolean {
+    if (this.page === 'main') return false;
+    this.open('main');
+    return true;
+  }
+
+  /** As large as the window has room for (a narrow one scrolls instead). */
+  private readonly fit = (): void => {
+    const z = innerWidth < 980 ? 1 : Math.max(0.6, Math.min(1.7, innerWidth / 1200, innerHeight / 800));
+    this.box.style.setProperty('zoom', z.toFixed(3));
+  };
+
   private ask(a: Omit<MapAsk, 'id'>): Promise<MapReply> {
     const id = ++this.asks;
     return new Promise((ok, no) => {
@@ -113,7 +169,7 @@ export class SetupScreen {
     const key = planetCode(seed, planet);
     let m = this.maps.get(key);
     if (!m) {
-      m = this.ask({ seed, planet }).then((r) => ({ villages: r.villages!, land: r.land! }));
+      m = this.ask({ seed, planet }).then((r) => ({ villages: r.villages! }));
       m.catch(() => this.maps.delete(key));
       this.maps.set(key, m);
     }
@@ -131,302 +187,211 @@ export class SetupScreen {
   private pickRival(m: SetupMap): void {
     const order = byDistanceFrom(m.villages, this.setup.tribe);
     if (this.rivalRank === null) {
-      // The first map: the address's rival, or the first village that is not yours.
-      const first = order.includes(this.setup.rival) ? this.setup.rival : Math.min(...order);
-      this.rivalRank = order.indexOf(first);
+      // The first map: the address's rival, or the nearest.
+      this.rivalRank = Math.max(0, order.indexOf(this.setup.rival));
     }
     this.setup.rival = order[Math.min(this.rivalRank, order.length - 1)] ?? order[0];
   }
 
-  /** The map's name, facts and picture, for the choices as they are now (a newer call wins). */
+  /** The planet's picture and facts, for the choices as they are now (a newer call wins). */
   private async showMap(): Promise<void> {
-    const turn = ++this.shown;
-    this.seedLabel.textContent = `Map ${this.setup.seed}`;
+    const turn = ++this.shown, { seed, planet, tribe } = this.setup;
+    const known = presetOf(planet);
+    this.planetName.textContent = known?.name ?? (this.rolled ? 'Surprise planet' : 'Your own planet');
+    const about = known?.tip ?? `${terrainLine(planet)}.`;
+    this.facts.replaceChildren(about, el('br', ''), `Map ${seed}`);
     try {
       const m = await this.map();
       if (turn !== this.shown) return;
       const firstMap = this.rivalRank === null;
       this.pickRival(m);
-      if (firstMap) { this.refreshAll(); return; } // the Near / Middle / Far buttons know their place now
-      const { seed, planet, tribe } = this.setup;
+      if (firstMap) this.draw(); // the rival's distance is known now
       const foes = this.foes(m), near = m.villages[foes[0]];
-      // Step 44: the planet grows with the tribes (the match loads at that size; the preview keeps this one's shape).
-      const radius = planetFor(foes.length + 1).radiusM;
-      const d = arcM(m.villages[tribe], near, radius);
-      const who = foes.length > 1 ? `${foes.length} rivals, the nearest` : 'rival';
-      this.mapInfo.textContent = `${Math.round(m.land * 100)}% land · ${who} ${Math.round(d)} m away, about ${Math.max(1, Math.round(d / KIN_MS / 60))} min on foot · planet ${radius * 2} m across`;
       const r = await this.ask({ seed, planet, yours: m.villages[tribe], rival: near });
-      if (turn === this.shown) this.drawPreview(m, r.px!);
+      if (turn !== this.shown) return;
+      // Step 44: the planet grows with the tribes (the match loads at that size; the preview keeps this one's shape).
+      const min = Math.max(1, Math.round(arcM(m.villages[tribe], near, planetFor(foes.length + 1).radiusM) / KIN_MS / 60));
+      this.facts.replaceChildren(about, el('br', ''), `Map ${seed}. ${foes.length > 1 ? 'Nearest rival' : 'Your rival'}: about ${min} min on foot.`);
+      this.canvas.getContext('2d')!.putImageData(new ImageData(r.px!, PREVIEW_RES, PREVIEW_RES), 0, 0);
+      this.drawPins(m, foes);
+      this.disc.classList.remove('wait');
     } catch (e) {
       if (turn !== this.shown) return;
       console.warn('[setup]', e);
-      this.mapInfo.textContent = 'No preview of this map. You can still begin.';
+      this.facts.replaceChildren(about, el('br', ''), 'No picture of this map. You can still begin.');
     }
   }
 
-  private refreshAll(): void {
-    for (const f of this.refresh) f();
-  }
-
-  /** The setup box: a planet preview on the left, the choices on the right, Begin below. */
-  private buildSetup(): HTMLElement {
-    const box = el('div', 'match-box match-setup hud-wood');
-    box.append(el('div', 'match-head', this.online ? 'Match settings' : 'Match setup'));
-    const cols = el('div', 'setup-cols');
-    // Left: the map.
-    const left = el('div', 'setup-map');
-    left.append(el('div', 'match-label', 'The land'));
-    this.previewCanvas = document.createElement('canvas');
-    this.previewCanvas.className = 'setup-preview';
-    this.previewCanvas.width = this.previewCanvas.height = PREVIEW_RES;
-    this.previewCanvas.style.width = this.previewCanvas.style.height = `${PREVIEW}px`;
-    left.append(this.previewCanvas);
-    const pick = el('div', 'match-row setup-seed');
-    const prev = el('button', 'match-btn', '◀') as HTMLButtonElement;
-    prev.dataset.tip = 'The map before';
-    this.seedLabel = el('span', 'setup-seed-name', '');
-    const next = el('button', 'match-btn', '▶') as HTMLButtonElement;
-    next.dataset.tip = 'The next map';
-    const rnd = el('button', 'match-btn', 'New map') as HTMLButtonElement;
-    rnd.dataset.tip = 'Any of 9,999 maps: other land, the same kind of planet.';
-    const setSeed = (seed: number): void => {
-      this.setup.seed = ((seed - 1 + MAP_MAX) % MAP_MAX) + 1;
-      this.seedLabel.textContent = `Map ${this.setup.seed}`;
-      this.mapInfo.textContent = 'Shaping the land…';
-      // The land takes a moment to shape (a third of a second): let the label change first, and skip maps flicked past.
-      clearTimeout(this.drawTimer);
-      this.drawTimer = window.setTimeout(() => this.refreshAll(), 120);
-    };
-    prev.addEventListener('click', () => setSeed(this.setup.seed - 1));
-    next.addEventListener('click', () => setSeed(this.setup.seed + 1));
-    rnd.addEventListener('click', () => setSeed(1 + Math.floor(Math.random() * MAP_MAX)));
-    pick.append(prev, this.seedLabel, next, rnd);
-    left.append(pick);
-    this.mapInfo = el('div', 'setup-info', '');
-    left.append(this.mapInfo);
-    const terrains = el('div', 'setup-terrains'), shape = el('div', 'setup-info');
-    left.append(terrains, shape);
-    this.refresh.push(() => {
-      terrains.textContent = terrainLine(this.setup.planet);
-      shape.textContent = landLine(this.setup.planet);
-    });
-    left.append(this.buildPlanetPanel(setSeed));
-    this.refresh.push(() => { void this.showMap(); });
-    cols.append(left);
-
-    // Right: the choices.
-    const right = el('div', 'setup-opts');
-    const choice = (label: string, names: readonly string[], tips: readonly string[], get: () => number, set: (k: number) => void): HTMLElement => {
-      right.append(el('div', 'match-label', label));
-      const row = el('div', 'match-row');
-      const bs = names.map((name, k) => {
-        const b = el('button', 'match-btn', name) as HTMLButtonElement;
-        if (tips[k]) b.dataset.tip = tips[k];
-        b.addEventListener('click', () => { set(k); this.refreshAll(); });
-        row.append(b);
-        return b;
-      });
-      this.refresh.push(() => bs.forEach((b, k) => b.classList.toggle('on', k === get())));
-      right.append(row);
-      return row;
-    };
-    if (!this.online) {
-      choice('Your tribe', TRIBE_NAMES, TRIBE_TIP, () => this.setup.tribe, (k) => (this.setup.tribe = k));
-      choice('Rivals', ['1', '2', '3'], ['One computer rival.', 'Two computer rivals: every tribe for itself.', 'Three computer rivals: all four tribes, every tribe for itself.'], () => this.setup.ais - 1, (k) => {
-        if (this.setup.pop === defaultPop(this.setup.ais)) this.setup.pop = defaultPop(k + 1);
-        this.setup.ais = k + 1;
-      });
-      choice('Rival strength', LEVELS, LEVEL_TIP, () => this.setup.level, (k) => (this.setup.level = k));
-      const whereRow = choice('Rival village', ['Near', 'Middle', 'Far'], ['The closest of the other village sites: early fights.', 'The middle village site.', 'The farthest village site: more time to grow.'], () => this.rivalRank ?? -1, (k) => (this.rivalRank = k));
-      const whereLabel = whereRow.previousElementSibling as HTMLElement;
-      // With two or three rivals they take the nearest sites: no village to pick.
-      this.refresh.push(() => { for (const e of [whereLabel, whereRow]) e.style.display = this.setup.ais > 1 ? 'none' : ''; });
-    }
-    choice('Rival ways', ['Their own', 'Surprise me'], [`Each tribe plays its own way, with a few plans to pick from: ${TRIBE_WAYS.join('; ')}.`, 'Any tribe may play any way: you find out when you meet them.'], () => this.setup.ways, (k) => (this.setup.ways = k));
-    choice('Population limit', POP_LIMITS.map(String), POP_LIMITS.map((n) => `At most ${n} people in each tribe.`), () => Math.max(0, POP_LIMITS.indexOf(this.setup.pop as 100)), (k) => (this.setup.pop = POP_LIMITS[k]));
-    choice('Wild men', WILD_LEVEL_NAMES, ['No wild men.', 'Two camps of grey Wanderers near every village, and a large band between the tribes. Every tribe starts with one Call of Kin.', 'Three camps of grey Wanderers near every village, large bands between the tribes, and new ones coming. Every tribe starts with one Call of Kin.', 'Four camps near every village and many large bands between the tribes. Every tribe starts with one Call of Kin.'], () => this.setup.wild, (k) => (this.setup.wild = k));
-    choice('Weather', WEATHER_LEVEL_NAMES, ['Always clear skies.', 'Cloud fronts drift over the planet now and then, bringing shade and wind. Every village gets the same share.', 'Twice as many fronts.'], () => this.setup.weather, (k) => (this.setup.weather = k));
-    choice('Fog of war', ['On', 'Off'], ['You see only what your people and towers see.', 'The whole planet is in view.'], () => (this.setup.fog ? 0 : 1), (k) => (this.setup.fog = k === 0));
-    choice('Starting village', START_SIZES.map((x) => x.name), START_SIZES.map((x) => `${x.kin} Kin, ${x.huts} Huts, ${x.wood} wood, for every tribe.`), () => this.setup.start, (k) => (this.setup.start = k));
-    const speeds = this.online ? SPEEDS.slice(0, 2) : SPEEDS;
-    choice('Game speed', speeds.map((x) => `${x}×`), ['', '', ''], () => Math.max(0, speeds.indexOf(this.setup.speed as 1)), (k) => (this.setup.speed = speeds[k]));
-    cols.append(right);
-    box.append(cols);
-
-    const go = el('button', 'match-btn match-go', this.online ? 'Use these settings' : 'Begin') as HTMLButtonElement;
-    if (!this.online) go.dataset.tip = 'Enter';
-    go.addEventListener('click', () => { void this.begin(); });
-    const back = el('button', 'match-btn', 'Back') as HTMLButtonElement;
-    back.dataset.tip = 'Esc';
-    back.addEventListener('click', () => this.h.back());
-    const last = el('div', 'match-row setup-last');
-    last.append(back, go);
-    box.append(last);
-    if (!this.online) box.append(el('div', 'match-hint', 'Grow your village, train warriors, and drive the rival tribes from the land. F10 pauses; − and = change the game speed.'));
-    return box;
-  }
-
-  /**
-   * Terrain types update (P1): the Planet panel under the map. Random (a new planet each press), Preset (ready-made
-   * planets) or Custom (how much of each terrain, water, mountains, landmarks, the starting terrain), and the planet
-   * code (the seed and settings in one; paste one to load it).
-   */
-  private buildPlanetPanel(setSeed: (seed: number) => void): HTMLElement {
-    const box = el('div', 'setup-planet');
-    box.append(el('div', 'match-label', 'Planet'));
-    const redraw = (): void => {
-      this.mapInfo.textContent = 'Shaping the land…';
-      clearTimeout(this.drawTimer);
-      this.drawTimer = window.setTimeout(() => this.refreshAll(), 120);
-    };
-    const setPlanet = (p: Partial<PlanetSettings>): void => {
-      this.setup.planet = cleanSettings({ ...this.setup.planet, ...p });
-      redraw();
-    };
-    const pickInt = (n: number): number => Math.floor(Math.random() * n);
-    const roll = (): void => {
-      this.setup.planet = randomPlanet(pickInt);
-      setSeed(1 + pickInt(MAP_MAX));
-    };
-    // Modes.
-    const modes = el('div', 'match-row');
-    const modeNames = ['Random', 'Preset', 'Custom'];
-    const modeTips = ['A new planet each press: another map, with two to four terrains that suit each other.', 'Ready-made planets.', 'Set how much of each terrain, water, mountains and landmarks.'];
-    const modeBtns = modeNames.map((name, k) => {
-      const b = el('button', 'match-btn', name) as HTMLButtonElement;
-      b.dataset.tip = modeTips[k];
-      b.addEventListener('click', () => {
-        this.planetMode = k;
-        if (k === 0) roll();
-        this.refreshAll();
-      });
-      modes.append(b);
-      return b;
-    });
-    box.append(modes);
-    // Presets.
-    const presets = el('div', 'setup-presets');
-    const presetBtns = PRESET_GROUPS.flatMap((g) => {
-      const row = el('div', 'match-row');
-      presets.append(el('div', 'setup-sub', g.name), row);
-      return g.presets.map((p) => {
-        const b = el('button', 'match-btn', p.name) as HTMLButtonElement;
-        b.dataset.tip = p.tip;
-        b.addEventListener('click', () => setPlanet(p.settings));
-        row.append(b);
-        return { b, p };
-      });
-    });
-    box.append(presets);
-    // Custom.
-    const custom = el('div', 'setup-custom');
-    const sliderRow = (label: string, tip: string, max: number, names: readonly string[] | null, get: () => number, set: (x: number) => void): (() => void) => {
-      const row = el('label', 'setup-slider');
-      row.dataset.tip = tip;
-      const name = el('span', 'setup-slider-name', label);
-      const input = document.createElement('input');
-      input.type = 'range';
-      input.min = '0';
-      input.max = String(max);
-      input.step = '1';
-      const val = el('span', 'setup-slider-val', '');
-      input.addEventListener('input', () => { val.textContent = names ? names[Number(input.value)] : input.value; });
-      input.addEventListener('change', () => set(Number(input.value)));
-      row.append(name, input, val);
-      custom.append(row);
-      return () => { input.value = String(get()); val.textContent = names ? names[get()] : String(get()); };
-    };
-    const syncs: (() => void)[] = [];
-    custom.append(el('div', 'setup-sub', 'Terrain'));
-    TERRAINS.forEach((t, k) => {
-      if (!t.built) return;
-      syncs.push(sliderRow(t.name, `How much ${t.name} the planet has.`, MIX_MAX, null, () => this.setup.planet.mix[k], (x) => {
-        const mix = [...this.setup.planet.mix];
-        mix[k] = x;
-        setPlanet({ mix });
-      }));
-    });
-    custom.append(el('div', 'setup-sub', 'The whole planet'));
-    syncs.push(sliderRow('Water', 'How much of the planet is sea.', WATER_LEVELS.length - 1, WATER_LEVELS, () => this.setup.planet.water, (x) => setPlanet({ water: x })));
-    syncs.push(sliderRow('Mountains', 'How tall the mountain ranges stand.', MOUNTAIN_LEVELS.length - 1, MOUNTAIN_LEVELS, () => this.setup.planet.mountains, (x) => setPlanet({ mountains: x })));
-    syncs.push(sliderRow('Landmarks', 'How many natural landmarks: rocks, giant trees, craters, gorges.', LANDMARK_LEVELS.length - 1, LANDMARK_LEVELS, () => this.setup.planet.landmarks, (x) => setPlanet({ landmarks: x })));
-    const starts = el('div', 'match-row');
-    const startBtns = ['Same for all', 'Mixed'].map((name, k) => {
-      const b = el('button', 'match-btn', name) as HTMLButtonElement;
-      b.dataset.tip = k ? 'Each tribe starts in a different terrain.' : 'Every tribe starts in the same terrain (the fairest).';
-      b.addEventListener('click', () => setPlanet({ mixedStarts: k === 1 }));
-      starts.append(b);
-      return b;
-    });
-    const startsLabel = el('div', 'setup-sub', 'Starting terrain');
-    custom.append(startsLabel, starts);
-    box.append(custom);
-    // The planet code.
-    const codeRow = el('div', 'match-row setup-code');
-    const code = document.createElement('input');
-    code.className = 'setup-code-input';
-    code.spellcheck = false;
-    code.dataset.tip = 'This planet\'s code: paste one and press Enter to load that planet.';
-    const copy = el('button', 'match-btn', 'Copy') as HTMLButtonElement;
-    copy.addEventListener('click', () => { void navigator.clipboard?.writeText(code.value); copy.textContent = 'Copied'; window.setTimeout(() => (copy.textContent = 'Copy'), 1200); });
-    const load = (): void => {
-      const got = parsePlanetCode(code.value);
-      if (!got) { code.classList.add('bad'); return; }
-      code.classList.remove('bad');
-      this.setup.planet = got.settings;
-      this.planetMode = presetOf(got.settings) ? 1 : 2;
-      if (got.seed !== null) setSeed(got.seed); else redraw();
-    };
-    code.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') load(); });
-    code.addEventListener('change', load);
-    codeRow.append(el('span', 'setup-code-name', 'Planet code'), code, copy);
-    box.append(codeRow);
-
-    this.refresh.push(() => {
-      const p = this.setup.planet;
-      modeBtns.forEach((b, k) => b.classList.toggle('on', k === this.planetMode));
-      presets.style.display = this.planetMode === 1 ? '' : 'none';
-      custom.style.display = this.planetMode === 2 ? '' : 'none';
-      presetBtns.forEach((x) => x.b.classList.toggle('on', sameSettings(x.p.settings, p)));
-      for (const f of syncs) f();
-      // (Step 98: Saltshore is only the coast: nobody starts in it.)
-      const several = p.mix.filter((x, k) => x > 0 && k !== SALTSHORE).length > 1;
-      startsLabel.style.display = starts.style.display = several ? '' : 'none';
-      startBtns.forEach((b, k) => b.classList.toggle('on', (k === 1) === p.mixedStarts));
-      if (document.activeElement !== code) code.value = planetCode(this.setup.seed, p);
-      code.classList.remove('bad');
-    });
-    return box;
-  }
-
-  /** The planet's picture (its pixels from the worker) with the village sites: yours gold in the middle, rivals red, the others pale. */
-  private drawPreview(m: SetupMap, px: Uint8ClampedArray<ArrayBuffer>): void {
-    const ctx = this.previewCanvas.getContext('2d')!;
-    const R = PREVIEW_RES;
-    const foes = this.foes(m);
+  /** Where the tribes playing start, in their colours. */
+  private drawPins(m: SetupMap, foes: readonly number[]): void {
     const frame = previewFrame(m.villages[this.setup.tribe], m.villages[foes[0]]);
-    ctx.putImageData(new ImageData(px, R, R), 0, 0);
-    m.villages.forEach((v, k) => {
-      const at = onDisc(frame, v);
-      const you = k === this.setup.tribe, foe = foes.includes(k);
-      const x = ((you ? 0 : at.x) + 1) * 0.5 * R, y = (1 - (you ? 0 : at.y)) * 0.5 * R;
-      ctx.beginPath();
-      ctx.arc(x, y, you || foe ? 5 : 3.5, 0, Math.PI * 2);
-      ctx.fillStyle = you ? '#f2c94c' : foe ? '#d9483b' : 'rgba(234, 214, 174, 0.55)';
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = 'rgba(20, 12, 7, 0.9)';
-      ctx.stroke();
-      if (you || foe) {
-        ctx.font = '600 11px Georgia, serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#f3e2bd';
-        ctx.strokeStyle = 'rgba(10, 6, 3, 0.85)';
-        ctx.lineWidth = 3;
-        const label = you ? 'You' : 'Rival';
-        ctx.strokeText(label, x, y - 9);
-        ctx.fillText(label, x, y - 9);
-      }
-    });
+    for (const p of this.disc.querySelectorAll('.ns-pin')) p.remove();
+    for (const v of [this.setup.tribe, ...foes]) {
+      const you = v === this.setup.tribe, at = you ? { x: 0, y: 0 } : onDisc(frame, m.villages[v]);
+      const pin = el('div', you ? 'ns-pin you' : 'ns-pin', el('b', '', you ? 'You' : TRIBE_NAMES[v]));
+      pin.style.cssText = `--c:${TRIBE_COLOURS[v]};left:${50 + 50 * at.x}%;top:${50 - 50 * at.y}%`;
+      this.disc.append(pin);
+    }
+  }
+
+  /** A choice was made: everything drawn anew. `land`: the picture changes too (shaping takes a third of a second, so maps flicked past are skipped). */
+  private changed(land: boolean): void {
+    this.draw();
+    if (!land) return;
+    this.shown++; // (an older picture still on its way comes too late)
+    this.disc.classList.add('wait');
+    clearTimeout(this.drawTimer);
+    this.drawTimer = window.setTimeout(() => { void this.showMap(); }, 120);
+  }
+
+  private open(page: Page): void {
+    this.page = page;
+    this.draw();
+  }
+
+  private draw(): void {
+    const key = (document.activeElement as HTMLElement | null)?.dataset?.key;
+    this.landButtons.replaceChildren(
+      button('map', 'ns-b', () => { this.setup.seed = 1 + Math.floor(Math.random() * MAP_MAX); this.changed(true); }, 'Another map'),
+      picked(button('planet', 'ns-b', () => this.open(this.page === 'planet' ? 'main' : 'planet'), 'Change planet'), this.page === 'planet'));
+    this.side.replaceChildren(this.page === 'main' ? this.mainPage() : this.page === 'more' ? this.morePage() : this.planetPage());
+    this.drawFoot();
+    if (key) this.box.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  }
+
+  private drawFoot(): void {
+    if (this.page !== 'main') {
+      this.foot.replaceChildren(el('span', 'ns-sum'), button('done', 'ns-b ns-go', () => this.open('main'), 'Done'));
+      return;
+    }
+    const odd = this.options.filter((o) => (o.shown?.() ?? true) && o.get() !== o.normal()).map((o) => `${o.label}: ${o.names[o.get()]}`);
+    this.foot.replaceChildren(
+      ...(this.online ? [] : [button('more', 'ns-b', () => this.open('more'), 'More options')]),
+      el('span', 'ns-sum', this.online ? '' : odd.length ? odd.join(' · ') : 'All normal'),
+      button('back', 'ns-b', () => this.h.back(), 'Back'),
+      button('go', 'ns-b ns-go', () => { void this.begin(); }, this.online ? 'Use these settings' : 'Begin'));
+  }
+
+  /** A row of buttons of which one is on. */
+  private row(key: string, names: readonly string[], on: number, set: (k: number) => void): HTMLElement {
+    return el('div', 'ns-row', ...names.map((name, k) => picked(button(`${key}${k}`, 'ns-b', () => set(k), name), k === on)));
+  }
+
+  private mainPage(): HTMLElement {
+    const s = this.setup, page = el('div', 'ns-page');
+    if (!this.online) {
+      page.append(el('h2', '', 'Your tribe'), el('div', 'ns-tribes', ...TRIBE_NAMES.map((name, k) => {
+        const b = picked(button(`tribe${k}`, 'ns-tribe', () => { s.tribe = k; this.changed(true); }, picture(file(`look/${name.toLowerCase()}_caller.webp`)), el('span', 'sc', name)), s.tribe === k);
+        b.style.setProperty('--c', TRIBE_COLOURS[k]);
+        return b;
+      })));
+      page.append(el('div', 'ns-pair',
+        el('div', '', el('h2', '', 'Rivals'), this.row('ais', ['1', '2', '3'], s.ais - 1, (k) => {
+          if (s.pop === defaultPop(s.ais)) s.pop = defaultPop(k + 1);
+          s.ais = k + 1;
+          this.changed(true);
+        })),
+        el('div', '', el('h2', '', 'How strong'), this.row('level', LEVELS, s.level, (k) => { s.level = k; this.changed(false); }))));
+    }
+    page.append(el('h2', this.online ? '' : 'gap', 'Start with'), el('div', 'ns-starts', ...START_SIZES.map((x, k) => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 200 60');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.innerHTML = START_PICTURES[k];
+      return picked(button(`start${k}`, 'ns-start', () => { s.start = k; this.changed(false); }, svg, el('b', '', x.name), el('small', '', START_WORDS[k])), s.start === k);
+    })));
+    // (Online the lobby has the rest of this page, so the finer choices fit here.)
+    if (this.online) page.append(...this.optionRows());
+    return page;
+  }
+
+  private buildOptions(): Option[] {
+    const s = (): MatchSetup => this.setup, speeds: readonly number[] = this.online ? SPEEDS.slice(0, 2) : SPEEDS;
+    return [
+      { label: 'Population limit', what: 'The most people each tribe can have.', names: POP_LIMITS.map(String), get: () => Math.max(0, POP_LIMITS.indexOf(s().pop as 100)), normal: () => POP_LIMITS.indexOf(defaultPop(s().ais) as 100), set: (k) => (s().pop = POP_LIMITS[k]) },
+      { label: 'Game speed', what: this.online ? 'The same for every player.' : 'You can change it during the match too.', names: speeds.map((x) => `${x}×`), get: () => Math.max(0, speeds.indexOf(s().speed)), normal: () => 0, set: (k) => (s().speed = speeds[k]) },
+      { label: 'Fog of war', what: 'You see only what your people and towers see.', names: ['On', 'Off'], get: () => (s().fog ? 0 : 1), normal: () => 0, set: (k) => (s().fog = k === 0) },
+      { label: 'Wild men', what: 'Grey Wanderers you can call to your tribe.', names: WILD_LEVEL_NAMES, get: () => s().wild, normal: () => WILD_NORMAL, set: (k) => (s().wild = k) },
+      { label: 'Weather', what: 'Cloud, wind and storms crossing the planet.', names: WEATHER_LEVEL_NAMES, get: () => s().weather, normal: () => WEATHER_CALM, set: (k) => (s().weather = k) },
+      { label: 'Rival plans', what: 'Each computer tribe plays its own way, or any may play any way.', names: ['Their own', 'Surprise me'], get: () => s().ways, normal: () => 0, set: (k) => (s().ways = k) },
+      // With two or three rivals they take the nearest sites: nothing to pick.
+      { label: 'Rival distance', what: 'How far away your one rival starts.', names: ['Near', 'Middle', 'Far'], get: () => this.rivalRank ?? 0, normal: () => 0, set: (k) => (this.rivalRank = k), shown: () => !this.online && s().ais === 1 },
+    ];
+  }
+
+  private optionRows(): HTMLElement[] {
+    return this.options.filter((o) => o.shown?.() ?? true).map((o) => el('div', 'ns-opt',
+      el('div', '', el('b', '', o.label), el('small', '', o.what)),
+      this.row(o.label, o.names, o.get(), (k) => { o.set(k); this.changed(o.label === 'Rival distance'); })));
+  }
+
+  private morePage(): HTMLElement {
+    const reset = button('reset', 'ns-b', () => { for (const o of this.options) if (o.shown?.() ?? true) o.set(o.normal()); this.changed(true); }, 'Set all to normal');
+    return el('div', 'ns-page', el('div', 'ns-head', el('h2', '', 'More options'), reset), ...this.optionRows());
+  }
+
+  /** Terrain types update (P1): ready-made planets, a surprise, or how much of everything; and the planet's code. */
+  private planetPage(): HTMLElement {
+    const s = this.setup, pickInt = (n: number): number => Math.floor(Math.random() * n);
+    const page = el('div', 'ns-page');
+    page.append(el('div', 'ns-head', el('h2', '', 'Choose a planet'), el('div', 'ns-row',
+      button('surprise', 'ns-b', () => { s.planet = randomPlanet(pickInt); s.seed = 1 + pickInt(MAP_MAX); this.rolled = true; this.changed(true); }, 'Surprise me'),
+      picked(button('ready', 'ns-b', () => { this.custom = false; this.changed(false); }, 'Ready-made'), !this.custom),
+      picked(button('own', 'ns-b', () => { this.custom = true; this.changed(false); }, 'Make your own'), this.custom))));
+    if (this.custom) page.append(...this.sliders());
+    else for (const g of PRESET_GROUPS) page.append(el('p', 'ns-sub', g.name), el('div', 'ns-planets', ...g.presets.map((p) =>
+      picked(button(`p-${p.name}`, 'ns-planet', () => { s.planet = p.settings; this.changed(true); }, picture(file(`planets/${globeOf(p.name)}`)), el('span', '', p.name)), sameSettings(p.settings, s.planet)))));
+    page.append(this.codeRow());
+    return page;
+  }
+
+  private sliders(): HTMLElement[] {
+    const s = this.setup;
+    const set = (p: Partial<PlanetSettings>): void => { s.planet = cleanSettings({ ...s.planet, ...p }); this.rolled = false; this.changed(true); };
+    const slider = (key: string, name: string, word: string, max: number, names: readonly string[] | null, now: number, to: (x: number) => void): HTMLElement => {
+      const input = document.createElement('input'), say = (x: number): string => (names ? names[x] : String(x)), val = el('span', '', say(now));
+      Object.assign(input, { type: 'range', min: '0', max: String(max), step: '1' });
+      input.value = String(now);
+      input.dataset.key = key;
+      input.addEventListener('input', () => { val.textContent = say(Number(input.value)); });
+      input.addEventListener('change', () => to(Number(input.value)));
+      return el('label', 'ns-slider', el('span', '', `${name} `, el('small', '', word)), input, val);
+    };
+    const mix = TERRAINS.flatMap((t, k) => (t.built ? [slider(`mix${k}`, t.name, PLAIN[k], MIX_MAX, null, s.planet.mix[k], (x) => set({ mix: s.planet.mix.map((o, j) => (j === k ? x : o)) }))] : []));
+    const out = [el('p', 'ns-sub', 'How much of each terrain'), el('div', 'ns-sliders', ...mix), el('p', 'ns-sub', 'The whole planet'), el('div', 'ns-sliders',
+      slider('water', 'Water', '', WATER_LEVELS.length - 1, WATER_LEVELS, s.planet.water, (x) => set({ water: x })),
+      slider('mountains', 'Mountains', '', MOUNTAIN_LEVELS.length - 1, MOUNTAIN_LEVELS, s.planet.mountains, (x) => set({ mountains: x })),
+      slider('landmarks', 'Landmarks', '', LANDMARK_LEVELS.length - 1, LANDMARK_LEVELS, s.planet.landmarks, (x) => set({ landmarks: x })))];
+    // (Step 98: Saltshore is only the coast: nobody starts in it.)
+    if (s.planet.mix.filter((x, k) => x > 0 && k !== SALTSHORE).length > 1) out.push(el('div', 'ns-opt',
+      el('div', '', el('b', '', 'Starting terrain'), el('small', '', 'The same for every tribe is the fairest.')),
+      this.row('starts', ['Same for all', 'Mixed'], s.planet.mixedStarts ? 1 : 0, (k) => set({ mixedStarts: k === 1 }))));
+    return out;
+  }
+
+  /** The planet code (the seed and settings in one): copy it, or paste one to load that planet. */
+  private codeRow(): HTMLElement {
+    const s = this.setup, code = document.createElement('input');
+    code.dataset.key = 'code';
+    code.id = 'planet-code';
+    code.spellcheck = false;
+    code.value = planetCode(s.seed, s.planet);
+    const load = (): void => {
+      if (code.value === planetCode(s.seed, s.planet)) return;
+      const got = parsePlanetCode(code.value);
+      code.classList.toggle('bad', !got);
+      if (!got) return;
+      s.planet = got.settings;
+      if (got.seed !== null) s.seed = got.seed;
+      this.custom = !presetOf(got.settings);
+      this.rolled = false;
+      this.changed(true);
+    };
+    code.addEventListener('keydown', (e) => { if (e.key === 'Enter') load(); if (e.key !== 'Escape') e.stopPropagation(); });
+    code.addEventListener('change', load);
+    const copy = button('copy', 'ns-b', () => { void navigator.clipboard?.writeText(code.value); copy.textContent = 'Copied'; window.setTimeout(() => (copy.textContent = 'Copy'), 1200); }, 'Copy');
+    const name = el('label', '', 'Planet code');
+    (name as HTMLLabelElement).htmlFor = code.id;
+    return el('div', 'ns-code', name, code, copy, el('span', '', 'Share it, or paste one here.'));
   }
 }

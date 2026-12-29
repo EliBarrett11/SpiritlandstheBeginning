@@ -5,7 +5,7 @@ import { denoise as denoiseRaw } from 'three/addons/tsl/display/DenoiseNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Atmosphere } from './atmosphereGpu';
 import { cloudNode } from './clouds';
-import { fogged as fogLook, fogU, setCardFog } from './fogTint';
+import { fogPicture, fogU, setCardFog } from './fogTint';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
@@ -99,7 +99,7 @@ export const gradeU = {
 
 /**
  * Step 14c: the fog of war over the picture. Each pixel's ground point (from the depth prepass) looks up the fog map:
- * seen now as it is; explored but not seen now darker and greyer; never seen almost black. The sky is left alone.
+ * seen now as it is; explored but not seen now darker and greyer; never seen (step 219) only the shape of the land. The sky is left alone.
  * `on` 0 switches it off (the viewers, ?fog=0).
  */
 export { fogU };
@@ -130,6 +130,8 @@ export class PostChain {
   private readonly bloomNode: N;
   private readonly depthNode: N;
   private fogCube: THREE.CubeTexture | null = null;
+  /** Step 219: the ground's heights (sea.ts), for the shape of land never seen. */
+  private fogHeights: THREE.CubeTexture | null = null;
   /** Step 101: the weather's clouds, drawn small. */
   private clouds: N | null = null;
   /** Step 102: the people's outlines laid over the clouds. */
@@ -182,8 +184,9 @@ export class PostChain {
   }
 
   /** Step 14c: the fog map to darken the picture by (null: none). */
-  setFog(cube: THREE.CubeTexture | null): void {
+  setFog(cube: THREE.CubeTexture | null, heights: THREE.CubeTexture | null = null): void {
     this.fogCube = cube;
+    this.fogHeights = heights;
     setCardFog(cube);
     this.apply();
   }
@@ -236,18 +239,16 @@ export class PostChain {
     const rm = smoothstep(rainMistU.from, rainMistU.from.add(200), hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(rainMistU.strength);
     color = vec4(mix(color.rgb, rainMistU.colour, rm), color.a);
     let bloomK: N = float(1);
-    if (this.fogCube) {
+    if (this.fogCube && this.fogHeights) {
       const dz = this.depthNode.sample(screenUV).r;
       const vp = getViewPosition(screenUV, dz, fogU.projInv);
       const wp = fogU.camWorld.mul(vec4(vp, 1)).xyz;
       const f = cubeTexture(this.fogCube, wp).r;
-      const rgb = color.rgb;
-      const fl = fogLook(rgb, f, wp);
       const sky = smoothstep(0.99995, 1.0, dz);
-      const k = fogU.on.mul(float(1).sub(sky));
-      color = vec4(mix(rgb, fl.rgb, k), color.a);
+      const fl = fogPicture(color.rgb, f, wp, sky, this.scenePass.getTextureNode('outline').sample(screenUV), this.fogHeights).toVar();
+      color = vec4(fl.rgb, color.a);
       // Bloom from fires in the fog is dimmed the same way (no glow gives away what you cannot see).
-      bloomK = mix(float(1), fl.k, k);
+      bloomK = fl.a;
     }
     // Step 101: the clouds, over everything (the fog of war too: a front can be seen coming).
     if (this.clouds) {

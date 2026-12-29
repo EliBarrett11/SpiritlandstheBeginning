@@ -140,7 +140,7 @@ try {
 
   // ---- Lines at each lodge, a warrior stepping out of each, the lodge panel ----
   if (want('queue') || want('out') || want('panel')) {
-    const { page, close } = await open(browser, 'start=match&perf=0&edge=0');
+    const { page, close } = await open(browser, 'start=match&village=small&perf=0&edge=0');
     const lodges = await village(page);
     console.log('Lodges:', lodges.map((l) => `${NAMES[l.type]} ${l.id}`).join(', '));
     await callLines(page, lodges);
@@ -200,7 +200,7 @@ try {
 
   // ---- A mixed selection; the army in formation; practice at 21:00 ----
   if (want('mixed') || want('army') || want('night')) {
-    const { page, close } = await open(browser, 'start=match&perf=0&edge=0');
+    const { page, close } = await open(browser, 'start=match&village=small&perf=0&edge=0');
     const lodges = await village(page);
     const ids = await makeArmy(page, [[1, 8], [2, 6], [3, 4], [4, 4]]);
     await sleep(1500);
@@ -264,7 +264,7 @@ try {
 
   // ---- Videos ----
   if (want('train')) {
-    const { page, close, mark } = await open(browser, 'start=match&perf=0&edge=0', 'video-train.webm');
+    const { page, close, mark } = await open(browser, 'start=match&village=small&perf=0&edge=0', 'video-train.webm');
     const lodges = await village(page);
     const l = lodges.find((x) => x.type === 4) ?? lodges[0];
     await viewLodge(page, l, { altitude: 8, ahead: 6, side: 1.5 });
@@ -285,7 +285,7 @@ try {
     await close();
   }
   if (want('armyvideo')) {
-    const { page, close, mark } = await open(browser, 'start=match&perf=0&edge=0', 'video-army.webm');
+    const { page, close, mark } = await open(browser, 'start=match&village=small&perf=0&edge=0', 'video-army.webm');
     await village(page);
     const ids = await makeArmy(page, [[1, 6], [2, 5], [3, 3], [4, 2]]);
     // Open ground on the far side of the village from the lodges: the army gathers 22 m out, the dummies 40-44 m out.
@@ -322,7 +322,7 @@ try {
     await close();
   }
   if (want('shade')) {
-    const { page, close, mark } = await open(browser, 'start=match&perf=0&edge=0', 'video-shade.webm');
+    const { page, close, mark } = await open(browser, 'start=match&village=small&perf=0&edge=0', 'video-shade.webm');
     await village(page);
     const [id] = await makeArmy(page, [[4, 1]]);
     await sleep(2500);

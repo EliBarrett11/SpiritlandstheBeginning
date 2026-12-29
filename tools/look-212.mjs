@@ -13,7 +13,7 @@ try {
   page.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text().slice(0, 300)); });
   page.setDefaultTimeout(300000);
   const t0 = Date.now(), say = (s) => console.log(Math.round((Date.now() - t0) / 1000), s);
-  await page.goto(`${BASE_URL}?start=match&perf=0&fog=0&edge=0&gfx=low`);
+  await page.goto(`${BASE_URL}?start=match&village=small&perf=0&fog=0&edge=0&gfx=low`);
   await page.waitForFunction(() => window.__game?.ready === true, null, { polling: 1000 });
   say('ready');
   const at = await page.evaluate(() => { const g = window.__game, p = g.vessels.preview(0); return { ...p, live: g.vessels.live(0) }; });

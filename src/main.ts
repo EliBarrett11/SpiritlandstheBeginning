@@ -58,6 +58,7 @@ import { Hearing } from './render/hearing';
 import { type EffectName, ORDER_SOUNDS, orderSound, type OrderSound, reach } from './ui/effects';
 import { Answers, orderSaid, type Said, type Speaker } from './ui/voices';
 import { CampfireFx, type CampfireSpot } from './render/campfireFx';
+import { hideInFog } from './render/fogTint';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
@@ -74,6 +75,7 @@ import { kinLook } from './render/kinLook';
 import { UnitPanel, type UnitViewState } from './ui/unitPanel';
 import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
 import { Minimap, type MapDot } from './ui/minimap';
+import { LastSeen } from './render/lastSeen';
 import { FogMap } from './render/fogMap';
 import { EASY, HARD, NORMAL, nearestSide, Rival } from './ai/rival';
 import { characterOf } from './ai/nature';
@@ -82,7 +84,9 @@ import { wearTribe } from './ui/banners';
 import { applyFit } from './ui/fit';
 import { foodLow } from './ui/hud';
 import { dayText, MapPanel } from './ui/mapPanel';
-import { homesInReach, homesState, personMark } from './ui/markInfo';
+import { homesInReach, homesLacking, homesState, lackingAt, personMark } from './ui/markInfo';
+import { TradeWatch } from './ui/tradeWatch';
+import { ICON_FIRE, ICON_STORE } from './ui/icons';
 import { StockSigns, WorldMarks, type MarkWant, type StockSign } from './ui/marks';
 import { loading } from './ui/loading';
 import { clockOf, MatchScreens } from './ui/matchScreens';
@@ -90,7 +94,7 @@ import { OnlineMatch } from './ui/onlineMatch';
 import { lobbyUrl } from './ui/lobby';
 import { OnlineGame } from './net/onlineGame';
 import { online } from './net/session';
-import { newLuck, POP_LIMITS, readSetup, rivalsOf, START_SIZES } from './ui/matchSetup';
+import { newLuck, POP_LIMITS, readSetup, rivalsOf, startOf, START_SIZES } from './ui/matchSetup';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
@@ -158,7 +162,7 @@ import { VesselView } from './render/vesselView';
 import { VesselRings } from './render/vesselRings';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
-import { BUILD, EASE, FOOD } from './sim/economy';
+import { BUILD, EASE, FOOD, KNOLLS } from './sim/economy';
 import { FED_HUNGRY } from './sim/food';
 import { SecretCards } from './ui/secrets';
 import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, onSphere, type Unit } from './sim/units';
@@ -228,7 +232,14 @@ async function boot(): Promise<void> {
   const world = new World(seedParam === null ? DEFAULT_SEED : Number(seedParam) | 0, planetSettings);
   // Step 102: the match is written down from the first command, for Save and Continue.
   const recorder = new MatchRecorder(world);
-  const heightField = new HeightField(world.terrain);
+  // Step 14c: the fog of war (matches only, not the test ranges; ?fog=0 turns it off).
+  const fogOn = !viewMode && !unitView && params.get('start') !== 'showcase' && params.get('fog') !== '0' && !['spelltest', 'spellshop', 'arena', 'weathertest'].some((k) => params.get(k) === '1');
+  // Step 219: under the fog the world is drawn as the player's tribe last saw it: `shown` is that world (without fog the
+  // rules' own). For drawing, the maps and the mouse; orders and rules always use `world`.
+  const lastSeen = fogOn ? new LastSeen(world, PLAYER_VILLAGE % 4) : null;
+  const shown = lastSeen?.world ?? world;
+  budget.register('What was last seen', 0.2);
+  const heightField = new HeightField(shown.terrain);
   setGroundHeight((x, y, z) => heightField.groundDir(x, y, z));
   setVillages(world.terrain);
   // Step 79: the terrain types' map for the ground shader, water and ground cover (only on a planet with more than Greenwood);
@@ -269,11 +280,11 @@ async function boot(): Promise<void> {
   // The sea (step 4): waves, depth colour, sky reflection, foam. Its depth map is baked from the height grid.
   // Ground height and broad slope in every direction (sea depth, surf, and where rock may go).
   // Blue: enclosed lakes (flood fill from the open ocean in the rules' height grid; no swell or surf there).
-  const groundCube = bakeHeightCube((x, y, z) => heightField.groundDir(x, y, z), lakeField(world.terrain.heights));
+  const groundCube = bakeHeightCube((x, y, z) => heightField.groundDir(x, y, z), lakeField(shown.terrain.heights));
   const sea = new Sea(groundCube, atmosphere);
   scene.add(sea.mesh);
   // Step 65: the hill lakes' water (each at its own level; rebuilt when one rises or drains).
-  const lakeView = new LakeWaterView(world.terrain.lakes, world.terrain.heights, atmosphere, (x, y, z) => heightField.groundDir(x, y, z), world.terrain.rivers, world.terrain.ice);
+  const lakeView = new LakeWaterView(shown.terrain.lakes, shown.terrain.heights, atmosphere, (x, y, z) => heightField.groundDir(x, y, z), world.terrain.rivers, world.terrain.ice);
   scene.add(lakeView.group);
   // Step 86: people and animals stand on the Frostmoor's frozen water (at its level) wherever it is still frozen.
   const iceSt = { face: 0, s: 0, t: 0 };
@@ -288,10 +299,10 @@ async function boot(): Promise<void> {
       }
     : (x: number, y: number, z: number): number => heightField.groundDir(x, y, z);
   // Steps 65-66: the inland water's level for the ground shader (lake and river beds drawn like the sea bed).
-  const inlandMap = new InlandWaterMap(world.terrain.lakes, world.terrain.heights, world.terrain.rivers);
+  const inlandMap = new InlandWaterMap(shown.terrain.lakes, shown.terrain.heights, world.terrain.rivers);
   setInlandWater(inlandMap);
   setHillLakeShift((f, i, j) => {
-    const lv = world.terrain.lakes.level[f], k = j * (GRID_N + 1) + i;
+    const lv = shown.terrain.lakes.level[f], k = j * (GRID_N + 1) + i;
     return Math.max(lv[k] ?? 0, lv[k + 1] ?? 0, lv[k + GRID_N + 1] ?? 0, lv[k + GRID_N + 2] ?? 0) / 100;
   });
   budget.register('Lakes', 0.4);
@@ -349,7 +360,7 @@ async function boot(): Promise<void> {
   scene.add(ashMarks.group);
   budget.register('Ash landmarks', 0.1);
   // Step 94: Emberleaf's loose leaves: falling from its trees, floating down its streams and on its pools.
-  const leafFall = new LeafFallView(world.trees, world.terrain, (x, y, z) => heightField.groundDir(x, y, z), (t) => world.units.woods.state[t] === T_FULL, !!kindMap?.hasEmber, (f, i, j) => world.terrain.terrainAt(f, Math.round(j) * (GRID_N + 1) + Math.round(i)) === EMBERLEAF);
+  const leafFall = new LeafFallView(world.trees, world.terrain, (x, y, z) => heightField.groundDir(x, y, z), (t) => shown.woods.state[t] === T_FULL && !lastSeen?.unknownTree[t], !!kindMap?.hasEmber, (f, i, j) => world.terrain.terrainAt(f, Math.round(j) * (GRID_N + 1) + Math.round(i)) === EMBERLEAF);
   scene.add(leafFall.group);
   // Step 95: Emberleaf's leaf-filled hollows and mushroom rings (static meshes, built once; the Crimson Elder is in the trees).
   const emberMarks = new EmberLandmarksView(world.terrain.ember, (x, y, z) => heightField.groundDir(x, y, z));
@@ -439,8 +450,8 @@ async function boot(): Promise<void> {
   const plays = (v: number): boolean => !inMatch || v === me || rivalVillages.includes(v);
   const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
   const homeDirs = villageDirs.map((c, k) => (plays(Math.trunc(k / 3)) ? c : 0));
-  const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, homeDirs, groundCube);
-  terrain.rampsFrom = { spells: world.units.spells, graph: world.units.graph, heights: world.terrain.heights, tick: () => world.tick };
+  const terrain = new TerrainView(shown.terrain, heightField, textures, villageDirs, homeDirs, groundCube);
+  terrain.rampsFrom = { spells: shown.units.spells, graph: world.units.graph, heights: shown.terrain.heights, tick: () => world.tick };
   if (software) terrain.uploadsPerFrame = 8;
   scene.add(terrain.group);
   // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.
@@ -449,6 +460,8 @@ async function boot(): Promise<void> {
   const tTrees = performance.now();
   const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle, !!kindMap?.hasSavanna, !!kindMap?.hasTundra, !!kindMap?.hasMire, !!kindMap?.hasAsh, !!kindMap?.hasEmber, !!kindMap?.hasStone, !!kindMap?.hasSalt, world.terrain.shore?.coastCm ?? null);
   scene.add(trees.group);
+  // Step 219: trees where nobody of yours has been are not drawn.
+  if (lastSeen) for (let k = 0; k < world.trees.count; k++) if (lastSeen.unknownTree[k]) trees.setUnknown(k, true);
   setCanopyHeight((x, y, z) => trees.canopyHeight(x, y, z));
   console.info('[trees]', world.trees.count, 'trees', trees.counts, `${(performance.now() - tTrees).toFixed(0)} ms (shapes, atlas)`);
   const sunColour = new THREE.Color();
@@ -468,13 +481,13 @@ async function boot(): Promise<void> {
   scene.add(rocks.group);
   console.info('[rocks]', world.boulders.count, 'boulders from the rules');
   // Step 144: the food groves (the rules place them as the match starts).
-  const groveView = new GroveView(world.units.food, plantTextures, (x, y, z) => heightField.groundDir(x, y, z));
+  const groveView = new GroveView(shown.units.food, plantTextures, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(groveView.group);
   // Step 146: the herds, drawn where the player sees them now.
   const herdView = new HerdView(world.units.food.herds, (x, y, z) => heightField.groundDir(x, y, z), (point) => !fogMap || world.vision.sees(playerTribe, point));
   scene.add(herdView.group);
-  // Step 148: goods lying on the ground, where the player sees them now.
-  const heapView = new HeapView(world.units.food, (x, y, z) => heightField.groundDir(x, y, z), (point) => !fogMap || world.vision.sees(playerTribe, point));
+  // Step 148: goods lying on the ground, as the player last saw them.
+  const heapView = new HeapView(shown.units.food, (x, y, z) => heightField.groundDir(x, y, z), () => true);
   scene.add(heapView.group);
   // The Wanderers' camps (only a look), and their smoke, which the player's Spiritcaller sees from afar.
   const nomadCamps = new NomadCamps({
@@ -498,6 +511,8 @@ async function boot(): Promise<void> {
   budget.register('Sky Stone', 0.15);
   const headView = new WatcherHeadView(world.units.heads, textures, (a, b, c) => heightField.groundDir(a, b, c), (s) => (HEAD_SPELLS[s] ? { d: spellGlyph(HEAD_SPELLS[s].name), name: HEAD_SPELLS[s].name } : null));
   scene.add(headView.group);
+  // Step 219: a Watcher Head out of sight stays as it was last seen.
+  if (fogOn) headView.sees = (point) => world.vision.sees(PLAYER_VILLAGE % 4, point);
   // Step 64f: giant beast bones (look only): one static mesh, built once; no per-frame work.
   const bonesView = new BeastBonesView(world.bones, (a, b, c) => heightField.groundDir(a, b, c));
   scene.add(bonesView.group);
@@ -598,7 +613,8 @@ async function boot(): Promise<void> {
   // Step 103: the title and the match setup come before this file is loaded (src/ui/front.ts); the choices are in the
   // address (?seed, ?ai, ?rival, ?fog, ?village, ?speed ...), so Restart and Leave keep them.
   const setup = readSetup(params);
-  const startSize = START_SIZES[setup.start];
+  // (Step 221: the test ranges keep a village with homes.)
+  const start = spellTestOn && !params.has('village') ? 1 : setup.start, startSize = START_SIZES[start];
   /** Step 102: the difficulty being played; true while a saved match is played forward. */
   let levelNow = aiLevel, resuming = false;
   /**
@@ -656,10 +672,10 @@ async function boot(): Promise<void> {
   if (net) { /* (Step 160: OnlineGame sets the villages up, the same in every player's game.) */ }
   else if (startMode === 'match') {
     const own = Math.min(startSize.kin, standInCount);
-    world.issue({ kind: 'setupVillage', village: me, huts: own > 0 ? startSize.huts : 0, kin: own, wood: startSize.wood });
+    world.issue(startOf(me, start, own));
     // Step 15a: each computer rival's village starts like yours. Outside a real match (and for tools that ask for a
     // crowd with ?standins=) the rest of the stand-ins live in the villages not playing.
-    for (const v of rivalVillages) world.issue({ kind: 'setupVillage', village: v, huts: startSize.huts, kin: startSize.kin, wood: startSize.wood });
+    for (const v of rivalVillages) world.issue(startOf(v, start));
     const rest = inMatch && params.get('standins') === null ? 0 : standInCount - own - rivalVillages.length * startSize.kin;
     const homes = others.filter((v) => !rivalVillages.includes(v));
     for (let k = 0; k < homes.length && rest > 0; k++) {
@@ -699,6 +715,8 @@ async function boot(): Promise<void> {
   const fireShadow = new FireShadow(Number(params.get('fireshadow') ?? 512) || 512);
   scene.add(fireLights, fireShadow.light);
   const fireSrc: FireSource[] = [];
+  /** Step 219: put in the place of a fire the player cannot see. */
+  const NO_FIRE: FireSource = { x: 0, y: 0, z: 1e7, r: 0, g: 0, b: 0, range: 0.01, flicker: 0, seed: 0 };
   const fireIdx: number[] = [];
   // Step 21: torch posts by the doors and braziers on the paths (the rules' Torches), flames and ground glow at night.
   budget.register('Torches', 0.2);
@@ -817,12 +835,11 @@ async function boot(): Promise<void> {
     };
   }
   const post = new PostChain(renderer, scene, cam.camera);
-  // Step 14c: the fog of war (matches only; ?fog=0 turns it off). The rules see for every tribe; the player sees tribe 0's.
-  const fogOn = startMode === 'match' && params.get('fog') !== '0' && !spellTestOn;
+  // Step 14c: the fog of war. The rules see for every tribe; the player sees their own.
   budget.register('Fog', 0.4);
   const fogMap = fogOn ? new FogMap(world.units.graph, SPHERE_UNITS) : null;
   if (fogMap) {
-    post.setFog(fogMap.cube);
+    post.setFog(fogMap.cube, groundCube);
     fogU.on.value = 1;
   }
   // Draw counts split by pass: the main view (the scene pass and the canvas) against shadow cascades, the depth
@@ -953,7 +970,8 @@ async function boot(): Promise<void> {
     cam.rig.flyTo(new THREE.Vector3(u.p[0], u.p[1], u.p[2]).normalize());
   };
   // Step 133: other tribes' buildings once found; what the mouse says over the Sky Stone; the card of what was clicked.
-  build.known = (b) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, world.units.graph.idOf[b.face][pointIndex(b.i, b.j)]);
+  build.asSeen = orders.shown = shown;
+  build.known = (b) => !lastSeen || !!shown.buildings.byId(b.id);
   build.siteNote = (x, y) => {
     const S = world.units.sky;
     if (!S || !skyView.over(x, y, cam.camera) || (fogMap && fogMap.at(S.p[0], S.p[1], S.p[2]) <= 0)) return '';
@@ -961,7 +979,7 @@ async function boot(): Promise<void> {
   };
   // Step 194: what a clicked person of another tribe is, floating over them (buildMode.ts marks the buildings).
   const headAt = new THREE.Vector3();
-  build.seen = (b) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, world.units.graph.idOf[b.face][pointIndex(b.i, b.j)]);
+  build.seen = (b) => !lastSeen || lastSeen.isNow(b.id);
   build.extra = () => {
     const id = kin.selected.size === 1 ? [...kin.selected][0] : -1;
     const u = id >= 0 ? world.units.byId(id) : undefined;
@@ -975,6 +993,8 @@ async function boot(): Promise<void> {
   const foodSigns = new FoodSigns((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(foodSigns.group);
   let sources: FoodSource[] | null = null;
+  /** Step 216: herds the player has ever found: their grazing places are known from then on. */
+  const herdsFound = new Set<number>();
   const lookForFood = (): void => {
     if (!build.placing || build.placeType !== STOREHOUSE || !world.units.food.on) {
       sources = null;
@@ -985,8 +1005,25 @@ async function boot(): Promise<void> {
     const at = k >= 0 ? [G.pos[k], G.pos[k + 1], G.pos[k + 2]] : null;
     const near = (p: readonly number[]): boolean => !!at && Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) <= reach;
     sources = [];
-    for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) sources.push({ id: `g${o.id}`, p: o.p, food: o.food, herd: false, near: near(o.p) });
-    for (const [id, h] of herdMemory.sights) sources.push({ id: `h${id}`, p: h.p, food: -1, herd: true, near: near(h.p) });
+    for (const o of shown.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) sources.push({ id: `g${o.id}`, p: o.p, food: o.food, herd: false, near: near(o.p) });
+    // Step 216: a herd's grazing places, all lit when one of them is in reach: Kin then hunt it at every one.
+    for (const id of herdMemory.sights.keys()) herdsFound.add(id);
+    for (const h of world.units.food.herds.list) {
+      if (!herdsFound.has(h.id)) continue;
+      // (Step 219: only those on ground the tribe has seen.)
+      const places = h.places.filter((p) => !fogMap || world.vision.knows(playerTribe, p)).map((p) => [G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]]), lit = places.some(near);
+      places.forEach((p, n) => sources!.push({ id: `h${h.id}.${n}`, p, food: -1, herd: true, near: lit, of: `h${h.id}` }));
+    }
+  };
+  /** Step 219: whether the tribe has found food within a home's reach of a place (a plot says nothing of food it has not). */
+  const freshKnown = (at: readonly number[]): boolean => {
+    if (!fogMap) return true;
+    lookForHerds();
+    for (const id of herdMemory.sights.keys()) herdsFound.add(id);
+    const F = world.units.food, G = world.units.graph, r = unitsFromCm(BUILD.homeReachCm);
+    const near = (p: readonly number[]): boolean => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) <= r;
+    return shown.units.food.groves.some((o) => world.vision.knows(playerTribe, o.point) && near(o.p)) ||
+      F.herds.list.some((h) => herdsFound.has(h.id) && h.places.some((p) => world.vision.knows(playerTribe, p) && near([G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]])));
   };
   build.tipMore = () => {
     // Step 201: the homes a fire or a Storehouse here would serve.
@@ -996,8 +1033,13 @@ async function boot(): Promise<void> {
       const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, n = homesInReach(world, PLAYER_VILLAGE, [G.pos[k], G.pos[k + 1], G.pos[k + 2]]);
       homes = ` · ${n || 'no'} ${n === 1 ? 'home' : 'homes'} in reach`;
     }
+    // Step 216: what a home here would lack.
+    if (build.placing && g && g.result === 'ok' && t === HUT) {
+      const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, at = [G.pos[k], G.pos[k + 1], G.pos[k + 2]], no = lackingAt(world, PLAYER_VILLAGE, at);
+      homes = `${world.units.food.on && world.units.freshAt(at) && freshKnown(at) ? ' · beside food: grows faster' : ''}${no ? ` · ${no}` : ''}`;
+    }
     if (!sources) return homes;
-    const n = sources.filter((q) => q.near).length;
+    const n = new Set(sources.filter((q) => q.near).map((q) => q.of ?? q.id)).size;
     return ` · ${n ? `${n} food ${n === 1 ? 'source' : 'sources'} in reach` : 'no food in reach'}${homes}`;
   };
   const secretCards = new SecretCards(world, TRIBE_MARK);
@@ -1009,6 +1051,21 @@ async function boot(): Promise<void> {
     if (orders.debug || viewMode || unitView || !u || u.village === PLAYER_VILLAGE) return;
     // Dead, gone indoors or into the fog: it is let go.
     if (u.state === DEAD || u.state === DROWNED || u.inside || kin.hidden.has(id) || callers.hidden.has(id)) kin.selected.delete(id);
+  };
+  /** Step 219: a place the player's tribe has seen. */
+  const found = (o: { readonly point: number } | null | undefined): boolean => !!o && (!fogMap || world.vision.knows(playerTribe, o.point));
+  /** Step 219: what is lit, burns or moves shows only where the tribe sees now. */
+  const inSight = (o: { x: number; y: number; z: number }): boolean => !fogMap || fogMap.at(o.x, o.y, o.z) > 0.9;
+  const inFront = (x: number, y: number, t: number): boolean => {
+    if (build.buildingAt(x, y) && build.hitT < t) return false;
+    const g = cam.screenToGround(x, y);
+    return !g || g.distanceTo(cam.camera.position) > t - 4;
+  };
+  /** Step 217: those of these people who stand in front of the Watcher Head under a screen point (all of them, with none there). */
+  const beforeHead = <T extends { id: number }>(pts: T[], x: number, y: number): T[] => {
+    const t = build.hoverPlace.startsWith('w') ? headView.stoneAt(x, y, cam.camera) : null;
+    if (t === null) return pts;
+    return pts.filter((p) => { const u = world.units.byId(p.id); return !u || foodSigns.foot(u.p).distanceTo(cam.camera.position) < t; });
   };
   orders.hooks = {
     hut: () => (build.placing && build.placeType === HUT ? build.stop() : build.startHut()),
@@ -1044,9 +1101,10 @@ async function boot(): Promise<void> {
     fireAt: (x: number, y: number) => build.fireAt(x, y),
     hoverOrder: () => build.hoverOrder,
     store: () => build.store(),
+    treeKnown: (k: number) => !lastSeen?.unknownTree[k],
     explored: (point: number) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, point),
     seen: (point: number) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, point),
-    hoverOwn: () => build.hoverVessel > 0 || (!!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinMade(build.hover)),
+    hoverOwn: () => build.hoverVessel > 0 || !!build.hoverPlace || (!!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinMade(build.hover)),
     // Step 11a.
     anyBuildingAt: (x: number, y: number) => build.buildingAt(x, y),
     points: () => [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)],
@@ -1063,15 +1121,25 @@ async function boot(): Promise<void> {
       return g && g.distanceTo(cam.camera.position) < hit.t - 3 ? 0 : hit.id;
     },
     yardAt: (x: number, y: number) => build.yardAt(x, y),
-    headAt: (x: number, y: number) => headView.headAt(x, y, cam.camera),
-    hallAt: (x: number, y: number) => !!hallView?.hallAt(x, y, cam.camera),
-    skyAt: (x: number, y: number) => !!skyView?.stoneAt(x, y, cam.camera),
+    // Step 217: once the player has found them, with no building or hill in front.
+    headAt: (x: number, y: number) => {
+      const hit = headView.headAt(x, y, cam.camera);
+      return hit && found(world.units.heads.list[hit.id]) && inFront(x, y, hit.t) ? hit.id : -1;
+    },
+    hallAt: (x: number, y: number) => {
+      const H = world.units.hall, t = hallView.hallAt(x, y, cam.camera);
+      return t !== null && found(H) && inFront(x, y, t);
+    },
+    skyAt: (x: number, y: number) => !!skyView?.stoneAt(x, y, cam.camera) && found(world.units.sky),
   };
   // Step 194: what floats over the world: words over what the mouse rests on, food and wood over every Storehouse.
   budget.register('World marks', 0.4);
   const marks = new WorldMarks((_key, id) => build.act(id));
   const stock = new StockSigns();
   const signs: StockSign[] = [];
+  // Step 216: what the trade routes carry, and which homes lack a fire or a Storehouse (looked at twice a second).
+  const trade = (build.trade = new TradeWatch());
+  let needs: { id: string; dir: readonly number[]; icons: string[]; note: string }[] = [], needsAt = -1e9;
   const signAt = new Map<string, THREE.Vector3>();
   const signPos = (id: string, p: readonly number[], up: number): THREE.Vector3 => {
     const v = signAt.get(id) ?? new THREE.Vector3();
@@ -1081,6 +1149,7 @@ async function boot(): Promise<void> {
   };
   const updateMarks = (dt: number): void => {
     marks.update(build.wants, dt, cam.camera);
+    headView.told = (id) => marks.shows(`w${id}`);
     signs.length = 0;
     const F = world.units.food;
     for (const st of world.units.stores[PLAYER_VILLAGE] ?? []) {
@@ -1088,7 +1157,24 @@ async function boot(): Promise<void> {
       if (!b) continue;
       signs.push({ id: `s${st.id}`, at: signPos(`s${st.id}`, hutFrame(b).dir, st.food ? 5.4 : 2.4), food: st.food && F.on ? F.stored(st.id) : null, wood: world.woods.pile.get(st.id) ?? 0, off: marks.shows(`b${st.id}`) });
     }
-    for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: q.herd ? null : q.food, wood: null, off: false, kind: q.near ? 'near' : 'far', note: q.herd ? 'Herd' : undefined });
+    trade.update(world, PLAYER_VILLAGE);
+    for (const r of F.routes.values()) {
+      if (r.village !== PLAYER_VILLAGE) continue;
+      const S = world.units.stores[r.village] ?? [], a = S.find((s) => s.id === r.from)?.drop, b = S.find((s) => s.id === r.to)?.drop, t = trade.trade(world, r);
+      if (!a || !b || (!t.food && !t.wood && !t.raided)) continue;
+      signs.push({ id: `t${r.from}`, at: signPos(`t${r.from}`, [a[0] + b[0], a[1] + b[1], a[2] + b[2]], 3), food: t.food || null, wood: t.wood || null, off: false, kind: t.raided ? 'raid' : 'trade', note: t.raided ? 'under attack' : 'a minute' });
+    }
+    const nowS = performance.now() / 1000;
+    if (nowS - needsAt > 0.5) {
+      needsAt = nowS;
+      const lack = homesLacking(world, PLAYER_VILLAGE);
+      needs = [...new Set([...lack.fire, ...lack.store])].map((b) => {
+        const f = lack.fire.includes(b), s = lack.store.includes(b);
+        return { id: `b${b.id}`, dir: hutFrame(b).dir, icons: [...(f ? [ICON_FIRE] : []), ...(s ? [ICON_STORE] : [])], note: f && s ? 'No fire or Storehouse' : f ? 'No fire' : 'No Storehouse' };
+      });
+    }
+    for (const q of needs) signs.push({ id: `n${q.id}`, at: signPos(`n${q.id}`, q.dir, 5), food: null, wood: null, off: marks.shows(q.id), kind: 'need', icons: q.icons, note: q.note });
+    for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: q.herd ? null : q.food, wood: null, off: false, kind: q.near ? 'near' : 'far', note: q.herd ? 'Herd grazes here' : undefined });
     stock.update(signs, cam.camera);
   };
   // Step 11a: the under-attack ping at the screen's edge.
@@ -1128,8 +1214,7 @@ async function boot(): Promise<void> {
       const x = pointer.x, y = pointer.y;
       let bd = Infinity;
       for (const [list, caller] of [[kin.screenPositions(cam.camera, innerWidth, innerHeight), false], [callers.screenPositions(cam.camera, innerWidth, innerHeight), true]] as const)
-        for (const p of list) {
-          if (!onBody(p, x, y)) continue;
+        for (const p of beforeHead(list.filter((q) => onBody(q, x, y)), x, y)) {
           const d = (p.x - x) ** 2 + (p.y - y) ** 2;
           if (d < bd) { bd = d; unitId = p.id; isCaller = caller; }
         }
@@ -1151,11 +1236,8 @@ async function boot(): Promise<void> {
         const b = build.hover ?? build.buildingAt(x, y);
         if (b && b.state !== DESTROYED) {
           const v = world.units.villageOfSite(b);
-          const g = world.units.graph;
-          if (!fogMap || v === PLAYER_VILLAGE || world.vision.knows(playerTribe, g.idOf[b.face][pointIndex(b.i, b.j)])) {
-            bId = b.id;
-            tribe = v < 0 ? -1 : v === PLAYER_VILLAGE ? playerTribe : v % 4;
-          }
+          bId = b.id;
+          tribe = v < 0 ? -1 : v === PLAYER_VILLAGE ? playerTribe : v % 4;
         }
       }
     }
@@ -1168,6 +1250,8 @@ async function boot(): Promise<void> {
       const t = treeTarget(trees, T.tree);
       if (t && treeAtM.setFromMatrixPosition(t.m).distanceTo(cam.camera.position) < TREE_LINE_M) shape = t;
     }
+    // Step 217: a Watcher Head or the Hall.
+    if (!shape && unitId < 0 && build.hoverPlace) shape = build.hoverPlace === 'hall' ? hallView.target() : headView.target(Number(build.hoverPlace.slice(1)));
     if (!shape && T?.heap) shape = logsTarget(T.heap, world.woods.ground, (x, y, z) => heightField.groundDir(x, y, z));
     hoverShape.show(shape);
     heapView.hover(T?.heap?.id ?? -1);
@@ -1243,11 +1327,9 @@ async function boot(): Promise<void> {
     },
     buildings: (each) => {
       const tribe = PLAYER_VILLAGE % 4;
-      const g = world.units.graph;
-      for (const b of world.buildings.list) {
+      for (const b of shown.buildings.list) {
         if (b.state === 4 || b.progress <= 0) continue;
         const v = world.units.villageOfSite(b);
-        if (fogMap && v !== PLAYER_VILLAGE && !world.vision.knows(tribe, g.idOf[b.face][pointIndex(b.i, b.j)])) continue;
         const d = hutFrame(b).dir;
         markerTop.set(d[0], d[1], d[2]).normalize();
         markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + (b.type === HUT ? 4.6 : b.type === TOWER ? 9 : 6));
@@ -1260,8 +1342,8 @@ async function boot(): Promise<void> {
         each(markerTop, -1, type, true, true, lost);
       };
       for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(tribe, o.point)) thing(o.p, 4, MARK_FOOD);
-      // Step 182: goods on the ground and herds in sight, herds where they were last seen, the Sky Stone.
-      for (const o of world.units.food.heaps) if (!fogMap || world.vision.sees(tribe, o.point)) thing(o.p, 1.5, MARK_GOODS);
+      // Step 182: goods on the ground, herds where they were last seen, the Sky Stone.
+      for (const o of shown.units.food.heaps) thing(o.p, 1.5, MARK_GOODS, !!fogMap && !world.vision.sees(tribe, o.point));
       lookForHerds();
       for (const h of herdMemory.sights.values()) thing(h.p, 3, MARK_HERD, !h.now);
       lookForCamps();
@@ -1544,12 +1626,13 @@ async function boot(): Promise<void> {
   const showEasedGround = (): void => {
     if (easedShown || !world.units.easedSpots.length) return;
     easedShown = true;
+    lastSeen?.takeGround();
     const r = EASE.outerCm / 100 + 6;
-    const spots = world.units.easedSpots.map((p) => {
+    const spots = [...world.units.easedSpots.map((p) => [p, r] as const), ...world.units.knollSpots.map((p) => [p, KNOLLS.ringCm[3] / 100 + 6] as const)].map(([p, r]) => {
       const l = Math.hypot(p[0], p[1], p[2]), h = R + heightField.groundDir(p[0] / l, p[1] / l, p[2] / l);
       return { x: (p[0] / l) * h, y: (p[1] / l) * h, z: (p[2] / l) * h, r };
     });
-    terrain.refresh(world.buildings.plotPoints, trails.withSites(hutSites(world)), spots);
+    terrain.refresh(shown.buildings.plotPoints, trails.withSites(hutSites(shown)), spots);
     for (const s of spots) {
       trees.reground(s.x, s.y, s.z, s.r);
       rocks.reground(s.x, s.y, s.z, s.r, (a, b, c) => heightField.groundDir(a, b, c));
@@ -1562,6 +1645,8 @@ async function boot(): Promise<void> {
   document.body.appendChild(greatBanner.el);
   const spellView = new SpellView({
     world,
+    edits: lastSeen?.spellEdits,
+    lava: lastSeen?.lava,
     viewer: () => PLAYER_VILLAGE,
     seen: (u) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, u.point),
     ground: (x, y, z) => heightField.groundDir(x, y, z),
@@ -1571,7 +1656,7 @@ async function boot(): Promise<void> {
       const r = Math.hypot(i1 - i0, j1 - j0) * 0.5 * ((Math.PI / 2) * R / GRID_N) + 16;
       const h = R + heightField.groundDir(d[0], d[1], d[2]);
       const spot = { x: d[0] * h, y: d[1] * h, z: d[2] * h, r };
-      terrain.refreshRegion(world.buildings.plotPoints, trails.withSites(hutSites(world)), [spot], face, i0, j0, i1, j1);
+      terrain.refreshRegion(shown.buildings.plotPoints, trails.withSites(hutSites(shown)), [spot], face, i0, j0, i1, j1);
       return spot;
     },
     reground: (x, y, z, r) => {
@@ -1585,7 +1670,7 @@ async function boot(): Promise<void> {
     },
     rebakeSea: (dir, radiusM, lakes) => {
       if (lakes) {
-        lakeNow = lakeField(world.terrain.heights);
+        lakeNow = lakeField(shown.terrain.heights);
         return;
       }
       rebakeHeightCube(groundCube, (x, y, z) => heightField.groundDir(x, y, z), lakeNow, dir, radiusM);
@@ -1677,6 +1762,7 @@ async function boot(): Promise<void> {
     (p) => cam.camera.position.distanceToSquared(heardAt.set(p[0], p[1], p[2]).setLength(cam.rig.focus.length())) < KinView.HEARD_M ** 2,
     (b) => alerts.tellsOf(b),
     (word, her) => sound.word(word, reach('call', ...hearing.where({ x: her.p[0], y: her.p[1], z: her.p[2] }, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude), her.village, her.village === PLAYER_VILLAGE));
+  happenings.kneeling = kin.kneeling;
   // Step 214: your people answer when you choose them or give them an order (only you hear it, and only your own speak).
   const answers = new Answers();
   const answer = (ids: Iterable<number>, said: Said): void => {
@@ -1696,6 +1782,8 @@ async function boot(): Promise<void> {
     const s = orderSound(cmd.kind);
     if (s && (!orderHeard || ORDER_SOUNDS.indexOf(s) < ORDER_SOUNDS.indexOf(orderHeard))) orderHeard = s;
   });
+  // Step 224: people sent off: the banners' next click starts afresh.
+  handGave.push((cmd) => { if ('ids' in cmd || cmd.kind === 'setFire') orders.ordered(); });
   // Step 215: what can't be done, and a spell that has its first charge again.
   orders.refused = () => sound.effect('nope');
   let chargedWas: number[] | null = null;
@@ -1749,15 +1837,14 @@ async function boot(): Promise<void> {
     // Step 14c: rival villages and buildings only once their ground has been explored.
     const known = (face: number, i: number, j: number): boolean => !fogMap || world.vision.knows(playerTribe, world.units.graph.idOf[face][pointIndex(i, j)]);
     world.terrain.villages.forEach((v, i) => { if (plays(i) && (i % 4 === playerTribe || known(v.face, v.i, v.j))) out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village', mine: i === PLAYER_VILLAGE }); });
-    for (const b of world.buildings.list) {
+    for (const b of shown.buildings.list) {
       if (b.destroyedTick >= 0) continue;
       // (Step 182: a Spirit Circle too is its village's.)
       const home = world.units.villageOfSite(b), t = home >= 0 ? home % 4 : -1;
-      if (t !== playerTribe && !known(b.face, b.i, b.j)) continue;
       out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building', mine: home === PLAYER_VILLAGE, type: b.type, done: b.progress >= PROGRESS_FULL, store: b.type === STOREHOUSE });
     }
     for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) out.push({ p: o.p, tribe: -1, kind: 'food', type: MARK_FOOD });
-    for (const h of world.units.food.heaps) if (!fogMap || world.vision.sees(playerTribe, h.point)) out.push({ p: h.p, tribe: -1, kind: 'goods', type: MARK_GOODS });
+    for (const h of shown.units.food.heaps) out.push({ p: h.p, tribe: -1, kind: 'goods', type: MARK_GOODS, lost: !!fogMap && !world.vision.sees(playerTribe, h.point) });
     lookForHerds();
     for (const h of herdMemory.sights.values()) out.push({ p: h.p, tribe: -1, kind: 'herd', type: MARK_HERD, lost: !h.now });
     lookForCamps();
@@ -1865,7 +1952,8 @@ async function boot(): Promise<void> {
         build.unpick();
         return;
       }
-      orders.select(pts, x0, y0, x1, y1, e.shiftKey, !!over, e.ctrlKey);
+      // (Step 217: and over a Watcher Head or the Hall.)
+      orders.select(click ? beforeHead(pts, e.clientX, e.clientY) : pts, x0, y0, x1, y1, e.shiftKey, !!over || (click && !!build.placeAt(e.clientX, e.clientY)), e.ctrlKey);
       // Step 9b: a click on no Kin selects the Hut under it (or nothing).
       if (click && !kin.selected.size) build.clickEmpty(e.clientX, e.clientY);
     }
@@ -2561,6 +2649,8 @@ async function boot(): Promise<void> {
       taskRun: (ids?: number[]) => world.issue({ kind: 'taskRun', ids: ids ?? [...kin.selected] }),
       lifeShares: () => world.units.lifeShares(),
       person: (id: number) => kin.personAt(id),
+      /** Step 225, tools: how someone worships their Shaman now. */
+      worship: (id: number) => kin.worshipOf(id),
       /** Step 13a: the new people this frame (crowd, near, props, draws, triangles). */
       people: () => ({ ...people.stats }),
       issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
@@ -3430,11 +3520,22 @@ async function boot(): Promise<void> {
     uv.pending = true;
   };
 
+  // Step 219: what stands on land never seen is not drawn, and spells, fires and animals only where the tribe sees now.
+  const veil = (): void => {
+    if (!fogMap) return;
+    for (const v of [waterfallView, reedView, springView, hotView, desertMarks, jungleMarks, plainsMarks, mireMarks, ashVents, ashMarks, emberMarks, stoneMarks, shoreMarks, rocks, groveView, bonesView, archView, oldGiantView, blowholeView, needleView, headView, hallView])
+      if (v) hideInFog(v.group, fogMap.cube, 'unknown');
+    hideInFog(skyView.group, fogMap.cube, 'unknown');
+    hideInFog(wildView.group, fogMap.cube, 'live');
+    for (const o of [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group]) hideInFog(o, fogMap.cube, 'live', true);
+  };
+  veil();
   await loading.stage('light');
   // Step 14a: pipelines built during load, not on the first flight (not on the software GPU: minutes there).
   if (!software && params.get('warmup') !== '0') {
     spellView.prepare();
     tideWater.prepare();
+    veil();
     const ms = await warmPipelines(scene, async () => {
       await post.compile(renderer);
     });
@@ -3505,6 +3606,8 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
     if (framesDrawn === LOADED_FRAMES) spellView.prepared();
+    // (Things made since: a new spell's sheets, a grove.)
+    if (framesDrawn % 90 === 0) veil();
     // Step 103: the first frames build what the warm-up left; then the loading screen goes.
     if (net) loadedOnline();
     else if (framesDrawn === LOADED_FRAMES) loading.done();
@@ -3613,6 +3716,7 @@ async function boot(): Promise<void> {
       kin.sunDir.copy(sunV);
       for (const v of world.units.food.eaters) kin.hungry[v] = world.units.food.fed[v] === FED_HUNGRY;
       kin.struck = world.units.struck;
+      kin.leaders = callers.leaders(callerUnits);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       budget.measure('Units through cover', () => {
         seeThrough.begin(cam.camera.position);
@@ -3716,7 +3820,12 @@ async function boot(): Promise<void> {
     budget.measure('Terrain', () => terrain.update(cam.camera));
     const terrainMs = performance.now() - tTerrain;
     kin.setSun(sunV, sunColour);
-    budget.measure('Felling', () => fell.update(world, alpha, cam.camera, dts));
+    if (lastSeen) {
+      for (const k of lastSeen.treeNews) trees.setUnknown(k, false);
+      lastSeen.treeNews.length = 0;
+      budget.report('What was last seen', ticks ? lastSeen.ms : 0);
+    }
+    budget.measure('Felling', () => fell.update(shown, alpha, cam.camera, dts));
     budget.measure('Blowholes', () => blowholeView.update(world.tick, alpha, cam.camera));
     budget.measure('Hot springs', () => hotView.update(world.tick, alpha, now / 1000, cam.camera));
     budget.measure('Desert landmarks', () => desertMarks.update(now / 1000, cam.camera));
@@ -3799,7 +3908,7 @@ async function boot(): Promise<void> {
       // A plot placed or a record removed: redo the ground (levelled plot, trampled earth) and the grass round it.
       // Step 9b: placing or removing a plot only changes the trampled earth; levelling (now step by step) changes
       // the heights in a small region: only that region is re-read, at most every 1.5 s.
-      const B = world.buildings;
+      const B = shown.buildings;
       const layoutNew = B.layoutVersion !== layoutSeen;
       const groundNew = B.edits.length !== editsSeen;
       // Step 203: trade trails worn deeper or fading, looked at every few seconds.
@@ -3813,8 +3922,8 @@ async function boot(): Promise<void> {
         trailsNew = trails.update(world.units.food.trails, (village, d) => !fogMap || village === PLAYER_VILLAGE || inSight(d)) || trailsNew;
       }
       if (layoutNew || trailsNew || (groundNew && now - groundAt > 1500)) {
-        const all = hutSpots(world);
-        const sites = trails.withSites(hutSites(world));
+        const all = hutSpots(shown);
+        const sites = trails.withSites(hutSites(shown));
         let spots: { x: number; y: number; z: number; r: number }[] = [];
         const tg = performance.now();
         // The first build (while loading, every plot at once) is not a frame cost: kept out of the budget.
@@ -3879,9 +3988,13 @@ async function boot(): Promise<void> {
         size: v.size, fromSize: v.size > 0 && v.grown ? v.size - 1 : -1, progress: Math.min(1, v.progress), finished: v.progress >= 1,
         damage: v.damage, fire: v.fire, ruinS: v.ruin, tribe: v.tribe, use: v.use,
       } : undefined;
-      const shownHuts = hutTargets(world, villageList, alpha, override, (x, y, z) => heightField.groundDir(x, y, z));
+      const shownHuts = hutTargets(shown, villageList, alpha, override, (x, y, z) => heightField.groundDir(x, y, z), (id) => !lastSeen || lastSeen.isNow(id));
       for (const t of vesselPreview) shownHuts.push(t);
-      for (const t of vesselView.targets(world.units.vessels, world.tick, alpha)) shownHuts.push(t);
+      for (const t of vesselView.targets(world.units.vessels, world.tick, alpha)) {
+        // (Step 219: a canoe or balloon of others only while it is seen.)
+        const v = fogMap ? world.units.vessels.byId(-1000000 - t.key) : undefined;
+        if (!v || v.village === PLAYER_VILLAGE || world.vision.sees(playerTribe, v.point)) shownHuts.push(t);
+      }
       huts.sync(shownHuts);
       // Step 9b: a newborn steps out of the door: people standing near sometimes wave.
       const bl = world.units.births;
@@ -3889,7 +4002,7 @@ async function boot(): Promise<void> {
         for (const bt of bl) {
           if (bt.tick <= birthSeen) continue;
           const hb = world.units.building(bt.hut);
-          if (!hb) continue;
+          if (!hb || (lastSeen && !lastSeen.isNow(hb.id))) continue;
           const dv = world.units.info(hb).door;
           birthAt.set(dv[0], dv[1], dv[2]).normalize();
           birthAt.multiplyScalar(R + heightField.groundDir(birthAt.x, birthAt.y, birthAt.z));
@@ -3981,14 +4094,14 @@ async function boot(): Promise<void> {
       fireSrc.push(...callers.spiritLights);
       kin.fire.lights(fireSrc);
       combatFx.lights(fireSrc);
-      budget.measure('Sky Stone', () => skyView.update(now / 1000, dts, world.units.wyrms, world.tick, fireSrc));
+      budget.measure('Sky Stone', () => skyView.update(now / 1000, dts, fogMap ? world.units.wyrms.filter((w) => inSight({ x: w.p[0], y: w.p[1], z: w.p[2] })) : world.units.wyrms, world.tick, fireSrc));
       // Step 21: the Kin's hand torches and the posts and braziers (the nearest get real light; the rest glow).
       budget.measure('Torches', () => {
         kin.torchLights(fireSrc);
         const pt = PLAYER_VILLAGE % 4, g = world.units.graph;
         const pid = (t: { face: number; i: number; j: number }): number => g.idOf[t.face][pointIndex(t.i, t.j)];
-        torchPosts.sync(world.torches.list, world.torches.version, world.tick,
-          (t) => !fogMap || t.tribe === pt || world.vision.knows(pt, pid(t)),
+        torchPosts.sync(lastSeen?.torches.list ?? world.torches.list, world.torches.version + (lastSeen?.torchVersion ?? 0), world.tick,
+          () => true,
           (t) => !fogMap || t.tribe === pt || world.vision.sees(pt, pid(t)));
         torchPosts.update(night, now / 1000);
         torchPosts.lights(fireSrc, night);
@@ -4001,19 +4114,31 @@ async function boot(): Promise<void> {
         duel?.update();
         spellInput.update(now);
         showEasedGround();
+        if (lastSeen?.lateSea.length) {
+          const d = [0, 0, 0];
+          for (const e of lastSeen.lateSea.splice(0)) {
+            cubeToDir(e.face, (e.i0 + e.i1) / 2, (e.j0 + e.j1) / 2, d);
+            spellView.rebake([...d], Math.hypot(e.i1 - e.i0, e.j1 - e.j0) * 0.5 * ((Math.PI / 2) * R / GRID_N) + 10);
+          }
+        }
         spellView.fxRate = simSpeed * matchRate();
         spellView.update(now, dts, world.tick, fireSrc, Math.min(1, accumulator / TICK_MS));
         tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));
         blessView.update(dts, world.tick, fireSrc);
         greatBanner.update();
         // Spell book: trees Wildwood grew (spare places in the tree list), growing to full size.
-        const grown = world.woods.grown;
+        const grown = shown.woods.grown;
         if (grown.length) {
           for (const k of grown) trees.wild(k, world.trees, now / 1000);
           grown.length = 0;
         }
         trees.growWild(now / 1000);
       });
+      // Step 219: a fire out of sight lights nothing (its place in the list stays, others are found by their number).
+      if (fogMap) {
+        for (let k = 0; k < fireSrc.length; k++) if (!inSight(fireSrc[k])) fireSrc[k] = NO_FIRE;
+        for (let k = fireIdx.length - 1; k >= 0; k--) if (fireSrc[fireIdx[k]] === NO_FIRE) fireIdx.splice(k, 1);
+      }
       // Measured from the camera itself: close views get the shadow, the mid zoom (70 m up) does not need it.
       if (fireOn.shadow) fireShadow.update(cam.camera.position, fireSrc, fireIdx, now / 1000);
       else {
@@ -4051,8 +4176,8 @@ async function boot(): Promise<void> {
     budget.measure('Effects', () => {
       const night = Math.min(1, Math.max(0, (0.1 - sunV.dot(upV.copy(cam.camera.position).normalize())) / 0.22));
       const spots = huts.siteSpots(fuelOf);
-      firesNow = nomadCamps.fires.length ? [...spots.fires, ...nomadCamps.fires] : spots.fires;
-      campFx.update(cam.camera, firesNow, spots.totems, night, fireSrc);
+      firesNow = (nomadCamps.fires.length ? [...spots.fires, ...nomadCamps.fires] : spots.fires).filter(inSight);
+      campFx.update(cam.camera, firesNow, spots.totems.filter(inSight), night, fireSrc);
       // Heat shimmer over the campfire with the shadowed light, only close (fades out from 12 to 30 m away).
       const hs = fireShadow.index >= 0 ? fireSrc[fireShadow.index] : null;
       shimmerU.strength.value = 0;
@@ -4073,7 +4198,7 @@ async function boot(): Promise<void> {
       // Step 27b: Ember Rain's heat haze over its circle (wins over the campfire's while it is stronger); step 31: or
       // Fire Mountain's, whichever is stronger.
       const hz = spellView.mountain.haze.strength > spellView.embers.haze.strength ? spellView.mountain.haze : spellView.embers.haze;
-      if (fireOn.shimmer && hz.strength > shimmerU.strength.value) {
+      if (fireOn.shimmer && hz.strength > shimmerU.strength.value && inSight(hz.at)) {
         const c = cam.camera;
         const up = hz.at.clone().normalize();
         const air = hz.at.clone().project(c), top = hz.at.clone().addScaledVector(up, hz.height).project(c);

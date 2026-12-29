@@ -28,8 +28,8 @@ type TrayTab = 'spells' | 'build';
 
 /** What can be built: rules type, name, wood, what it is for, its icon. */
 const BUILDS: [number, string, number, string, string][] = [
-  [0, 'Hut', 5, 'Hut: a home for 5 people of any kind, and children are born in it. Full and well cared for, it grows by itself to hold 8 and then 12. Click a plot; R or the wheel turns it, Shift places more. 5 wood.', ICON_HUT],
-  [11, 'Storehouse', 8, 'Storehouse: keeps wood and up to 100 baskets of food. Kin carry logs and food to the nearest one, builders fetch wood from it, and idle Kin gather food from fruit and herds within 40 m of it. Build it by a grove, by a herd or in an outpost: anywhere you have explored outside enemy land. With it selected, right-click another one and idle Kin carry goods there. Destroyed, half its goods lie on the ground for anyone. 8 wood, 3 x 3 plot.', ICON_STORE],
+  [0, 'Hut', 5, 'Hut: a home for 5 people of any kind, and children are born in it. It needs a spirit fire (Spirit Circle or Campfire) and a Storehouse with food, each within 45 m: with both, children come at full speed and it grows by itself to hold 8 and then 12; with one, at half speed. Within 45 m of a grove or herd it has fresh food: children and growth come half as fast again. Click a plot; R or the wheel turns it, Shift places more. 5 wood.', ICON_HUT],
+  [11, 'Storehouse', 8, 'Storehouse: feeds the homes within 45 m of it, so every group of homes needs one. Keeps wood and up to 100 baskets of food. Kin carry logs and food to the nearest one, builders fetch wood from it, and idle Kin gather food from fruit and herds within 40 m of it. Build it by a grove, by a herd or in an outpost: anywhere you have explored outside enemy land. Your Storehouses share their goods by themselves, carried by idle Kin; with one selected, right-click another to choose what it sends. Destroyed, half its goods lie on the ground for anyone. 8 wood, 3 x 3 plot.', ICON_STORE],
   [4, 'Shieldbearer', 8, 'Shieldbearer lodge: a tall gabled hall; trains Shieldbearers, the front line. 8 wood, 3 x 3 plot.', ICON_SHIELD],
   [5, 'Emberthrower', 10, 'Emberthrower lodge: a stone round house with a chimney; trains Emberthrowers, who hurl fire. 10 wood, 3 x 3 plot.', ICON_EMBER],
   [6, 'Truthsinger', 10, 'Truthsinger lodge: a painted drum-house; trains Truthsingers, whose chant makes enemies sit. 10 wood, 3 x 3 plot.', ICON_SINGER],
@@ -37,7 +37,7 @@ const BUILDS: [number, string, number, string, string][] = [
   [8, 'Watch Tower', 6, 'Watch Tower: sees 45 m round; right-click it with warriors and one stands on its platform, or with your Spiritcaller and she climbs in (her spells reach half as far again; it soaks the first 3 fireballs; an enemy at the door can pull her out). 6 wood, 2 x 2 plot.', ICON_LOOKOUT],
   [9, 'Dock', 6, 'Dock: a boat shed and pier, half on the shore and half over the water (the plot snaps to the nearest place that fits). Click it once built to make canoes for five (4 wood each). 6 wood, 2 x 4 plot.', ICON_CANOE],
   [10, 'Balloon Hut', 8, 'Balloon Hut: click it once built to make hide balloons for two (3 wood each), which fly over land and water. 8 wood, 3 x 3 plot.', ICON_BALLOON],
-  [1, 'Campfire', 2, 'Campfire: build as many as you like. A fire with log seats that lights the night and adds a little land round it (evenings are still spent at the first fire). 2 wood, 2 x 2 plot.', ICON_FIRE],
+  [1, 'Campfire', 2, 'Campfire: brings spirit to the homes within 45 m of it. A home with no fire or Spirit Circle in reach raises children at half speed and never grows. It also lights the night, adds a little land, and Kin can pray at it. Build as many as you like. 2 wood, 2 x 2 plot.', ICON_FIRE],
   [2, 'Spirit Circle', 10, 'Spirit Circle: one at a time (build a new one if yours is lost). Kin pray there, your Spiritcaller comes back there, and it brings a large area of land round where it stands. 10 wood, 3 x 3 plot.', ICON_PRAY],
 ];
 

@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 220: a rainbow that belongs there (2026-12-29)
+## Step 231 (built as 220): a rainbow that belongs there (2026-12-29)
 
 Elliott: "The rainbow looks really bad and out of place, it needs a big visual update, it also rotates to face the camera which looks funny." Only the look: no rule changes, saved matches go on.
 
@@ -15,6 +15,173 @@ Elliott: "The rainbow looks really bad and out of place, it needs a big visual u
 - **Also fixed:** the old one was drawn into the depth picture, so the haze, clouds and soft shading took it for something solid.
 
 Code: `src/render/rainbow.ts` (new, out of `stormFx.ts`); tools: `__game.weather.rainbow()`, `tools/look-220.mjs`.
+
+**Tests:** new `test/rainbow220.test.ts`: it does not move whatever the camera does, fades and rests, and is not there by night, without rain or from the planet view. The full tests before joining steps 223 to 229: 1,363 of 1,363. The three speed tests (10a, 10b, 12a) missed their limits on the cloud machine, which is slow; the rules were not touched. After joining: types and the weather, storm and rainbow tests. Drawn on the software GPU in WebGPU (High) without errors.
+
+**Pictures:** `shots/step-220` in the project's files, with a clip circling it. Elliott saw them and chose "Put it live". Not measured on a real graphics card: F3 in a storm.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 10 | 20 | 55 | 5 | about 95 |
+
+Most of it went on pictures: 5 to 17 seconds a frame on the software GPU.
+
+## Step 229 (built as 219): the fog of war shows only what your tribe knows (2026-12-29)
+
+Elliott, after playing v215: "The player can see what's in the fog before it's explored, unexplored areas should show the shape of the land and sea but not what's under the fog. Explored fog of war ... should show what's behind the fog as it was last seen."
+
+- **Never seen:** bare land and sea in one plain tone each, with light and shade for hills and coasts. No trees, terrains, lakes, rivers, buildings, rocks, landmarks, smoke or lights, on the planet, the minimap or the big map. The game says nothing about it under the mouse either.
+- **Seen before, not in sight now:** everything as it was last seen. New `src/render/lastSeen.ts` keeps a memory per building, tree, stretch of ground, fruit tree, heap of goods and torch; drawing reads that memory (`shown` in `main.ts`) in place of the real world. A rival's home that burned down still stands there until you look again; one built since is not there; land a spell moved keeps its old shape.
+- **In sight:** live, as before.
+- **Not drawn out of sight at all:** people, animals, vessels, spells, fires, fireballs, births, Wanderer camps' smoke.
+- **After joining the other steps of the day:** a Watcher Head out of sight keeps the spell, the eyes and the prayer ring it was last seen with; a herd's grazing places show only on ground your tribe has seen; the hint "beside food" on a home's plot speaks only of food you have found.
+- **The rules are untouched:** a match plays the same with the fog on or off, and saved matches go on.
+
+**Left as it was:** a rival's village mark on the map still shows once its ground is explored; a far great spell still darkens the sky; the Sky Stone shows its present state once found. A building at the very edge of explored ground is cut where the fog begins.
+
+**Tests:** new `test/fog219.test.ts` (8): a village never seen, the map's tones, buildings burned, built and grown out of sight, a felled tree, moved ground, the same match with and without the fog, and the memory's speed. The full tests, joined with steps 216 (settlements), 217, 221 and 223 to 225: 1,395 of 1,395; 10a, 10b and 12a miss their 4 ms on this slow machine (5 to 12 ms), as before. `npm run check:shaders`: all accepted, the ground still 16 textures on Ultra. Looked at in Chrome on a cloud machine on Low, by day and by night: `docs/shots/step-219/unexplored.png` and `last-seen.png`. No speed run on the graphics card.
+
+**For Elliott:** F3 shows a new line, "What was last seen" (target 0.2 ms). How bright the unexplored land is by day and by night is three colours at the top of `src/render/fogTint.ts`; say if it should be lighter or darker.
+
+---
+
+## Step 228 (built as 221): a simpler new match window, and starting with only the Spirit Circle (2026-12-29)
+
+Elliott: "players should have the option to start a game with only the stone circle built to begin with, and this should be the default option", and the setup window "is very cluttered and setting up a game is overwhelming". The design went to them first ("Perfect go for it!").
+
+- **Spirit Circle only (the default):** the Spirit Circle, the Shaman, 16 Kin and 15 logs on the woodpile, enough for three Huts. No homes, no Storehouse. The old start is now "Small village" (4 Huts, a Storehouse), and "Large village" stays. Every tribe in a match starts the same, online too.
+- **The window:** the planet on the left; beside it only your tribe, the rivals, how strong they are and what you start with. More options has the other seven choices, and what differs from normal is said beside its button. Change planet has the ready-made planets as small globes, Surprise me, the sliders and the planet code.
+- **The planet's picture** now shows each terrain in its own colour, and the tribes in theirs.
+- **Your last choices are kept** for the next match, on this computer.
+- Without a choice of rival distance, the rival is now the nearest one (it was the first other village).
+- Tools ask for the small village (`?village=small`), so their pictures and measurements stay comparable.
+- It changes the rules: matches saved before it can't be continued, and online both players need the new version.
+
+**Measured** (Normal computer tribes, four to a match, on each of the 21 ready-made planets, 8 minutes): from the Spirit Circle the first home stands after 0.7 to 1.5 minutes and homes for all usually after 2 to 4; the first child mostly comes one to two and a half minutes later than from a small village. Slowest: Dune World and Sun and Sand, where one tribe of four on each did not house everyone in 8 minutes. Hard against Easy from the Spirit Circle: Hard ahead on 7 of 7 maps (4 at 30 minutes, 3 at 25), two of them won outright.
+
+**Tests:** new `test/setup221.test.ts`; `test/front103.test.ts` updated. The full tests on this, step 227 and main's step 226 together: 226 of 226 files, 1,387 of 1,387 tests (10a, 10b and 12a, the speed tests known to miss their 4 ms on the cloud machine, were left out). Looked at in the built game on the software GPU. No speed run.
+
+Hard against Easy from the Spirit Circle again on the joined rules (seeds 1, 3, 5, 30 minutes): Hard ahead on 3 of 3, one won outright.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 12 | 14 | 25 | 6 | 4 | about 61 |
+
+Most of the time went on test runs, repeated because the settlement step and main moved under this one.
+
+## Step 227 (built as 216): reasons to settle beyond the start (2026-12-29)
+
+Elliott: "there's currently a bit too much available space around the start, meaning players may ignore building in other parts of the planet", herds make a Storehouse hard to place, and what homes need must be clearer. Then: homes grow faster beside food "but not only when beside food", no extra limits on where homes go, and a full tribe at a mature base is fine. So settling is a reward; staying at home loses nothing.
+
+- **Homes beside food:** within 45 m of a grove or a herd's grazing place, with a Storehouse in reach that holds food, children and growth come half as fast again (`BUILD.freshPct`). Homes fed by carriers keep the speed they had. The home's card says "Fresh food", and the spot says so while a Hut is placed.
+- **A Storehouse opens land** for about 20 m round it, so homes can stand by the food it was built for. Before, only Campfires, homes and warrior buildings did.
+- **Herds:** the three grazing places lie at most 26 m apart (they were up to 50), and a Storehouse that reaches one is hunted from at all three. One herd starts beside each shared grove. While a Storehouse is placed, the places of herds you have found are marked and lit when in reach.
+- **Space:** low hills round the starts (`KNOLLS`, made with the map; median 1.3 m, all walkable). Nothing forbids building.
+- **What homes lack:** a sign over homes with no fire or Storehouse, a warning in the news, the reason on the card, and the 45 m ring while placing a Campfire, Spirit Circle or Storehouse. The build menu explains the rule.
+- **Trade:** a Storehouse says what it sends and receives a minute and by how many carriers; a sign halfway along each route shows its load, or that it is under attack, which the news tells too (`src/ui/tradeWatch.ts`).
+- **Computer tribes** settle beside food: Hard from 24 people, Normal from 34, Easy from 60 (`SETTLE_PEOPLE`, `SETTLE_HOMES`).
+
+**Measured** (12 maps, small homes that fit): round the start (42 m) 37.5 before, 31.5 now; at a contested place with grove and herd a median of 28. Herds: before, 8 of 24 had no spot reaching all three places; now each has at least 22.
+
+Minutes to 100 people, a scripted player without enemies (seeds 1, 4, 7): staying home 16.3, 17.4, 18.5 (before this step 16.1, 17.2, 18.6); settling early 16.2, 13.8, 15.0.
+
+- **Found on the way:** a Hard tribe with a tower across a long cliff called its army back and forth to it; that walk is longer than one path search, so people went straight, over the cliff into the sea (62 drowned in one match). A forward base must now be within a 120 m walk (`FORWARD_WALK_CM`). The same can still happen to a player who orders a walk of more than about 150 m round water or cliffs.
+
+## Step 226: worship at the ancient sites (2026-12-29; step 217 in the code)
+
+Elliott: "Stoneheads are not working correctly, they can't be easily selected to worship with any units. They need a UI display update that matches our buildings. The same for the Shaman temple structure." (Taken to be the Hall of the First Ones.)
+
+**What was wrong:** only Kin could pray at a Watcher Head, on purpose since step 62, and nothing said so: anyone else just walked there. Only the stone itself took the click, and a click never chose the head.
+
+- **Anyone can pray at a Watcher Head:** Kin, every kind of warrior and the Spiritcaller, each counting as one (still ten at most). A warrior at prayer gets up to meet an enemy that comes near and kneels again after. When the head falls asleep they stand there, ready. Rivals still send only Kin.
+- **Easy to hit:** a click counts from the ring of light up to the floating spell, and within 24 px of it from far off. The mouse over it draws a gold line round it and says "Pray". People kneeling behind the stone are no longer picked through it. The Hall takes clicks on its rock too.
+- **Clicked like a building:** what floats over it stays, with gold rings: Send one, Five more, All back; for the Hall, Send your Spiritcaller.
+- **What floats over them** (`headMark`, `hallMark` in `src/ui/markInfo.ts`): the spell, how far the prayer is, how many pray, the time left, the spells left, and whether another tribe holds it up; asleep, when it wakes. The Hall: what its blessing gives and how the prayer goes. Out of sight, a head tells nothing of what goes on there.
+- **The spell over a head** is drawn in the same style (a notched ring and diamonds, no dark disc), and gives way to the words.
+- **Says why not:** asleep, no way there on foot (Watcher Heads across the sea), the Hall's rock too steep, or the Hall being for the Spiritcaller alone (its blessing is for one Spiritcaller, so that stays).
+
+The rules changed, so saved matches from before cannot be continued.
+
+**Tests:** new `test/worship217.test.ts`. The full tests: 1,362 of 1,362, before joining steps 224 and 225 (which changed nothing in `src/sim`; 10a, 10b and 12a, the speed tests known to miss their 4 ms on the cloud machine, were left out); after it the types, the build, and the tests of this step, 224, 225, the heads, the Hall and the orders again. Looked at in the built game on the software GPU (heads clicked from 22, 90 and 260 m up; no screenshots kept, no speed run).
+
+**For Elliott:** Earthshake, Rising Path and Level Ground have no sign of their own (a plain circle in the spell panel, so over a head too).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 3 | 20 | 8 | 2 | about 36 |
+
+---
+
+## Step 225: idle people worship their Shaman (2026-12-29)
+
+Elliott: "Oh and idle units nearby the Shaman should worship in her direction, she is their leader after all!"
+
+- **Who:** anyone with nothing to do within 12 m of their own Shaman while she stands still (they stay down until she is more than 15 m off): Kin standing about or talking, and idle warriors. Not those at work, under any order (guards too), carrying, wading, sick, just struck, or at the evening fire.
+- **How:** each in their own time they turn to her and go down on one knee. Kin then raise their arms and bow to the ground, one to three times, and rest on the knee between. Warriors keep the knee and bow the head, as their hands are full. If she walks round them they slowly turn with her.
+- **Never in the way:** it is only drawn (`src/render/worship.ts`, `worship` in `kin.ts`). The rules know nothing of it: no mana, no order held up, no work left, saved matches go on. An order breaks it off at once; with an enemy the player can see within 22 m they get up quickly and nobody kneels.
+- **Shades:** a disguised Shade kneels to the Shaman of the tribe it poses as, bowing as a Kin does, and raises no alarm. Nobody kneels towards a Shaman the player cannot see, so a rival's people don't give her place away.
+- Practice is not heard from a warrior who is kneeling.
+
+**Tests:** new `test/worship225.test.ts` (who worships, the order of the poses, up again in time, no leap between clips). The full tests: 1,368 of 1,368, before joining step 224 (10a, 10b and 12a miss their 4 ms on this machine, up to about 9 ms, and were run with the 16 ms the publish uses; nothing in `src/sim` changed); after it the types, this step's tests and those of the orders again. `tools/look-225.mjs` in the running game on the software GPU: 17 of 17 idle people round her knelt, facing her, and all 17 were up and walking for an order. The bows to the ground were checked only by the tests, not seen, as that machine is too slow. No speed run on the graphics card. The rules' mark for online play is unchanged by this step.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 4 | 16 | 12 | 1 | about 36 |
+
+Wasted: the game loads for 100 s and runs at a crawl on the software GPU; the full tests took 14 minutes.
+
+---
+
+## Step 224: the banners choose the nearest one, idle or busy (2026-12-29)
+
+Elliott: choosing units with the banners has been "immensely useful", but "it's missing the option to select the nearest unit instead of an idle one". No rule changes, so saved matches go on.
+
+- **Two stones beside the banners:** Idle only (as it was, and what a match begins with) and Idle or busy. The second makes a click on a banner choose the nearest one of that kind to the middle of the view, whatever they are doing.
+- **Right-click a banner:** always the nearest, idle or busy, without touching the stones.
+- Both work as the idle choice does: each click adds one more, Shift takes all of them, On screen keeps to those in view. After an order the next click starts a new group.
+- Not chosen this way: those aboard a canoe or balloon (click the vehicle) and those shut inside a Hut or a lodge.
+- When nobody is idle, the message says to right-click for a busy one. The controls page (F9) has both.
+
+**Code:** `src/input/bannerPick.ts` (whom a click takes, when it starts afresh: pure, tested), `bannerTap` in `src/input/orders.ts`, `src/ui/banners.ts`.
+
+**Tests:** new `test/banners224.test.ts`. It covers the choice itself and a real match's rules with busy and idle Kin. `npm test`, main part: 222 of 222 files, 1,342 tests passed and 20 skipped; six tests in the new file ran after it. The speed tests of 10a, 10b and 12a missed their 4 ms on the cloud machine, as before; nothing in `src/sim` or `src/ai` changed. The banners were clicked and looked at on a page of their own. **Not tried in the running game:** a match would not load on the cloud machine's software graphics (three tries). No speed run.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 1 | 16 | 13 | 1 | about 32 |
+
+Wasted: about 12 minutes waiting for the game to load without a graphics card.
+
+---
+
+## Step 223: softer rain (2026-12-29)
+
+Elliott, after playing v215: "The rain sound needs to be softer and better quality." The old rain was a bright hiss with about 300 tiny tones in it every second, which fizzed like something frying.
+
+- `rain` in `art/sound/make_sounds.py` is made anew without any tones: a dark, breathing curtain of rain, a patter of drops close by (short breaths of noise), and now and then a fat drop. Far less treble.
+- 4 dB quieter in the mix (`rain` in `src/ui/soundscape.ts`, -5 to -9 dB).
+
+Elliott heard the old beside the new on the sound page and said yes to going live.
+
+**Tests:** types and `test/sound197.test.ts`. The full tests were left to the publish, and `check:sound` was not run, because Elliott was playing on this PC. (Merged ahead of the steps numbered before it.)
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 3 | 5 | 3 | 0 | about 12 |
+
+---
 
 ## Step 215: the sounds that were missing (2026-12-29)
 

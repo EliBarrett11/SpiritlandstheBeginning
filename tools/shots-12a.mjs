@@ -131,7 +131,7 @@ const preview = await startPreview();
 let browser;
 try {
   ({ browser } = await launchBrowser());
-  const Q = 'start=match&perf=0&edge=0';
+  const Q = 'start=match&village=small&perf=0&edge=0';
 
   if (want('spells')) {
     const { page, close } = await open(browser, Q);

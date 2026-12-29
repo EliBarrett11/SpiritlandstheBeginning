@@ -43,7 +43,7 @@ async function title() {
 }
 /** The beds playing, from a view of this kind of place (the game's own ground says where one is). */
 async function match(name, url, looks) {
-  const p = await page(name, `?sound=1&start=match&gfx=low&edge=0&fog=0&${url}`);
+  const p = await page(name, `?sound=1&start=match&village=small&gfx=low&edge=0&fog=0&${url}`);
   await loaded(p);
   await p.mouse.click(480, 200);
   ok(await until(p, () => window.__game.sound().state === 'running'), `${name}: the sound runs after a click`);
@@ -94,7 +94,7 @@ async function match(name, url, looks) {
 }
 /** Step 213: a fight, a fire and orders by hand: each heard by its own sound. */
 async function fight() {
-  const p = await page('fight', '?sound=1&start=match&gfx=low&edge=0&fog=0&seed=1&tribe=0&rival=1&weather=0');
+  const p = await page('fight', '?sound=1&start=match&village=small&gfx=low&edge=0&fog=0&seed=1&tribe=0&rival=1&weather=0');
   await loaded(p);
   await p.mouse.click(480, 200);
   await until(p, () => window.__game.sound().state === 'running');
@@ -157,7 +157,7 @@ try {
   else if (only !== 'files') await Promise.all([title(), fight(),
     match('day', 'seed=1&tribe=0&rival=1&weather=0', [['home', ['breeze', 'leaves', 'fire'], home], ['the shore', ['sea'], shore], ['from high above', ['gust'], high]]),
     match('night', 'seed=1&tribe=0&rival=1&weather=0&time=0', [['home by night', ['breeze', 'crickets'], home]])]);
-  const q = 'start=match&gfx=ultra&sound=0&seed=1&';
+  const q = 'start=match&village=small&gfx=ultra&sound=0&seed=1&';
   if (only !== 'sound' && only !== 'fight') {
     await Promise.all([files('Bison and Lion', `?${q}tribe=0&rival=1`), files('Serpent and Owl', `?${q}tribe=2&rival=3`)]);
     await Promise.all([files('all four', `?${q}ais=3`), files('the arena', '?arena=1&sound=0')]);
