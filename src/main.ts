@@ -1732,6 +1732,8 @@ async function boot(): Promise<void> {
     const s = orderSound(cmd.kind);
     if (s && (!orderHeard || ORDER_SOUNDS.indexOf(s) < ORDER_SOUNDS.indexOf(orderHeard))) orderHeard = s;
   });
+  // Step 224: people sent off: the banners' next click starts afresh.
+  handGave.push((cmd) => { if ('ids' in cmd || cmd.kind === 'setFire') orders.ordered(); });
   // Step 215: what can't be done, and a spell that has its first charge again.
   orders.refused = () => sound.effect('nope');
   let chargedWas: number[] | null = null;
