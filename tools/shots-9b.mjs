@@ -18,7 +18,7 @@ let browser;
 try {
   ({ browser } = await launchBrowser());
   const open = async () => {
-    const { page, errors } = await openGame(browser, 'perf=0&start=match&edge=0');
+    const { page, errors } = await openGame(browser, 'perf=0&start=match&village=small&edge=0');
     await page.addStyleTag({ content: '.perf-overlay, .hut-help, .debug-keys { display: none !important; }' });
     await page.evaluate(() => window.__game.setClock(15.5, 0));
     await sleep(1500);

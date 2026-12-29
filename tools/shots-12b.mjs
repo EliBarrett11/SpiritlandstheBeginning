@@ -82,7 +82,7 @@ const preview = await startPreview();
 let browser;
 try {
   ({ browser } = await launchBrowser());
-  const Q = 'start=match&edge=0';
+  const Q = 'start=match&village=small&edge=0';
 
   if (want('video')) {
     const { page, close, mark } = await open(browser, Q, 'video-kin-work.webm');

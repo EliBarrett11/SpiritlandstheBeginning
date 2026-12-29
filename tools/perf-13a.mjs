@@ -17,7 +17,7 @@ let browser;
 try {
   ({ browser } = await launchBrowser());
   // 12 own + 268 stand-ins in the other villages; 120 more Kin for the player: 400 (and the 4 Spiritcallers).
-  const { page, errors } = await openGame(browser, 'perf=1&start=match&standins=280&edge=0');
+  const { page, errors } = await openGame(browser, 'perf=1&start=match&village=small&standins=280&edge=0');
   await page.evaluate(() => {
     const g = window.__game;
     g.setClock(10, 0);

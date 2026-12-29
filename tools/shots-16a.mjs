@@ -28,7 +28,7 @@ try {
   page.on('pageerror', (e) => console.log('pageerror', String(e)));
   page.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text()); });
   page.setDefaultTimeout(600000);
-  await page.goto(`${BASE_URL}?start=match&perf=0&fog=0`);
+  await page.goto(`${BASE_URL}?start=match&village=small&perf=0&fog=0`);
   await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 900000, polling: 2000 });
   const at = await page.evaluate(() => window.__game.vessels.preview(0));
   console.log('preview', JSON.stringify(at));

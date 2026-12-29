@@ -26,7 +26,7 @@ const settle = async (page, extra = 3000) => {
 const SHOTS = {
   // 14a: the selected Spiritcaller with her new selection ring.
   'caller-ring': {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await page.evaluate(() => {
         const g = window.__game;
@@ -38,7 +38,7 @@ const SHOTS = {
   },
   // 14b: the minimap at game zoom over village 0, and from high up.
   minimap: {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await page.evaluate(() => {
         const g = window.__game;
@@ -48,7 +48,7 @@ const SHOTS = {
     },
   },
   'minimap-high': {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await page.evaluate(() => {
         const g = window.__game;
@@ -60,7 +60,7 @@ const SHOTS = {
   // 14c: the fog of war from high over village 0 (explored land round the village, the rest dark), and at game zoom
   // looking out from the village edge (seen, then explored-grey, then black).
   'fog-high': {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await page.evaluate(() => {
         const g = window.__game;
@@ -70,7 +70,7 @@ const SHOTS = {
     },
   },
   'fog-edge': {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await page.evaluate(() => {
         const g = window.__game;
@@ -81,7 +81,7 @@ const SHOTS = {
   },
   // 14d: a Watch Tower by village 0 with a Shieldbearer on its platform, close; and from higher up (its 45 m sight).
   tower: {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await towerUp(page);
       await page.evaluate(() => {
@@ -98,7 +98,7 @@ const SHOTS = {
     },
   },
   'tower-sight': {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await towerUp(page);
       await page.evaluate(() => {
@@ -110,7 +110,7 @@ const SHOTS = {
   },
   // 14e: an Earthshake just cast into the village (lumps, cracks, wrecked huts, people down), and a Sinking Mire beside it.
   quake: {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await castNear(page, 4, 9, 0.6);
       await sleep(25000);
@@ -122,7 +122,7 @@ const SHOTS = {
     },
   },
   mire: {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await castNear(page, 5, 11, -0.8);
       await sleep(20000);
@@ -136,7 +136,7 @@ const SHOTS = {
   // 15c: Spirit Bolt in flight / bursting, a Stinging Swarm, a Whirlwind among the Huts (each cast by village 0's
   // Spiritcaller a few metres away; the frame is taken while the spell is still at work).
   bolt: {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await page.evaluate(() => {
         const g = window.__game;
@@ -157,7 +157,7 @@ const SHOTS = {
     },
   },
   swarm: {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await page.evaluate(() => {
         const g = window.__game;
@@ -176,7 +176,7 @@ const SHOTS = {
     },
   },
   whirlwind: {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await page.evaluate(() => {
         const g = window.__game;
@@ -196,7 +196,7 @@ const SHOTS = {
   // 15a: the computer rival's village (village 1) after 8 minutes of play, and a Hard rival's wave at your village
   // after 9 minutes (the rules run ahead with runTicks: a software-GPU frame takes seconds).
   rival: {
-    query: 'start=match&perf=0&fog=0',
+    query: 'start=match&village=small&perf=0&fog=0',
     run: async (page) => {
       await page.evaluate(() => window.__game.village.runTicks(4800));
       await page.evaluate(() => {
@@ -207,7 +207,7 @@ const SHOTS = {
     },
   },
   'rival-wave': {
-    query: 'start=match&perf=0&fog=0&ai=hard',
+    query: 'start=match&village=small&perf=0&fog=0&ai=hard',
     run: async (page) => {
       await page.evaluate(() => window.__game.village.runTicks(5200));
       await page.evaluate(() => {
@@ -232,7 +232,7 @@ const SHOTS = {
     },
   },
   pause: {
-    query: 'start=match&perf=0',
+    query: 'start=match&village=small&perf=0',
     run: async (page) => {
       await page.evaluate(() => {
         const g = window.__game;
@@ -243,7 +243,7 @@ const SHOTS = {
     },
   },
   end: {
-    query: 'start=match&perf=0&fog=0&ai=hard',
+    query: 'start=match&village=small&perf=0&fog=0&ai=hard',
     run: async (page) => {
       for (let k = 0; k < 40; k++) {
         const done = await page.evaluate(() => {
@@ -262,7 +262,7 @@ const SHOTS = {
   // 16b: a Hard rival's outpost (its first Watch Tower away from home, with the land it opened built on) after 15
   // minutes; and on a map whose villages no crowd can walk between (seed 5), its warriors flying over by balloon.
   'rival-outpost': {
-    query: 'start=match&perf=0&fog=0&ai=hard',
+    query: 'start=match&village=small&perf=0&fog=0&ai=hard',
     run: async (page) => {
       await page.evaluate(() => window.__game.village.runTicks(9000));
       await page.evaluate(() => {
@@ -275,7 +275,7 @@ const SHOTS = {
     },
   },
   'rival-flight': {
-    query: 'seed=5&start=match&perf=0&fog=0&ai=hard',
+    query: 'seed=5&start=match&village=small&perf=0&fog=0&ai=hard',
     run: async (page) => {
       for (let k = 0; k < 60; k++) {
         const ok = await page.evaluate((first) => {
