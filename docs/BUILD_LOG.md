@@ -23,9 +23,9 @@ Elliott wanted to look closely at how combat really looks, one pairing at a time
 
 **Who wins:** 16 to 32 battles for each of 30 pairings, old rules against new. Most end as they did. Shieldbearers come out a little stronger against as many Emberthrowers and against large crowds of Kin and Shades. Rivals, 45-minute matches: Hard beats Easy 24 of 24; Hard beats Normal 15 of 24 (step 206: 17 of 24).
 
-**Speed** (Elliott's PC, Ultra, 200 against 200, three runs each in turn): 56.3 fps, step 206 57.9 (measured just before the last change to the spacing rule). It was 55.2 before fighters far off were made cheaper to draw.
+**Speed** (Elliott's PC, Ultra, 200 against 200, three runs each in turn): 56.2 fps, step 206 58.7 (the live game, on a quiet PC). It was 55.2 before fighters far off were made cheaper to draw.
 
-**Tests:** the full run passes 1,303 of 1,305. The wood speed test (step 9a) misses beside the others and passes alone. The night attack test (step 157) plays one chosen map, and on map 3 the first attack now comes after its 20 minutes, so it plays map 1, where one comes at 18.5 minutes, in the dark. (Over maps 1 to 12, a first attack comes within 20 minutes on 2 maps, step 206: 3; on map 12 it comes by day, in both.) The speed tests of steps 10a and 12a (4 ms) missed when run alone on Elliott's PC, 5.0 and 5.4 ms, as they did before this step. New: `callerFight`, `crowdLook`, `fight207`, `spread207`.
+**Tests:** the first part of `npm test` passes 1,303 of 1,305 (its second part, the three speed tests of steps 10a, 10b and 12a, is skipped when the first part has a miss). The wood speed test (step 9a) misses beside the others and passes alone. The night attack test (step 157) plays one chosen map, and on map 3 the first attack now comes after its 20 minutes, so it plays map 1, where one comes at 18.5 minutes, in the dark. (Over maps 1 to 12, a first attack comes within 20 minutes on 2 maps, step 206: 3; on map 12 it comes by day, in both.) Those three run alone on Elliott's PC: 10b passes; 10a (4.8 to 5.0 ms) and 12a (5.2 to 7.1 ms) go over 4 ms, as they do on step 206 (4.6 to 4.9 and 4.8 to 5.5 ms). New: `callerFight`, `crowdLook`, `fight207`, `spread207`.
 
 **Looked at:** films of all 21 pairings and of the battle, from close by and from the match's own view.
 
