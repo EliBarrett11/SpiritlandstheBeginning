@@ -1251,8 +1251,6 @@ export class Units {
   private readonly cell: number;
   /** Step 8: per village, its Campfire's places (seats, talk rings, dance ground, the watch) and its Huts' doors. */
   readonly fires: (FirePlace | null)[] = [];
-  /** Step 8: per village, its Spirit Circle's middle (where the Spiritcaller stands late at night), or null. */
-  private readonly circles: (V | null)[] = [];
   // ---- village life (step 7b2)
   /** Per point: the village whose friendly area it is in, or -1. */
   readonly safe: Int8Array;
@@ -8937,7 +8935,8 @@ export class Units {
         if (u.state === DOWN) {
           u.state = ALIVE;
           // Step 11a: a fighter gets up still fighting; warriors stand where they landed.
-          if (this.safe[u.point] === u.village && !u.foeU && !u.foeB && (u.type !== KIN || !isWarrior(u))) this.enterLife(u);
+          // (Step 211: so does the Spiritcaller; on her way somewhere, she walks on.)
+          if (this.safe[u.point] === u.village && !u.foeU && !u.foeB && u.type === KIN && !isWarrior(u)) this.enterLife(u);
           else if (u.type === KIN && !isWarrior(u) && !u.foeU && !u.foeB) this.goLife(u);
           u.steadyT = this.tickNo + COMBAT.steadyTicks;
           if (u.later.length) up.push(u);
@@ -9008,7 +9007,8 @@ export class Units {
   private enterLife(u: Unit): void {
     // Step 10b: warriors never join village life: they stand (and practise) where they are. Step 16a: nor does anyone aboard.
     // Step 80: nor do wild men (they have no village).
-    if (isWarrior(u) || u.vessel || u.role === ROLE_WANDERER) {
+    // Step 211: nor does the Spiritcaller (thrown over at home, she got up and strolled about the village).
+    if (isWarrior(u) || u.type === CALLER || u.vessel || u.role === ROLE_WANDERER) {
       u.order = ORDER_NONE;
       u.running = false;
       u.walking = false;
@@ -9486,23 +9486,7 @@ export class Units {
       }
       fp.danceEnd = this.tickNo + this.between(RU.danceLen);
     }
-    // The Spiritcaller: near the fire in the evening, in the Spirit Circle late at night (she walks there).
-    for (const u of this.list) {
-      if (u.type !== CALLER || u.state !== ALIVE || (u.order !== ORDER_NONE && u.order !== ORDER_MOVE)) continue;
-      const s = this.clock.s;
-      const v = u.village % Math.max(1, this.fires.length);
-      const fp = this.fires[v];
-      const want = inWindow(s, CLOCK.homeFire, CLOCK.dawn) ? 2 : inWindow(s, CLOCK.dusk, CLOCK.homeFire) ? 1 : 0;
-      if (want === u.eve || u.order === ORDER_MOVE) continue;
-      u.eve = want;
-      if (!want || !fp) continue;
-      const [x, z] = polarCm(390, 4);
-      const spot = want === 1 ? this.offset(fp.centre, [fp.x, fp.z], unitsFromCm(x), unitsFromCm(z)) : this.circles[v];
-      if (!spot) continue;
-      this.setTarget(u, spot);
-      u.order = ORDER_MOVE;
-      u.running = dist2(u.p, spot) > UNIT_RULES.callerRunD2;
-    }
+    // (Step 211, Elliott: the Spiritcaller has no evening of her own; she stays where her player left her.)
   }
 
   /** Before moving: counts, speakers' turns, and each life Kin's timer. */
@@ -9653,14 +9637,12 @@ export class Units {
     const nv = this.terrain.villages.length;
     const old = this.fires.slice();
     this.fires.length = 0;
-    this.circles.length = 0;
     this.piles.length = 0;
     this.stores.length = 0;
     this.storeById.clear();
     for (let v = 0; v < nv; v++) {
       this.stores.push([]);
       this.fires.push(null);
-      this.circles.push(null);
       this.piles.push(null);
     }
     for (const b of this.buildings.list) {
@@ -9710,7 +9692,6 @@ export class Units {
           for (const s of circleStones()) this.huts.add(Units.local(f, s.x, s.z), unitsFromCm(L.stoneBlockR), near);
           const [tx, tz] = polarCm(L.totemR, L.totemA);
           this.huts.add(Units.local(f, tx, tz), unitsFromCm(L.totemBlockR), near);
-          if (v >= 0 && !this.circles[v]) this.circles[v] = Units.local(f, 0, L.callerZ);
         }
         continue;
       }
@@ -11013,7 +10994,8 @@ export class Units {
 
   /** Melee reach (units, centre to centre). */
   private meleeReach(u: Unit): number {
-    return unitsFromCm(u.type === CALLER ? COMBAT.callerCm : COMBAT.meleeCm[u.role] ?? COMBAT.meleeCm[0]);
+    // (Step 211: standing her ground she can't step in, so she reaches whoever can reach her.)
+    return unitsFromCm(u.type === CALLER ? (this.stands(u) ? COMBAT.callerStillCm : COMBAT.callerCm) : COMBAT.meleeCm[u.role] ?? COMBAT.meleeCm[0]);
   }
 
   /** Extra range from standing higher (cm): +1 m per 2 m, at most +4 m. */
@@ -11127,9 +11109,26 @@ export class Units {
    * it can strike from where it stands, so it is never drawn away from where the player left it.
    */
   private nearPost(u: Unit, foe: Unit): boolean {
+    // Step 211: a Spiritcaller on her way keeps going; idle, she only takes one she can strike without a step.
+    if (u.type === CALLER && !u.gathered) {
+      if (u.order === ORDER_MOVE) return false;
+      if (u.order === ORDER_GUARD || u.order === ORDER_AMOVE) return true;
+      const r = unitsFromCm(COMBAT.callerStillCm);
+      return dist2(foe.p, u.p) <= r * r;
+    }
     if (u.order !== ORDER_NONE || !isWarrior(u)) return true;
     const leash = unitsFromCm(COMBAT.leashCm), reach = this.attackReach(u, foe.point, false);
     return dist2(foe.p, u.post) <= leash * leash || dist2(foe.p, u.p) <= reach * reach;
+  }
+
+  /**
+   * Step 211 (Elliott: "the Shaman should not move on her own"): a Spiritcaller with no order to fight stands her ground:
+   * she strikes back at whoever comes within reach and never takes a step after them. Sent to attack, to guard or on an
+   * attack-move she walks as told; in a Last Gathering everyone goes for everyone.
+   */
+  private stands(u: Unit): boolean {
+    if (u.type !== CALLER || u.gathered) return false;
+    return u.order === ORDER_NONE || (u.order === ORDER_ATTACK && u.auto && u.resume !== ORDER_GUARD && u.resume !== ORDER_AMOVE);
   }
 
   /** Takes on an enemy it found itself; it goes back to `resume` (its order before) when the fight ends. */
@@ -11166,7 +11165,7 @@ export class Units {
   private endFight(u: Unit): void {
     const resume = u.resume, auto = u.auto, hold = u.hold;
     // Sent by its player and the foe is down: it takes on the next enemy close by, still on that order.
-    if (!auto && u.foeU && !hold && u.state === ALIVE && this.armedUnit(u) && u.role !== ROLE_SINGER) {
+    if (!auto && u.foeU && !hold && u.type !== CALLER && u.state === ALIVE && this.armedUnit(u) && u.role !== ROLE_SINGER) {
       const r = unitsFromCm(COMBAT.scanCm);
       const next = (this.melee(u) ? this.pairEnemy(u, r, null) : undefined) ?? this.nearestEnemy(u, u.p, r);
       if (next && next.id !== u.foeU) {
@@ -11495,14 +11494,14 @@ export class Units {
     }
     const b = u.foeB ? this.building(u.foeB) : undefined;
     // Step 152: up in a tower it stays there, whatever comes.
-    const hold = u.hold || u.onTower;
+    const hold = u.hold || u.onTower || this.stands(u);
     // (A foe thrown through the air is still the foe: wait for it to land.)
     if (u.foeU && (!foe || !(foe.state === FLYING || this.fightable(foe)) || !this.hostile(u, foe))) return this.endFight(u);
     if (u.foeB && !this.hittable(b)) return this.endFight(u);
     if (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) return this.endFight(u);
     if (((foe && foe.vessel) || u.vessel) && u.role !== ROLE_EMBER) return this.endFight(u);
     // Step 25 (step 155: every match): a unit that chose its own enemy leaves one swarmed by too many for a free one near it.
-    if (foe && u.auto && this.melee(u) && (T + u.id) % 10 === 0 && (this.pairs.get(foe.id) ?? 0) > COMBAT2.pairMax) {
+    if (foe && u.auto && !hold && this.melee(u) && (T + u.id) % 10 === 0 && (this.pairs.get(foe.id) ?? 0) > COMBAT2.pairMax) {
       const other = this.pairEnemy(u, unitsFromCm(COMBAT.scanCm), foe);
       if (other) {
         this.pairs.set(foe.id, (this.pairs.get(foe.id) ?? 1) - 1);
@@ -11573,7 +11572,7 @@ export class Units {
       return;
     }
     // Step 25b (COMBAT2): melee spreads round its enemy, one on each side (front, right, back, left).
-    if (this.combat2 && foe && foe.state === ALIVE && this.melee(u)) {
+    if (this.combat2 && foe && foe.state === ALIVE && !this.stands(u) && this.melee(u)) {
       // Mid-swing it holds its place (a step would cut the swing short).
       const swinging = u.swing >= 0 && T - u.swing <= COMBAT.meleeLand + 2;
       if (!swinging && (u.atSide < 0 || (T + u.id) % 5 === 0)) u.atSide = this.pickSide(u, foe);
@@ -11652,7 +11651,7 @@ export class Units {
     const push = this.roomPush;
     push.clear();
     const engaged: Unit[] = [];
-    for (const u of this.fighters) if (u.state === ALIVE && u.order === ORDER_ATTACK && u.foeU && !u.walking && !u.vessel && !u.onTower && !u.hold && !u.listen && !this.casting(u)) engaged.push(u);
+    for (const u of this.fighters) if (u.state === ALIVE && u.order === ORDER_ATTACK && u.foeU && !u.walking && !u.vessel && !u.onTower && !u.hold && !u.listen && !this.casting(u) && !this.stands(u)) engaged.push(u);
     for (const u of engaged) {
       let x = 0, y = 0, z = 0;
       this.nearFighters(u.p, room, (w) => {
@@ -11697,7 +11696,7 @@ export class Units {
 
   /** Step 207: strikersMax round one enemy at once (and the one it fights itself); the rest stand ready behind them. */
   private waitTurn(u: Unit, foe: Unit, d2v: number): boolean {
-    if (u.acting || !this.melee(u) || u.hold || u.onTower || u.vessel || foe.foeU === u.id || (this.strikers.get(foe.id) ?? 0) < COMBAT.strikersMax) return false;
+    if (u.acting || !this.melee(u) || u.hold || this.stands(u) || u.onTower || u.vessel || foe.foeU === u.id || (this.strikers.get(foe.id) ?? 0) < COMBAT.strikersMax) return false;
     const wait = unitsFromCm(COMBAT.turnCm), far = unitsFromCm(COMBAT.turnCm + 60);
     if (d2v > unitsFromCm(COMBAT.roundCm) ** 2) return false;
     if (d2v > far * far) this.closeIn(u, foe.p, wait);
@@ -12809,13 +12808,14 @@ export class Units {
           if (f && f.type !== CALLER && f.role !== ROLE_SINGER && this.nearPost(u, f)) this.autoFight(u, f);
           continue;
         }
-        let f = u.hold || u.onTower ? this.nearestEnemy(u, u.p, this.attackReach(u, u.point, false))
+        const still = u.hold || this.stands(u);
+        let f = still || u.onTower ? this.nearestEnemy(u, u.p, this.attackReach(u, u.point, false))
           : o === ORDER_GUARD ? this.nearestEnemy(u, u.guard, unitsFromCm(WAR.guardCm) + this.attackReach(u, u.point, false))
           : this.nearestEnemy(u, u.p, Math.max(scanR, u.role === ROLE_EMBER ? this.attackReach(u, u.point, false) : 0));
         if (f && this.unseen(u, f)) f = undefined;
         // Step 25: melee spreads out, enemies nobody is fighting first (step 155, Elliott: in every match; everyone took
         // the nearest, so whole armies chased one man). COMBAT2: a disguised Shade goes for the soft back line.
-        if (f && !u.hold && o !== ORDER_GUARD) {
+        if (f && !still && o !== ORDER_GUARD) {
           if (this.combat2 && u.role === ROLE_SHADE && u.disguisedAs >= 0) f = this.softEnemy(u, scanR) ?? f;
           else if (this.melee(u)) f = this.pairEnemy(u, scanR, null) ?? f;
         }
