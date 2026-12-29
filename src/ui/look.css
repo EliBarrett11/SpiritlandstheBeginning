@@ -246,6 +246,8 @@
 .uc-caller .plume.a { left: -9px; transform: rotate(188deg); }
 .uc-caller .plume.b { right: -9px; transform: rotate(172deg); }
 .unit-banners .sc2 { margin-right: 8px; }
+/* (Step 224: whom a click takes, then a gap, then where from.) */
+.unit-banners .sc2 .pair-end { margin-bottom: 13px; }
 
 /* the map, its stones and what hangs under it */
 .map-panel { position: fixed; right: 20px; top: 16px; width: 244px; zoom: var(--z); z-index: 6; display: flex; flex-direction: column; align-items: center; }
@@ -309,6 +311,9 @@
 .food-sign.far { opacity: 0.8; }
 .lk .food-sign.near, .lk .food-sign.near .s-food { color: #ffd27a; }
 .food-sign.near .ic { filter: drop-shadow(0 0 5px #ffab45) drop-shadow(0 1px 3px rgba(16, 8, 3, 0.85)); }
+.lk .food-sign.need { color: #ffc27a; }
+.lk .food-sign.trade small { font-size: 16px; }
+.lk .food-sign.raid, .lk .food-sign.raid span { color: #ff8568; }
 
 /* words by the mouse, and what the game says: no boxes either */
 .plot-tip, .plot-tip.ok, .order-tag, .spell-aim-bonus, .hud-say { font-family: 'Alegreya Sans', sans-serif; font-weight: 700; font-size: 18px; line-height: 1.15; padding: 4px 10px; background: none; border: none; box-shadow: none; text-shadow: var(--shade); isolation: isolate; }

@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import { R } from './terrainMath';
 
-export interface FoodSource { id: string; p: readonly number[]; food: number; herd: boolean; near: boolean }
+export interface FoodSource { id: string; p: readonly number[]; food: number; herd: boolean; near: boolean; /** Step 216: a herd's three grazing places are one source (its first: what is written there). */ of?: string }
 const MOST = 64, TALL = 26;
 
 export class FoodSigns {

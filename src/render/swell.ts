@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
+import { spellSight } from './spellSight';
 import { uniform, uniformArray } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -54,8 +55,8 @@ let on = 0;
 /** A swell is steeper in front than behind (m from its crest to its foot). */
 export const FRONT = 1.7, BACK = 3;
 
-export function setSwells(list: readonly Swell[], time: number, glow: THREE.Color, soil: THREE.Color): void {
-  const from = Math.max(0, list.length - SWELLS);
+export function setSwells(all: readonly Swell[], time: number, glow: THREE.Color, soil: THREE.Color): void {
+  const list = all.filter((s) => spellSight.sees(s.at)), from = Math.max(0, list.length - SWELLS);
   on = 0;
   for (let i = 0; i < SWELLS; i++) {
     const s = list[from + i];

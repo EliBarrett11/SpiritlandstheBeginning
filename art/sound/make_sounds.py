@@ -7,12 +7,15 @@ All files are equally loud; how loud each one plays is in src/ui/soundscape.ts. 
 run into the next.
 """
 import sys
+import zlib
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 from scipy.signal import butter, fftconvolve, sosfilt
+
+from clear_sounds import sounds
 
 OUT = Path(__file__).resolve().parents[2] / "public" / "sound"
 SR = 44100
@@ -119,13 +122,32 @@ def fall(r):
 
 
 def rain(r):
+    """Step 223 (Elliott: "softer and better quality"): a soft curtain far off, a patter close by, and now and then a fat
+    drop from a leaf or on a hide. It was a bright hiss with hundreds of tiny tones in it, like frying; no tones now.
+    """
     n = len(secs(BED_S))
-    x = band(white(r, n), 900, 8000) * slow(r, BED_S, 3, 0.8, 1) * 0.35
-    for lo, hi, per_s, size in ((1800, 5200, 260, 0.5), (700, 1800, 45, 0.8)):  # drops on leaves, and on hides and wood
-        for _ in range(int(per_s * BED_S)):
-            t = secs(r.uniform(0.004, 0.016))
-            put(x, np.sin(2 * np.pi * r.uniform(lo, hi) * t) * np.exp(-t * 5 / t[-1]), r.uniform(0, BED_S - 0.1), r.uniform(0.2, 1) ** 2 * size)
-    return x
+    # The curtain: dark noise that breathes, the treble of it only a haze.
+    x = band(pink(r, n), 180, 1500, 1) * slow(r, BED_S, 2.5, 0.82, 1)[:n] * 0.55 + band(white(r, n), 1500, 4200, 1) * slow(r, BED_S, 1.7, 0.7, 1)[:n] * 0.07
+
+    def patter(lo, hi, k, per_s, size, kinds=14):
+        """Drops of many kinds, each a breath of noise with a soft edge, falling at random."""
+        y = np.zeros(n)
+        for _ in range(kinds):
+            f = np.exp(r.uniform(np.log(lo), np.log(hi)))
+            t = secs(0.12)
+            drop = band(white(r, len(t) + 2000), f * 0.6, f * 1.6)[2000:] * np.minimum(1, t / 0.0025) * np.exp(-t / (k * r.uniform(0.6, 1.5)))
+            drop /= np.sqrt((drop ** 2).sum())
+            at = np.zeros(n)
+            m = int(per_s * BED_S / kinds)
+            at[r.integers(0, n, m)] = np.minimum(4, r.lognormal(-0.6, 0.75, m))  # (most are faint)
+            y += fftconvolve(at, drop)[:n]
+        return y * size
+
+    x += patter(900, 2800, 0.006, 420, 1.5) + patter(380, 1000, 0.011, 70, 2.6) + patter(170, 380, 0.02, 5, 4.5)
+    # (The air rounds it off.)
+    room = band(white(r, int(0.35 * SR)), 150, 2600) * np.exp(-secs(0.35) / 0.07)
+    room /= np.sqrt((room ** 2).sum())
+    return band(x + fftconvolve(x, room)[:n] * 0.45, 0, 5200, 1)
 
 
 def fire(r):
@@ -529,7 +551,7 @@ def earth(r):
     return far((band(pink(r, n), 24, 130) * 1.3 + band(pink(r, n), 120, 650) * 0.4) * env * shake + grains(r, d, 22, 120, 900, 0.3) * 0.9, r, 1.5, 1500, 0.3, 0.4)
 
 
-def settle(r):
+def bedded(r):
     # The levelled land coming to rest: one deep soft thud, a breath of dust after it, a few crumbs.
     k = r.uniform(0.95, 1.06)
     t = secs(2.2)
@@ -1137,7 +1159,7 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
            ("roar", roar, 2), ("great", great, 1), ("swayed", swayed, 1), ("click", click, 2), ("pick", pick, 2), ("order", order, 2), ("place", place, 1), ("good", good, 1), ("note", note_, 1), ("warn", warn, 2),
-           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("skycall", skycall, 2), ("settle", settle, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
+           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("skycall", skycall, 2), ("bedded", bedded, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
            ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2), ("warbeat", warbeat, 2), ("warroar", warroar, 2), ("wardrum", wardrum, 2), ("warlast", warlast, 1), ("strike", strike, 3),
            ("beadring", beadring, 2), ("guardian", guardian, 2), ("hideknock", hideknock, 4), ("heldfast", heldfast, 2), ("unweave", unweave, 2),
            ("dustblow", dustblow, 2), ("plague", plague, 2), ("cough", cough, 5), ("lastdust", lastdust, 2))
@@ -1174,6 +1196,12 @@ JOBS.update({f"flute{i + 1}": (flute, 3000 + i, (n,)) for i, n in enumerate(FLUT
 DOINGS = {f"{name}{i + 1}" for name, _, count in EFFECTS for i in range(count)}
 for k, (name, f, count) in enumerate(EFFECTS):
     JOBS.update({f"{name}{i + 1}": (f, 5000 + 50 * k + i, ()) for i in range(count)})
+# Step 213: the ones made anew so that each says what it is (clear_sounds.py); they take the place of those above.
+CLEAR = sounds(sys.modules[__name__])
+for name, (f, count) in CLEAR.items():
+    JOBS.update({f"{name}{i + 1}": (f, zlib.crc32(name.encode()) % 100000 + i, (i,)) for i in range(count)})
+DOINGS |= {f"{name}{i + 1}" for name, (_, count) in CLEAR.items() for i in range(count)}
+del JOBS["order1"], JOBS["order2"]
 STRUCK = ("kalimba", "balafon", "doum", "tap", "shaker")
 
 

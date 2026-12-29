@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
+import { spellSight } from './spellSight';
 import { PLANET_RADIUS_M as R } from '../sim/planetConstants';
 import { LAND } from '../sim/spells';
 import { uniform } from './sharedUniforms';
@@ -49,7 +50,8 @@ export interface PathNow {
 const uOn: N = uniform(0), uT: N = uniform(0), uEmber: N = uniform(1);
 const uGlow: N = uniform(new THREE.Color(1, 0.6, 0.15)), uRock: N = uniform(new THREE.Color(0.2, 0.17, 0.14));
 
-export function setPaths(list: readonly PathNow[], time: number, glow: THREE.Color, rock: THREE.Color): void {
+export function setPaths(all: readonly PathNow[], time: number, glow: THREE.Color, rock: THREE.Color): void {
+  const list = all.filter((p) => spellSight.sees(p.a) || spellSight.sees(p.b));
   const from = Math.max(0, list.length - PATHS);
   uOn.value = list.length ? 1 : 0;
   uT.value = time;

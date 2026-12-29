@@ -115,7 +115,7 @@ export class Herds {
   }
 
   /** Puts the herds down at the start of a match, about equally far from every side and away from the groves. */
-  place(sides: readonly number[], w: HerdGround, groves: readonly { p: readonly number[] }[]): void {
+  place(sides: readonly number[], w: HerdGround, groves: readonly { p: readonly number[]; owner: number }[]): void {
     this.ground = w;
     this.list.length = 0;
     if (sides.length < 2) return;
@@ -127,7 +127,7 @@ export class Herds {
   }
 
   /** Herds until there are `want`, where every one of these sides can walk to. */
-  private placeFor(centres: readonly V[], want: number, w: HerdGround, groves: readonly { p: readonly number[] }[]): void {
+  private placeFor(centres: readonly V[], want: number, w: HerdGround, groves: readonly { p: readonly number[]; owner: number }[]): void {
     const g = w.graph;
     const reach = centres.map((c) => w.reachFrom(g.nearest(c, g.locate(c))));
     const minD = woodUnits(HERD.minCm);
@@ -148,6 +148,24 @@ export class Herds {
       if (mn >= minD) uneven[p] = Math.trunc(((mx - mn) * 100) / mx) + (mx * 100 <= side * HERD.farPct ? 0 : 100);
     }
     const bad = new Uint8Array(g.count);
+    // Step 216 (Elliott: big contested places): first beside a shared grove, one herd each, where there is most room.
+    for (const o of groves) {
+      if (this.list.length >= want) break;
+      if (o.owner >= 0) continue;
+      const cand: number[] = [];
+      for (let p = 0; p < g.count; p++) {
+        const d = d2(this.pos(p), o.p);
+        if (d >= sq(HERD.besideCm[0]) && d <= sq(HERD.besideCm[1]) && uneven[p] <= FOOD.fairPct + 8 && HERD_KINDS[w.terrainAt(p)]) cand.push(p);
+      }
+      cand.sort((a, b) => w.roomAt(b) - w.roomAt(a) || a - b);
+      for (let k = 0, tries = 0; k < cand.length && tries < 12; k++) {
+        if (bad[cand[k]]) continue;
+        tries++;
+        if (this.found(cand[k], FOOD.fairPct, uneven, groves)) break;
+        const at = this.pos(cand[k]);
+        for (const p of cand) if (d2(this.pos(p), at) < sq(400)) bad[p] = 1;
+      }
+    }
     // (Step 204: first where there is room for an outpost.)
     for (const [pct, room] of [0, 100].flatMap((f) => FOOD.roomPct.flatMap((r) => HERD.spreadPct.filter((x) => !r || x <= FOOD.fairPct).map((x) => [x + f, r])))) {
       if (this.list.length >= want) break;
@@ -165,23 +183,27 @@ export class Herds {
           if (d > bd) { bd = d; best = p; }
         }
         if (best < 0) break;
-        let places: number[] | null = null;
-        w.ease(this.pos(best), () => (places = w.open(best) && w.storeSite(this.pos(best)) ? this.places(best, pct, uneven, groves) : null) !== null);
-        if (!places) {
-          // Not here, nor right beside it.
-          const at = this.pos(best);
-          for (const p of cand) if (d2(this.pos(p), at) < sq(600)) bad[p] = 1;
-          continue;
-        }
-        const p = this.pos(best);
-        const h: Herd = {
-          id: this.list.length + 1, terrain: w.terrainAt(best), places, at: 0, p, mode: HERD_GRAZE, until: HERD.grazeTicks + this.list.length * 170,
-          route: [], trail: [], beasts: [], prey: 0, hurt: 0, struck: -1, hunters: [], breed: 0,
-        };
-        for (let k = 0; k < HERD.max; k++) this.born(h);
-        this.list.push(h);
+        if (this.found(best, pct, uneven, groves)) continue;
+        // Not here, nor right beside it.
+        const at = this.pos(best);
+        for (const p of cand) if (d2(this.pos(p), at) < sq(600)) bad[p] = 1;
       }
     }
+  }
+
+  /** A herd at grid point `at`, if a Storehouse and its three places find room there. */
+  private found(at: number, pct: number, uneven: Int32Array, groves: readonly { p: readonly number[] }[]): boolean {
+    const w = this.ground!;
+    let places: number[] | null = null;
+    w.ease(this.pos(at), () => (places = w.open(at) && w.storeSite(this.pos(at)) ? this.places(at, pct, uneven, groves) : null) !== null);
+    if (!places) return false;
+    const h: Herd = {
+      id: this.list.length + 1, terrain: w.terrainAt(at), places, at: 0, p: this.pos(at), mode: HERD_GRAZE, until: HERD.grazeTicks + this.list.length * 170,
+      route: [], trail: [], beasts: [], prey: 0, hurt: 0, struck: -1, hunters: [], breed: 0,
+    };
+    for (let k = 0; k < HERD.max; k++) this.born(h);
+    this.list.push(h);
+    return true;
   }
 
   /** A herd's three places: its first, and two more HERD.legCm away that it can walk to, far from each other. */

@@ -55,14 +55,17 @@ export interface DuelReport {
   checksum: number;
 }
 
+/** What each side starts with (the match setup's START_SIZES; step 221: store 0 for no Storehouse). */
+export interface DuelStart { huts: number; kin: number; wood: number; store?: number }
+
 /**
  * Sets up villages as at a match start and lets a rival play each for `ticks` ticks. Two villages by default; step 40:
  * more make a free-for-all (each rival goes for the nearest side and turns on the next when it is out).
  */
-export function runDuel(seed: number, ticks: number, levels: readonly number[] = [1, 1], villages: readonly number[] = [0, 1], every?: (w: World, rivals: readonly Rival[]) => void, wild = 0, food = 0, night = 0, weather = 0, characters: readonly (Character | null)[] = []): DuelReport {
+export function runDuel(seed: number, ticks: number, levels: readonly number[] = [1, 1], villages: readonly number[] = [0, 1], every?: (w: World, rivals: readonly Rival[]) => void, wild = 0, food = 0, night = 0, weather = 0, characters: readonly (Character | null)[] = [], start: DuelStart = { huts: 4, kin: 16, wood: 5 }): DuelReport {
   const w = new World(seed);
   for (const v of villages) {
-    w.issue({ kind: 'setupVillage', village: v, huts: 4, kin: 16, wood: 5 });
+    w.issue({ kind: 'setupVillage', village: v, ...start });
     w.issue({ kind: 'spawnCaller', village: v });
   }
   // Step 80: wild men, step 145: food, only when asked for (0: none, as before). Step 157: night too.

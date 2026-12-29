@@ -321,7 +321,7 @@ export class GroveView {
   hover(g: Grove | null): HoverTarget | null {
     let on: Drawn | null = null;
     for (const d of this.drawn) {
-      const hl = d.g === g && d.group.visible;
+      const hl = d.g.id === g?.id && d.group.visible;
       if (hl) on = d;
       for (const o of d.group.children) o.userData.hl = hl ? 1 : 0;
     }

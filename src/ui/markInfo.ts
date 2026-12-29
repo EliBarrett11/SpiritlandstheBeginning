@@ -4,16 +4,20 @@
  * is damaged or burning (Elliott 2026-12-27). Reads the rules, changes nothing.
  */
 import type { World } from '../sim';
-import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
+import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, DESTROYED, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { BUILD, FOOD, HERD, WAR } from '../sim/economy';
-import { CARRY_FOOD, CARRY_WOOD, FED_HUNGRY, FED_WELL, type Grove, type Heap } from '../sim/food';
+import { CARRY_FOOD, CARRY_WOOD, FED_HUNGRY, FED_WELL, HERD_ID, type Grove, type Heap } from '../sim/food';
 import { Herds, type Herd } from '../sim/herds';
-import { MANA, Spells } from '../sim/spells';
-import { ALIVE, CALLER, DEAD, DROWNED, EVE_INSIDE, KIN, ORDER_CHOP, unitsFromCm, type Unit } from '../sim/units';
+import { HALL_RULES, isBlessed, type Hall } from '../sim/hall';
+import { HEAD_RULES, prayerNeed, prayerSeconds, type WatcherHead } from '../sim/heads';
+import { isGreat, MANA, Spells, SPELLS } from '../sim/spells';
+import { ALIVE, CALLER, DEAD, DO_PRAY, DROWNED, EVE_INSIDE, KIN, ORDER_ACT, ORDER_CHOP, unitsFromCm, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
-import { ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
+import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
 import { buildingInfo, unitInfo } from './inspect';
+import { spellGlyph } from './spellBar';
 import type { MarkAction, MarkSpec } from './marks';
+import { tradeText, type TradeWatch } from './tradeWatch';
 import { yardInfo } from './yardInfo';
 import { boarding } from '../input/vesselPick';
 import { BALLOON, VESSEL, VESSEL_NAMES, type Vessel } from '../sim/vessels';
@@ -58,7 +62,7 @@ function siteMark(w: World, b: Building): MarkSpec {
 function hutMark(w: World, b: Building): MarkSpec {
   const U = w.units, v = U.villageOfSite(b), cap = U.capOf(b), well = U.food.fed[v] === FED_WELL;
   const folk = U.list.filter((u) => u.homeId === b.id && u.type === KIN && u.state !== DEAD && u.state !== DROWNED).sort((x, y) => x.role - y.role || x.id - y.id);
-  const state = U.homeState(b, v), ate = U.homeFed(b, v), lit = U.homeLit(b, v), free = Math.max(0, cap - folk.length), raises = U.raises(b, v), grow = U.canGrow(b), staying = U.staying(b.id);
+  const state = U.homeState(b, v), ate = U.homeFed(b, v), lit = U.homeLit(b, v), fresh = U.homeFresh(b, v), free = Math.max(0, cap - folk.length), raises = U.raises(b, v), grow = U.canGrow(b), staying = U.staying(b.id);
   const secs = Math.max(0, Math.ceil((BUILD.birthFull - b.birthT) / Math.max(1, U.birthGain(b, v))));
   const care = grow ? Math.min(100, Math.floor(b.growT / BUILD.growTicks[b.size])) : 100;
   const work = workLine(w, b);
@@ -71,12 +75,12 @@ function hutMark(w: World, b: Building): MarkSpec {
     foot = work.text;
     tone = b.fire > 0 || work.short ? 'bad' : 'warn';
   } else if (!ate) {
-    foot = !lit ? 'It needs food and a spirit fire' : U.homeStoreNear(b, v) ? 'Its Storehouse has no food' : 'It needs a Storehouse with food';
+    foot = !lit ? 'It needs food and a spirit fire' : U.homeStoreNear(b, v) ? 'Its Storehouse has no food' : `It needs a Storehouse within ${BUILD.homeReachCm / 100} m`;
     tone = 'bad';
   } else if (!lit) {
-    foot = U.homeFire(b, v) ? 'Its fire is out until your Spiritcaller returns' : 'It needs a Campfire near it';
+    foot = U.homeFire(b, v) ? 'Its fire is out until your Spiritcaller returns' : `Children come at half speed: it needs a Campfire within ${BUILD.homeReachCm / 100} m`;
     tone = 'warn';
-  } else if (raises) foot = well ? 'Raising a child, faster for being well fed' : 'Raising a child';
+  } else if (raises) foot = fresh ? 'Raising a child, faster for its fresh food' : well ? 'Raising a child, faster for being well fed' : 'Raising a child';
   else if (free && U.population[v] >= U.popCap) foot = 'The tribe is as large as it can be';
   else if (free) {
     foot = 'A child needs two people living here';
@@ -84,7 +88,7 @@ function hutMark(w: World, b: Building): MarkSpec {
   } else if (care >= 100 && grow) {
     foot = 'Ready to grow: it waits for wood';
     tone = 'warn';
-  } else foot = grow ? 'Full and cared for: growing bigger' : 'Full, and as large as a home gets';
+  } else foot = grow ? fresh ? 'Full and cared for: growing faster on fresh food' : 'Full and cared for: growing bigger' : 'Full, and as large as a home gets';
   const actions: MarkAction[] = staying ? [{ id: 'out', label: 'All out', face: ICON_KIN, tip: guards ? 'Its guards and everyone you sent inside come out' : 'Everyone you sent inside comes out' }] : [];
   return {
     title: `${['Small', 'Medium', 'Large'][b.fromSize >= 0 ? b.fromSize : b.size]} home`,
@@ -97,11 +101,28 @@ function hutMark(w: World, b: Building): MarkSpec {
     needs: [
       { icon: ICON_FOOD, on: ate, l: ate ? 'Fed' : 'No food', tip: `Food comes from the nearest Storehouse within ${Math.round(BUILD.homeReachCm / 100)} m. Your first ${U.selfFed()} people feed themselves` },
       { icon: ICON_FIRE, on: lit, l: lit ? 'Lit' : 'Unlit', tip: `A Spirit Circle or Campfire within ${Math.round(BUILD.homeReachCm / 100)} m lights it, while your Spiritcaller lives` },
+      ...(fresh ? [{ icon: ICON_HERD, on: true, l: 'Fresh food', tip: `A grove or herd within ${Math.round(BUILD.homeReachCm / 100)} m: children come and the home grows ${BUILD.freshPct - 100}% faster` }] : []),
     ],
   };
 }
 
 /** Step 201: how many of a tribe's homes a building at a place would serve, or serves (Storehouse, Campfire, Spirit Circle). */
+/** Step 216 (Elliott): which of a tribe's homes have no spirit fire in reach, and which no Storehouse (once the tribe needs
+ *  food, or soon will). A fire that is only out, or a Storehouse only empty, is no lack: both stand there. */
+export function homesLacking(w: World, v: number): { fire: Building[]; store: Building[] } {
+  const U = w.units, homes = w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v);
+  const eats = U.food.on && U.food.eaters.includes(v) && U.population[v] >= U.selfFed() - FOOD.soonPeople;
+  return { fire: homes.filter((h) => !U.homeFire(h, v)), store: eats ? homes.filter((h) => !U.homeStoreNear(h, v)) : [] };
+}
+
+/** Step 216: what a home built at a place would lack: '' if nothing. */
+export function lackingAt(w: World, v: number, p: readonly number[]): string {
+  const U = w.units, r = unitsFromCm(BUILD.homeReachCm) ** 2;
+  const near = (t: (b: Building) => boolean): boolean => w.buildings.list.some((b) => t(b) && b.state !== DESTROYED && U.villageOfSite(b) === v && U.info(b).c.reduce((n, x, k) => n + (x - p[k]) ** 2, 0) <= r);
+  const fire = near((b) => b.type === CAMPFIRE || b.type === CIRCLE), store = !U.food.on || near((b) => b.type === STOREHOUSE);
+  return fire && store ? '' : `no ${[fire ? '' : 'spirit fire', store ? '' : 'Storehouse'].filter(Boolean).join(' or ')} within ${BUILD.homeReachCm / 100} m`;
+}
+
 export function homesInReach(w: World, v: number, p: readonly number[]): number {
   const U = w.units, r = unitsFromCm(BUILD.homeReachCm) ** 2;
   return w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v && U.info(h).c.reduce((n, x, k) => n + (x - p[k]) ** 2, 0) <= r).length;
@@ -137,19 +158,22 @@ function lodgeMark(w: World, b: Building): MarkSpec {
   };
 }
 
-function storeMark(w: World, b: Building): MarkSpec {
+function storeMark(w: World, b: Building, trade?: TradeWatch): MarkSpec {
   const U = w.units, v = U.villageOfSite(b), food = U.food.stored(b.id), wood = w.woods.pile.get(b.id) ?? 0, work = workLine(w, b);
-  const near = U.grovesNear(b), ids = new Set(near.map((g) => g.id));
+  const herds = U.herdsNear(b), near = [...U.grovesNear(b), ...herds], ids = new Set([...U.grovesNear(b).map((g) => g.id), ...herds.map((h) => HERD_ID + h.id)]);
   const hands = U.list.filter((u) => u.village === v && u.grove > 0 && ids.has(u.grove)).length;
   const r = U.food.routes.get(b.id), stores = U.stores[v] ?? [], to = r && stores.find((s) => s.id === r.to);
   let foot = work.text;
+  // Step 216: what goes out, or else what comes in.
+  const comes = [...U.food.routes.values()].find((q) => q.to === b.id && q.village === v), way = r ?? comes, t = way && trade?.trade(w, way);
+  if (!foot && way && t) foot = t.raided ? 'Its carriers are under attack' : `${r ? 'Sends' : 'Receives'} ${tradeText(way, t)}, by ${some(t.carriers, 'carrier')}`;
   if (!foot && r) foot = `${U.carriersOn(r)} ${r.auto ? 'Kin carry' : 'carry'} ${r.what === (CARRY_FOOD | CARRY_WOOD) ? 'food and wood' : r.what === CARRY_FOOD ? 'food' : 'wood'} to ${r.auto ? 'where it is needed' : 'another Storehouse'}`;
   if (!foot && U.food.on) {
     const eat = U.mouths(v), lasts = Math.trunc(U.foodLasts(v) / 600);
     if (U.food.fed[v] === FED_HUNGRY) foot = 'Your tribe is hungry: bring food here';
     else if (!food) foot = `No food here for the ${some(homesInReach(w, v, U.info(b).c), 'home')} in reach`;
     else if (eat) foot = `All your food feeds ${eat} people for ${lasts >= 1 ? some(lasts, 'minute') : 'less than a minute'}`;
-    else foot = near.length ? `${some(near.length, 'food source')} and ${some(homesInReach(w, v, U.info(b).c), 'home')} in reach` : 'No fruit in reach: Kin bring it from further off when told to';
+    else foot = near.length ? `${some(near.length, 'food source')} and ${some(homesInReach(w, v, U.info(b).c), 'home')} in reach` : 'No fruit or herd in reach: Kin bring it from further off when told to';
   }
   const route: MarkAction[] = r ? [
     { id: `route${CARRY_FOOD | CARRY_WOOD}`, label: 'Send both', face: ICON_GOODS, on: r.what === (CARRY_FOOD | CARRY_WOOD), off: !to?.food },
@@ -163,7 +187,7 @@ function storeMark(w: World, b: Building): MarkSpec {
     ring: { icon: ICON_FOOD, v: String(food), part: (food * 100) / FOOD.storeMax, tint: 'food' },
     right: { icon: ICON_WOOD, v: String(wood), l: 'wood' },
     sub: stores.length > 1 && !r ? 'Click it, then right-click another Storehouse to send goods there' : undefined,
-    foot, tone: work.text ? (work.short ? 'bad' : 'warn') : U.food.on && U.food.fed[v] === FED_HUNGRY ? 'bad' : undefined, actions: route,
+    foot, tone: work.text ? (work.short ? 'bad' : 'warn') : t?.raided ? 'bad' : U.food.on && U.food.fed[v] === FED_HUNGRY ? 'bad' : undefined, actions: route,
   };
 }
 
@@ -229,12 +253,12 @@ const PRAY_ACTIONS: MarkAction[] = [
 ];
 
 /** What floats over a building of the player's own. */
-export function buildingMark(w: World, b: Building, dye: string): MarkSpec {
+export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWatch): MarkSpec {
   const U = w.units;
   if (isKinMade(b) && U.siteOpen(b)) return siteMark(w, b);
   if (b.type === HUT && U.capOf(b)) return hutMark(w, b);
   if (isLodge(b.type)) return lodgeMark(w, b);
-  if (b.type === STOREHOUSE) return storeMark(w, b);
+  if (b.type === STOREHOUSE) return storeMark(w, b, trade);
   if (isYard(b.type)) return yardMark(w, b, dye);
   const work = workLine(w, b);
   const spec: MarkSpec = { title: BUILDING_TYPE_NAMES[b.type] ?? 'Building', foot: work.text, tone: work.text ? (work.short ? 'bad' : 'warn') : undefined };
@@ -264,6 +288,74 @@ export function buildingMark(w: World, b: Building, dye: string): MarkSpec {
   return spec;
 }
 
+// ---------------------------------------------------------------- step 217: the ancient sites
+/** Everyone of a tribe's who prays at a Watcher Head or the Hall (its actId), or is on the way there. */
+export const atSite = (w: World, v: number, actId: number): Unit[] => w.units.list.filter((u) => u.village === v && u.state === ALIVE && u.order === ORDER_ACT && u.act === DO_PRAY && u.actId === actId);
+
+/** From where someone can walk to a point (by grid point, 1: they can). Kept until the land moves. */
+const walks = new WeakMap<World, Map<number, { land: number; at: number; seen: Uint8Array }>>();
+export function walkTo(w: World, point: number): Uint8Array {
+  let m = walks.get(w);
+  if (!m) walks.set(w, (m = new Map()));
+  const had = m.get(point);
+  if (had && had.land === w.terrain.version && w.tick - had.at < 100) return had.seen;
+  const seen = w.units.paths.reachFrom(point);
+  m.set(point, { land: w.terrain.version, at: w.tick, seen });
+  return seen;
+}
+
+/** A Watcher Head: the spell it offers, how far the prayer is, who prays, and what comes next. */
+export function headMark(w: World, v: number, h: WatcherHead, seen: boolean): MarkSpec {
+  const title = 'Watcher Head', H = w.units.heads, R = HEAD_RULES;
+  if (!seen) return { title, foot: 'Out of sight now. Right-click it with anyone chosen to pray there' };
+  if (!H.awake(h)) {
+    const secs = Math.max(0, Math.ceil((h.sleepUntil - w.tick) / 10));
+    return { title, sub: 'Asleep', ring: { icon: ICON_TIME, v: clock(secs), part: 100 - (secs * 1000) / R.sleepTicks, tint: 'gold' }, foot: 'It wakes with three new spells' };
+  }
+  const spell = H.showing(h), S = SPELLS[spell], need = prayerNeed(spell), got = Math.min(need, h.progress[v] ?? 0);
+  const there = atSite(w, v, R.idBase + h.id), n = there.filter((u) => u.acting).length, coming = there.length - n;
+  const rival = h.praying.some((k, t) => t !== v && k > 0), part = Math.floor((got * 100) / need);
+  const gives = isGreat(spell) ? `a quarter of the mana for ${S.name}` : `one charge of ${S.name}`;
+  let foot = `Right-click it with anyone chosen: prayer gives ${gives}`, tone: MarkSpec['tone'];
+  if (rival) {
+    foot = n ? 'Another tribe prays here too: it fills for nobody' : 'Another tribe is praying here';
+    tone = 'bad';
+  } else if (n) foot = `Gives ${gives}${n < R.capKin ? '. More people, sooner' : ''}`;
+  else if (coming) foot = `${some(coming, 'person is', 'people are')} on the way`;
+  return {
+    title, sub: S.name,
+    left: { icon: ICON_PRAY, v: n > R.capKin ? String(n) : `${n} of ${R.capKin}`, l: n > R.capKin ? `praying, ${R.capKin} count` : coming && n ? `praying, ${coming} coming` : 'praying' },
+    ring: { icon: glyphIcon(spellGlyph(S.name)), v: `${part}%`, part, tint: rival && n ? 'bad' : 'spirit' },
+    right: { icon: ICON_TIME, v: rival && n ? 'waits' : clock(prayerSeconds(need, got, n || R.refKin)), l: n ? 'left' : `with ${R.refKin} people` },
+    pips: { icon: ICON_MANA, on: R.perWake - h.done, of: R.perWake, l: `${R.perWake - h.done === 1 ? 'spell' : 'spells'} left` },
+    foot, tone,
+    actions: [
+      { id: 'head1', label: 'Send one', face: '+', tip: 'The nearest idle Kin goes to pray here' },
+      { id: 'head5', label: 'Five more', face: ICON_PRAY, tip: 'The five nearest idle Kin go to pray here' },
+      ...(there.length ? [{ id: 'headback', label: 'All back', face: ICON_STOP, tip: 'Everyone you sent here stops praying' }] : []),
+    ],
+  };
+}
+
+/** The Hall of the First Ones: what its blessing gives, and how the prayer goes. */
+export function hallMark(w: World, v: number, H: Hall, seen: boolean): MarkSpec {
+  const R = HALL_RULES, title = 'Hall of the First Ones';
+  const left = { icon: ICON_KIN, v: `+${R.speedPct - 100}%`, l: 'speed' }, right = { icon: ICON_EYE, v: `+${R.rangePct - 100}%`, l: 'spell reach' };
+  if (H.used[v]) {
+    const on = isBlessed(H, v, H.blessed[v]) && w.units.byId(H.blessed[v])?.state === ALIVE;
+    return { title, left, right, ring: { icon: ICON_PRAY, v: on ? 'blessed' : 'given', part: on ? 100 : 0, tint: 'gold' }, foot: on ? 'Your Spiritcaller is blessed until they fall' : 'Your tribe was blessed here. It is given once a match' };
+  }
+  const got = H.prayer[v] ?? 0, there = atSite(w, v, R.actId).length > 0, secs = Math.ceil((R.prayTicks - got) / 10);
+  const rival = seen && H.prayer.some((p, t) => t !== v && p > 0);
+  return {
+    title, sub: 'Blesses one Spiritcaller of each tribe', left, right,
+    ring: { icon: ICON_PRAY, v: clock(secs), part: (got * 100) / R.prayTicks, tint: 'gold' },
+    foot: got ? 'Your Spiritcaller prays: leaving starts it over' : there ? 'Your Spiritcaller is on the way' : rival ? 'Another Spiritcaller is praying here' : `Right-click it with your Spiritcaller. The blessed also take ${100 - R.hurtPct}% less harm`,
+    tone: !got && rival ? 'bad' : undefined,
+    actions: there ? [] : [{ id: 'hall', label: 'Send your Spiritcaller', face: ICON_PRAY, tip: 'Your Spiritcaller goes to the altar to pray' }],
+  };
+}
+
 /** Another tribe's building that the player has found; the clicked one also says what it is for. */
 export function foreignMark(w: World, b: Building, seen: boolean, more = false): MarkSpec {
   const i = buildingInfo(w, b, seen);
@@ -279,11 +371,11 @@ export function personMark(u: Unit): MarkSpec {
 /** Whether a Storehouse of the tribe has a food source in reach (step 194: the one it starts with seldom has). */
 export const foodInReach = (w: World, v: number): boolean => (w.units.stores[v] ?? []).some((s) => {
   const b = s.food && w.units.building(s.id);
-  return !!b && w.units.grovesNear(b).length > 0;
+  return !!b && w.units.grovesNear(b).length + w.units.herdsNear(b).length > 0;
 });
 
 export function groveMark(w: World, v: number, name: string, g: Grove): MarkSpec {
-  const reach = (w.units.stores[v] ?? []).some((s) => s.food && w.units.building(s.id) && w.units.grovesNear(w.units.building(s.id)!).includes(g));
+  const reach = (w.units.stores[v] ?? []).some((s) => s.food && w.units.building(s.id) && w.units.grovesNear(w.units.building(s.id)!).some((o) => o.id === g.id));
   return {
     title: name, ring: { icon: ICON_FOOD, v: `${g.food}`, part: (g.food * 100) / Math.max(1, g.max), tint: 'food' },
     foot: g.bare ? 'Picked bare: it grows back slowly' : reach ? 'Idle Kin gather it for your Storehouse' : w.units.hasStorehouse(v) ? 'Right-click it with Kin, or build a Storehouse close by' : 'Build a Storehouse close by to gather it',

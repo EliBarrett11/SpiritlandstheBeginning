@@ -30,8 +30,8 @@ describe('War Fever\'s look', () => {
     expect(LANDS[SPELL_FEVER]).toBe('warroar');
     for (const n of ['warbeat', 'warroar', 'wardrum', 'warlast'] as const) expect(EFFECTS[n]).toBeDefined();
     const told: [string, number][] = [], none: unknown[] = [];
-    const u = { id: 1, type: 0, role: 1, state: 0, hitT: -1, hitKind: 0, hitBy: 0, converted: -1, veilT: 0, callT: 0, feverT: 0, castTick: -1, spell: -1, castAt: [0, 0, 0], p: [1000, 0, 0], acting: false, act: 0, work: 0, inside: false };
-    const units = { list: [u], byId: () => u, buildingHurt: new Map(), woods: { active: none }, balls: none, impacts: none, bolts: none, wardHits: none, swarms: none, winds: none, drakes: none,
+    const u = { id: 1, type: 0, role: 1, state: 0, hitT: -1, hitKind: 0, hitBy: 0, converted: -1, veilT: 0, callT: 0, feverT: 0, castTick: -1, spell: -1, castAt: [0, 0, 0], p: [1000, 0, 0], acting: false, act: 0, work: 0, inside: false, h: [1, 0, 0], fireB: 0, douse: 0, tree: -1, order: 0, actId: -1, swingKind: 0, log: 0, basket: 0, vessel: 0, shelter: false, craft: 0, craftT: 0, drill: 0 };
+    const units = { list: [u], struck: none, byId: () => u, buildingHurt: new Map(), storms: new Map(), wyrms: none, births: none, vessels: { list: none }, food: { herds: { list: none } }, woods: { active: none, state: none }, balls: none, impacts: none, bolts: none, wardHits: none, swarms: none, winds: none, drakes: none,
       spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none, morphs: none, orbs: none } };
     const world = { tick: 10, units, buildings: { list: none, byId: () => null } };
     const h = new Happenings(world as never, (what) => told.push([what, world.tick]), () => true, () => true);

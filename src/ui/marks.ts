@@ -274,7 +274,7 @@ export class WorldMarks {
 }
 
 /** What always floats: a Storehouse's food and wood; while a Storehouse is placed, the food in reach. */
-export interface StockSign { id: string; at: THREE.Vector3; food: number | null; wood: number | null; off: boolean; kind?: 'near' | 'far'; note?: string }
+export interface StockSign { id: string; at: THREE.Vector3; food: number | null; wood: number | null; off: boolean; kind?: 'near' | 'far' | 'need' | 'trade' | 'raid'; note?: string; icons?: readonly string[] }
 
 export class StockSigns {
   readonly el = document.createElement('div');
@@ -297,23 +297,24 @@ export class StockSigns {
         this.el.append(el);
         this.signs.set(s.id, (q = { el, last: '', shown: true }));
       }
-      const last = `${s.food}|${s.wood}|${s.off}|${s.kind}|${s.note}`;
+      const last = `${s.food}|${s.wood}|${s.off}|${s.kind}|${s.note}|${s.icons?.length}`;
       if (last !== q.last) {
         q.last = last;
         q.el.className = `stock num${s.off ? ' off' : ''}${s.kind ? ` food-sign ${s.kind}` : ''}`;
-        q.el.innerHTML = `${s.food === null ? '' : `<span class="s-food">${ic(ICON_FOOD, 28)}${s.food}</span>`}${s.wood === null ? '' : `<span class="s-wood">${ic(ICON_WOOD, 28)}${s.wood}</span>`}${s.note ? `<small>${s.note}</small>` : ''}`;
+        q.el.innerHTML = `${s.food === null ? '' : `<span class="s-food">${ic(ICON_FOOD, 28)}${s.food}</span>`}${s.wood === null ? '' : `<span class="s-wood">${ic(ICON_WOOD, 28)}${s.wood}</span>`}${s.icons?.map((i) => ic(i, 26)).join('') ?? ''}${s.note ? `<small>${s.note}</small>` : ''}`;
       }
       const d = camera.position.distanceTo(s.at);
       // (Nothing shows through the planet.)
       const facing = this.n.copy(s.at).normalize().dot(this.v.copy(camera.position).sub(s.at)) > 0;
       const p = this.v.copy(s.at).project(camera);
-      const on = facing && p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 && (!!s.kind || d < 300);
+      const on = facing && p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 && (s.kind === 'near' || s.kind === 'far' || d < 300);
       if (on !== q.shown) {
         q.shown = on;
         q.el.style.display = on ? '' : 'none';
       }
       if (!on) continue;
-      const k = z * Math.max(s.kind ? 0.95 : 0.55, Math.min(1, 55 / d + 0.25)) * (s.kind === 'near' ? 1.5 : s.kind ? 1.2 : 1);
+      const food = s.kind === 'near' || s.kind === 'far';
+      const k = z * Math.max(food || s.kind === 'need' || s.kind === 'raid' ? 0.95 : 0.55, Math.min(1, 55 / d + 0.25)) * (s.kind === 'near' ? 1.5 : food || s.kind === 'need' || s.kind === 'raid' ? 1.2 : s.kind ? 0.9 : 1);
       q.el.style.transform = `translate(${(((p.x + 1) / 2) * W).toFixed(1)}px, ${(((1 - p.y) / 2) * H).toFixed(1)}px) translate(-50%, -100%) scale(${k.toFixed(3)})`;
     }
     for (const id of left) {

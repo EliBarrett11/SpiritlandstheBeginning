@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
+import { spellSight } from './spellSight';
 import { uniform, uniformArray } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -36,7 +37,8 @@ const uGrass: N = uniform(0), uBend: N = uniform(0);
 export const BLIGHTS = 4;
 export interface Blight { at: THREE.Vector3; out: number; there: number }
 const W = zeros(), uW: N = uniformArray(W, 'vec4'), WS = zeros(), uWS: N = uniformArray(WS, 'vec4'), uDry: N = uniform(0);
-export function setBlights(list: readonly Blight[]): void {
+export function setBlights(all: readonly Blight[]): void {
+  const list = all.filter((b) => spellSight.sees(b.at));
   uDry.value = list.length ? 1 : 0;
   for (let i = 0; i < BLIGHTS; i++) { const b = list[i]; if (b) { W[i].set(b.at.x, b.at.y, b.at.z, b.out); WS[i].x = b.there; } else { W[i].set(0, 0, 0, 0); WS[i].x = 0; } }
 }
@@ -58,7 +60,8 @@ const WIDE = 1.5, THIN = 0.8;
 
 const v = new THREE.Vector3();
 /** Hands over this frame's blasts (the newest BLASTS of them). */
-export function setBlasts(list: readonly Blast[], camera: THREE.PerspectiveCamera | THREE.Camera): void {
+export function setBlasts(all: readonly Blast[], camera: THREE.PerspectiveCamera | THREE.Camera): void {
+  const list = all.filter((b) => spellSight.sees(b.at));
   const from = Math.max(0, list.length - BLASTS);
   let grass = 0, bend = 0;
   for (let i = 0; i < BLASTS; i++) {

@@ -132,7 +132,7 @@ try {
 
   // ---- The interface: the build bar with the lodges, a lodge site selected (its panel) ----
   if (want('ui')) {
-    const { page, errors } = await openGame(browser, 'start=match&perf=0&edge=0');
+    const { page, errors } = await openGame(browser, 'start=match&village=small&perf=0&edge=0');
     await settle(page, 1000);
     await page.evaluate(() => window.__game.village.placeLodges(false));
     await sleep(9000);
@@ -171,7 +171,7 @@ try {
     });
     const { BASE_URL } = await import('./launch.mjs');
     // The match start (village 0: 3 Huts, 12 Kin) with 6 more Huts and 30 more Kin, so the village looks lived in.
-    await page.goto(`${BASE_URL}?start=match&perf=0&edge=0`);
+    await page.goto(`${BASE_URL}?start=match&village=small&perf=0&edge=0`);
     await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 400000 });
     await page.evaluate(() => {
       const g = window.__game;

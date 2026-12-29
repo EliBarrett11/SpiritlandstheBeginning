@@ -13,7 +13,6 @@ import { applyLayers, applyLook, blendPose, halfToFloat, skeleton, type KinAnim,
 import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_ATTACK, type Unit } from '../sim/units';
-import { HALL_RULES } from '../sim/hall';
 import { SPHERE_UNITS } from '../sim/cube';
 import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_DRAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 import { WAR_BEATS } from './warRun';
@@ -776,6 +775,15 @@ export class CallerView implements Fighters {
     const pose = c.ust === DEAD || c.ust === DROWNED || c.ust === FLYING ? 'gone' : c.fall && c.fall.riseT > 0.2 ? 'rising' : c.fall || c.ust !== ALIVE ? 'lying' : 'up';
     return { id, dir: c.dir, feet: c.feet, head: c.head, blow: c.fight.last ?? '', pose, tall: true };
   }
+  /** Step 225: the Shamans the player sees on their feet, for those who worship them (kin.ts). */
+  leaders(units: readonly Unit[]): { tribe: number; feet: THREE.Vector3; still: boolean }[] {
+    const out: { tribe: number; feet: THREE.Vector3; still: boolean }[] = [];
+    for (const u of units) {
+      const c = this.callers.get(u.id);
+      if (c && u.state === ALIVE && !c.fall && !u.vessel && !u.inside && !this.hidden.has(u.id)) out.push({ tribe: u.tribe, feet: c.feet, still: !u.walking && c.speed < 0.5 });
+    }
+    return out;
+  }
   boneOf(id: number, bone: string, out: THREE.Vector3): boolean {
     const c = this.callers.get(id), a = this.people?.a;
     if (!c || !a) return false;
@@ -884,8 +892,8 @@ export class CallerView implements Fighters {
       }
       c.stateT = Math.max(0, u.stateT - alpha);
       c.wading = u.wading && u.state === ALIVE;
-      // Step 64: kneeling in prayer at the Hall of the First Ones.
-      const hallPraying = u.state === ALIVE && u.order === ORDER_ACT && u.act === DO_PRAY && u.acting && u.actId === HALL_RULES.actId;
+      // Step 64: kneeling in prayer at the Hall of the First Ones (step 217: or at a Watcher Head).
+      const hallPraying = u.state === ALIVE && u.order === ORDER_ACT && u.act === DO_PRAY && u.acting;
       if (hallPraying && c.act?.name !== 'prayer' && this.clip.prayer) this.play(u.id, 'prayer');
       else if (!hallPraying && c.act?.name === 'prayer') { this.crossFrom(c); c.act = null; }
       c.seen = this.frameNo;

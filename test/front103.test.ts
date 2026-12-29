@@ -43,8 +43,8 @@ describe('step 103: the title before the game', () => {
     expect(plain).toMatchObject({ seed: 1, level: 1, rival: -1, tribe: 0, ais: 1, pop: 150, wild: 2, weather: 1, fog: true, start: 0, speed: 1 });
     const all: MatchSetup[] = [
       { ...plain, rival: 2 },
-      { ...plain, seed: 77, level: 0, tribe: 3, rival: 0, pop: 50, wild: 0, weather: 0, fog: false, start: 1, speed: 4, planet: PLANET_PRESETS[PLANET_PRESETS.length - 1].settings },
-      { ...plain, level: 2, tribe: 1, ais: 3, rival: -1 },
+      { ...plain, seed: 77, level: 0, tribe: 3, rival: 0, pop: 50, wild: 0, weather: 0, fog: false, start: 2, speed: 4, planet: PLANET_PRESETS[PLANET_PRESETS.length - 1].settings },
+      { ...plain, level: 2, tribe: 1, ais: 3, rival: -1, start: 1 },
     ];
     for (const c of all) {
       const url = new URL(setupUrl(base, c, true));
@@ -77,9 +77,10 @@ describe('step 103: the title before the game', () => {
     const r = onDisc(f, [0, 1, 1]);
     expect(r.x).toBeCloseTo(0);
     expect(r.y).toBeCloseTo(0.25);
-    const px = previewPixels(f, (x) => (x > 0 ? 10 : -10));
+    const px = previewPixels(f, (x) => (x > 0 ? 10 : -10), () => 0);
     const at = (x: number, y: number): number[] => [...px.slice((y * PREVIEW_RES + x) * 4, (y * PREVIEW_RES + x) * 4 + 4)];
     expect(at(0, 0)[3]).toBe(0); // outside the disc
-    expect(at(50, 75)).not.toEqual(at(100, 75)); // land on one side, sea on the other
+    const mid = PREVIEW_RES / 2;
+    expect(at(mid - 60, mid)).not.toEqual(at(mid + 60, mid)); // land on one side, sea on the other
   });
 });

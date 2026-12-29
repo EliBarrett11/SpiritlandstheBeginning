@@ -6,7 +6,7 @@
 import { NORMAL, nearestSide, Rival } from '../ai/rival';
 import { characterOf } from '../ai/nature';
 import type { Command, World } from '../sim/world';
-import { START_SIZES, type MatchSetup } from '../ui/matchSetup';
+import { startOf, type MatchSetup } from '../ui/matchSetup';
 import type { Lockstep, LockstepGame } from './lockstep';
 import { allowed, isOrder } from './orders';
 import { plainIntegerJson, type Order, type StartInfo, type TurnEntry } from './protocol';
@@ -27,8 +27,8 @@ export class OnlineGame implements LockstepGame {
   constructor(readonly world: World, readonly net: Lockstep, private readonly setup: MatchSetup) {
     if (world.tick !== 0) throw new Error('an online match starts on a new world');
     world.dropCommands(); // (nothing the page did before counts)
-    const sides = sidesOf(net.start), size = START_SIZES[setup.start];
-    for (const v of sides) world.issue({ kind: 'setupVillage', village: v, huts: size.huts, kin: size.kin, wood: size.wood });
+    const sides = sidesOf(net.start);
+    for (const v of sides) world.issue(startOf(v, setup.start));
     // (Step 193: nobody lives in the villages no one plays.)
     for (const v of sides) world.issue({ kind: 'spawnCaller', village: v });
     for (const v of sides) {

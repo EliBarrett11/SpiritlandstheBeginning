@@ -11,7 +11,7 @@ import { sound, soundRows } from './sound';
 import { lastingRejoin } from '../net/session';
 import { openControls } from './controlsPage';
 import { LobbyScreen, onlineMatchUrl } from './lobby';
-import { readSetup, setupUrl } from './matchSetup';
+import { openingSetup, rememberSetup, setupUrl } from './matchSetup';
 import { resumeUrl, savedInfo } from './saveSlot';
 import { backgroundOk } from '../render/preload';
 import { startShapes } from '../render/shapesAhead';
@@ -76,8 +76,8 @@ export function runFront(): Promise<void> {
       root.remove();
       begun();
     };
-    const setup = new SetupScreen(readSetup(new URLSearchParams(location.search)), {
-      begin: (c) => go(setupUrl(location.href, c, true)),
+    const setup = new SetupScreen(openingSetup(location.search), {
+      begin: (c) => { rememberSetup(c); go(setupUrl(location.href, c, true)); },
       back: () => show('title'),
     });
     root.append(setup.el);
@@ -127,7 +127,10 @@ export function runFront(): Promise<void> {
     if (left) buttons.prepend(button('Return to your online match', '', () => { show('online'); lobby.open({ back: left.code }); }));
     buttons.append(button('Controls', '', openControls));
     const keys = (e: KeyboardEvent): void => {
-      if (e.code === 'Escape' && at === 'onlineSetup') { closeSetup(); show('online'); }
+      // (Step 221: on the setup's further pages Escape and Enter go back to its first page.)
+      const page = at === 'setup' ? setup : at === 'onlineSetup' ? onlineSetup : null;
+      if ((e.code === 'Escape' || (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement))) && page?.home()) e.preventDefault();
+      else if (e.code === 'Escape' && at === 'onlineSetup') { closeSetup(); show('online'); }
       else if (e.code === 'Escape' && at !== 'title' && !(at === 'online' && lobby.inLobby)) show('title');
       // (On a focused button Enter presses that button, as everywhere.)
       else if (e.code === 'Enter' && at === 'setup' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); void setup.begin(); }

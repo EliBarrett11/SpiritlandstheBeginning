@@ -6,6 +6,7 @@
  */
 import { AT_ONCE, EFFECT_NAMES, type EffectName, EFFECTS, type Heard } from './effects';
 import { saveSettings, settings } from './settings';
+import { ANSWER_GAIN, TRIBE_PITCH, UNDER_WORD, VOICE_FILES, type Word, WORD_GAIN, WORD_TAKES } from './voices';
 import { BED_GAIN, BEDS, type Bed, beds, CALL_KINDS, CALLS, type Call, calls, MUSIC_GAIN, type Near, passage, type Place, sliderGain, TITLE } from './soundscape';
 
 /** One run of a bed fades into the next over this long, s. */
@@ -13,6 +14,7 @@ const SEAM_S = 4;
 /** How soon the world follows the camera (s), and how far ahead the sounds are set (s). */
 const FOLLOW_S = 1.2, AHEAD_S = 1.5;
 
+interface Line { out: GainNode; src: AudioBufferSourceNode }
 interface BedVoice { out: GainNode; side: StereoPannerNode; level: number; next: [number, number]; playing: Set<AudioBufferSourceNode>; quietSince: number }
 
 class Sound {
@@ -20,6 +22,10 @@ class Sound {
   private world!: GainNode;
   private music!: GainNode;
   private doings!: GainNode;
+  /** Step 214: the voices, and what is being said now: one answer and one of her words at most. */
+  private speech!: GainNode;
+  private readonly saying: { answer: Line | null; word: Line | null } = { answer: null, word: null };
+  private lastTake = 0;
   /** Step 198: the effects sounding now, when each last began and which of its files that was; files still to fetch ahead. */
   private readonly going = new Map<EffectName, number>();
   private together = 0;
@@ -60,7 +66,14 @@ class Sound {
   }
 
   /** Step 198: a match begins: its effects are fetched ahead, a few at a time, so the first blow is heard. */
-  ready(): void { this.ahead = EFFECT_NAMES.flatMap((k) => Array.from({ length: EFFECTS[k].files }, (_, i) => `${k}${i + 1}`)); }
+  ready(): void {
+    // (Step 213: what the player's own hand does first: it is wanted at once.)
+    const hand: EffectName[] = ['pick', 'go', 'fight', 'work', 'place'];
+    // (Step 214: then the voices of a match's first people, and the rest of the voices last.)
+    const first = VOICE_FILES.filter((f) => /^(kin|shaman)/.test(f)), voice = (f: string): string => `voice/${f}`;
+    const files = (names: readonly EffectName[]): string[] => names.flatMap((k) => Array.from({ length: EFFECTS[k].files }, (_, i) => `${k}${i + 1}`));
+    this.ahead = [...files(hand), ...first.map(voice), ...files(EFFECT_NAMES.filter((k) => !hand.includes(k))), ...VOICE_FILES.filter((f) => !first.includes(f)).map(voice)];
+  }
 
   /** Step 198: something was done or happened. Too many at once, or one too soon after the last, are left out. */
   effect(name: EffectName, heard: Heard = { gain: EFFECTS[name].gain, pan: 0 }): boolean {
@@ -82,6 +95,38 @@ class Sound {
     return true;
   }
 
+  /** Step 214: one of your people answers (a line of voices.ts). A new answer ends the one before it. */
+  answer(line: string): boolean {
+    const word = this.saying.word;
+    return this.say('answer', `voice/${line}`, { gain: ANSWER_GAIN * (word ? UNDER_WORD : 1), pan: 0 }, 1);
+  }
+
+  /**
+   * Step 214: a Spiritcaller calls a spell's word, heard from where she stands. Your own is heard over a rival's; a
+   * rival's waits for nobody (left out while another word sounds). False: the word is not here (yet).
+   */
+  word(what: Word, heard: Heard, tribe: number, own: boolean): boolean {
+    if (this.saying.word && !own) return true;
+    this.lastTake = (this.lastTake + 1) % WORD_TAKES;
+    return this.say('word', `voice/word-${what}${this.lastTake + 1}`, { gain: heard.gain * WORD_GAIN, pan: heard.pan }, TRIBE_PITCH[tribe % 4]);
+  }
+
+  private say(as: 'answer' | 'word', file: string, heard: Heard, rate: number): boolean {
+    if (!this.on || settings.voiceLevel <= 0) return false;
+    const c = this.ctx!, now = c.currentTime, b = this.get(file);
+    if (!b) return false;
+    if (heard.gain < 0.008) return true;
+    const was = this.saying[as];
+    if (was) { was.out.gain.setTargetAtTime(0, now, 0.03); was.src.stop(now + 0.15); }
+    const out = c.createGain();
+    out.connect(this.speech);
+    const line: Line = { out, src: this.play(b, out, now, heard.gain, heard.pan, rate) };
+    this.saying[as] = line;
+    line.src.addEventListener('ended', () => { out.disconnect(); if (this.saying[as] === line) this.saying[as] = null; });
+    this.note(file);
+    return true;
+  }
+
   /** What is where the camera looks; a few times a second is enough. */
   set(p: Place): void { this.place = p; }
 
@@ -96,6 +141,7 @@ class Sound {
     if (!this.ctx) return;
     this.world.gain.setTargetAtTime(settings.sound ? sliderGain(settings.worldLevel) : 0, this.ctx.currentTime, 0.05);
     this.doings.gain.setTargetAtTime(settings.sound ? sliderGain(settings.effectLevel) : 0, this.ctx.currentTime, 0.05);
+    this.speech.gain.setTargetAtTime(settings.sound ? sliderGain(settings.voiceLevel) : 0, this.ctx.currentTime, 0.05);
     this.music.gain.setTargetAtTime(settings.sound ? sliderGain(settings.musicLevel) * MUSIC_GAIN : 0, this.ctx.currentTime, 0.05);
   }
 
@@ -135,6 +181,9 @@ class Sound {
       this.doings = c.createGain();
       this.doings.gain.value = sliderGain(settings.effectLevel);
       this.doings.connect(guard);
+      this.speech = c.createGain();
+      this.speech.gain.value = sliderGain(settings.voiceLevel);
+      this.speech.connect(guard);
       this.world.gain.value = sliderGain(settings.worldLevel);
       this.music.gain.value = sliderGain(settings.musicLevel) * MUSIC_GAIN;
       this.world.connect(guard);
@@ -184,7 +233,7 @@ class Sound {
     if (!c || c.state !== 'running') return;
     const now = c.currentTime, dt = Math.min(1, now - this.last);
     this.last = now;
-    if (settings.effectLevel > 0) for (const f of this.ahead.splice(0, 4)) this.get(f);
+    if (settings.effectLevel > 0 || settings.voiceLevel > 0) for (const f of this.ahead.splice(0, 4)) this.get(f);
     if (settings.worldLevel > 0) { this.stepBeds(now); this.stepCalls(now, dt); }
     this.stepMusic(now);
   }
@@ -306,7 +355,7 @@ export function soundRows(parent: HTMLElement): void {
   const tick = on.querySelector('input')!;
   tick.checked = settings.sound;
   const slides: HTMLInputElement[] = [];
-  const slider = (key: 'effectLevel' | 'worldLevel' | 'musicLevel', name: string, says: string): HTMLLabelElement => {
+  const slider = (key: 'effectLevel' | 'voiceLevel' | 'worldLevel' | 'musicLevel', name: string, says: string): HTMLLabelElement => {
     const l = document.createElement('label');
     l.className = 'set-row set-slide';
     l.innerHTML = `<span>${name}: <b></b><small>${says}</small><input type="range" min="0" max="100" step="5" data-sound="${key}" style="width: 100%"></span>`;
@@ -321,6 +370,7 @@ export function soundRows(parent: HTMLElement): void {
     return l;
   };
   const doings = slider('effectLevel', 'Actions and events', 'Work, fights, spells, news and buttons.');
+  const voices = slider('voiceLevel', 'Voices', 'The Spiritcaller\'s spell words, and your people answering you.');
   const world = slider('worldLevel', 'The world', 'Wind, water, animals, rain and fire, by where you look.');
   const music = slider('musicLevel', 'Music', 'Thumb piano, hand drums, voices and flute.');
   tick.addEventListener('change', () => {
@@ -329,5 +379,5 @@ export function soundRows(parent: HTMLElement): void {
     sound.apply();
     for (const i of slides) i.disabled = !tick.checked;
   });
-  parent.append(on, doings, world, music);
+  parent.append(on, doings, voices, world, music);
 }
