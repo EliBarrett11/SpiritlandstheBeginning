@@ -7,7 +7,7 @@ import type { World } from '../sim';
 import { DESTROYED, PROGRESS_FULL, type Building } from '../sim/buildings';
 import { pointIndex } from '../sim/cube';
 import { ECONOMY } from '../sim/economy';
-import { LAND, SPELL_BIND, SPELL_BRIDGE, SPELL_CALL, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_STEP, SPELL_SUN, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELLS } from '../sim/spells';
+import { LAND, SPELL_BIND, SPELL_BRIDGE, SPELL_CALL, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_STEP, SPELL_SUN, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_SWARM, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELLS } from '../sim/spells';
 import { ALIVE, CALLER, DEAD, DO_BUILD, DO_CHOP, DO_HUNT, DO_LEVEL, DOWN, DROWNED, FLYING, ROLE_SHADE, ROLE_SHIELD, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
 import type { EffectName } from '../ui/effects';
@@ -91,7 +91,7 @@ export class Happenings {
       // (The great spells are everyone's: the whole world hears them.)
       if (what) tell(what, p.at, what === 'great' || this.seesAt(p.at));
     }
-    if (u.castTick >= 0) { tell(u.spell === SPELL_VEIL ? 'whisper' : 'call', u.p, this.seesUnit(u)); p.at = [...u.castAt]; p.spell = u.spell; }
+    if (u.castTick >= 0) { tell(u.spell === SPELL_VEIL ? 'whisper' : u.spell === SPELL_SWARM ? 'stir' : 'call', u.p, this.seesUnit(u)); p.at = [...u.castAt]; p.spell = u.spell; }
     p.cast = u.castTick;
   }
 
@@ -158,6 +158,8 @@ export class Happenings {
     for (const o of S.orbs) once('wings', o.id, o.t0, o.from);
     for (const u of U.list) if (u.callT) once('join', `${u.callV}.${u.callT}`, u.callT - 1, u.p);
     for (const b of U.bolts) { once('bolt', b.id, b.t0, b.from); once('blast', `b${b.id}`, b.arrive - 1, b.to); }
+    // Stinging Swarm: the giant hornet comes down (its blow is in the sound), then the swarm hunts.
+    for (const s of U.swarms) once('sting', s.id, s.t0, s.at);
     for (const s of U.swarms) goesOn('swarm', s.id, s.t0, s.until, s.at);
     for (const s of U.winds) goesOn('twister', s.id, s.t0, s.until, s.p);
     for (const d of U.drakes) goesOn('roar', d.id, 0, T + 100, d.p);

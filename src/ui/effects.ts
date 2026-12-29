@@ -30,7 +30,7 @@ export const EFFECTS = {
   raised: e(1, -3, 130, 0.5, 2), collapse: e(2, 1, 170, 0.3, 3), alight: e(1, -4, 110, 0.6, 2),
   // Spells: her call, and what comes of it.
   call: e(2, -4, 140, 0.3, 2), earth: e(2, 2, 260, 0.6, 3), settle: e(2, 2, 200, 0.4, 2), grind: e(2, 2, 240, 0.6, 2), slam: e(2, 4, 260, 0.3, 2), wings: e(2, -3, 140, 0.3, 2), choir: e(2, 1, 200, 0.5, 2), join: e(2, 0, 170, 0.4, 2), whisper: e(2, 0, 150, 0.5, 2), hush: e(2, -1, 160, 0.5, 2), growl: e(2, 0, 140, 0.25, 3), water: e(2, 0, 200, 0.6, 2), twister: e(2, 0, 220, 0.5, 2), embers: e(1, 0, 200, 0.5, 2),
-  swarm: e(1, -3, 90, 0.5, 2), bolt: e(2, -1, 170, 0.2, 3), spear: e(2, 3, 260, 0.2, 2), star: e(1, 1, 260, 0.5, 1), bless: e(2, -4, 140, 0.3, 2),
+  swarm: e(2, -3, 110, 0.5, 2), stir: e(2, -1, 150, 0.4, 2), sting: e(2, 2, 220, 0.4, 2), bolt: e(2, -1, 170, 0.2, 3), spear: e(2, 3, 260, 0.2, 2), star: e(1, 1, 260, 0.5, 1), bless: e(2, -4, 140, 0.3, 2),
   curse: e(2, -2, 150, 0.3, 2), leap: e(1, -3, 140, 0.3, 2), roar: e(2, 0, 220, 1, 2), great: e(1, 2, 0, 4, 1), swayed: e(1, -9, 80, 0.4, 2),
   // The player's own hand, and news.
   click: e(2, -16, 0, 0.04, 2), pick: e(2, -9, 0, 0.08, 1), order: e(2, -7, 0, 0.1, 1), place: e(1, -5, 0, 0.1, 1),

@@ -32,7 +32,7 @@ import { shape } from './wildlife';
 import { T_FULL } from '../sim/wood';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
-import { SwarmFx, type SwarmCloud, type SwarmKnot, type SwarmStream } from './swarmFx';
+import { SwarmFx, type SwarmCast, type SwarmChased, type SwarmCloud } from './swarmFx';
 import { QuakeFx, type QuakeBuilding, type QuakeCast, type QuakeNow } from './quakeFx';
 import { HUT, DESTROYED } from '../sim/buildings';
 import { WardFx, type WardCast, type WardHit, type WardNow, type WardRing } from './wardFx';
@@ -90,9 +90,6 @@ const LEAF1 = new THREE.Color(0.25, 0.34, 0.1);
 /** Step 14e: mud bubbling on the Sinking Mire. */
 const MUD0 = new THREE.Color(0.06, 0.055, 0.035);
 const MUD1 = new THREE.Color(0.13, 0.12, 0.08);
-/** Stinging Swarm (step 61): the knot gathers round her bead from SWARM_STIR s into the cast; the ribbon leaves it at
- *  SWARM_THROW (her thrust) and reaches the target as the rules' cloud lands (castTicks). */
-const SWARM_STIR = 0.25;
 /** Mist Veil (step 159): the mist leaves her hand this many seconds into the cast (caller.ts VEIL_CUE). */
 const VEIL_SEND = 1.0;
 /** Trance Song (step 162): the song leaves her hand this many seconds into the cast (as the hand passes her lips). */
@@ -103,7 +100,6 @@ const DRAKE_SEND = 1.9;
 const WAR_CRY = 1.02;
 /** Shadow Host (step 165): she starts to raise them this many seconds into the cast (caller.ts HOST_CUE). */
 const HOST_RAISE = 1.9;
-const SWARM_THROW = 1.05;
 
 export interface SpellViewDeps {
   world: World;
@@ -630,17 +626,14 @@ export class SpellView {
     for (const id of this.calling.keys()) if (!U.byId(id)) this.calling.delete(id);
     this.call.update(dt * this.fxRate, this.d.camera, cCasts, orbs, called, fireSrc);
     this.bolts.others = this.call.blasts;
-    // Stinging Swarm (step 61): the knot round her bead as she whirls, the ribbon to the target from her thrust, the
-    // swarm while the rules have it, and a knot round each head it panicked (near it).
+    // Stinging Swarm: her cast from its first moment, the swarm while the rules have it, everyone it panicked (near it).
     {
       const ct = SPELLS[SPELL_SWARM].castTicks;
-      const sKnots: SwarmKnot[] = [], sStreams: SwarmStream[] = [];
+      const sChased: SwarmChased[] = [], sCasts: SwarmCast[] = [];
       for (const u of U.list) {
         if (u.order !== ORDER_CAST || u.spell !== SPELL_SWARM || u.castTick < 0) continue;
         const s = (tick + alpha - u.castTick) / 10;
-        const bead = this.d.callers.crystalOf(u.id);
-        if (bead && s >= SWARM_STIR && s < SWARM_THROW + 0.15) sKnots.push({ at: bead.clone(), k: Math.min(1, (s - SWARM_STIR) / 0.4) * (s < SWARM_THROW ? 1 : 1 - (s - SWARM_THROW) / 0.15) });
-        if (s >= SWARM_THROW) sStreams.push({ key: u.id * 100000 + u.castTick, from: bead, to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, (s - SWARM_THROW) / Math.max(0.1, ct / 10 - SWARM_THROW)) });
+        sCasts.push({ key: u.id * 100000 + u.castTick, t: s, lands: ct / 10, bead: this.d.callers.crystalOf(u.id), feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()) });
       }
       const sClouds: SwarmCloud[] = U.swarms.map((sw) => ({ id: sw.id, at: this.dirAt(sw.at, new THREE.Vector3()), r: sw.rCm / 100, t: (tick + alpha - sw.t0) / 10, left: (sw.until - tick - alpha) / 10 }));
       if (U.swarms.length) {
@@ -650,10 +643,11 @@ export class SpellView {
           if (u.fearT <= tick || u.state !== ALIVE || u.inside || !U.swarms.some((sw) => near(u.p, sw.at))) continue;
           const head = this.dirAt(u.p, new THREE.Vector3());
           head.addScaledVector(head.clone().normalize(), 1.55);
-          sKnots.push({ at: head, k: Math.min(1, (u.fearT - tick) / 20) });
+          sChased.push({ id: u.id, at: head, k: Math.min(1, (u.fearT - tick) / 20) });
         }
       }
-      this.swarm.update(dt * this.fxRate, this.d.camera, sClouds, sKnots, sStreams);
+      this.swarm.update(dt * this.fxRate, this.d.camera, sClouds, sChased, sCasts, fireSrc);
+      if (this.swarm.blasts.length) this.bolts.others = [...this.swarm.blasts, ...this.call.blasts];
     }
     // Mist Veil (step 159): the gathering and the tongue of mist, the bank where it lands, everyone under it.
     {

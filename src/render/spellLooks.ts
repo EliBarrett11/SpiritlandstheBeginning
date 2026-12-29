@@ -521,31 +521,39 @@ export const SPELL_DRAFTS: Record<number, LookValues> = {};
  *  (drawn by src/render/swarmFx.ts). */
 export const SWARM_LOOK: LookValues = {
   // Colours.
-  bugColour: '#0b0a07', // an insect's body
-  glintColour: '#6e6a58', // the flicker of its wings in the light
-  hazeColour: '#16140d', // the faint murk in the cloud
-  hazeColour1: '#2c281b',
+  amberColour: '#c06a08', // a hornet's bright bands
+  darkColour: '#17100a', // its dark ones, chest and legs
+  faceColour: '#a8641c',
+  eyeColour: '#2a0d08',
+  wingColour: '#8d7a58',
+  glowColour: '#ff8408', // the light in their stings, their flash, the comb
+  honeyColour: '#8a4306', // the light standing in the cells
+  dustColour: '#a08a68',
   beadColour: '#c9a640', // her bead while she stirs them up: dull amber
-  // The insects.
-  bugSize: 0.035, // m (never under about a pixel and a half far off)
-  pixelSize: 0.0022, // m per metre of distance, the smallest an insect is drawn
-  // The cloud.
-  cloudBugs: 1600, // insects in a cloud
-  height: 2.4, // m, how high they fly (most low, round heads and shoulders)
-  swirl: 1.1, // rad/s, how fast they wheel round its middle (inner ones faster)
-  dart: 0.45, // m, how far each darts about
-  breathe: 0.18, // the cloud swells and shrinks by this share
-  burst: 0.7, // s, from the ribbon's landing to the full cloud
-  haze: 14, // murky puffs a second
+  // The hornets.
+  hornets: 4200, // in one swarm, from the comb to the end
+  size: 0.17, // m
+  least: 0.0036, // m per metre of distance, the smallest one is drawn
+  closeM: 75, // m, nearer than this they are drawn in full
+  dart: 0.22, // m, how far each darts about
+  sting: 1.5, // the light in their stings
+  flash: 0.42, // the gold flash as a stream turns
+  day: 0.6, // all of their own light by day
+  night: 0.5, // and by night
+  // The river.
+  streamArc: 3.2, // m, how high it rises on the way
+  writhe: 1.5, // m, how far it folds from side to side
+  // The swarm.
   follow: 8, // how quickly the drawn swarm catches up with the rules' one (per second)
-  // The knot round her bead as she whirls, and round each head it panics.
-  knotBugs: 48,
-  knotRadius: 0.45, // m
-  // The ribbon from her bead to the target.
-  streamBugs: 700,
-  streamArc: 2.2, // m, how high it rises on the way
-  streamWidth: 0.7, // m, how wide it gets as it nears the target
-  writhe: 0.55, // m, its snake-like weave
+  shade: 0.42, // its shadow
+  nightGround: 0.1, // the light of its embers on the ground
+  lamp: 1.6, // and on everything near
+  shiver: 1.7, // waves of its wind through the grass, per second
+  shiverPush: 0.35, // how far they bend it
+  comb: 0.72, // the comb's light
+  // Those it chases.
+  knotHornets: 26,
+  spark: 2.4, // a sting's spark
 };
 
 /** Mist Veil (step 159): src/render/veilFx.ts (the gathering, the tongue of mist, the bank, each one's shroud), the cast

@@ -626,15 +626,27 @@ def embers(r):
     return x * np.minimum(1, t / 0.8) * np.minimum(1, (d - t) / 1.0)
 
 
-def swarm(r):
-    d = 5.4
+def buzzing(r, d, n, pitch, spread=0.2, lo=140, hi=3600):
+    """n hornets' wings, each its own wandering beat round `pitch` (Hz, at every sample), coming and going."""
     t = secs(d)
     x = np.zeros(len(t))
-    for _ in range(14):
-        f = r.uniform(150, 260) * (1 + 0.12 * slow(r, d, 0.35, -1, 1)[: len(t)])
-        ph = 2 * np.pi * np.cumsum(f) / SR
-        x += sum(np.sin(k * ph) / k for k in range(1, 8)) * slow(r, d, 0.5, 0, 1)[: len(t)] ** 2
-    return band(x, 180, 3200) * np.minimum(1, t / 0.7) * np.minimum(1, (d - t) / 0.8)
+    for _ in range(n):
+        f = pitch * r.uniform(1 - spread, 1 + spread) * (1 + 0.05 * slow(r, d, 0.18, -1, 1)[: len(t)]) * (1 + 0.012 * np.sin(2 * np.pi * r.uniform(11, 19) * t))
+        ph = 2 * np.pi * np.cumsum(f) / SR + r.uniform(0, 6.28)
+        x += sum(np.sin(k * ph + 0.5 * np.sin(ph)) / k ** 0.75 for k in range(1, 13)) * (0.25 + slow(r, d, 0.4, 0, 1)[: len(t)] ** 2)
+    return band(x, lo, hi) / n ** 0.5
+
+
+def swarm(r):
+    # An angry cloud of them: a deep drone under it, and streams of them darting past, each time higher and louder.
+    d = 5.4
+    t = secs(d)
+    dart = np.zeros(len(t))
+    for at in np.arange(0.7, d - 0.8, 0.95) + r.uniform(-0.2, 0.2, 5):
+        dart = np.maximum(dart, np.exp(-(((t - at) / r.uniform(0.16, 0.26)) ** 2)) * r.uniform(0.6, 1))
+    x = buzzing(r, d, 12, 118 * (1 + 0.1 * dart), 0.16, 90, 1500) * 0.8 + buzzing(r, d, 9, 205 * (1 + 0.38 * dart), 0.2, 220, 4200) * (0.35 + 0.9 * dart)
+    x += band(white(r, len(t)), 2500, 6500) * (0.02 + 0.09 * dart)
+    return x * np.minimum(1, t / 0.6) * np.minimum(1, (d - t) / 0.8)
 
 
 def glide(f0, f1, d, k):
@@ -837,12 +849,40 @@ def growl(r):
     return far(add((swish(r, 0.42, 500, 5200, 0.22, 1.6), 0, 1.3), (x, 0.06, 0.62)), r, 1.4, 3200, 0.35)
 
 
+def stir(r):
+    # She stirs them up: first one, then ever more wings humming as they rise round her; at 1.05 s they are thrown, and the whole river of them rushes over and away.
+    d = 2.9
+    t = secs(d)
+    up = np.clip(t / 1.05, 0, 1)
+    over = np.exp(-(((t - 1.3) / 0.24) ** 2))
+    away = np.clip((t - 1.3) / 1.2, 0, 1)
+    pitch = np.where(t < 1.05, 95 + 75 * up ** 1.6, 170 + 70 * over) * (1 - 0.22 * away)
+    out = np.where(t < 1.3, 0.24 + 0.5 * up ** 1.6, 1) * (1 - away) ** 1.6 + 0.7 * over
+    x = buzzing(r, d, 14, pitch, 0.13, 110, 3400) * out
+    crawl = [(tick(r, 1800, 5200, 0.012, 0.05), at, 0.05 * at + 0.03) for at in np.sort(r.uniform(0.05, 1.0, 46))]  # (many small feet on wax)
+    glow = voices(r, (50, 57), d, 160, 900)[: len(t)] * np.minimum(1, up * 1.4) * (1 - away) ** 2
+    return far(add((x, 0, 1), (glow, 0, 0.1), (swish(r, 0.85, 350, 3600, 0.45, 1.6), 0.95, 0.9), *crawl), r, 1.8, 3400, 0.3)
+
+
+def sting(r):
+    # The great hornet: huge slow wings, a breath as it rears, the dive; at 1.24 s its sting goes into the ground and it bursts into thousands.
+    d = 2.9
+    t = secs(d)
+    dive = np.clip((t - 1.0) / 0.24, 0, 1)
+    after = np.clip((t - 1.24) / 1.3, 0, 1)
+    flap = 0.55 + 0.45 * np.sin(2 * np.pi * 10.8 * t)
+    giant = buzzing(r, d, 5, 58 * (1 + 0.12 * np.sin(np.pi * np.clip(t / 1.0, 0, 1)) + 0.9 * dive), 0.05, 50, 1300) * flap * np.minimum(1, t / 0.3) * (t < 1.24)
+    many = buzzing(r, d, 14, 250 - 60 * after, 0.22, 200, 4500) * (t >= 1.24) * (1 - after) ** 1.5
+    blow = [(drumhit(r, 41), 1.22, 1.25), (tick(r, 60, 260, 0.09, 0.4), 1.235, 1.1), (swish(r, 0.7, 250, 3000, 0.12, 1.5), 1.2, 0.8)]
+    return far(add((giant, 0, 0.75), (many, 0, 0.6), (swish(r, 0.3, 700, 4200, 0.8, 1.6), 0.97, 0.6), *blow), r, 2.2, 3000, 0.35)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
-           ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 1), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
+           ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
            ("roar", roar, 2), ("great", great, 1), ("swayed", swayed, 1), ("click", click, 2), ("pick", pick, 2), ("order", order, 2), ("place", place, 1), ("good", good, 1), ("note", note_, 1), ("warn", warn, 2),
            ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("settle", settle, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
-           ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2))
+           ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2))
 
 
 def level(x, struck=False):
