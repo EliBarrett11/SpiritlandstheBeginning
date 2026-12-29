@@ -1,7 +1,7 @@
 import type { World } from '../sim';
-import { FACING_DIRS, HEALTH_FULL, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, PROGRESS_FULL, type Building } from '../sim/buildings';
+import { byJoin, FACING_DIRS, HEALTH_FULL, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, PROGRESS_FULL, type Building } from '../sim/buildings';
 import { rng } from './hutKit';
-import { cubeToDir } from './terrainMath';
+import { gridToDir } from './terrainMath';
 
 /**
  * World frame of a building (pure maths, no GPU): the footprint centre's direction (unit) and the door's direction
@@ -10,10 +10,14 @@ import { cubeToDir } from './terrainMath';
 export function hutFrame(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing'>): { dir: number[]; fwd: number[] } {
   const s = b.cx16 / 16, t = b.cy16 / 16;
   const d = [0, 0, 0], e = [0, 0, 0];
-  cubeToDir(b.face, s, t, d);
+  gridToDir(b.face, s, t, d);
   const [fi, fj] = FACING_DIRS[b.facing];
-  cubeToDir(b.face, s + fi * 0.25, t + fj * 0.25, e);
-  const f = [e[0] - d[0], e[1] - d[1], e[2] - d[2]];
+  // Step 242: by a join of the planet's faces the grid bends: the mean of both sides (as Units.siteFrame).
+  const join = byJoin(s, t), a = [0, 0, 0], m = join ? 2 : 0.25;
+  gridToDir(b.face, s + fi * m, t + fj * m, e);
+  if (join) gridToDir(b.face, s - fi * m, t - fj * m, a);
+  const from = join ? a : d;
+  const f = [e[0] - from[0], e[1] - from[1], e[2] - from[2]];
   const up = f[0] * d[0] + f[1] * d[1] + f[2] * d[2];
   const fw = [f[0] - d[0] * up, f[1] - d[1] * up, f[2] - d[2] * up];
   const l = Math.hypot(fw[0], fw[1], fw[2]);
@@ -37,7 +41,7 @@ export function hutScale(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing' |
   const d = [0, 0, 0];
   for (let c = 0; c < b.cells.length; c += 2)
     for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-      cubeToDir(b.face, b.cells[c] + di, b.cells[c + 1] + dj, d);
+      gridToDir(b.face, b.cells[c] + di, b.cells[c + 1] + dj, d);
       const v = [d[0] - u[0], d[1] - u[1], d[2] - u[2]];
       hx = Math.max(hx, Math.abs((v[0] * x[0] + v[1] * x[1] + v[2] * x[2]) * radius));
       hz = Math.max(hz, Math.abs((v[0] * z[0] + v[1] * z[1] + v[2] * z[2]) * radius));
@@ -62,7 +66,7 @@ export function lodgeScale(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing'
   const d = [0, 0, 0];
   for (let c = 0; c < b.cells.length; c += 2)
     for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-      cubeToDir(b.face, b.cells[c] + di, b.cells[c + 1] + dj, d);
+      gridToDir(b.face, b.cells[c] + di, b.cells[c + 1] + dj, d);
       const v = [d[0] - u[0], d[1] - u[1], d[2] - u[2]];
       hx = Math.max(hx, Math.abs((v[0] * x[0] + v[1] * x[1] + v[2] * x[2]) * radius));
       hz = Math.max(hz, Math.abs((v[0] * z[0] + v[1] * z[1] + v[2] * z[2]) * radius));

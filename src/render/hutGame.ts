@@ -10,9 +10,8 @@ import {
 import { TICKS_PER_SECOND } from '../sim/world';
 import { HOME_STRUGGLING } from '../sim/units';
 import { hutLit } from '../sim/dayClock';
-import { GRID_N } from '../sim/planetConstants';
 import { hutFrame, hutScale, lodgeScale } from './hutFrame';
-import { BALLOON_HUT, DOCK, STOREHOUSE, isKinMade, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, typeCells } from '../sim/buildings';
+import { BALLOON_HUT, DOCK, STOREHOUSE, isKinMade, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, foldSpot, typeCells } from '../sim/buildings';
 import { SITEPILE_T } from './buildings';
 /** Step 19: in a match, a Hut's light follows the local time where it stands (seconds since midnight there). */
 let hutClock: ((dir: readonly number[]) => number) | null = null;
@@ -23,7 +22,7 @@ export function setHutClock(f: ((dir: readonly number[]) => number) | null): voi
 export { findHutSpot, hutFrame, spawnHuts } from './hutFrame';
 import type { HutTarget } from './buildings';
 import { SITE_STRIDE } from './groundRules';
-import { cubeToDir, dirToFace, type HeightField, R } from './terrainMath';
+import { dirToFace, gridToDir, type HeightField, R } from './terrainMath';
 
 /**
  * Where a building stands (frame, plot stretch, tribe): fixed once it is placed, so worked out once per
@@ -163,8 +162,9 @@ const GHOST_QUADS = 40;
  * and an arrow cell for the door side. Step 9b: also the selected Hut's footprint (show), and the check can be
  * the village's (canPlaceHut: the village area too). The geometry is only rewritten when the spot changes.
  */
-/** Step 16a: a Dock's ghost looks this many cells round the cursor for a spot that will do. */
+/** Step 16a: a Dock's ghost looks this many cells round the cursor for a spot that will do; step 242: every other building's too, not so far. */
 const SNAP_CELLS = 6;
+const SNAP_NEAR = 2;
 
 export class PlacementGhost {
   readonly mesh: THREE.Mesh;
@@ -200,37 +200,58 @@ export class PlacementGhost {
       return;
     }
     const { face, i, j } = gridPointAt(p);
+    this.keepFacing(face, i, j);
+    this.lastAt = [i, j];
     const key = `${face},${i},${j},${this.facing},${this.type},${world.buildings.version}`;
     if (key === this.key && this.mesh.visible) return;
     this.key = key;
-    const test = (fi: number, fj: number, f: number): PlaceResult => (check ? check(face, fi, fj, f) : world.buildings.check(face, fi, fj, f).result);
-    let result = test(i, j, this.facing);
-    let at = { i, j, facing: this.facing }, snapped = false;
+    const test = (fc: number, fi: number, fj: number, f: number): PlaceResult => (check ? check(fc, fi, fj, f) : world.buildings.check(fc, fi, fj, f).result);
+    let result = test(face, i, j, this.facing);
+    let at = { face, i, j, facing: this.facing }, snapped = false;
     // Step 16a: placing help for a Dock: if the plot under the cursor won't do, the nearest one that will within
     // SNAP_CELLS (any straight facing, the player's own facing first) is shown instead.
-    if (result !== 'ok' && this.type === DOCK) {
+    // Step 242: the other buildings keep their facing and look only a few steps round.
+    if (result !== 'ok' && result !== 'circle') {
+      const dock = this.type === DOCK, reach = dock ? SNAP_CELLS : SNAP_NEAR;
       let best = Infinity;
-      const facings = [this.facing & 6, ...[0, 2, 4, 6].filter((f) => f !== (this.facing & 6))];
-      for (let di = -SNAP_CELLS; di <= SNAP_CELLS; di++)
-        for (let dj = -SNAP_CELLS; dj <= SNAP_CELLS; dj++) {
+      const facings = dock ? [this.facing & 6, ...[0, 2, 4, 6].filter((f) => f !== (this.facing & 6))] : [this.facing];
+      for (let di = -reach; di <= reach; di++)
+        for (let dj = -reach; dj <= reach; dj++) {
           const d = di * di + dj * dj;
-          if (d >= best || d > SNAP_CELLS * SNAP_CELLS) continue;
-          const si = i + di, sj = j + dj;
-          if (si < 1 || sj < 1 || si >= GRID_N - 1 || sj >= GRID_N - 1) continue;
-          for (const f of facings)
-            if (test(si, sj, f) === 'ok') {
+          if (d >= best || d > reach * reach) continue;
+          for (const f of facings) {
+            const to = foldSpot(face, i + di, j + dj, f);
+            if (test(to.face, to.i, to.j, to.facing) === 'ok') {
               best = d;
-              at = { i: si, j: sj, facing: f };
+              at = to;
               snapped = true;
               break;
             }
+          }
         }
       if (snapped) result = 'ok';
     }
-    this.last = { face, i: at.i, j: at.j, facing: at.facing, result, snapped };
+    this.last = { ...at, result, snapped };
     const ok = result === 'ok';
-    this.draw(face, typeCells(this.type, at.i, at.j, at.facing), at.facing, ok ? [0.2, 0.9, 0.3] : [0.95, 0.15, 0.1]);
+    this.draw(at.face, typeCells(this.type, at.i, at.j, at.facing), at.facing, ok ? [0.2, 0.9, 0.3] : [0.95, 0.15, 0.1]);
   }
+
+  /** Step 242: the planet's faces each count their directions their own way: over a join the plot goes on facing the way it did. */
+  private keepFacing(face: number, i: number, j: number): void {
+    const was = this.lastFace;
+    this.lastFace = face;
+    if (was < 0 || was === face) return;
+    const way = (fc: number, s: number, t: number, f: number): number[] => hutFrame({ face: fc, cx16: s * 16, cy16: t * 16, facing: f }).fwd;
+    const from = way(was, this.lastAt[0], this.lastAt[1], this.facing);
+    let best = this.facing, most = -2;
+    for (let f = 0; f < 8; f++) {
+      const w = way(face, i, j, f), c = w[0] * from[0] + w[1] * from[1] + w[2] * from[2];
+      if (c > most + 1e-6) { most = c; best = f; }
+    }
+    this.facing = best;
+  }
+  private lastFace = -1;
+  private lastAt: [number, number] = [0, 0];
 
   /** Step 9b: draws a footprint's outline (cells as i, j pairs) in one colour: the selected Hut's ring. */
   show(face: number, cells: readonly number[], facing: number, rgb: readonly number[]): void {
@@ -244,7 +265,7 @@ export class PlacementGhost {
     const d = [0, 0, 0];
     let q = 0;
     const corner = (s: number, t: number): void => {
-      cubeToDir(face, Math.min(GRID_N, Math.max(0, s)), Math.min(GRID_N, Math.max(0, t)), d);
+      gridToDir(face, s, t, d);
       const h = R + this.hf.groundDir(d[0], d[1], d[2]) + 0.1;
       this.pos[q * 3] = d[0] * h;
       this.pos[q * 3 + 1] = d[1] * h;
@@ -287,7 +308,7 @@ export class PlacementGhost {
     const d = [0, 0, 0];
     for (let c = 0; c < b.cells.length; c += 2)
       for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        cubeToDir(b.face, b.cells[c] + di, b.cells[c + 1] + dj, d);
+        gridToDir(b.face, b.cells[c] + di, b.cells[c + 1] + dj, d);
         const v = [d[0] - u[0], d[1] - u[1], d[2] - u[2]];
         hx = Math.max(hx, Math.abs((v[0] * x[0] + v[1] * x[1] + v[2] * x[2]) * R));
         hz = Math.max(hz, Math.abs((v[0] * z[0] + v[1] * z[1] + v[2] * z[2]) * R));
@@ -361,7 +382,7 @@ export class PlacementGhost {
     const d = [0, 0, 0];
     let q = 0;
     const corner = (s: number, t: number): void => {
-      cubeToDir(face, Math.min(GRID_N, Math.max(0, s)), Math.min(GRID_N, Math.max(0, t)), d);
+      gridToDir(face, s, t, d);
       const h = R + this.hf.groundDir(d[0], d[1], d[2]) + 0.12;
       this.pos[q * 3] = d[0] * h;
       this.pos[q * 3 + 1] = d[1] * h;

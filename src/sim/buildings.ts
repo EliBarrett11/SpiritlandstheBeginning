@@ -1,5 +1,5 @@
-import { GRID_N } from './planetConstants';
-import { pointIndex } from './cube';
+import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
+import { copiesOf, cubePos, foldCell, foldDir, foldPoint, isqrt, pointIndex, spherifyInt, SPHERE_UNITS } from './cube';
 import type { Terrain } from './terrain';
 import type { TreeList } from './trees';
 import { KIND_ARCH, KIND_OLD_GIANT, type BoulderList } from './boulders';
@@ -132,12 +132,28 @@ export const BUILDING_RULES = {
   hutCells: [2, 4] as const,
   /** No point of the plot or its ring may be lower than this (cm above sea; water is at or below 0). */
   minHeightCm: 60,
-  /** Highest minus lowest corner of the footprint before levelling: steeper ground is refused. */
+  /** Highest minus lowest corner of the footprint before levelling: steeper ground is refused (a Dock's shore half). */
   maxRangeCm: 300,
-  /** Levelling may move no corner further than this (about 2 m). */
+  /** Levelling may move no corner further than this (about 2 m; a Dock, and the gentle ground the maps are laid out by). */
   maxLevelChangeCm: 200,
-  /** Footprint points keep this many points away from a face edge (the plot and its ring stay on one face). */
-  edgeMargin: 2,
+  /**
+   * Step 242 (Elliott: Kin flatten uneven ground first): up to this range a slope is cut and filled to its middle height,
+   * where the banks round the plot can be eased so nobody is cut off (Buildings.ease): at most bankRings points out,
+   * no bank steeper than bankPerMille (one can walk up 700) unless the ground was already.
+   */
+  steepRangeCm: 650,
+  bankRings: 4,
+  bankPerMille: 560,
+  /** Banks this little (cm) off are left. */
+  bankSlackCm: 12,
+  /** Levelling takes longer on a slope: this many per cent more work for each metre of range past maxRangeCm; the ground moves at most stepCm a step. */
+  slopeWorkPct: 35,
+  stepCm: 60,
+  /**
+   * Step 242: a plot may lie across the join of two of the planet's six faces (its cells count on past the edge), but not
+   * within this share of an edge from a corner of the cube, where three faces meet and the grid bends too sharply.
+   */
+  cornerShare: 15,
   /** Health lost per damage command: three visible steps, the fourth destroys. */
   damageStep: 250,
   /** Fire: strength 1..1000 grows this much per tick (it spreads over the roof in about 12 s)... */
@@ -164,7 +180,7 @@ export interface Building {
   readonly j: number;
   /** 0..7, see FACING_DIRS: the way the door looks. */
   readonly facing: number;
-  /** Footprint cells, as i, j pairs on `face`. */
+  /** Footprint cells, as i, j pairs on `face` (step 242: past its edge they go on over the join: read them with foldCell, foldPoint or the graph's `at`). */
   readonly cells: readonly number[];
   /** Footprint centre in 1/16 cell units along i and j (the mean of the cells' centres). */
   readonly cx16: number;
@@ -192,10 +208,12 @@ export interface Building {
   siteWood: number;
   woodUsed: number;
   woodNeed: number;
-  /** Levelling done and needed (builder-ticks); the ground has moved levelStep of BUILD.levelSteps steps. */
+  /** Levelling done and needed (builder-ticks); the ground has moved levelStep of levelSteps steps. */
   levelWork: number;
   levelNeed: number;
   levelStep: number;
+  /** Step 242: the steps its ground moves in (more on a slope). */
+  levelSteps: number;
   /** Builders' work so far this size (x100 builder-ticks). */
   work: number;
   /** Before levelling: each point to move (i, j, height before, height after), kept until it is level. */
@@ -289,23 +307,41 @@ function cornerPoints(cells: readonly number[]): number[] {
   return out;
 }
 
-/** Points or cells (i, j pairs) next to (8 neighbours) but not in a set; `limit` is the index range 0..limit. */
-function ringOf(pairs: readonly number[], limit: number): number[] {
-  const inSet = new Set<number>();
-  for (let k = 0; k < pairs.length; k += 2) inSet.add(pairs[k + 1] * (limit + 1) + pairs[k]);
+/** Points or cells (i, j pairs) next to (8 neighbours) but not in a set; past the face's edges too (step 242). */
+function ringOf(pairs: readonly number[]): number[] {
+  const inSet = new Set<number>(), key = (x: number, y: number): number => (y + 64) * 4096 + x + 64;
+  for (let k = 0; k < pairs.length; k += 2) inSet.add(key(pairs[k], pairs[k + 1]));
   const seen = new Set<number>();
   const out: number[] = [];
   for (let k = 0; k < pairs.length; k += 2)
     for (let b = -1; b <= 1; b++)
       for (let a = -1; a <= 1; a++) {
-        const x = pairs[k] + a, y = pairs[k + 1] + b;
-        if (x < 0 || y < 0 || x > limit || y > limit) continue;
-        const key = y * (limit + 1) + x;
-        if (inSet.has(key) || seen.has(key)) continue;
-        seen.add(key);
+        const x = pairs[k] + a, y = pairs[k + 1] + b, n = key(x, y);
+        if (inSet.has(n) || seen.has(n)) continue;
+        seen.add(n);
         out.push(x, y);
       }
   return out;
+}
+
+/** Step 242: whether a grid point lies past an edge near a corner of the cube (or past two): no plot reaches there. */
+function offOne(i: number, j: number): boolean {
+  const m = Math.trunc(N / BUILDING_RULES.cornerShare), offI = i < 0 || i > N, offJ = j < 0 || j > N;
+  return (offI && (j < m || j > N - m)) || (offJ && (i < m || i > N - m));
+}
+const offGrid = (pts: readonly number[]): boolean => {
+  for (let k = 0; k < pts.length; k += 2) if (offOne(pts[k], pts[k + 1])) return true;
+  return false;
+};
+
+/** Step 242: whether a building placed here stands by a join of two faces, on it or beside it. */
+export const byJoin = (i: number, j: number): boolean => i < 3 || j < 3 || i > N - 3 || j > N - 3;
+
+/** Step 242: a place and facing counted on past a face's edge, as the face over the join names them. */
+export function foldSpot(face: number, i: number, j: number, facing: number): { face: number; i: number; j: number; facing: number } {
+  if (i >= 0 && j >= 0 && i <= N && j <= N) return { face, i, j, facing };
+  const p = foldPoint(face, i, j), [x, y] = FACING_DIRS[facing & 7], [di, dj] = foldDir(face, i, j, x, y);
+  return { face: p.face, i: p.i, j: p.j, facing: Math.max(0, FACING_DIRS.findIndex((d) => d[0] === di && d[1] === dj)) };
 }
 
 /** Lower median of integers. */
@@ -341,7 +377,10 @@ export class Buildings {
   /** Step 62: the cells within `r` cells of grid point (face, i, j) count as a boulder (an ancient site stands there). */
   blockStone(face: number, i: number, j: number, r: number): void {
     for (let cj = j - r; cj < j + r; cj++)
-      for (let ci = i - r; ci < i + r; ci++) if (ci >= 0 && cj >= 0 && ci < N && cj < N) this.blocked[face][cellKey(ci, cj)] = 2;
+      for (let ci = i - r; ci < i + r; ci++) {
+        const c = foldCell(face, ci, cj);
+        this.blocked[c.face][cellKey(c.i, c.j)] = 2;
+      }
   }
 
   /** Step 204: a boulder taken away: its cell no longer blocks building. */
@@ -367,12 +406,12 @@ export class Buildings {
   }
 
   /** Whether a Hut plot (step 10a: or a lodge's) can go on grid point (i, j) of `face`, and the level it would get. Read-only. */
-  check(face: number, i: number, j: number, facing: number, allowTrees = false, type = HUT): { result: PlaceResult; levelCm: number; cells: number[] } {
+  check(face: number, i: number, j: number, facing: number, allowTrees = false, type = HUT, gentle = false): { result: PlaceResult; levelCm: number; cells: number[] } {
     if (!(facing >= 0 && facing < 8) || facing !== (facing | 0)) return { result: 'facing', levelCm: 0, cells: [] };
-    if (face < 0 || face > 5) return { result: 'edge', levelCm: 0, cells: [] };
+    if (face < 0 || face > 5 || !(i >= 0 && j >= 0 && i <= N && j <= N)) return { result: 'edge', levelCm: 0, cells: [] };
     if (!isPlotType(type)) return { result: 'area', levelCm: 0, cells: [] };
     if (type === DOCK) return this.checkDock(face, i, j, facing, allowTrees);
-    return this.checkCells(face, typeCells(type, i, j, facing), allowTrees);
+    return this.checkCells(face, typeCells(type, i, j, facing), allowTrees, gentle);
   }
 
   /**
@@ -388,16 +427,14 @@ export class Buildings {
     if (facing & 1) return fail('facing');
     if (face < 0 || face > 5) return fail('edge');
     const pts = cornerPoints(cells);
-    const m = BUILDING_RULES.edgeMargin;
-    for (let k = 0; k < pts.length; k++) if (pts[k] < m || pts[k] > N - m) return fail('edge');
-    const hs = this.terrain.heights[face];
+    if (offGrid(ringOf(pts))) return fail('edge');
     const [dx, dy] = FACING_DIRS[facing];
     // Rows by distance along the facing from the middle row: -2, -1 shore; 0 the edge; 1 wet; 2 the tip.
     const row = (pi: number, pj: number): number => (pi - i) * dx + (pj - j) * dy;
     const land: number[] = [];
     let lo = Infinity, hi = -Infinity;
     for (let k = 0; k < pts.length; k += 2) {
-      const h = hs[pointIndex(pts[k], pts[k + 1])];
+      const h = this.heightOf(face, pts[k], pts[k + 1]);
       const r = row(pts[k], pts[k + 1]);
       if (r < 0) {
         if (h < DOCK_RULES.dryCm) return fail('water');
@@ -412,70 +449,71 @@ export class Buildings {
     // A low beach is built up to the usual dry level (the Kin raise it like any plot).
     const level = Math.max(BUILDING_RULES.minHeightCm, median(land));
     for (const h of land) if (Math.abs(h - level) > BUILDING_RULES.maxLevelChangeCm) return fail('level');
-    const occ = this.occupied[face], blk = this.blocked[face];
     const shore = cells.slice(0, 8);
     for (let k = 0; k < cells.length; k += 2) {
-      const c = cellKey(cells[k], cells[k + 1]);
-      if (occ[c]) return fail('occupied');
-      if (blk[c] === 1 && !allowTrees) return fail('tree');
-      if (blk[c] === 2) return fail('boulder');
+      if (this.takenAt(face, cells[k], cells[k + 1])) return fail('occupied');
+      const blk = this.blockAt(face, cells[k], cells[k + 1]);
+      if (blk === 1 && !allowTrees) return fail('tree');
+      if (blk === 2) return fail('boulder');
     }
-    const ringCells = ringOf(shore, N - 1);
+    const ringCells = ringOf(shore);
     const inPlot = new Set<number>();
     for (let k = 0; k < cells.length; k += 2) inPlot.add(cellKey(cells[k], cells[k + 1]));
     for (let k = 0; k < ringCells.length; k += 2) {
-      const c = cellKey(ringCells[k], ringCells[k + 1]);
-      if (inPlot.has(c)) continue;
-      if (occ[c]) return fail('walkway');
-      if (blk[c] === 2) return fail('boulder');
-      if (blk[c] === 1 && !allowTrees) return fail('tree');
+      if (inPlot.has(cellKey(ringCells[k], ringCells[k + 1]))) continue;
+      if (this.takenAt(face, ringCells[k], ringCells[k + 1])) return fail('walkway');
+      const blk = this.blockAt(face, ringCells[k], ringCells[k + 1]);
+      if (blk === 2) return fail('boulder');
+      if (blk === 1 && !allowTrees) return fail('tree');
     }
     return { result: 'ok', levelCm: level, cells };
   }
 
-  /** Whether a footprint (cells as i, j pairs) can be levelled and built on. Read-only. */
-  checkCells(face: number, cells: number[], allowTrees = false): { result: PlaceResult; levelCm: number; cells: number[] } {
+  /** Whether a footprint (cells as i, j pairs) can be levelled and built on (`gentle`: only on ground that needs no banks). Read-only. */
+  checkCells(face: number, cells: number[], allowTrees = false, gentle = false): { result: PlaceResult; levelCm: number; cells: number[] } {
     const fail = (result: PlaceResult, c: number[] = []): { result: PlaceResult; levelCm: number; cells: number[] } => ({ result, levelCm: 0, cells: c });
     if (face < 0 || face > 5) return fail('edge');
     const pts = cornerPoints(cells);
-    const m = BUILDING_RULES.edgeMargin;
-    for (let k = 0; k < pts.length; k++) if (pts[k] < m || pts[k] > N - m) return fail('edge', cells);
-    const ring = ringOf(pts, N);
-    const hs = this.terrain.heights[face];
+    const ring = ringOf(pts);
+    if (offGrid(ring)) return fail('edge', cells);
     let lo = Infinity, hi = -Infinity;
     const fh: number[] = [];
     for (let k = 0; k < pts.length; k += 2) {
-      const h = hs[pointIndex(pts[k], pts[k + 1])];
+      const h = this.heightOf(face, pts[k], pts[k + 1]);
       fh.push(h);
       if (h < lo) lo = h;
       if (h > hi) hi = h;
     }
-    for (let k = 0; k < ring.length; k += 2) if (hs[pointIndex(ring[k], ring[k + 1])] < BUILDING_RULES.minHeightCm) return fail('water', cells);
+    for (let k = 0; k < ring.length; k += 2) if (this.heightOf(face, ring[k], ring[k + 1]) < BUILDING_RULES.minHeightCm) return fail('water', cells);
     if (lo < BUILDING_RULES.minHeightCm) return fail('water', cells);
     // Step 65: not in a hill lake or on its wet shore.
-    const lake = this.terrain.lakes.level[face];
-    for (let k = 0; k < pts.length; k += 2) if (lake[pointIndex(pts[k], pts[k + 1])]) return fail('water', cells);
-    for (let k = 0; k < ring.length; k += 2) if (lake[pointIndex(ring[k], ring[k + 1])]) return fail('water', cells);
-    if (hi - lo > BUILDING_RULES.maxRangeCm) return fail('steep', cells);
-    const level = median(fh);
-    for (const h of fh) if (Math.abs(h - level) > BUILDING_RULES.maxLevelChangeCm) return fail('level', cells);
-    const occ = this.occupied[face];
-    const blk = this.blocked[face];
-    for (let k = 0; k < cells.length; k += 2) {
-      const c = cellKey(cells[k], cells[k + 1]);
-      if (occ[c]) return fail('occupied', cells);
-      if (blk[c] === 1 && !allowTrees) return fail('tree', cells);
-      if (blk[c] === 2) return fail('boulder', cells);
+    for (let k = 0; k < pts.length; k += 2) if (this.lakeOf(face, pts[k], pts[k + 1])) return fail('water', cells);
+    for (let k = 0; k < ring.length; k += 2) if (this.lakeOf(face, ring[k], ring[k + 1])) return fail('water', cells);
+    if (hi - lo > (gentle ? BUILDING_RULES.maxRangeCm : BUILDING_RULES.steepRangeCm)) return fail('steep', cells);
+    let level = median(fh);
+    let sloped = hi - lo > BUILDING_RULES.maxRangeCm;
+    for (const h of fh) if (Math.abs(h - level) > BUILDING_RULES.maxLevelChangeCm) sloped = true;
+    if (sloped) {
+      if (gentle) return fail('level', cells);
+      // Step 242: a slope: cut and filled to its middle height.
+      level = (lo + hi) >> 1;
     }
-    const ringCells = ringOf(cells, N - 1);
+    for (let k = 0; k < cells.length; k += 2) {
+      if (this.takenAt(face, cells[k], cells[k + 1])) return fail('occupied', cells);
+      const blk = this.blockAt(face, cells[k], cells[k + 1]);
+      if (blk === 1 && !allowTrees) return fail('tree', cells);
+      if (blk === 2) return fail('boulder', cells);
+    }
+    const ringCells = ringOf(cells);
     for (let k = 0; k < ringCells.length; k += 2) {
-      const c = cellKey(ringCells[k], ringCells[k + 1]);
-      if (occ[c]) return fail('walkway', cells);
+      const blk = this.blockAt(face, ringCells[k], ringCells[k + 1]);
+      if (this.takenAt(face, ringCells[k], ringCells[k + 1])) return fail('walkway', cells);
       // A boulder next to the plot reaches into it (they are up to 3.5 m across), and the ring's ground is
       // half-levelled, which would leave a trunk floating or buried.
-      if (blk[c] === 2) return fail('boulder', cells);
-      if (blk[c] === 1 && !allowTrees) return fail('tree', cells);
+      if (blk === 2) return fail('boulder', cells);
+      if (blk === 1 && !allowTrees) return fail('tree', cells);
     }
+    if (sloped && !this.banks(face, cells, this.levelPlan(face, cells, level), true)) return fail('steep', cells);
     return { result: 'ok', levelCm: level, cells };
   }
 
@@ -500,15 +538,172 @@ export class Buildings {
     b.kin = 1;
     b.woodNeed = woodNeedOf(type, 0);
     b.levelNeed = isLodge(type) ? BUILD.lodgeLevelWork[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerLevelWork : isYard(type) ? BUILD.yardLevelWork : type === STOREHOUSE ? BUILD.storeLevelWork : type === CAMPFIRE ? BUILD.campfireLevelWork : type === CIRCLE ? BUILD.circleLevelWork : BUILD.levelWork;
+    // Step 242: a slope takes longer, and its ground moves in smaller steps.
+    let lo = Infinity, hi = -Infinity, far = 0;
+    const pts = b.levelPts;
+    for (let k = 0; k < pts.length; k += 4) {
+      far = Math.max(far, Math.abs(pts[k + 3] - pts[k + 2]));
+      if (type !== DOCK && this.isCorner(b.cells, pts[k], pts[k + 1])) { lo = Math.min(lo, pts[k + 2]); hi = Math.max(hi, pts[k + 2]); }
+    }
+    const past = Math.max(0, hi - lo - BUILDING_RULES.maxRangeCm);
+    if (past) {
+      b.levelNeed = Math.trunc((b.levelNeed * (10000 + past * BUILDING_RULES.slopeWorkPct)) / 10000);
+      b.levelSteps = Math.max(BUILD.levelSteps, Math.ceil(far / BUILDING_RULES.stepCm));
+    }
     return b;
+  }
+
+  /** Whether a grid point is a corner of one of these cells. */
+  private isCorner(cells: readonly number[], pi: number, pj: number): boolean {
+    for (let k = 0; k < cells.length; k += 2) if (pi - cells[k] >= 0 && pi - cells[k] <= 1 && pj - cells[k + 1] >= 0 && pj - cells[k + 1] <= 1) return true;
+    return false;
+  }
+
+  // ---- step 242: the grids read across the joins of the planet's faces
+  private heightOf(face: number, i: number, j: number): number {
+    if (i >= 0 && j >= 0 && i <= N && j <= N) return this.terrain.heights[face][pointIndex(i, j)];
+    const p = foldPoint(face, i, j);
+    return this.terrain.heights[p.face][pointIndex(p.i, p.j)];
+  }
+  /** (A point on a join may hold a lake on either face.) */
+  private lakeOf(face: number, i: number, j: number): boolean {
+    const L = this.terrain.lakes.level;
+    if (i > 0 && j > 0 && i < N && j < N) return L[face][pointIndex(i, j)] !== 0;
+    const p = foldPoint(face, i, j);
+    return copiesOf(cubePos(p.face, p.i, p.j)).some((c) => L[c.face][pointIndex(c.i, c.j)] !== 0);
+  }
+  private plotAt(face: number, i: number, j: number): boolean {
+    const p = foldPoint(face, i, j);
+    return this.plotPoints[p.face][pointIndex(p.i, p.j)] === 1;
+  }
+  private markPlot(face: number, i: number, j: number): void {
+    const p = foldPoint(face, i, j);
+    for (const c of copiesOf(cubePos(p.face, p.i, p.j))) this.plotPoints[c.face][pointIndex(c.i, c.j)] = 1;
+  }
+  /** The id of the building on a cell, or 0. */
+  private takenAt(face: number, i: number, j: number): number {
+    if (i >= 0 && j >= 0 && i < N && j < N) return this.occupied[face][cellKey(i, j)];
+    const c = foldCell(face, i, j);
+    return this.occupied[c.face][cellKey(c.i, c.j)];
+  }
+  private take(face: number, i: number, j: number, id: number): void {
+    const c = foldCell(face, i, j);
+    this.occupied[c.face][cellKey(c.i, c.j)] = id;
+  }
+  private blockAt(face: number, i: number, j: number): number {
+    if (i >= 0 && j >= 0 && i < N && j < N) return this.blocked[face][cellKey(i, j)];
+    const c = foldCell(face, i, j);
+    return this.blocked[c.face][cellKey(c.i, c.j)];
+  }
+  private setHeightOf(face: number, i: number, j: number, h: number): void {
+    this.terrain.setHeight(foldPoint(face, i, j), h);
+  }
+
+  /** The ground's changed points (i, j pairs), told to the renderer: a block on each face they lie on. */
+  private tellEdits(face: number, pts: readonly number[]): void {
+    const box = new Map<number, number[]>();
+    for (let k = 0; k < pts.length; k += 2) {
+      const p = foldPoint(face, pts[k], pts[k + 1]);
+      for (const c of p.i > 0 && p.j > 0 && p.i < N && p.j < N ? [p] : copiesOf(cubePos(p.face, p.i, p.j))) {
+        const b = box.get(c.face);
+        if (!b) box.set(c.face, [c.i, c.j, c.i, c.j]);
+        else { b[0] = Math.min(b[0], c.i); b[1] = Math.min(b[1], c.j); b[2] = Math.max(b[2], c.i); b[3] = Math.max(b[3], c.j); }
+      }
+    }
+    for (const [f, [i0, j0, i1, j1]] of box) this.edits.push({ face: f, i0, j0, i1, j1 });
+  }
+
+  /**
+   * Step 242: the banks round a plot whose points go to `plan` (i, j, before, after): point by point outwards, ground next
+   * to a moved point is moved too until no step between them is steeper than one can walk (or than it was before).
+   * Water, lakes and other buildings' plots stay as they are. Returns the points and their heights (i, j, height), or
+   * null when `strict` and the slope would not come to rest within bankRings (the plot is refused).
+   */
+  private banks(face: number, cells: readonly number[], plan: readonly number[], strict = false): number[] | null {
+    const R = BUILDING_RULES, key = (i: number, j: number): number => (j + 64) * 4096 + i + 64;
+    const now = new Map<number, number>(), was = new Map<number, number>(), fixed = new Map<number, boolean>();
+    const before = (i: number, j: number): number => {
+      const k = key(i, j);
+      let h = was.get(k);
+      if (h === undefined) was.set(k, (h = this.heightOf(face, i, j)));
+      return h;
+    };
+    const stays = (i: number, j: number): boolean => {
+      const k = key(i, j);
+      let f = fixed.get(k);
+      if (f === undefined) {
+        f = before(i, j) < R.minHeightCm || this.lakeOf(face, i, j) || this.plotAt(face, i, j);
+        for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) f ||= this.takenAt(face, i + a, j + b) !== 0;
+        fixed.set(k, f);
+      }
+      return f;
+    };
+    let front: number[] = [];
+    const out: number[] = [];
+    for (let k = 0; k < plan.length; k += 4) {
+      now.set(key(plan[k], plan[k + 1]), plan[k + 3]);
+      was.set(key(plan[k], plan[k + 1]), plan[k + 2]);
+      if (this.isCorner(cells, plan[k], plan[k + 1])) front.push(plan[k], plan[k + 1]);
+    }
+    // The plot itself, then ring by ring: each point held within reach of those settled before it.
+    const settled = new Set<number>();
+    for (let k = 0; k < front.length; k += 2) settled.add(key(front[k], front[k + 1]));
+    const [si, sj] = this.stepCm(face, cells[0], cells[1]);
+    for (let ring = 1; ring <= R.bankRings + 1; ring++) {
+      const next = ringOf(front).filter((_, n, a) => !settled.has(key(a[n & ~1], a[n | 1])));
+      const moved: number[] = [];
+      for (let k = 0; k < next.length; k += 2) {
+        const i = next[k], j = next[k + 1], h0 = before(i, j);
+        if (offOne(i, j)) continue;
+        const planned = now.has(key(i, j)), rests = stays(i, j), want = rests ? h0 : now.get(key(i, j)) ?? h0;
+        let lo = -Infinity, hi = Infinity;
+        for (const [a, b, most] of [[-1, 0, si], [1, 0, si], [0, -1, sj], [0, 1, sj]]) {
+          const q = key(i + a, j + b);
+          if (!settled.has(q)) continue;
+          const at = now.get(q) ?? before(i + a, j + b), reach = Math.max(most, Math.abs(h0 - before(i + a, j + b)));
+          lo = Math.max(lo, at - reach);
+          hi = Math.min(hi, at + reach);
+        }
+        let h = lo > hi ? (lo + hi) >> 1 : want < lo ? lo : want > hi ? hi : want;
+        if (Math.abs(h - want) <= R.bankSlackCm) h = want;
+        settled.add(key(i, j));
+        if (strict && lo > hi + R.bankSlackCm) return null;
+        const off = Math.abs(h - h0);
+        if (off > R.bankSlackCm && (rests || ring > R.bankRings) && strict) return null;
+        if (rests || ring > R.bankRings || (off <= R.bankSlackCm && !planned)) {
+          now.delete(key(i, j));
+          if (planned) out.push(i, j, h0);
+          continue;
+        }
+        now.set(key(i, j), h);
+        moved.push(i, j);
+      }
+      for (let k = 0; k < moved.length; k += 2) out.push(moved[k], moved[k + 1], now.get(key(moved[k], moved[k + 1]))!);
+      if (!moved.length) break;
+      front = moved;
+    }
+    return out;
+  }
+
+  /** How much two neighbouring points may differ (cm) along i and along j near a cell (cells are 2.2 to 3.8 m). */
+  private stepCm(face: number, i: number, j: number): [number, number] {
+    const p = foldCell(face, i, j);
+    const at = (a: number, b: number): readonly number[] => spherifyInt(cubePos(p.face, p.i + a, p.j + b));
+    const o = at(0, 0);
+    const cm = (q: readonly number[]): number => {
+      const d = (q[0] - o[0]) * (q[0] - o[0]) + (q[1] - o[1]) * (q[1] - o[1]) + (q[2] - o[2]) * (q[2] - o[2]);
+      return Math.trunc((isqrt(d) * PLANET_RADIUS_M * 100) / SPHERE_UNITS);
+    };
+    const a = Math.trunc((cm(at(1, 0)) * BUILDING_RULES.bankPerMille) / 1000), b = Math.trunc((cm(at(0, 1)) * BUILDING_RULES.bankPerMille) / 1000);
+    // (Past a join the face there may name them the other way round.)
+    return p.face === face ? [a, b] : [Math.min(a, b), Math.min(a, b)];
   }
 
   /** Cells (i, j pairs) of a footprint and its walkway ring that hold a tree (its trunk's cell). */
   treeCells(face: number, cells: readonly number[]): number[] {
     const out: number[] = [];
-    const blk = this.blocked[face];
-    for (const list of [cells, ringOf(cells, N - 1)])
-      for (let k = 0; k < list.length; k += 2) if (blk[cellKey(list[k], list[k + 1])] === 1) out.push(list[k], list[k + 1]);
+    for (const list of [cells, ringOf(cells)])
+      for (let k = 0; k < list.length; k += 2) if (this.blockAt(face, list[k], list[k + 1]) === 1) out.push(list[k], list[k + 1]);
     return out;
   }
 
@@ -523,25 +718,53 @@ export class Buildings {
    * to where they go. The last step marks the plot's points level (the renderer keeps them flat).
    */
   levelSite(b: Building, step: number): void {
-    const n = BUILD.levelSteps;
-    const pts = b.levelPts;
-    if (!pts.length) return;
-    let i0 = N, j0 = N, i1 = 0, j1 = 0;
+    const n = b.levelSteps;
+    if (!b.levelPts.length) return;
+    // Step 242: the banks round it are worked out as the work starts (the ground may have changed since it was placed).
+    if (b.levelStep === 0) b.levelPts = this.withBanks(b.face, b.cells, b.levelPts, b.type);
+    const pts = b.levelPts, moved: number[] = [];
     for (let k = 0; k < pts.length; k += 4) {
-      const pi = pts[k], pj = pts[k + 1], h0 = pts[k + 2], h1 = pts[k + 3];
-      this.terrain.setHeight({ face: b.face, i: pi, j: pj }, h0 + Math.trunc(((h1 - h0) * step) / n));
-      i0 = Math.min(i0, pi); j0 = Math.min(j0, pj); i1 = Math.max(i1, pi); j1 = Math.max(j1, pj);
+      const pi = pts[k], pj = pts[k + 1];
+      if (this.othersAt(b.face, pi, pj, b.id)) continue;
+      // Each step goes its share of what is left (a neighbour's levelling may have moved it meanwhile).
+      const h = this.heightOf(b.face, pi, pj), left = n - step + 1;
+      this.setHeightOf(b.face, pi, pj, left <= 1 ? pts[k + 3] : h + Math.trunc((pts[k + 3] - h) / left));
+      moved.push(pi, pj);
     }
+    this.tellEdits(b.face, moved);
     b.levelStep = step;
     if (step >= n) {
-      const plot = this.plotPoints[b.face];
       const cp = b.type === DOCK ? dockShorePoints(b.cells) : cornerPoints(b.cells);
-      for (let k = 0; k < cp.length; k += 2) plot[pointIndex(cp[k], cp[k + 1])] = 1;
+      for (let k = 0; k < cp.length; k += 2) this.markPlot(b.face, cp[k], cp[k + 1]);
       b.levelPts = [];
     }
-    this.edits.push({ face: b.face, i0, j0, i1, j1 });
     this.groundVersion++;
     this.version++;
+  }
+
+  /** Step 242: whether a grid point is a corner of another building's plot than `id`'s. */
+  private othersAt(face: number, i: number, j: number, id: number): boolean {
+    for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) {
+      const o = this.takenAt(face, i + a, j + b);
+      if (o && o !== id) return true;
+    }
+    return false;
+  }
+
+  /** Step 242: a plot's points (levelPlan) as the ground is now, with the banks round it where they would come out too steep. */
+  private withBanks(face: number, cells: readonly number[], plan: readonly number[], type: number): number[] {
+    const out = plan.slice(), at = new Map<string, number>();
+    for (let k = 0; k < out.length; k += 4) {
+      out[k + 2] = this.heightOf(face, out[k], out[k + 1]);
+      at.set(`${out[k]},${out[k + 1]}`, k);
+    }
+    const bank = type === DOCK ? [] : this.banks(face, cells, out)!;
+    for (let k = 0; k < bank.length; k += 3) {
+      const o = at.get(`${bank[k]},${bank[k + 1]}`);
+      if (o !== undefined) out[o + 3] = bank[k + 2];
+      else out.push(bank[k], bank[k + 1], this.heightOf(face, bank[k], bank[k + 1]), bank[k + 2]);
+    }
+    return out;
   }
 
   /** Step 9b: the logs through stage s (1..4) of a size (step 10a: of a building type; a lodge has one size). */
@@ -649,7 +872,7 @@ export class Buildings {
     for (let k = 0; k < c.cells.length; k += 2) {
       sx += 2 * c.cells[k] + 1;
       sy += 2 * c.cells[k + 1] + 1;
-      this.occupied[face][cellKey(c.cells[k], c.cells[k + 1])] = id;
+      this.take(face, c.cells[k], c.cells[k + 1], id);
     }
     const count = c.cells.length / 2;
     const levelPts = deferLevel ? this.levelPlan(face, c.cells, c.levelCm, type, facing) : [];
@@ -670,7 +893,7 @@ export class Buildings {
       health,
       fire: 0,
       destroyedTick: -1,
-      village: -1, kin: 0, siteWood: 0, woodUsed: 0, woodNeed: 0, levelWork: 0, levelNeed: 0, levelStep: 0, work: 0,
+      village: -1, kin: 0, siteWood: 0, woodUsed: 0, woodNeed: 0, levelWork: 0, levelNeed: 0, levelStep: 0, levelSteps: BUILD.levelSteps, work: 0,
       levelPts, trees: [], growT: 0, birthT: 0, incoming: 0, mend: 0,
     };
     this.list.push(b);
@@ -687,15 +910,13 @@ export class Buildings {
    */
   private levelPlan(face: number, cells: readonly number[], level: number, type = HUT, facing = 0): number[] {
     const pts = type === DOCK ? dockShorePoints(cells) : cornerPoints(cells);
-    const ring = ringOf(pts, N);
-    const plot = this.plotPoints[face];
-    const hs = this.terrain.heights[face];
+    const ring = ringOf(pts);
     const out: number[] = [];
-    for (let k = 0; k < pts.length; k += 2) out.push(pts[k], pts[k + 1], hs[pointIndex(pts[k], pts[k + 1])], level - (type === LODGE_SHADE ? shadeDig(cells, pts[k], pts[k + 1], facing) : 0));
+    for (let k = 0; k < pts.length; k += 2) out.push(pts[k], pts[k + 1], this.heightOf(face, pts[k], pts[k + 1]), level - (type === LODGE_SHADE ? shadeDig(cells, pts[k], pts[k + 1], facing) : 0));
     for (let k = 0; k < ring.length; k += 2) {
-      const p = pointIndex(ring[k], ring[k + 1]);
-      if (plot[p]) continue;
-      out.push(ring[k], ring[k + 1], hs[p], Math.floor((hs[p] + level) / 2));
+      if (this.plotAt(face, ring[k], ring[k + 1])) continue;
+      const h = this.heightOf(face, ring[k], ring[k + 1]);
+      out.push(ring[k], ring[k + 1], h, Math.floor((h + level) / 2));
     }
     return out;
   }
@@ -715,10 +936,11 @@ export class Buildings {
           const [di, dj] = FACING_DIRS[facing];
           // The plot is ring cells out the other way from the facing (it faces back to the centre).
           const ci = v.i - di * ring, cj = v.j - dj * ring;
+          if (ci < 0 || cj < 0 || ci > N || cj > N) continue;
           const cells = squareCells(ci, cj, CAMPFIRE_CELLS);
           const dance = squareCells(ci + 2 * di, cj + 2 * dj, 2);
-          if (this.checkCells(f, cells).result !== 'ok' || !this.free(f, dance)) continue;
-          const c = this.checkCells(f, cells);
+          if (this.checkCells(f, cells, false, true).result !== 'ok' || !this.free(f, dance)) continue;
+          const c = this.checkCells(f, cells, false, true);
           fire = this.build(CAMPFIRE, { face: f, i: ci, j: cj, facing, progress: PROGRESS_FULL }, c);
           for (let k = 0; k < dance.length; k += 2) this.occupied[f][cellKey(dance[k], dance[k + 1])] = fire.id;
           break;
@@ -730,12 +952,11 @@ export class Buildings {
         for (let a = 0; a < 16 && !done; a++) {
           // Grid point about ring cells out along one of 16 directions (whole steps).
           const pi = v.i + Math.trunc((TURN16[a][0] * ring) / 2), pj = v.j + Math.trunc((TURN16[a][1] * ring) / 2);
-          const cells = squareCells(pi, pj, CIRCLE_CELLS);
-          const c = this.checkCells(f, cells);
-          if (c.result !== 'ok') continue;
           // Facing: the nearest of the eight directions back towards the centre.
-          const facing = nearestFacing(v.i - pi, v.j - pj);
-          this.build(CIRCLE, { face: f, i: pi, j: pj, facing, progress: PROGRESS_FULL }, c);
+          const at = foldSpot(f, pi, pj, nearestFacing(v.i - pi, v.j - pj));
+          const c = this.checkCells(at.face, squareCells(at.i, at.j, CIRCLE_CELLS), false, true);
+          if (c.result !== 'ok') continue;
+          this.build(CIRCLE, { ...at, progress: PROGRESS_FULL }, c);
           done = true;
         }
       // Step 9a: the woodpile, 3-6 cells out, clear of the Campfire, its dance ground and the Circle by a walkway, on a
@@ -744,21 +965,19 @@ export class Buildings {
       for (let ring = 3; ring <= 6 && !done; ring++)
         for (let a = 0; a < 16 && !done; a++) {
           const pi = v.i + Math.trunc((TURN16[a][0] * ring) / 2), pj = v.j + Math.trunc((TURN16[a][1] * ring) / 2);
-          const facing = nearestFacing(v.i - pi, v.j - pj);
-          if (facing & 1) continue;
-          const cells = woodpileCells(pi, pj, facing);
-          const c = this.checkCells(f, cells);
+          const at = foldSpot(f, pi, pj, nearestFacing(v.i - pi, v.j - pj));
+          if (at.facing & 1) continue;
+          const c = this.checkCells(at.face, woodpileCells(at.i, at.j, at.facing), false, true);
           if (c.result !== 'ok') continue;
-          this.build(WOODPILE, { face: f, i: pi, j: pj, facing, progress: PROGRESS_FULL }, c);
+          this.build(WOODPILE, { ...at, progress: PROGRESS_FULL }, c);
           done = true;
         }
     }
   }
 
-  /** Step 16a: whether a building's plot takes cell (i, j) of a face (off the face: false). */
+  /** Step 16a: whether a building's plot takes cell (i, j) of a face (step 242: past the face's edge: the cell over the join). */
   occupiedAt(face: number, i: number, j: number): boolean {
-    if (i < 0 || j < 0 || i >= N || j >= N) return false;
-    return !!this.occupied[face][cellKey(i, j)];
+    return this.takenAt(face, i, j) !== 0;
   }
 
   /** True if no cell of the list is taken, blocked or off the face. */
@@ -774,26 +993,14 @@ export class Buildings {
   /** Flattens the footprint's points to `level`; the ring gets half the change (points of other plots are kept). */
   private level(face: number, cells: readonly number[], level: number, type = HUT, facing = 0): void {
     const pts = type === DOCK ? dockShorePoints(cells) : cornerPoints(cells);
-    const ring = ringOf(pts, N);
-    const plot = this.plotPoints[face];
-    let i0 = N, j0 = N, i1 = 0, j1 = 0;
-    const touch = (pi: number, pj: number): void => {
-      i0 = Math.min(i0, pi); j0 = Math.min(j0, pj); i1 = Math.max(i1, pi); j1 = Math.max(j1, pj);
-    };
-    for (let k = 0; k < pts.length; k += 2) {
-      // Step 10a: a Shade lodge placed at once (debug, the viewer) is dug at once too.
-      this.terrain.setHeight({ face, i: pts[k], j: pts[k + 1] }, level - (type === LODGE_SHADE ? shadeDig(cells, pts[k], pts[k + 1], facing) : 0));
-      plot[pointIndex(pts[k], pts[k + 1])] = 1;
-      touch(pts[k], pts[k + 1]);
+    // (Step 10a: a Shade lodge placed at once (debug, the viewer) is dug at once too: levelPlan.)
+    const plan = this.withBanks(face, cells, this.levelPlan(face, cells, level, type, facing), type), moved: number[] = [];
+    for (let k = 0; k < plan.length; k += 4) {
+      this.setHeightOf(face, plan[k], plan[k + 1], plan[k + 3]);
+      moved.push(plan[k], plan[k + 1]);
     }
-    const hs = this.terrain.heights[face];
-    for (let k = 0; k < ring.length; k += 2) {
-      const p = pointIndex(ring[k], ring[k + 1]);
-      if (plot[p]) continue;
-      this.terrain.setHeight({ face, i: ring[k], j: ring[k + 1] }, Math.floor((hs[p] + level) / 2));
-      touch(ring[k], ring[k + 1]);
-    }
-    this.edits.push({ face, i0, j0, i1, j1 });
+    this.tellEdits(face, moved);
+    for (let k = 0; k < pts.length; k += 2) this.markPlot(face, pts[k], pts[k + 1]);
   }
 
   /** Applies one command (unknown ids are ignored). */
@@ -878,8 +1085,7 @@ export class Buildings {
   }
 
   private removeRecord(b: Building): void {
-    const occ = this.occupied[b.face];
-    for (let c = 0; c < b.cells.length; c += 2) occ[cellKey(b.cells[c], b.cells[c + 1])] = 0;
+    for (let c = 0; c < b.cells.length; c += 2) this.take(b.face, b.cells[c], b.cells[c + 1], 0);
     this.list.splice(this.list.indexOf(b), 1);
     this.version++;
     this.layoutVersion++;

@@ -3375,6 +3375,24 @@ async function boot(): Promise<void> {
       spawn: (n: number, seed?: number) => spawnHuts(world, n, seed),
       issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
       check: (face: number, i: number, j: number, facing: number) => world.buildings.check(face, i, j, facing).result,
+      /** Step 242, tools: plots near the player's village across a join of the planet's faces, and on slopes. */
+      hardSpots: () => {
+        const U = world.units, g = U.graph, at = U.villagePos(PLAYER_VILLAGE), row = GRID_N + 1, near: number[] = [];
+        for (let p = 0; p < g.count; p++) near.push(p);
+        near.sort((a, b) => g.d2(a, at) - g.d2(b, at));
+        const out: { name: string; type: number; face: number; i: number; j: number; facing: number; dir: number[] }[] = [];
+        for (const [name, type, facing, slope] of [['join-hut', HUT, 0, 0], ['join-hut-slant', HUT, 1, 0], ['join-lodge', LODGE_SHIELD, 2, 0], ['slope-hut', HUT, 2, 1], ['slope-lodge', LODGE_SHIELD, 0, 1]] as const)
+          for (const p of near) {
+            const s = { face: g.face[p], i: g.idx[p] % row, j: Math.trunc(g.idx[p] / row), facing }, l = Math.hypot(g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]);
+            const c = world.buildings.check(s.face, s.i, s.j, facing, false, type);
+            const dir = [0, 1, 2].map((k) => g.pos[p * 3 + k] / l);
+            if (c.result !== 'ok' || !(slope ? U.slopeAt(s.face, s.i, s.j, facing, type) : c.cells.some((q) => q < 0) || c.cells.some((q) => q >= GRID_N))) continue;
+            if (out.some((o) => (o.dir[0] - dir[0]) ** 2 + (o.dir[1] - dir[1]) ** 2 + (o.dir[2] - dir[2]) ** 2 < 0.02)) continue;
+            out.push({ name, type, ...s, dir });
+            break;
+          }
+        return out;
+      },
       stages: STAGE_STARTS,
       setPlacing: (on: boolean) => {
         placing = on;
@@ -4002,13 +4020,21 @@ async function boot(): Promise<void> {
               else bx.splice(0, 4, Math.min(bx[0], e.i0), Math.min(bx[1], e.j0), Math.max(bx[2], e.i1), Math.max(bx[3], e.j1));
             }
             const d = [0, 0, 0];
+            // Step 242: by a join of the faces the whole height field is read again: once, not once a face.
+            const near = [...box.values()].some(([i0, j0, i1, j1]) => i0 < 6 || j0 < 6 || i1 > GRID_N - 6 || j1 > GRID_N - 6);
             for (const [face, [i0, j0, i1, j1]] of box) {
               cubeToDir(face, (i0 + i1) / 2, (j0 + j1) / 2, d);
               const r = Math.hypot(i1 - i0, j1 - j0) * 0.5 * ((Math.PI / 2) * R / GRID_N) + 16;
               const h = R + heightField.groundDir(d[0], d[1], d[2]);
               const spot = [{ x: d[0] * h, y: d[1] * h, z: d[2] * h, r }];
-              terrain.refreshRegion(B.plotPoints, sites, spot, face, i0, j0, i1, j1);
+              if (!near) terrain.refreshRegion(B.plotPoints, sites, spot, face, i0, j0, i1, j1);
               spots.push(spot[0]);
+            }
+            if (near) terrain.refresh(B.plotPoints, sites, spots);
+            // Trees and rocks on the banks go up or down with them.
+            for (const s of spots) {
+              trees.reground(s.x, s.y, s.z, s.r);
+              rocks.reground(s.x, s.y, s.z, s.r, (a, b, c) => heightField.groundDir(a, b, c));
             }
           }
           if (trailsNew) {

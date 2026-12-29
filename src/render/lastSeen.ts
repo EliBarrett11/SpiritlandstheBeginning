@@ -176,9 +176,9 @@ export class LastSeen {
   /** Whether a building is in sight now, or the player's own. */
   building(b: Building): boolean {
     if (this.live.units.villageOfSite(b) % 4 === this.tribe) return true;
-    const ids = this.live.units.graph.idOf[b.face], c = b.cells;
-    if (this.sees(ids[pointIndex(b.i, b.j)])) return true;
-    for (let k = 0; k < c.length; k += 2) if (this.sees(ids[pointIndex(c[k], c[k + 1])]) || this.sees(ids[pointIndex(c[k] + 1, c[k + 1] + 1)])) return true;
+    const g = this.live.units.graph, c = b.cells;
+    if (this.sees(g.at(b.face, b.i, b.j))) return true;
+    for (let k = 0; k < c.length; k += 2) if (this.sees(g.at(b.face, c[k], c[k + 1])) || this.sees(g.at(b.face, c[k] + 1, c[k + 1] + 1))) return true;
     return false;
   }
   /** Whether a building of the record is as it is now (not as it was when last seen). */
@@ -251,7 +251,10 @@ export class LastSeen {
           this.plots[r.face][k] = P[r.face][k];
           this.rampOf[g[r.face][k]] = ramp[g[r.face][k]];
           // (Points on a face's edge are kept once per face.)
-          if (i === 0 || j === 0 || i === GRID_N || j === GRID_N) for (const c of copiesOf(cubePos(r.face, i, j))) this.heights[c.face][pointIndex(c.i, c.j)] = h;
+          if (i === 0 || j === 0 || i === GRID_N || j === GRID_N) for (const c of copiesOf(cubePos(r.face, i, j))) {
+            this.heights[c.face][pointIndex(c.i, c.j)] = h;
+            this.plots[c.face][pointIndex(c.i, c.j)] = P[c.face][pointIndex(c.i, c.j)];
+          }
         }
       this.rects.delete(key);
       const e = { face: r.face, i0: r.i0, j0: r.j0, i1: r.i1, j1: r.j1 };

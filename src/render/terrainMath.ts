@@ -59,6 +59,23 @@ export function cubeToDir(face: number, s: number, t: number, out: Float64Array 
   out[o + 2] = z * Math.sqrt(Math.max(0, 1 - x2 / 2 - y2 / 2 + (x2 * y2) / 3));
 }
 
+/**
+ * Step 242: cubeToDir for a place counted on past an edge of its face (a plot across a join): over the edge the grid goes
+ * on down the next face, as foldPoint has it in the rules.
+ */
+export function gridToDir(face: number, s: number, t: number, out: number[]): void {
+  const offS = s < 0 || s > N;
+  if (!offS && t >= 0 && t <= N) return cubeToDir(face, s, t, out);
+  const past = 2 * (offS ? (s < 0 ? -s : s - N) : t < 0 ? -t : t - N);
+  const cu = Math.min(N, Math.max(-N, 2 * s - N)), cv = Math.min(N, Math.max(-N, 2 * t - N));
+  const n = FACE_N[face], u = FACE_U[face], v = FACE_V[face];
+  const [x, y, z] = [0, 1, 2].map((k) => (n[k] * (N - past) + u[k] * cu + v[k] * cv) / N);
+  const x2 = x * x, y2 = y * y, z2 = z * z;
+  out[0] = x * Math.sqrt(Math.max(0, 1 - y2 / 2 - z2 / 2 + (y2 * z2) / 3));
+  out[1] = y * Math.sqrt(Math.max(0, 1 - z2 / 2 - x2 / 2 + (z2 * x2) / 3));
+  out[2] = z * Math.sqrt(Math.max(0, 1 - x2 / 2 - y2 / 2 + (x2 * y2) / 3));
+}
+
 /** Unit-ish direction -> (face, s, t). Closed-form inverse of cubeToDir. */
 export function dirToFace(x: number, y: number, z: number, out: FaceST): FaceST {
   const len = Math.sqrt(x * x + y * y + z * z);
@@ -175,6 +192,39 @@ function crw(f: number, w: number[]): void {
   w[1] = 0.5 * (3 * f3 - 5 * f2 + 2);
   w[2] = 0.5 * (-3 * f3 + 4 * f2 + f);
   w[3] = 0.5 * (f3 - f2);
+}
+
+/** Every ghost beyond one edge of a face: its face and place, and the point it copies (face, place). */
+let GHOSTS: Int32Array | null = null;
+function ghostList(): Int32Array {
+  const list: number[] = [];
+  for (let f = 0; f < 6; f++) {
+    const { n, u, v } = FACES[f];
+    for (let j = -PAD; j <= N + PAD; j++) {
+      for (let i = -PAD; i <= N + PAD; i++) {
+        const outI = i < 0 || i > N;
+        const outJ = j < 0 || j > N;
+        if (outI === outJ) continue; // inside, or a corner ghost (done below)
+        const cu = 2 * i - N;
+        const cv = 2 * j - N;
+        let p: [number, number, number];
+        if (outI) {
+          if (j === 0 || j === N) continue; // edge line beyond a corner: extrapolated below
+          const k = (Math.abs(cu) - N) / 2;
+          const su = Math.sign(cu);
+          p = [0, 1, 2].map((c) => n[c] * (N - 2 * k) + u[c] * su * N + v[c] * cv) as [number, number, number];
+        } else {
+          if (i === 0 || i === N) continue;
+          const k = (Math.abs(cv) - N) / 2;
+          const sv = Math.sign(cv);
+          p = [0, 1, 2].map((c) => n[c] * (N - 2 * k) + u[c] * cu + v[c] * sv * N) as [number, number, number];
+        }
+        const c = copiesOf(p)[0];
+        list.push(f, (j + PAD) * W + i + PAD, c.face, (c.j + PAD) * W + c.i + PAD);
+      }
+    }
+  }
+  return Int32Array.from(list);
 }
 
 /**
@@ -378,33 +428,9 @@ export class HeightField {
 
   /** Fills the ghost border of every face from the face points (folded across edges, extrapolated at corners). */
   private fillGhosts(h: Float32Array[]): void {
-    // Ghosts beyond one edge: fold onto the neighbouring face.
-    for (let f = 0; f < 6; f++) {
-      const { n, u, v } = FACES[f];
-      for (let j = -PAD; j <= N + PAD; j++) {
-        for (let i = -PAD; i <= N + PAD; i++) {
-          const outI = i < 0 || i > N;
-          const outJ = j < 0 || j > N;
-          if (outI === outJ) continue; // inside, or a corner ghost (done below)
-          const cu = 2 * i - N;
-          const cv = 2 * j - N;
-          let p: [number, number, number];
-          if (outI) {
-            if (j === 0 || j === N) continue; // edge line beyond a corner: extrapolated below
-            const k = (Math.abs(cu) - N) / 2;
-            const su = Math.sign(cu);
-            p = [0, 1, 2].map((c) => n[c] * (N - 2 * k) + u[c] * su * N + v[c] * cv) as [number, number, number];
-          } else {
-            if (i === 0 || i === N) continue;
-            const k = (Math.abs(cv) - N) / 2;
-            const sv = Math.sign(cv);
-            p = [0, 1, 2].map((c) => n[c] * (N - 2 * k) + u[c] * cu + v[c] * sv * N) as [number, number, number];
-          }
-          const c = copiesOf(p)[0];
-          h[f][(j + PAD) * W + i + PAD] = h[c.face][(c.j + PAD) * W + c.i + PAD];
-        }
-      }
-    }
+    // Ghosts beyond one edge: folded onto the neighbouring face. (Step 242: where each comes from is worked out once.)
+    const g = (GHOSTS ??= ghostList());
+    for (let k = 0; k < g.length; k += 4) h[g[k]][g[k + 1]] = h[g[k + 2]][g[k + 3]];
     // Edge lines beyond a corner: linear extrapolation along the edge (the same on both faces that share it).
     for (let f = 0; f < 6; f++) {
       const a = h[f];

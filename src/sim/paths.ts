@@ -16,7 +16,7 @@
  * plus a little beside deep water (PATHING.shoreCostPct), so the way is the fastest one that keeps clear of it.
  * A blocked start or goal is still allowed as an end of a path (someone standing in a doorway can walk out).
  */
-import { isqrt, pointIndex, SPHERE_UNITS } from './cube';
+import { foldPoint, isqrt, pointIndex, SPHERE_UNITS } from './cube';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 
 /** Step 10b: a cell's key in a face's occupied set (j * CELLS_ROW + i). */
@@ -220,7 +220,11 @@ export class PathFinder {
     for (const k of this.edgeSet) E[k] = 0;
     this.edgeSet.length = 0;
     const occ = new Map<number, Set<number>>();
+    // Step 242: a plot on or across a join of the planet's faces: worked out by itself, its cells counted on past the edge.
+    const byEdge = (f: { cells: readonly number[] }): boolean => f.cells.some((c) => c <= 0 || c >= GRID_N - 1);
+    for (const f of footprints) if (byEdge(f)) this.blockAcross(f.face, f.cells);
     for (const f of footprints) {
+      if (byEdge(f)) continue;
       let set = occ.get(f.face);
       if (!set) occ.set(f.face, (set = new Set()));
       for (let k = 0; k < f.cells.length; k += 2) set.add(f.cells[k + 1] * CELLS_ROW + f.cells[k]);
@@ -228,6 +232,7 @@ export class PathFinder {
     const has = (set: Set<number>, i: number, j: number): boolean => i >= 0 && j >= 0 && set.has(j * CELLS_ROW + i);
     const ij = (pt: number): [number, number] => [g.idx[pt] % (GRID_N + 1), Math.trunc(g.idx[pt] / (GRID_N + 1))];
     for (const f of footprints) {
+      if (byEdge(f)) continue;
       const ids = g.idOf[f.face];
       const set = occ.get(f.face) as Set<number>;
       for (let k = 0; k < f.cells.length; k += 2)
@@ -253,6 +258,32 @@ export class PathFinder {
               }
             }
           }
+    }
+  }
+
+  /** Step 242: setBlocked's rules for one plot that lies on or across a join: its inner points, and the steps across its cells. */
+  private blockAcross(face: number, cells: readonly number[]): void {
+    const g = this.g, key = (i: number, j: number): number => (j + 64) * 4096 + i + 64;
+    const own = new Set<number>(), at = new Map<number, [number, number]>();
+    for (let k = 0; k < cells.length; k += 2) own.add(key(cells[k], cells[k + 1]));
+    const has = (i: number, j: number): boolean => own.has(key(i, j));
+    for (let k = 0; k < cells.length; k += 2)
+      for (let dj = 0; dj <= 1; dj++)
+        for (let di = 0; di <= 1; di++) {
+          const i = cells[k] + di, j = cells[k + 1] + dj, p = foldPoint(face, i, j);
+          at.set(g.idOf[p.face][pointIndex(p.i, p.j)], [i, j]);
+        }
+    for (const [a, [ai, aj]] of at) {
+      if ((has(ai, aj) ? 1 : 0) + (has(ai - 1, aj) ? 1 : 0) + (has(ai, aj - 1) ? 1 : 0) + (has(ai - 1, aj - 1) ? 1 : 0) >= 3) this.blocked[a] = this.footBlocked[a] = 1;
+      for (let e = g.nStart[a]; e < g.nStart[a + 1]; e++) {
+        const to = at.get(g.nList[e]);
+        if (!to || this.edgeBlocked[e]) continue;
+        const [bi, bj] = to, mi = Math.min(ai, bi), mj = Math.min(aj, bj);
+        if (ai !== bi && aj !== bj ? has(mi, mj) : aj === bj ? has(mi, aj - 1) && has(mi, aj) : has(ai - 1, mj) && has(ai, mj)) {
+          this.edgeBlocked[e] = 1;
+          this.edgeSet.push(e);
+        }
+      }
     }
   }
 

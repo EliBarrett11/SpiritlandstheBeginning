@@ -37,7 +37,7 @@
 import { SKY_NIGHT, SKY_STORM } from './skyKinds';
 import { STORM_CHAIN, strengthOn } from './spellNature';
 import type { Weather } from './weather';
-import { cubePos, FACES, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint } from './cube';
+import { cubePos, FACES, foldCell, foldPoint, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint } from './cube';
 import { FACE_POINTS, GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
 import { VILLAGE_DIAMETER_M, type Terrain } from './terrain';
@@ -54,7 +54,7 @@ import { ASH_RULES, ventPoints } from './ash';
 import { markLeviathan } from './shoreMarks';
 import { landmarkSpots } from './ease';
 import { KIND_FOREST, KIND_NEEDLE, type BoulderList } from './boulders';
-import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
+import { BUILDING_RULES, byJoin, foldSpot, typeCells, CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
 import { BUILD, COMBAT, COMBAT2, EASE, ECONOMY, FOOD, FORMATION, HERD, HOME_WAR, KNOLLS, PATHING, WAR } from './economy';
@@ -1022,6 +1022,13 @@ export class PointGraph {
   readonly nList: Int32Array;
   /** Per face, (N+1)^2: point id. */
   readonly idOf: Int32Array[];
+
+  /** Step 242: the id of a grid point, also counted on past an edge of its face (over the join). */
+  at(face: number, i: number, j: number): number {
+    if (i >= 0 && j >= 0 && i <= N && j <= N) return this.idOf[face][pointIndex(i, j)];
+    const p = foldPoint(face, i, j);
+    return this.idOf[p.face][pointIndex(p.i, p.j)];
+  }
 
   constructor() {
     const S = 2 * N + 1;
@@ -2556,12 +2563,11 @@ export class Units {
       // height of its corners; how far it was tilted on the way is kept for the damage when the spell ends.)
       for (const b of this.buildings.list) {
         if (b.state === DESTROYED || this.wrecks.some((w) => w[0] === b.id)) continue;
-        const ids = g.idOf[b.face];
         let moved = 0, touched = false, allRide = !!riding && b.type !== DOCK, anyRide = false;
         const hs: number[] = [];
         for (let c = 0; c < b.cells.length; c += 2)
           for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-            const id = ids[pointIndex(b.cells[c] + di, b.cells[c + 1] + dj)];
+            const id = g.at(b.face, b.cells[c] + di, b.cells[c + 1] + dj);
             hs.push(this.heightAt(id));
             if (riding?.has(id)) anyRide = true;
             const base = this.groundBase.get(id);
@@ -2662,10 +2668,9 @@ export class Units {
     });
     for (const b of this.buildings.list) {
       if (b.state === DESTROYED || b.fire > 0) continue;
-      const ids = g.idOf[b.face];
       let on = false;
       for (let c = 0; c < b.cells.length && !on; c += 2)
-        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (ids[pointIndex(b.cells[c] + di, b.cells[c + 1] + dj)] === pt) on = true;
+        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (g.at(b.face, b.cells[c] + di, b.cells[c + 1] + dj) === pt) on = true;
       if (on) this.buildings.apply({ kind: 'burn', id: b.id });
     }
     const flee = unitsFromCm(LAND.lava.fleeCm);
@@ -2903,10 +2908,9 @@ export class Units {
     void p;
     const g = this.graph;
     for (const b of this.buildings.list) {
-      if (b.state === DESTROYED || b.face !== g.face[pt]) continue;
-      const ids = g.idOf[b.face];
+      if (b.state === DESTROYED) continue;
       for (let c = 0; c < b.cells.length; c += 2)
-        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (ids[pointIndex(b.cells[c] + di, b.cells[c + 1] + dj)] === pt) return true;
+        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (g.at(b.face, b.cells[c] + di, b.cells[c + 1] + dj) === pt) return true;
     }
     return false;
   }
@@ -5591,13 +5595,12 @@ export class Units {
     let s = this.infos.get(b.id);
     if (s) return s;
     const f = this.siteFrame(b);
-    const ids = this.graph.idOf[b.face];
     const g = this.graph;
     let hx = 0, hz = 0;
     for (let k = 0; k < b.cells.length; k += 2)
       for (let dj = 0; dj <= 1; dj++)
         for (let di = 0; di <= 1; di++) {
-          const id = ids[pointIndex(b.cells[k] + di, b.cells[k + 1] + dj)];
+          const id = g.at(b.face, b.cells[k] + di, b.cells[k + 1] + dj);
           const d = [g.pos[id * 3] - f.c[0], g.pos[id * 3 + 1] - f.c[1], g.pos[id * 3 + 2] - f.c[2]];
           hx = Math.max(hx, Math.abs(Math.trunc(dot(d, f.x) / Q)));
           hz = Math.max(hz, Math.abs(Math.trunc(dot(d, f.z) / Q)));
@@ -5652,7 +5655,7 @@ export class Units {
     if (type === CIRCLE && this.buildings.list.some((b) => b.type === CIRCLE && b.state !== DESTROYED && this.villageOfSite(b) === v)) return 'circle';
     const c = this.buildings.check(face, i, j, facing, true, type);
     if (c.result !== 'ok') return c.result;
-    const ids = this.graph.idOf[face];
+    const g = this.graph;
     // Step 16a: a Dock's shore half (its first four cells) must be in the village's Dock area (further out than for the rest).
     // Step 50 (Elliott): a Watch Tower may stand anywhere on the map (to claim land away from home).
     if (type === TOWER) return 'ok';
@@ -5660,7 +5663,7 @@ export class Units {
     if (type === STOREHOUSE) {
       for (let k = 0; k < c.cells.length; k += 2)
         for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) {
-          const z = this.zone[ids[pointIndex(c.cells[k] + di, c.cells[k + 1] + dj)]];
+          const z = this.zone[g.at(face, c.cells[k] + di, c.cells[k + 1] + dj)];
           if (z && !(z & (1 << v))) return 'area';
         }
       return 'ok';
@@ -5669,8 +5672,22 @@ export class Units {
     const n = type === DOCK ? 8 : c.cells.length;
     const bit = 1 << v;
     for (let k = 0; k < n; k += 2)
-      for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) if (!(zone[ids[pointIndex(c.cells[k] + di, c.cells[k + 1] + dj)]] & bit)) return 'area';
+      for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) if (!(zone[g.at(face, c.cells[k] + di, c.cells[k + 1] + dj)] & bit)) return 'area';
     return 'ok';
+  }
+
+  /** Step 242: whether a plot here lies on a slope the Kin cut and fill first (it takes them longer). */
+  slopeAt(face: number, i: number, j: number, facing: number, type: number): boolean {
+    if (type === DOCK) return false;
+    const cells = typeCells(type, i, j, facing);
+    let lo = Infinity, hi = -Infinity;
+    for (let k = 0; k < cells.length; k += 2)
+      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const h = this.heightAt(this.graph.at(face, cells[k] + di, cells[k + 1] + dj));
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+      }
+    return hi - lo > BUILDING_RULES.maxRangeCm;
   }
 
   private placeHut(cmd: Extract<UnitCommand, { kind: 'placeHut' }>): void {
@@ -5685,11 +5702,14 @@ export class Units {
     const cells = this.buildings.treeCells(b.face, b.cells);
     if (cells.length) {
       const want = new Set<number>();
-      for (let k = 0; k < cells.length; k += 2) want.add(cells[k + 1] * N + cells[k]);
+      for (let k = 0; k < cells.length; k += 2) {
+        const at = foldCell(b.face, cells[k], cells[k + 1]);
+        want.add((at.face * N + at.j) * N + at.i);
+      }
       const T = this.woods.trees;
       const c = this.info(b).c;
       this.woods.forNear(this.pointOf(c), c, unitsFromCm(1400), (t) => {
-        if (T.face[t] === b.face && want.has(T.j[t] * N + T.i[t]) && this.woods.state[t] !== T_GONE) b.trees.push(t);
+        if (want.has((T.face[t] * N + T.j[t]) * N + T.i[t]) && this.woods.state[t] !== T_GONE) b.trees.push(t);
       });
       b.trees.sort((a, z) => a - z);
       for (const t of b.trees) this.woods.mark(t, true);
@@ -6017,9 +6037,9 @@ export class Units {
         const [di, dj] = side === 0 ? [ring, -ring + k] : side === 1 ? [ring - k, ring] : side === 2 ? [-ring, ring - k] : [-ring + k, -ring];
         const pi = c.i + di, pj = c.j + dj;
         if (taken.some(([ti, tj]) => Math.max(Math.abs(ti - pi), Math.abs(tj - pj)) < 6)) continue;
-        const facing = nearestFacing(-di, -dj);
-        if (this.buildings.check(c.face, pi, pj, facing).result !== 'ok' || this.canPlaceHut(v, c.face, pi, pj, facing) !== 'ok') continue;
-        const b = this.buildings.place({ kind: 'place', face: c.face, i: pi, j: pj, facing, progress: PROGRESS_FULL });
+        const at = foldSpot(c.face, pi, pj, nearestFacing(-di, -dj));
+        if (this.buildings.check(at.face, at.i, at.j, at.facing, false, HUT, true).result !== 'ok' || this.canPlaceHut(v, at.face, at.i, at.j, at.facing) !== 'ok') continue;
+        const b = this.buildings.place({ kind: 'place', ...at, progress: PROGRESS_FULL });
         if (typeof b === 'string') continue;
         b.village = v;
         huts.push(b);
@@ -6056,9 +6076,9 @@ export class Units {
         for (let a = 0; a < 8 * ring; a++) {
           const side = Math.trunc(a / (2 * ring)), k = a % (2 * ring);
           const [di, dj] = side === 0 ? [ring, -ring + k] : side === 1 ? [ring - k, ring] : side === 2 ? [-ring, ring - k] : [-ring + k, -ring];
-          const i = c.i + di, j = c.j + dj, facing = nearestFacing(-di, -dj);
-          if (this.canPlaceHut(v, c.face, i, j, facing, STOREHOUSE) !== 'ok' || this.buildings.check(c.face, i, j, facing, false, STOREHOUSE).result !== 'ok') continue;
-          const b = this.buildings.place({ kind: 'place', type: STOREHOUSE, face: c.face, i, j, facing, progress: PROGRESS_FULL });
+          const { face, i, j, facing } = foldSpot(c.face, c.i + di, c.j + dj, nearestFacing(-di, -dj));
+          if (this.canPlaceHut(v, face, i, j, facing, STOREHOUSE) !== 'ok' || this.buildings.check(face, i, j, facing, false, STOREHOUSE, true).result !== 'ok') continue;
+          const b = this.buildings.place({ kind: 'place', type: STOREHOUSE, face, i, j, facing, progress: PROGRESS_FULL });
           if (typeof b === 'string') continue;
           const at = this.siteFrame(b).c, r = this.bRadius(b);
           if (gap && others.some((o) => dist2(this.siteFrame(o).c, at) < (this.bRadius(o) + r + gap) ** 2)) {
@@ -6173,7 +6193,7 @@ export class Units {
         const crew = this.crewLevel.get(b.id) ?? 0;
         if (!crew) continue;
         b.levelWork = Math.min(b.levelNeed, b.levelWork + crew);
-        const step = Math.trunc((b.levelWork * BUILD.levelSteps) / b.levelNeed);
+        const step = Math.trunc((b.levelWork * b.levelSteps) / b.levelNeed);
         if (step > b.levelStep) this.buildings.levelSite(b, step);
         if (b.levelWork >= b.levelNeed) for (const u of this.list) if (u.site === b.id && u.order === ORDER_BUILD && u.job === JOB_LEVEL) this.buildNext(u);
         continue;
@@ -6696,7 +6716,7 @@ export class Units {
       const lo = new Int32Array(n * n), hi = new Int32Array(n * n);
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
-          const got = i * 2 < N && j * 2 < N ? this.buildings.check(f, i * 2, j * 2, 0, true).result : 'edge';
+          const got = i * 2 < N && j * 2 < N ? this.buildings.check(f, i * 2, j * 2, 0, true, HUT, true).result : 'edge';
           const ok = got === 'ok' ? 1 : 0;
           const could = ok || ((got === 'steep' || got === 'level' || got === 'boulder') && fixed[ids[j * 2 * (N + 1) + i * 2]] > 1) ? 1 : 0;
           const k = (j + 1) * w + i + 1;
@@ -7734,11 +7754,11 @@ export class Units {
   private plotHalfCm(b: Building, f: { c: V; x: V; z: V }): number {
     let h = this.plotHalf.get(b.id);
     if (h !== undefined) return h;
-    const ids = this.graph.idOf[b.face], g = this.graph;
+    const g = this.graph;
     let far = 0;
     for (let k = 0; k < b.cells.length; k += 2)
       for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        const id = ids[pointIndex(b.cells[k] + di, b.cells[k + 1] + dj)];
+        const id = g.at(b.face, b.cells[k] + di, b.cells[k + 1] + dj);
         const d = [g.pos[id * 3] - f.c[0], g.pos[id * 3 + 1] - f.c[1], g.pos[id * 3 + 2] - f.c[2]];
         far = Math.max(far, Math.abs(Math.trunc(dot(d, f.x) / Q)), Math.abs(Math.trunc(dot(d, f.z) / Q)));
       }
@@ -9727,19 +9747,19 @@ export class Units {
 
   /** Step 8: a building's middle (sphere) and local frame: x across, z the way it faces (tangents, length Q). */
   private siteFrame(b: Building): { c: V; x: V; z: V } {
-    const ids = this.graph.idOf[b.face];
     const g = this.graph;
     const sum = [0, 0, 0];
     let n = 0;
     for (let k = 0; k < b.cells.length; k += 2)
       for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        const id = ids[pointIndex(b.cells[k] + di, b.cells[k + 1] + dj)];
+        const id = g.at(b.face, b.cells[k] + di, b.cells[k + 1] + dj);
         sum[0] += g.pos[id * 3]; sum[1] += g.pos[id * 3 + 1]; sum[2] += g.pos[id * 3 + 2];
         n++;
       }
     const c = onSphere([Math.trunc(sum[0] / n), Math.trunc(sum[1] / n), Math.trunc(sum[2] / n)]);
     const [fi, fj] = FACING_DIRS[b.facing];
-    const a = ids[pointIndex(b.i, b.j)], e = ids[pointIndex(b.i + fi, b.j + fj)];
+    // Step 242: by a join of the planet's faces the grid bends: the way it faces is the mean of both sides (as hutFrame).
+    const m = byJoin(b.i, b.j) ? 2 : 0, a = g.at(b.face, b.i - fi * m, b.j - fj * m), e = g.at(b.face, b.i + fi * (m || 1), b.j + fj * (m || 1));
     const z = scaleTo(tangent([g.pos[e * 3] - g.pos[a * 3], g.pos[e * 3 + 1] - g.pos[a * 3 + 1], g.pos[e * 3 + 2] - g.pos[a * 3 + 2]], c), Q);
     const x = scaleTo(crossR(c, z), Q);
     return { c, x, z };
@@ -9839,15 +9859,15 @@ export class Units {
         }
         continue;
       }
-      const ids = this.graph.idOf[b.face];
+      const at = (i: number, j: number): number => this.graph.at(b.face, i, j);
       for (let k = 0; k < b.cells.length && this.blocks(b); k += 2) {
         const i = b.cells[k], j = b.cells[k + 1];
         const c: V = [0, 0, 0];
         for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-          const id = ids[pointIndex(i + di, j + dj)];
+          const id = at(i + di, j + dj);
           c[0] += this.graph.pos[id * 3]; c[1] += this.graph.pos[id * 3 + 1]; c[2] += this.graph.pos[id * 3 + 2];
         }
-        this.huts.add(onSphere(c), UNIT_RULES.hutCellR, ids[pointIndex(i, j)]);
+        this.huts.add(onSphere(c), UNIT_RULES.hutCellR, at(i, j));
       }
       // Step 10b: the cells' circles leave a pocket at each inner corner (a body fits between four of them, 2.1 m
       // from each middle); a Kin pushed in there was stuck with no path out. Each corner shared by four cells of the
@@ -9864,7 +9884,7 @@ export class Units {
             done.add(key);
             const n = (has.has(key) ? 1 : 0) + (has.has(key - 1) ? 1 : 0) + (has.has(key - (N + 1)) ? 1 : 0) + (has.has(key - (N + 1) - 1) ? 1 : 0);
             if (n < 3) continue;
-            const id = ids[pointIndex(i, j)];
+            const id = at(i, j);
             this.huts.add([this.graph.pos[id * 3], this.graph.pos[id * 3 + 1], this.graph.pos[id * 3 + 2]], n === 4 ? UNIT_RULES.hutCellR : unitsFromCm(90), id);
           }
       }
@@ -9901,8 +9921,7 @@ export class Units {
       // The door: two grid points out from the plot's middle the way it faces (a place to stroll to).
       const [di, dj] = FACING_DIRS[b.facing];
       const ii = b.i + 2 * di, jj = b.j + 2 * dj;
-      if (ii < 0 || jj < 0 || ii > N || jj > N) continue;
-      const door = ids[pointIndex(ii, jj)];
+      const door = at(ii, jj);
       const hers = this.villageOfSite(b);
       if (b.type === HUT && b.progress >= PROGRESS_FULL && this.safe[door] === -1 && hers >= 0 && hers < nv) this.addOutpost(door, hers);
       const v = this.safe[door];
