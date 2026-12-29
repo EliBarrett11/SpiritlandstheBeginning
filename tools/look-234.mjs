@@ -18,16 +18,16 @@ try {
   const id = await page.evaluate(async () => {
     const g = window.__game;
     g.setTimeOfDay(11);
-    const her = g.caller.list().find((c) => c.tribe === 0), n = Math.hypot(...her.p), dir = her.p.map((x) => x / n), had = new Set(g.kin.list().map((u) => u.id));
+    const her = g.caller.list().find((c) => c.tribe === 0), n = Math.hypot(...her.p), dir = her.p.map((x) => x / n), had = new Set(g.kin.units().map((u) => u.id));
     const side = [dir[1], -dir[0], 0], l = Math.hypot(...side), q = dir.map((x, k) => x + (side[k] / l) * 0.05), m = Math.hypot(...q);
     g.kin.issue({ kind: 'spawnArmy', village: 0, role: 4, count: 2, at: q.map((x) => Math.round((x / m) * n)) });
     let fresh = [];
-    while (fresh.length < 2) { await new Promise((r) => setTimeout(r, 200)); fresh = g.kin.list().filter((u) => !had.has(u.id) && u.role === 4 && u.tribe === 0); }
+    while (fresh.length < 2) { await new Promise((r) => setTimeout(r, 200)); fresh = g.kin.units().filter((u) => !had.has(u.id) && u.role === 4 && u.tribe === 0); }
     g.setView({ dir: fresh[0].p.map((x) => x / n), altitude: 8 });
     g.kin.select([fresh[0].id]);
     return fresh[0].id;
   });
-  const state = () => page.evaluate((id) => ({ on: !!document.querySelector('.dg.on'), faces: [...document.querySelectorAll('.dg-f .dg-t')].map((e) => e.textContent), worn: [...document.querySelectorAll('.dg-f.worn .dg-t')].map((e) => e.textContent), masks: [...document.querySelectorAll('.dg-mask')].filter((e) => e.style.display !== 'none').length, look: window.__game.kin.list().find((u) => u.id === id) }), id);
+  const state = () => page.evaluate((id) => ({ on: !!document.querySelector('.dg.on'), faces: [...document.querySelectorAll('.dg-f .dg-t')].map((e) => e.textContent), worn: [...document.querySelectorAll('.dg-f.worn .dg-t')].map((e) => e.textContent), masks: [...document.querySelectorAll('.dg-mask')].filter((e) => e.style.display !== 'none').length, look: window.__game.kin.units().find((u) => u.id === id) }), id);
   await page.waitForFunction(() => document.querySelector('.dg.on'), null, { polling: 500 });
   await sleep(8000);
   await page.screenshot({ path: `${out}/faces.png` });

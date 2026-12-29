@@ -2683,7 +2683,6 @@ async function boot(): Promise<void> {
       fx: () => kin.fx.count,
       /** Step 7e: train (role), a role's action (at a world point), a person's role state, the role actions; fire. */
       train: (ids: number[], role: number) => world.issue({ kind: 'train', ids, role }),
-      /** Step 13b: whose eyes the Shades' disguises are seen with (a village; tools only). */
       roleAct: (id: number, name: string, at?: number[]) => roleAct(id, name, at ? new THREE.Vector3(at[0], at[1], at[2]) : null),
       sitters: (id: number) => kin.sittersOf(id),
       isMan: (id: number) => kin.roleInfo(id)?.man ?? false,
