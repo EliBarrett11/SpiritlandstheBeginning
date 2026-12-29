@@ -16,7 +16,7 @@ The other half of the sound plan: 19 things that made no sound at all. Elliott a
 
 What goes on for a while is sounded again every few seconds in `happenings.ts` (`EVERY`); those who sing, pray or dance keep one time. New files in all: 47, 0.5 MB.
 
-**Tests:** new `test/sounds215.test.ts` (each cue once, those that go on, and a real match between two rivals). TESTLINE
+**Tests:** new `test/sounds215.test.ts` (each cue once, those that go on, and a real match between two rivals). The full tests: 1,358 of 1,358; 10a, 10b and 12a were not run (known misses on this PC). `check:sound` all good, with a balloon boarded and flown in its fight part.
 
 **Time report** (minutes, a rough guess)
 
