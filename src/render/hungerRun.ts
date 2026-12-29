@@ -85,6 +85,6 @@ export function column(t: number): { high: number; wide: number; k: number } {
   return { high: Math.max(0, 27 * q - 13 * q * q), wide: 1.5 + 1.1 * q, k: smooth(0, 0.12, q) * (1 - smooth(1.5, 2.15, q)) };
 }
 /** Water pouring over the torn rim, 0..1. */
-export const pour = (t: number): number => smooth(2.9, 3.9, t) * (1 - smooth(6.5, 10.5, t));
+export const pour = (t: number): number => smooth(2.6, 3.6, t) * (1 - smooth(6.5, 10.5, t));
 /** The rain of what was thrown up. */
 export const rain = (t: number): number => smooth(2.7, 3.4, t) * (1 - smooth(4.8, 6.4, t));

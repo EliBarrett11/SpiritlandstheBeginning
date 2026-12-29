@@ -16,6 +16,7 @@ import { ARRIVE, FANGS, BURST, CAST_S, column, cracks, eye, foam, jaw, OVER, out
 import { CELLS, Slabs } from './hungerSlabs';
 import { Drops, SeaSheets } from './hungerWater';
 import { landUnder } from './landUnder';
+import { shakeGate } from './shakeGate';
 import { HUNGER_LOOK, lookColour, lookNum } from './spellLooks';
 import type { Ground } from './swarmGround';
 import { R } from './terrainMath';
@@ -39,6 +40,7 @@ export class HungerWorld {
   readonly counts = { bites: 0, floats: 0 };
   /** How hard the ground shakes this frame (the owner clears it). */
   shake = 0;
+  private readonly eye = new THREE.Vector3();
   /** The bites now, for those who are swept round before they go under (kin.ts). */
   readonly pools: Pool[] = [];
   private readonly water: SeaSheets;
@@ -92,7 +94,7 @@ export class HungerWorld {
   /** dt: effect time (slowed with the game). homes: those within so many m of a spot. */
   update(dt: number, camera: THREE.Camera, now: readonly HungerNow[], casts: readonly HungerCast[], homes: (at: THREE.Vector3, r: number) => THREE.Vector3[], fireSrc: FireSource[]): void {
     this.time += dt;
-    const cam = camera.position;
+    const cam = this.eye.copy(camera.position);
     for (const B of this.bites) B.seen = false;
     for (const c of casts) {
       const B = this.bites.find((b) => b.key === c.key) ?? this.begin(c.key, c.to, c.r, c.t - CAST_S);
@@ -166,8 +168,10 @@ export class HungerWorld {
     if (landed && near) {
       if (B.slabs) this.breakUp(B, dt);
       if (t < SPENT) this.jaws(B, dt);
-      if (t > SHUT && !B.shut) { B.shut = true; this.shake = 0.9; }
-      if (t < 1.5) this.shake = Math.max(this.shake, 0.22 * smooth(-0.1, 0.4, t));
+      // (Felt only near by, and only where the player sees it.)
+      const felt = Math.max(0, Math.min(1, (90 - this.eye.distanceTo(B.at)) / 60)) * shakeGate.felt(B.at);
+      if (t > SHUT && !B.shut) { B.shut = true; this.shake = Math.max(this.shake, 0.9 * felt); }
+      if (t < 1.5) this.shake = Math.max(this.shake, 0.22 * felt * smooth(-0.1, 0.4, t));
       if (t > BURST && t < BURST + 2.4) this.fountain(B, dt);
       if (pour(t) > 0.01) this.overRim(B, dt);
       this.feed(B);
