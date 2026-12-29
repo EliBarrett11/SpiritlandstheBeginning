@@ -33,7 +33,7 @@ import { ASH_DUST, DUST, setFronts, uDust, uGreySky, uHere, uHighCloud, uMood, u
 import { StormView } from './render/stormFx';
 import { coverAt, fallAt, frontAt, skyState, stormAt as thunderAt, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU } from './render/clouds';
-import { gradeSun } from './render/mistLight';
+import { ghosts, gradeSun } from './render/mistLight';
 import { RainView } from './render/rainFx';
 import { LeafView, PeakCloudView, PuffView, SandView, SnowView, SparkView } from './render/airFx';
 import { shareOf, weightsAt, type Share } from './render/weatherKinds';
@@ -215,6 +215,7 @@ async function boot(): Promise<void> {
   // picking it).
   setHalfTextures(!!gfx.simple);
   const { renderer, gpuInfo } = await createRenderer(app, { antialias: gfx.antialias, pixelRatio: pixelRatioFor(gfx.renderScale, window.devicePixelRatio) });
+  ghosts.smooth = gfx.antialias;
   console.info('[gpu]', gpuInfo);
   showGpuBadge(gpuInfo);
   showVersion();

@@ -36,6 +36,7 @@ import { tumbleRig, type TumbleRig } from './tumble';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
 import { CALL_LOOK, FEVER_LOOK, GATHER_LOOK, HOST_LOOK, STEP_LOOK, VEIL_LOOK, WAR_LOOK, lookColour, lookNum } from './spellLooks';
+import { ghosts } from './mistLight';
 import { STAFF_FEATHERS } from './staff';
 import { crown, headband, owlHeaddress, shawl } from './tribeCloth';
 import { TRIBE_SIGNS } from './tribeSigns';
@@ -1600,11 +1601,19 @@ function mistOver(veil: N): N {
   return smoothstep(top, top.sub(0.45), y).mul(step(float(0.004), veil));
 }
 /** Under a Mist Veil one sees through them, most in the middle and least at the edges and where the mist inside is thick. */
-function seenThrough(mist: N, n: N | null): N {
+function through(mist: N, n: N | null): N {
   const veil = mist.mul(step(mist, 1.005)), look = normalize(cameraPosition.sub(positionWorld));
   const rim = n ? smoothstep(0.75, 0.25, abs(dot(n.normalize(), look))) : float(0), thick = n ? mistOver(veil) : veil;
-  const gone = thick.mul(rim.oneMinus()).mul(n ? mistSwirl().mul(-0.45).add(1.2) : float(1)).mul(lookNum(VEIL_LOOK, 'clear'));
-  return interleavedGradientNoise(screenCoordinate.xy).greaterThanEqual(gone);
+  return thick.mul(rim.oneMinus()).mul(n ? mistSwirl().mul(-0.45).add(1.2) : float(1)).mul(lookNum(VEIL_LOOK, 'clear'));
+}
+/** As a cut-out in fine dots, where edges are not smoothed. */
+const seenThrough = (mist: N, n: N | null): N => (ghosts.smooth ? float(1).greaterThan(0) : interleavedGradientNoise(screenCoordinate.xy).greaterThanEqual(through(mist, n)));
+/** Where they are smoothed, by the smoothing itself (a part of each point's samples; the dots only blur its four steps). */
+function ghostly(m: THREE.MeshStandardNodeMaterial, mist: N, n: N | null): void {
+  if (!ghosts.smooth) return;
+  const gone = through(mist, n), left = gone.oneMinus().add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.25).mul(smoothstep(0, 0.1, gone))).clamp(0, 1);
+  m.alphaToCoverage = true;
+  m.opacityNode = m.opacityNode ? (m.opacityNode as N).mul(left) : left;
 }
 /** Mist turning slowly inside them (0..1). */
 function mistSwirl(): N {
@@ -1879,6 +1888,7 @@ export class PeopleView {
     m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
     m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm);
     m.emissiveNode = A.glow ? (m.emissiveNode as N).add(fevered(sk.veil, sk.nrm)) : fevered(sk.veil, sk.nrm);
+    ghostly(m, sk.veil, sk.nrm);
     m.name = `people-crowd-${w}-${o}`;
     return m;
   }
@@ -1916,6 +1926,7 @@ export class PeopleView {
       m.roughnessNode = wetRough(fixedArray(A.rough, 'float').element(int(cell)), 0.45);
       m.maskNode = keepF.and(c.a.greaterThan(0.45));
       m.alphaToCoverage = true;
+      ghostly(m, sk.veil, sk.nrm);
     }
     m.name = `people-near-${w}-${o}-${which}`;
     return m;
@@ -1956,6 +1967,7 @@ export class PeopleView {
     // Skin that lies well under the close-up clothes is not drawn (it can never poke through them).
     const hide = orm.b;
     m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(hide.greaterThan(0.5).or(isBody.lessThan(0.5)));
+    ghostly(m, sk.veil, sk.nrm);
     m.name = `people-near-${w}${kind === 'kin' ? '' : '-' + kind}${spiritTribe >= 0 ? '-spirit' + spiritTribe : ''}-skin`;
     return m;
   }
@@ -1980,6 +1992,7 @@ export class PeopleView {
     m.roughnessNode = float(0.82);
     m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(smoothstep(0.04, 0.45, t.a).max(solid).greaterThan(0.3));
     m.alphaToCoverage = true;
+    ghostly(m, sk.veil, sk.nrm);
     m.name = `people-near-${w}-hair`;
     return m;
   }
@@ -2009,6 +2022,7 @@ export class PeopleView {
         const v = varying(attribute('iVeil', 'float'), 'vPropVeil');
         mat.colorNode = vec4(veiled(c.rgb, v, null), c.a);
         mat.maskNode = mat.maskNode ? (mat.maskNode as N).and(seenThrough(v, null)) : seenThrough(v, null);
+        ghostly(mat, v, null);
         mat.emissiveNode = mat.emissiveNode ? (mat.emissiveNode as N).add(fevered(v, null)) : fevered(v, null);
       }
       const mesh = new THREE.InstancedMesh(sharedCorners(P[name]), mat, cap);
