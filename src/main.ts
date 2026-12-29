@@ -24,7 +24,7 @@ import { controlsOpen, openControls } from './ui/controlsPage';
 import { dropMatch, loadMatch, saveMatch } from './ui/saveSlot';
 import { SpellInput } from './input/spells';
 import { spellSpots } from './render/spellSpots';
-import { LAND, SPELL_NAMES, SPELLS } from './sim/spells';
+import { isGreat, LAND, SPELL_NAMES, SPELLS } from './sim/spells';
 import { SpellTestRange } from './ui/spellTest';
 import { SpellShop } from './ui/spellShop';
 import { Arena } from './ui/arena';
@@ -1696,9 +1696,21 @@ async function boot(): Promise<void> {
     const s = orderSound(cmd.kind);
     if (s && (!orderHeard || ORDER_SOUNDS.indexOf(s) < ORDER_SOUNDS.indexOf(orderHeard))) orderHeard = s;
   });
+  // Step 215: what can't be done, and a spell that has its first charge again.
+  orders.refused = () => sound.effect('nope');
+  let chargedWas: number[] | null = null;
+  const tellCharges = (): void => {
+    const now = world.units.spells.tribes[PLAYER_VILLAGE]?.charges;
+    if (!now) return;
+    let ready = -1;
+    if (chargedWas) for (let s = 0; s < now.length; s++) if (now[s] > 0 && chargedWas[s] === 0 && (ready < 0 || isGreat(s))) ready = s;
+    if (ready >= 0) sound.effect(isGreat(ready) ? 'greatready' : 'charged');
+    chargedWas = [...now];
+  };
   const tellEffects = (): void => {
     if (loading.shown || net?.replaying) return;
     happenings.update();
+    tellCharges();
     // (Someone newly picked: not when one of them dies.)
     const fresh = [...kin.selected].filter((id) => !pickedWas.has(id)), more = fresh.length > 0;
     if (more) { sound.effect('pick'); answer(fresh, 'pick'); }

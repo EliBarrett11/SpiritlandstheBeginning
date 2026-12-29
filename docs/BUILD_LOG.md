@@ -4,6 +4,26 @@ Newest entry at the top.
 
 ---
 
+## Step 215: the sounds that were missing (2026-12-29)
+
+The other half of the sound plan: 19 things that made no sound at all. Elliott asked for all of them to go live to be tested in the game.
+
+- **Work:** picking fruit, cutting meat, a log or a basket set down, hollowing out a canoe, stretching a balloon's skin.
+- **Canoes and balloons:** paddling, a hull leaving the shore, a balloon's flame and its landing, climbing in and out, falling apart.
+- **Home:** a birth, a home that has grown, hiding from attackers and coming out, prayer, the evening dance, warriors practising. A Truthsinger's chant is heard for as long as they sing.
+- **The land:** a Wanderer camp, Wanderers joining (no longer the sound of an enemy changing sides), a herd running.
+- **The player's hand:** a double knock when a spot or an order won't do, and a breath of air when a spell has its first charge (a deeper one for the great spells).
+
+What goes on for a while is sounded again every few seconds in `happenings.ts` (`EVERY`); those who sing, pray or dance keep one time. New files in all: 47, 0.5 MB.
+
+**Tests:** new `test/sounds215.test.ts` (each cue once, those that go on, and a real match between two rivals). The full tests: 1,358 of 1,358; 10a, 10b and 12a were not run (known misses on this PC). `check:sound` all good, with a balloon boarded and flown in its fight part.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 10 | 15 | 5 | 5 | about 40 |
+
 ## Step 214: voices (2026-12-29)
 
 Elliott: "Units should respond when selected and tasked, and the Shaman should call out the words of each spell when cast." The words are our own spirit language (Elliott agreed to that instead of an older game's words, and on the samples: "The language and sounds are all perfect!"). Only sound: no rule changes, saved matches go on.

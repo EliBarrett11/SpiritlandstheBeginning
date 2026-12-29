@@ -115,6 +115,18 @@ async function fight() {
   const heard = (w) => until(p, (x) => x.split('|').some((k) => window.__heard[k]), w, 35);
   const got = await Promise.all(['pick', 'go|work|fight', 'cut|bash', 'punch', 'burnhand', 'whump', 'body', 'shield', 'warn'].map(async (w) => [w, await heard(w)]));
   for (const [w, good] of got) ok(good, `fight: heard: ${w}`);
+  // Step 215: a canoe or balloon with people in it, and a spot that won't do.
+  await p.evaluate(() => {
+    const g = window.__game, d = window.__d, l = Math.hypot(...g.spells.callerInfo(0).p), at = d.map((x) => Math.round(x * l));
+    g.setView({ dir: d, altitude: 24, heading: 0 });
+    g.kin.issue({ kind: 'spawnVessel', village: 0, vkind: 1, at });
+    setTimeout(() => {
+      const v = { id: 1 }, ids = g.village.jobs().slice(0, 2).map((x) => x.id);
+      g.kin.issue({ kind: 'board', ids, vessel: v.id });
+      setInterval(() => { const n = [d[1], -d[0], 0], m = Math.hypot(...n), q = d.map((x, i) => x + (n[i] / m) * 0.12), k = Math.hypot(...q); g.kin.issue({ kind: 'sail', village: 0, vessel: v.id, target: q.map((x) => Math.round((x / k) * l)) }); }, 4000);
+    }, 500);
+  });
+  for (const w of ['aboard', 'burner']) ok(await heard(w), `fight: heard: ${w}`);
   console.log(`     fight, ${hand} chosen, heard: ${await p.evaluate(() => Object.keys(window.__heard).join(', '))}; peak ${await p.evaluate(() => window.__game.sound().peak.toFixed(3))}`);
   await p.context().close();
 }

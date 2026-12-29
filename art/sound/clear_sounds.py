@@ -330,6 +330,153 @@ def sounds(m):
     def place(r, i):
         return far(add((tick(r, 200, 2400, 0.035, 0.2), 0, 1), (ring(r, [150, 250], [0.05, 0.03], 0.25), 0, 0.8), (splinters(r, 0.3, 70, 600, 3000), 0.03, 0.3), (peg(r, 0.75), 0.2, 0.7), (scrape(r, 0.2, 700, 3500), 0.32, 0.4)), r, 0.35, 4500, 0.14)
 
+    # ---- step 215: what had no sound at all
+
+    def leafy(r, d, v=1.0):
+        t = secs(d)
+        return band(white(r, len(t)), 1800, 7500) * slow(r, d, 0.03, 0, 1)[: len(t)] ** 2 * np.sin(np.pi * np.minimum(1, t / d + 0.03)) * v
+
+    def pluck(r, i):
+        # A branch pulled, the stem snaps, the fruit drops into the basket.
+        return far(add((leafy(r, 0.4), 0, 0.7), (snap(r, 1200, 6000, 0.005), 0.26, 1), (thock(r, 150, 900, 0.025), 0.5, 1), (leafy(r, 0.18), 0.5, 0.35)), r, 0.3, 4500, 0.12)
+
+    def carve(r, i):
+        return far(add((scrape(r, 0.24, 900, 5200), 0, 0.8), (tick(r, 250, 1600, 0.03, 0.2), 0.22, 0.9), (scrape(r, 0.16, 800, 4500), 0.4, 0.6)), r, 0.25, 4000, 0.1)
+
+    def logdown(r, i):
+        k = r.uniform(0.92, 1.1)
+        return far(add((push(95 * k, 0.03), 0, 1), (thock(r, 140 * k, 1500, 0.045), 0, 1.4), (thock(r, 190 * k, 1700, 0.035), 0.09 + 0.02 * i, 0.7), (thock(r, 230 * k, 1500, 0.03), 0.2 + 0.03 * i, 0.35)), r, 0.4, 3000, 0.16)
+
+    def basket(r, i):
+        # Wicker gives as it is set down.
+        return far(add((crumble(r, 0.35, 90, 700, 2200, 0), 0, 0.6), (thock(r, 120, 700, 0.035), 0.12, 1.2), (crumble(r, 0.3, 60, 900, 2600), 0.14, 0.5)), r, 0.3, 4000, 0.12)
+
+    def hollow(r, i):
+        # An adze scooping out a log: bite, then a long shaving.
+        return far(add((thock(r, 170, 1900, 0.04), 0, 1), (scrape(r, 0.34, 500, 3400), 0.02, 0.8), (crumble(r, 0.25, 40, 1200, 2600), 0.3, 0.3)), r, 0.4, 3500, 0.16)
+
+    def hide(r, i):
+        # A skin pulled over its frame, and a slap on it.
+        return far(add((scrape(r, 0.4, 250, 1500), 0, 0.9), (tick(r, 200, 1800, 0.022, 0.2), 0.42, 1.2), (push(100, 0.02), 0.42, 0.6)), r, 0.4, 3000, 0.16)
+
+    def paddle(r, i):
+        return far(add((swish(r, 0.5, 250, 2600, 0.25), 0, 1), (bubbles(r, 0.5, 26, 500, 1500), 0.12, 0.25), (thock(r, 260, 1400, 0.018, 0.2), 0.42, 0.3)), r, 0.4, 3500, 0.15)
+
+    def beach(r, i):
+        # A hull over sand, pushed off or run ashore, and the water taking or leaving it.
+        return far(add((scrape(r, 0.8, 200, 2200), 0, 1), (thock(r, 110, 900, 0.05), 0.05, 0.7), (swish(r, 0.8, 250, 3000, 0.4), 0.6, 0.7)), r, 0.6, 3000, 0.2)
+
+    def burner(r, i):
+        d = 1.9
+        t = secs(d)
+        return far((band(pink(r, len(t)), 80, 700) + band(white(r, len(t)), 700, 4000) * 0.14) * slow(r, d, 0.07, 0.6, 1)[: len(t)] * np.minimum(1, t / 0.22) * np.minimum(1, (d - t) / 0.9) ** 1.5, r, 0.8, 3000, 0.2)
+
+    def settle(r, i):
+        # The air let out of it, long and soft, and the basket on the ground.
+        d = 2.0
+        t = secs(d)
+        return far(add((band(white(r, len(t)), 500, 3800) * np.minimum(1, t / 0.2) * np.exp(-t / 0.8), 0, 0.6), (basket(r, i), 1.5, 1.2), (thock(r, 80, 500, 0.06), 1.6, 1)), r, 0.7, 3000, 0.2)
+
+    def aboard(r, i):
+        return far(add((thock(r, 130, 1200, 0.035), 0, 1.2), (thock(r, 160, 1200, 0.03), 0.17, 0.8), (scrape(r, 0.2, 400, 2200), 0.22, 0.3)), r, 0.3, 3000, 0.14)
+
+    def wreckcanoe(r, i):
+        return far(add((split(r, 0), 0, 1), (split(r, 1), 0.28, 0.8), (crumble(r, 0.9, 50, 500, 2200), 0.1, 0.7), (swish(r, 1.6, 200, 3000, 0.25), 0.45, 1), (bubbles(r, 1.6, 45, 300, 1200), 0.7, 0.35)), r, 1.0, 3000, 0.25)
+
+    def wreckballoon(r, i):
+        rip = scrape(r, 0.6, 900, 7000)
+        flaps = [(tick(r, 150, 1700, 0.045, 0.3), at, v) for at, v in ((0.65, 0.9), (0.86, 1), (1.05, 0.9), (1.22, 1), (1.37, 0.8), (1.5, 0.9))]
+        return far(add((rip, 0, 1), *flaps, (basket(r, 0), 1.75, 1.6), (push(70, 0.05), 1.85, 1.6), (crumble(r, 0.7, 50, 500, 2000), 1.85, 0.8)), r, 1.0, 3500, 0.25)
+
+    def chant(r, i):
+        # One breath of the Truthsingers' song and the frame drum under it (two of these make the song go round).
+        d = 4.6
+        line = (0, 0, 3, 0) if i == 0 else (0, -2, 0, 0)
+        def bend(u):
+            j = np.minimum(3, np.floor(u * 4)).astype(int)
+            near = np.clip((u * 4 - j) / 0.25, 0, 1)
+            a = np.array(line)
+            return a[np.maximum(0, j - 1)] * (1 - near) + a[j] * near
+        return far(add((throats(r, (45, 52), d, bend, 700), 0, 1.2), *((drumhit(r, 74), at, v) for at, v in ((0, 0.8), (1.15, 0.5), (2.3, 0.8), (3.45, 0.5)))), r, 1.5, 3000, 0.3)
+
+    def spar(r, i):
+        # Practice on straw and staves: light and dry.
+        return far(add((swish(r, 0.1, 600, 2600, 0.85), 0, 0.3), (thock(r, 280, 1700, 0.018, 0.2), 0.09, 1), (leafy(r, 0.15), 0.09, 0.4)), r, 0.25, 3500, 0.1)
+
+    def born(r, i):
+        # A little one: two small coos, and a soft rattle.
+        def coo(f, d):
+            t = secs(d)
+            ph = 2 * np.pi * np.cumsum(f * (0.85 + 0.4 * np.sin(np.pi * t / d)) * (1 + 0.02 * np.sin(2 * np.pi * 7 * t))) / SR
+            x = sum(np.sin(k * ph) / k ** 0.6 for k in range(1, 12)) + white(r, len(t)) * 0.5
+            return (band(x, 350, 900) + band(x, 1100, 1900) * 0.7) * np.sin(np.pi * np.minimum(1, t / d + 0.04)) ** 0.8
+        return far(add((coo(400, 0.32), 0, 0.6), (coo(450, 0.5), 0.42, 0.7), (rattle(r, 0.4, 0.4, 60), 0.95, 0.35)), r, 0.7, 4000, 0.22)
+
+    def grown(r, i):
+        return far(add((peg(r, 0.9), 0, 0.9), (peg(r, 1.0), 0.18, 1), (beam(r, 0), 0.2, 0.7), (clap(r), 0.98, 0.5)), r, 0.6, 4000, 0.18)
+
+    def feet(r, d, n):
+        x = np.zeros(int(d * SR))
+        for j in range(n):
+            put(x, tick(r, 130, 900, 0.022, 0.15) + tick(r, 1200, 4000, 0.012, 0.15) * 0.2, j * (d - 0.2) / n + r.uniform(0, 0.03), r.uniform(0.5, 1))
+        return x
+
+    def hidein(r, i):
+        # Running feet, and the door hide pulled to.
+        return far(add((feet(r, 0.9, 7), 0, 0.9), (scrape(r, 0.28, 300, 2200), 0.8, 0.9), (tick(r, 150, 1500, 0.04, 0.25), 1.05, 1.2)), r, 0.4, 3000, 0.15)
+
+    def hideout(r, i):
+        return far(add((tick(r, 150, 1700, 0.04, 0.25), 0, 1), (scrape(r, 0.3, 350, 2600), 0.03, 0.8), (feet(r, 0.7, 4), 0.35, 0.6)), r, 0.4, 3000, 0.15)
+
+    def prayer(r, i):
+        d = 5.0
+        return far(throats(r, (50, 57) if i == 0 else (48, 55), d, bright=600) * np.minimum(1, secs(d) / 1.2), r, 1.6, 1800, 0.35)
+
+    def dance(r, i):
+        # Two bars: feet and claps, and a drum that skips.
+        beat = 0.4
+        hits = [(drumhit(r, 92), at * beat, v) for at, v in ((0, 1), (1.5, 0.6), (2, 0.8), (4, 1), (5.5, 0.6), (6, 0.8), (7, 0.5))]
+        claps = [(clap(r), at * beat, r.uniform(0.35, 0.5)) for at in (1, 3, 5, 7)]
+        return far(add(*hits, *claps, (rattle(r, 8 * beat, 0.5, 45), 0, 0.25)), r, 0.9, 4000, 0.22)
+
+    def camp(r, i):
+        # Low talk round someone else's fire, with a bone flute now and then.
+        x = np.zeros(int(3.6 * SR))
+        at = 0.0
+        while at < 2.9:
+            d = r.uniform(0.12, 0.3)
+            put(x, throats(r, (r.uniform(43, 50),), d, lambda u: -2 * u, r.uniform(600, 1200)), at, r.uniform(0.3, 1))
+            at += d * r.uniform(0.7, 1.1) + (0.4 if r.random() < 0.2 else 0)
+        return far(add((x, 0, 1), (m.flute(r, [(69, 0.7), (72, 0.4), (67, 1.3)]), 1.6, 0.5)) if i == 0 else x, r, 1.2, 2600, 0.3)
+
+    def greet(r, i):
+        # A walking stick set down twice, and a warm hum of welcome.
+        return far(add((thock(r, 170, 1500, 0.03), 0, 1), (thock(r, 180, 1500, 0.03), 0.3, 1), (throats(r, (52, 59), 1.3, lambda u: 3 * np.clip(u * 3 - 1, 0, 1)), 0.55, 1)), r, 1.0, 3000, 0.25)
+
+    def hooves(r, i):
+        d = 3.4
+        x = np.zeros(int((d + 0.2) * SR))
+        for _ in range(9):  # (each beast at its own gallop)
+            gait, at, k, v = r.uniform(0.34, 0.44), r.uniform(0, 0.4), r.uniform(0.85, 1.2), r.uniform(0.35, 1)
+            while at < d:
+                for j, w in ((0, 1), (0.075, 0.8), (0.15, 0.9)):
+                    put(x, push(78 * k, 0.02, 0.12) * 0.9 + tick(r, 120, 900, 0.018, 0.12), at + j * gait / 0.4 + r.uniform(0, 0.012), v * w * r.uniform(0.7, 1))
+                at += gait
+        t = np.arange(len(x)) / SR
+        return far(x * np.minimum(1, t / 0.5) * np.clip((d - t) / 0.7, 0, 1), r, 0.6, 1800, 0.2)
+
+    def power(r, i):
+        # Air drawn in and up: her power is there. The great spells draw it from lower.
+        d = 0.9 + 0.5 * i
+        t = secs(d)
+        u = t / d
+        x = band(white(r, len(t)), 2600 - 1200 * i, 9500) * u ** 1.6 * np.minimum(1, (1 - u) / 0.12)
+        low = band(pink(r, len(t)), 90, 500) * u ** 2 * np.minimum(1, (1 - u) / 0.12) * (1.5 * i)
+        return far(add((x + low, 0, 0.7), (rattle(r, 0.4, 0.15, 90), d - 0.1, 0.7), *(((drumhit(r, 60), d - 0.05, 1.2),) if i else ())), r, 1.1, 6500, 0.3)
+
+    def nope(r, i):
+        return far(add((thock(r, 150, 700, 0.028, 0.2), 0, 1), (thock(r, 130, 600, 0.032, 0.2), 0.12, 1)), r, 0.15, 2500, 0.08)
+
     # ---- the older ones without the bong (Elliott's second round)
 
     def thump(r, i):
@@ -381,7 +528,10 @@ def sounds(m):
         beat = [(drumhit(r, 62), at, v) for at, v in ((0, 1), (0.4, 0.7), (0.6, 0.8), (1.0, 1), (1.4, 0.7), (1.6, 0.8), (2.0, 1.2), (3.4, 1.2))]
         return far(add(*beat, (m.horn(r, [(50, 0.6), (57, 0.4), (62, 2.4)]), 0.4, 1), (m.horn(r, [(45, 2.4)]), 1.4, 0.6)), r, 3, 2500, 0.4)
 
-    return dict(thump=(thump, 4), shield=(shield, 3), collapse=(collapse, 2), timber=(timber, 2), click=(click, 2), good=(good, 1), note=(note, 1), warn=(warn, 2), won=(won, 1),
+    return dict(pluck=(pluck, 3), carve=(carve, 2), logdown=(logdown, 3), basket=(basket, 2), hollow=(hollow, 3), hide=(hide, 2), paddle=(paddle, 3), beach=(beach, 1), burner=(burner, 2), settle=(settle, 1),
+                aboard=(aboard, 2), wreckcanoe=(wreckcanoe, 1), wreckballoon=(wreckballoon, 1), chant=(chant, 2), spar=(spar, 4), born=(born, 1), grown=(grown, 1), hidein=(hidein, 1), hideout=(hideout, 1),
+                prayer=(prayer, 2), dance=(dance, 2), camp=(camp, 2), greet=(greet, 1), hooves=(hooves, 1), charged=(lambda r, i: power(r, 0), 1), greatready=(lambda r, i: power(r, 1), 1), nope=(nope, 1),
+                thump=(thump, 4), shield=(shield, 3), collapse=(collapse, 2), timber=(timber, 2), click=(click, 2), good=(good, 1), note=(note, 1), warn=(warn, 2), won=(won, 1),
                 hammer=(hammer, 4), beam=(beam, 2), chop=(chop, 4), split=(split, 3), dig=(dig, 3), hunt=(hunt, 3), douse=(douse, 3), doused=(doused, 1), stone=(stone, 3),
                 cut=(cut, 4), bash=(bash, 2), punch=(punch, 4), burnhand=(burnhand, 3), staff=(staff, 3), whump=(whump, 3), body=(body, 3), swayed=(swayed, 1),
                 raised=(raised, 1), hew=(hew, 3), storm=(storm, 2), thrown=(thrown, 2), flint=(flint, 1), burning=(burning, 2),

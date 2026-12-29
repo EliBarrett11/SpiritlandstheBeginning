@@ -4,12 +4,15 @@
  * what was there already.
  */
 import type { World } from '../sim';
-import { DESTROYED, PROGRESS_FULL, type Building } from '../sim/buildings';
+import { BALLOON_HUT, DESTROYED, PROGRESS_FULL, type Building } from '../sim/buildings';
 import { pointIndex } from '../sim/cube';
 import { ECONOMY } from '../sim/economy';
 import { SPELLS, SPELL_BIND, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_DRAKE, SPELL_EMBERS, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_SPEAR, SPELL_STEP, SPELL_SUN, SPELL_SWARM, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELL_WIND } from '../sim/spells';
+import { HERD_ID } from '../sim/food';
+import { HERD_RUN } from '../sim/herds';
+import { BALLOON } from '../sim/vessels';
 import { SKY_RULES } from '../sim/skystone';
-import { ALIVE, CALLER, DEAD, DO_BUILD, DO_CHOP, DO_HUNT, DO_LEVEL, DOWN, DROWNED, FLYING, ORDER_BUILD, ORDER_CHOP, ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_GATHER, DO_HUNT, DO_LEVEL, DO_PRAY, DOWN, DRILL_PRACTICE, DROWNED, FLYING, ORDER_BUILD, ORDER_CHOP, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
 import type { EffectName } from '../ui/effects';
 import type { Word } from '../ui/voices';
@@ -32,10 +35,13 @@ export const SPELL_WORDS: Readonly<Record<number, Word>> = {
 };
 /** What goes on for a while is sounded again this often (ticks; its files are a little longer). */
 const AGAIN = { earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
+/** Step 215: the same for what people, herds and vessels go on doing (ticks). */
+const EVERY = { pluck: 24, make: 17, paddle: 11, burner: 75, chant: 46, spar: 23, prayer: 50, dance: 32, camp: 95, hooves: 32 } as const;
 /** One stroke of the hammer or the levelling jump, ticks. */
 const HAMMER = 13, JUMP = 8;
 
-interface WasUnit { state: number; cast: number; spell: number; at: P; conv: number; lighting: number }
+interface WasUnit { state: number; cast: number; spell: number; at: P; conv: number; lighting: number; log: number; basket: number; vessel: number; hid: boolean; role: number }
+interface WasVessel { speed: number; gone: number; grounded: boolean; crew: boolean; fresh: boolean }
 interface WasBuilding { done: boolean; gone: boolean; fire: boolean; hot: boolean }
 
 /** Step 213: every other blow at a Shieldbearer from the front is met by the shield. */
@@ -68,6 +74,7 @@ export class Happenings {
   private readonly told = new Set<string>();
   private readonly hewn = new Map<number, number>();
   private readonly stormed = new Set<number>();
+  private readonly vessels = new Map<number, WasVessel>();
   /** Buildings a Shade has just set alight. */
   private readonly lit = new Set<number>();
   private readonly wyrms = new Map<number, number>();
@@ -98,6 +105,7 @@ export class Happenings {
     this.quiet = quiet;
     this.people(T, since, tell);
     this.places(T, since, tell);
+    this.roaming(T, since, tell);
     this.magic(T, since, tell);
   }
 
@@ -105,7 +113,8 @@ export class Happenings {
     const U = this.world.units;
     for (const u of U.list) {
       let p = this.units.get(u.id);
-      if (!p) { this.units.set(u.id, { state: u.state, cast: u.castTick, spell: u.spell, at: u.type === CALLER ? [...u.castAt] : u.p, conv: u.converted, lighting: u.fireB }); continue; }
+      if (!p) { this.units.set(u.id, { state: u.state, cast: u.castTick, spell: u.spell, at: u.type === CALLER ? [...u.castAt] : u.p, conv: u.converted, lighting: u.fireB, log: u.log, basket: u.basket, vessel: u.vessel, hid: u.shelter && u.inside, role: u.role }); continue; }
+      this.life(u, p, T, since, tell);
       if (u.fireB !== p.lighting) { if (p.lighting && !u.fireB && u.state === ALIVE) this.lit.add(p.lighting); p.lighting = u.fireB; }
       if (u.state !== p.state) {
         if (u.state === DROWNED) tell('splash', u.p, this.seesUnit(u));
@@ -162,13 +171,60 @@ export class Happenings {
     return [g.pos[k], g.pos[k + 1], g.pos[k + 2]];
   }
 
+  /** Step 215: the quiet things: what is carried, made, sung and danced, who climbs in or hides. */
+  private life(u: Unit, p: WasUnit, T: number, since: number, tell: (what: EffectName, at: P, sees?: boolean) => void): void {
+    const up = u.state === ALIVE, hid = u.shelter && u.inside;
+    const now = (per: number, own = u.id * 7): boolean => (T + own) % per < Math.min(per, T - since);
+    const say = (what: EffectName): void => tell(what, u.p, this.seesUnit(u));
+    if (up && p.log && !u.log) say('logdown');
+    if (up && p.basket && !u.basket) say('basket');
+    if (up && p.vessel !== u.vessel) say('aboard');
+    if (up && p.hid !== hid) tell(hid ? 'hidein' : 'hideout', u.p, this.seesAt(u.p));
+    if (up && p.role === ROLE_WANDERER && u.role === ROLE_KIN) { say('greet'); p.conv = u.converted; } // (a welcome, not the song that wins an enemy)
+    p.log = u.log; p.basket = u.basket; p.vessel = u.vessel; p.hid = hid; p.role = u.role;
+    if (!up || u.inside) return;
+    if (u.craft && u.craftT > 0) { if (now(EVERY.make)) say(this.world.buildings.byId(u.craft)?.type === BALLOON_HUT ? 'hide' : 'hollow'); }
+    else if (u.drill === DRILL_PRACTICE) { if (u.role !== ROLE_SINGER && now(EVERY.spar)) say('spar'); }
+    // (Those who sing, pray or dance together do it in one time.)
+    else if (u.chant && u.role === ROLE_SINGER) { if (now(EVERY.chant, 0)) say('chant'); }
+    else if (u.wildSit) { if (now(EVERY.camp, 0)) say('camp'); }
+    else if (u.acting && u.act === DO_GATHER) { if (now(EVERY.pluck)) say(u.grove >= HERD_ID ? 'carve' : 'pluck'); }
+    else if (u.acting && u.act === DO_PRAY) { if (now(EVERY.prayer, 0)) say('prayer'); }
+    else if (u.acting && u.act === DO_DANCE && now(EVERY.dance, 0)) say('dance');
+  }
+
+  /** Step 215: canoes and balloons, herds running, and the newly born. */
+  private roaming(T: number, since: number, tell: (what: EffectName, at: P, sees?: boolean) => void): void {
+    const U = this.world.units, now = (per: number, own: number): boolean => (T + own * 7) % per < Math.min(per, T - since);
+    for (const v of U.vessels.list) {
+      const crew = v.seats.some((s) => s > 0), p = this.vessels.get(v.id);
+      if (!p) { this.vessels.set(v.id, { speed: v.speed, gone: v.gone, grounded: v.grounded, crew, fresh: false }); continue; }
+      if (v.gone >= 0) { if (p.gone < 0) tell(v.kind === BALLOON ? 'wreckballoon' : 'wreckcanoe', v.p); p.gone = v.gone; continue; }
+      if (crew && !p.crew) p.fresh = true;
+      if (v.kind === BALLOON) {
+        if (p.grounded !== v.grounded) tell(v.grounded ? 'settle' : 'burner', v.p);
+        else if (!v.grounded && crew && now(EVERY.burner, v.id)) tell('burner', v.p);
+      } else if (v.speed > 0) {
+        if (p.speed === 0 && p.fresh) { tell('beach', v.p); p.fresh = false; }
+        else if (now(EVERY.paddle, v.id)) tell('paddle', v.p);
+      }
+      p.speed = v.speed; p.grounded = v.grounded; p.crew = crew;
+    }
+    if (this.vessels.size > U.vessels.list.length + 40) for (const id of [...this.vessels.keys()]) if (!U.vessels.list.some((v) => v.id === id)) this.vessels.delete(id);
+    for (const h of U.food.herds.list) if (h.mode === HERD_RUN && now(EVERY.hooves, h.id)) tell('hooves', h.p);
+    for (const b of U.births) {
+      const home = b.tick >= since ? this.world.buildings.byId(b.hut) : undefined;
+      if (home) tell('born', this.spot(home));
+    }
+  }
+
   private places(T: number, since: number, tell: (what: EffectName, at: P, sees?: boolean) => void): void {
     const w = this.world, W = w.units.woods;
     for (const b of w.buildings.list) {
       const now = { done: b.progress >= PROGRESS_FULL, gone: b.state === DESTROYED, fire: b.fire > 150, hot: b.fire > 0 }, p = this.buildings.get(b.id);
       if (p) {
         if (now.gone && !p.gone) tell('collapse', this.spot(b));
-        else if (now.done && !p.done && !now.gone && !this.news(b)) tell('raised', this.spot(b));
+        else if (now.done && !p.done && !now.gone && !this.news(b)) tell(b.size > 0 ? 'grown' : 'raised', this.spot(b));
         if (now.fire && !p.fire && !now.gone) tell('alight', this.spot(b));
         if (p.hot && !now.hot && !now.gone) tell('doused', this.spot(b));
         // (It burns on, each at its own time.)
