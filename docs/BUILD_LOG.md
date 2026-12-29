@@ -4,6 +4,41 @@ Newest entry at the top.
 
 ---
 
+## Step 235: new looks for the first eleven spells (2026-12-29)
+
+Elliott: spell effects should be "epic and visually beautiful, and up to a AAA standard of detail and quality", one spell at a time from the least mana up. Each look was described first, built, filmed and approved by Elliott before the next. They asked for the finished ones to go live before the other nine.
+
+- **Spirit Bolt, Level Ground, Rising Path:** the bolt; the ground smoothed with a pattern and dust; the path that rises.
+- **Call of Kin:** ancestors made from the Shaman's own figure, flowers, waves and feathers.
+- **Mist Veil:** spirit wolves bring a deep bank of mist; those inside become see-through ghosts.
+- **Stinging Swarm:** thousands of modelled hornets, a comb and a giant hornet.
+- **War Fever:** the war drum, a mask of fire, war paint.
+- **Sky Spear:** a storm opens, an arm throws, the strike leaves its mark on the ground.
+- **Spirit Ward:** the tribe's guardian spirit, a beadwork ring, mantles of woven light.
+- **Wasting Fever:** a plague spirit of dust, withered ground with mushrooms, the sick drained and veined.
+- **Spirit Step:** pools of still, starry water, a river of stars between them, reflections that move first, a drop and a leap.
+- **Sounds:** each has its own, calculated, with no ringing tones. The cap on all sound files is 8 MB now (it was 7).
+- **Fog of war:** none of them shows out of sight. See-through spell shapes are kept out of the depth pass (`offDepth` in `src/render/fogTint.ts`), where they stood as grey shapes on hidden land; marks in grass and ground ask `src/render/spellSight.ts`.
+- **The rules are untouched:** nothing in `src/sim`, `src/ai` or `src/net` changed. Saved matches go on.
+
+**Speed** (RTX 4070 Ti Super, 2560 x 1440, Ultra, Spirit Step): 16.7 ms a frame at rest, 16.9 ms on average while it is cast, 99 in 100 frames within 16.8 ms. Four frames in 1,084 took longer than 25 ms (the longest 150 ms), three of the four slow moments early in the run. No `npm run perf` for this step. The spells stay under the F3 line "Spells" (target 0.6 ms).
+
+**Tests:** new test files for the looks (`*Look.test.ts`). Full tests before the join with step 231: 1,450 of 1,452; the wood timing missed its 6 ms in the full run and passed alone, and the sound size cap was raised. After the join only the type check and the spell, sound and fog tests ran on the PC, because Elliott was playing on it; the full tests run when it is published. `npm run check:shaders` accepted everything before the join with step 231 (the rainbow); it was not run again after it.
+
+**Films:** one per spell, sent to Elliott (not in the repo).
+
+**Left:** Whirlwind, Sea's Hunger, Trance Song, Shadow Host, Earthshake, Ember Rain, Night Drake, Fire Mountain, Last Gathering.
+
+**Time report** (minutes, a rough guess from the commit times)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 60 | 280 | 50 | 150 | 70 | about 610 |
+
+Most of the time outside coding went on loading the match again for each round of pictures, about a minute each.
+
+---
+
 ## Step 231 (built as 220): a rainbow that belongs there (2026-12-29)
 
 Elliott: "The rainbow looks really bad and out of place, it needs a big visual update, it also rotates to face the camera which looks funny." Only the look: no rule changes, saved matches go on.
