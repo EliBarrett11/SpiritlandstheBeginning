@@ -243,7 +243,7 @@ export class NomadCamps {
     const vC = varying(c.xy, 'vTrailC'), vA = varying(vec2(age, k), 'vTrailA');
     const soft = smoothstep(1, 0, length(vC)).pow(1.4), thin = smoothstep(0, 0.05, vA.x).mul(float(1).sub(vA.x).pow(1.25));
     // Pale ash by day, a cool grey at night.
-    mat.colorNode = throughFog(mix(vec3(0.5, 0.5, 0.49), vec3(0.05, 0.062, 0.085), this.night), positionWorld);
+    mat.colorNode = throughFog(mix(vec3(0.5, 0.5, 0.49), vec3(0.05, 0.062, 0.085), this.night), positionWorld, varying(length(base), 'vTrailR'));
     mat.opacityNode = soft.mul(thin).mul(vA.y).mul(0.32);
     const mesh = new THREE.Mesh(geom, mat);
     mesh.name = 'nomad-smoke';

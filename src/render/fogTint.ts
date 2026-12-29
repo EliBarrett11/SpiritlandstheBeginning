@@ -57,14 +57,16 @@ export function fogged(rgb: N, f: N, wp: N): { rgb: N; k: N } {
 
 /**
  * A colour that is to show through the fog of war at its own strength (smoke seen from afar): brightened by as much as the
- * post pass darkens this pixel, by the ground behind it. Nothing changes against the sky, or where the land is seen.
+ * post pass darkens this pixel, by the ground behind it (`ground`: how far that ground is from the planet's middle; at the
+ * wrong height the fog's edge is found in the wrong place). Over land never seen it stays a little dimmer, so the fog's soft
+ * edge leaves no glaring spots in it. Nothing changes against the sky, or where the land is seen.
  */
-export function throughFog(rgb: N, wp: N): N {
-  const o = cameraPosition, d = normalize(wp.sub(o)), b = dot(o, d), c = dot(o, o).sub(PLANET_RADIUS * PLANET_RADIUS), h = b.mul(b).sub(c);
+export function throughFog(rgb: N, wp: N, ground: N): N {
+  const o = cameraPosition, d = normalize(wp.sub(o)), b = dot(o, d), c = dot(o, o).sub(ground.mul(ground)), h = b.mul(b).sub(c);
   const node = cubeTexture(blank, o.add(d.mul(b.negate().sub(h.max(0).sqrt()))));
   cardNodes.push(node);
   const behind = b.lessThan(0).and(h.greaterThan(0));
-  return rgb.div(select(behind, mix(float(1), fogged(rgb, node.r, wp).k, fogU.on), float(1)));
+  return rgb.div(select(behind, mix(float(1), fogged(rgb, node.r, wp).k.max(0.1), fogU.on), float(1)));
 }
 
 /** A cut-out card's final colour (world position wp) under the fog, where nothing solid is behind it. */
