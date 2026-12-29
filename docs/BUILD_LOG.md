@@ -31,7 +31,17 @@ This changes the rules: matches saved before it can't be continued, and online b
 
 **Computer tribes** (from the Spirit Circle start, the same maps with the old and the new strength): Hard ahead of Easy on 6 of 6 maps with both. Won within 40 minutes: 2 now (20.8 and 27.3 minutes), 4 before (21.1, 26.9, 32.5, 34.3), so matches don't end sooner. The first building falls at the same minute as before. Early raids on a tribe that began with only its Spirit Circle (4 Shieldbearers at minute 5, 8 at minute 7, maps 1 to 4): one building lost in all eight raids together. (Measured before joining step 232.) After joining it, from a small village on maps 1, 4, 6, 8, 9, 11 and 12: Hard wins all seven, after 25.7 minutes on average with the new strength and 26.4 with the old.
 
-TESTS_HERE
+**Tests:** new `test/raze233.test.ts`. The full tests with step 232 joined: 1,408 of 1,413. Three misses are the speed tests 10a, 10b and 12a, which always miss their 4 ms on this slow machine; the other two were whole matches that needed another map, and pass on it (map 14 is no longer won in 40 minutes with the old strength either). After step 232's last changes, which touch no rules: the tests of those parts again, 58 of 58. `npm run check:shaders`: no shader refused; the planet with every terrain runs the cloud machine out of memory at the end, with or without this step. Watched in the running game on the software GPU: all four tribes' homes, a lodge, the Spirit Circle and a tower. No speed run.
+
+**For Elliott:** F3 shows a new line, "Broken buildings" (target 0.2 ms); worth a look in a big siege. The new sounds have not been heard by anyone yet.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 12 | 45 | 50 | 10 | about 122 |
+
+Wasted: about 15 minutes on a test page that would not load without the people's files, and 10 on the shader check running out of memory.
 
 ---
 
