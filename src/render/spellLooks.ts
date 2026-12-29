@@ -657,24 +657,41 @@ export const DRAKE_LOOK: LookValues = {
 /** War Fever (step 164): src/render/warFx.ts (the beats, the cry, the fire up each one, the arcs), the glow of the
  *  fevered in people.ts, the cast in caller.ts. */
 export const WAR_LOOK: LookValues = {
-  // Colours.
+  // Colours. (Deep and full: the game's picture turns bright orange to salmon.)
   beadColour: '#ff5a2a', // her bead: hot coal
   coreColour: '#ffb84a',
   glowColour: '#f55a00',
   deepColour: '#9a1800',
-  bodyColour: '#d02000', // the glow on the fevered
+  bodyColour: '#d02000', // the glow at the edges of the fevered
+  paintColour: '#e83400', // their war paint while it burns
+  ashColour: '#0d0907', // under it, and when it has cooled
+  charColour: '#1a0d08', // the mask's crust
+  boneColour: '#3a1c0c', // its horns and teeth
   flameColour: '#8c2c00', // the tongues of flame
   flameCore: '#c88000',
-  flame: 1,
+  emberLow: '#3a0500', // coals, from cold to hot
+  emberMid: '#a83000',
+  emberTop: '#dc7c00',
   beadGlow: 1.8,
-  core: 1.2,
-  glow: 0.42,
-  ring: 0.95,
+  // The ground.
+  drum: 1, // the light of the drum
+  drumLight: 0.9, // it lies there after this long: how bright still
+  // The mask.
+  maskSize: 6.4, // m (a head; the horns stand above it)
+  maskHigh: 5.6, // m, its middle over the ground
   // The fevered.
   body: 0.004, // glow over the whole of them
-  bodyRim: 0.3, // and more at their edges
-  burns: 9, // tongues of flame a second off each
-  sparks: 5, // a second, off each
+  bodyRim: 0.09, // and more at their edges
+  paint: 0.85, // their paint
+  eyes: 2.2,
+  weapon: 1.1,
+  burns: 5, // tongues of flame a second off each
+  bladeBurns: 11, // and off each weapon
+  sparks: 4, // a second, off each
+  breath: 0.75, // breaths of smoke a second
+  printLife: 3.2, // s
+  stride: 0.75, // m
+  lamp: 1.3, // their light on the ground by night
 };
 
 /** Shadow Host (step 165): src/render/hostFx.ts (the pool, the threads, the smoke), the shadows' own look in people.ts,

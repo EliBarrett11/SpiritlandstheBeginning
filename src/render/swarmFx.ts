@@ -149,7 +149,7 @@ export class SwarmFx {
       const dark = (1 - light) * n('lamp');
       if (dark > 0.02) {
         const p = here > 0.1 ? F.at.clone().addScaledVector(up, 2.2) : F.bead, k = dark * (here > 0.1 ? here : smooth(0.1, 0.8, F.cast) * (1 - F.end)) * (0.9 + 0.1 * Math.sin(this.now * 23));
-        fires.push({ x: p.x, y: p.y, z: p.z, r: glow.r * k, g: glow.g * k, b: glow.b * k, range: 11 } as FireSource);
+        fires.push({ x: p.x, y: p.y, z: p.z, r: glow.r * k, g: glow.g * k, b: glow.b * k, range: 11, flicker: 0.1, seed: 9400 + D.flock.seed * 50 });
       }
       // ---- the strike
       if (F.t >= STRIKE && !D.struck) {

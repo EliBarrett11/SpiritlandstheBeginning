@@ -16,7 +16,7 @@ import { ALIVE, DEAD, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_ATTACK, t
 import { HALL_RULES } from '../sim/hall';
 import { SPHERE_UNITS } from '../sim/cube';
 import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_DRAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
-import { WAR_BEATS } from './warFx';
+import { WAR_BEATS } from './warRun';
 import { SPIRIT_SCALE, SPIRIT_TOP, type PeopleItem, type PeopleView } from './people';
 import { hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stride';
 import { lookTurn } from './rest';
@@ -585,7 +585,7 @@ export class CallerView implements Fighters {
       const step = this.stepping.get(c.id);
       const it: PeopleItem = {
         slot, seen, sex: 'woman', outfit: 'spirit', feet: c.feet, q, scale: SPIRIT_SCALE, tribe,
-        tint: 1, hair: 1, near: 1, id: c.id, fade: Math.max(0.001, c.fade * (step?.there ?? 1)), veil: step && step.light > 0 ? steppingVeil(step) : veilCast(c) ? -faceVeil(c.act!.t) : 0,
+        tint: 1, hair: 1, near: 1, id: c.id, fade: Math.max(0.001, c.fade * (step?.there ?? 1)), veil: step && step.light > 0 ? steppingVeil(step) : veilCast(c) ? -faceVeil(c.act!.t) : warCast(c) ? warFace(c.act!.t) : 0,
         clip: A.clip, frame: a0, frame1: a1, frac: fa, clipB: clip, frameB: b0, frameB1: b1, fracB: fb, drop: body ? 0 : c.slope.drop, blend: w, carry: false, workProp: false, dust: 0, flame: 0, distance: dist,
         hl: c.id === this.hoverId ? 1 : 0, body,
       };
@@ -1809,6 +1809,8 @@ function hostCast(c: Caller): boolean {
 const WAR_CUE = 1.05;
 const WAR_ACT = 2.0;
 const WAR_LIGHT = new THREE.Color(1, 0.28, 0.08);
+/** Her own war paint: it draws itself on from the first beat, and goes out after her cry. */
+const warFace = (t: number): number => (t < WAR_BEATS[0] ? 0 : t < WAR_CUE ? 1.01 + 0.49 * ((t - WAR_BEATS[0]) / (WAR_CUE - WAR_BEATS[0])) : 1.5 + 0.5 * smooth(1.3, WAR_ACT, t));
 function warCast(c: Caller): boolean {
   return c.act?.spell === SPELL_FEVER && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }

@@ -11,11 +11,10 @@ import { SWARM_LOOK, lookColour, lookNum } from './spellLooks';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
 const { Fn, abs, attribute, dot, float, floor, fract, length, max, mix, mx_noise_float, select, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } = tsl as any;
-type Ground = (x: number, y: number, z: number) => number;
-const CELLS = 20;
+export type Ground = (x: number, y: number, z: number) => number;
 
 /** A square net laid over the ground (it can move: `lay` each frame), whose light covers what is under it by its alpha. */
-class Sheet {
+export class Sheet {
   readonly mesh: THREE.Mesh;
   readonly k: N = uniform(new THREE.Vector4());
   readonly t: N = uniform(0);
@@ -23,7 +22,7 @@ class Sheet {
   private readonly q = new THREE.Vector3();
   private last = new THREE.Vector3(1e9, 0, 0);
 
-  constructor(name: string, private readonly half: number, private readonly lift: number, paint: (P: N, k: N, t: N) => N, private readonly ground: Ground) {
+  constructor(name: string, private readonly half: number, private readonly lift: number, paint: (P: N, k: N, t: N) => N, private readonly ground: Ground, CELLS = 20) {
     const g = new THREE.BufferGeometry(), w = CELLS + 1, flat = new Float32Array(w * w * 2), index: number[] = [];
     this.pos = new THREE.BufferAttribute(new Float32Array(w * w * 3), 3);
     this.pos.setUsage(THREE.DynamicDrawUsage);

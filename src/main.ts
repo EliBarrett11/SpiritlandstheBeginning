@@ -1542,6 +1542,7 @@ async function boot(): Promise<void> {
     world,
     viewer: () => PLAYER_VILLAGE,
     seen: (u) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, u.point),
+    weapons: (each) => people.hotWeapons(each),
     ground: (x, y, z) => heightField.groundDir(x, y, z),
     redoRegion: (face, i0, j0, i1, j1) => {
       const d = [0, 0, 0];
@@ -3513,7 +3514,7 @@ async function boot(): Promise<void> {
       kin.called.clear();
       for (const [id, g] of spellView.call.glow) kin.called.set(id, g);
       kin.fevered.clear();
-      for (const u of world.units.list) if (u.feverT > world.tick) kin.fevered.add(u.id);
+      for (const u of world.units.list) if (u.feverT > world.tick) kin.fevered.set(u.id, spellView.feverPaint(u.id, u.feverT, world.tick + alpha));
       kin.shades.clear();
       for (const m of [kin.stepping, callers.stepping]) {
         m.clear();

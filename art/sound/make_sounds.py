@@ -877,12 +877,82 @@ def sting(r):
     return far(add((giant, 0, 0.75), (many, 0, 0.6), (swish(r, 0.3, 700, 4200, 0.8, 1.6), 0.97, 0.6), *blow), r, 2.2, 3000, 0.35)
 
 
+def skin(r, f, k=1.0):
+    """A great war drum: a slack hide, the floor shaking under it, the stick."""
+    t = secs(1.5)
+    n = len(t)
+    low = np.sin(2 * np.pi * (f * t + 1.6 * (1 - np.exp(-t / 0.035)))) * np.exp(-t / (0.42 * k)) + 0.45 * np.sin(2 * np.pi * f * 1.59 * t) * np.exp(-t / 0.2) + 0.22 * np.sin(2 * np.pi * f * 2.3 * t) * np.exp(-t / 0.12)
+    return low * r.uniform(0.94, 1.04) + band(white(r, n), 180, 1500) * np.exp(-t / 0.014) * 0.6 + band(pink(r, n), 40, 260) * np.exp(-t / 0.13) * 0.5
+
+
+def warbeat(r):
+    # Her fist: two blows that shake the ground (0.38 s, 0.68 s), a breath, and her cry goes out as a rush of fire (1.02 s). (Room is left for her word.)
+    d = 2.3
+    t = secs(d)
+    out = np.clip((t - 1.0) / 0.9, 0, 1)
+    fire_ = band(pink(r, len(t)), 90, 1100) * np.sin(np.pi * out) ** 0.7 * (0.7 + 0.3 * slow(r, d, 0.05, 0, 1)[: len(t)])
+    cry = voices(r, (55, 62), d, 350, 1500)[: len(t)] * np.sin(np.pi * np.clip((t - 1.0) / 0.75, 0, 1)) ** 0.6
+    return far(add((skin(r, 47), 0.37, 1.25), (skin(r, 43), 0.67, 1.6), (crumble(r, 0.9, 26, 300, 2200), 0.72, 0.4), (swish(r, 0.3, 700, 3200, 0.7), 0.76, 0.25), (fire_, 0, 0.95), (cry, 0, 0.07), (swish(r, 0.9, 260, 3000, 0.4), 1.0, 0.8)), r, 2.0, 2800, 0.32)
+
+
+def warroar(r):
+    # The mask: a ring of fire bursts open, up it comes, its jaw opens and it roars (0.45 to 1.6 s), then it breaks to pieces that rain down (1.62 s).
+    d = 3.1
+    t = secs(d)
+    n = len(t)
+    u = np.clip((t - 0.42) / 1.25, 0, 1)
+    env = np.minimum(1, u / 0.1) * np.minimum(1, (1 - u) / 0.22) * (u > 0)
+    f = r.uniform(43, 49) * (1 + 0.55 * np.sin(np.pi * u) ** 0.6) * (1 + 0.06 * slow(r, d, 0.03, -1, 1)[:n])
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    beast = sum(np.sin(k * ph + 0.9 * np.sin(ph * 0.5) + 0.5 * np.sin(ph * 1.5)) / k ** 0.62 for k in range(1, 34))
+    rough = 0.6 + 0.4 * np.sin(2 * np.pi * 23 * t + 2 * slow(r, d, 0.06, -1, 1)[:n])
+    beast = (band(beast, 45, 200) + band(beast, 320, 760) * 1.1 + band(beast, 900, 1700) * 0.55 + band(white(r, n), 300, 2600) * 0.7) * rough * env
+    furnace = band(pink(r, n), 50, 900) * (np.exp(-(((t - 0.18) / 0.2) ** 2)) * 1.1 + 0.5 * env) * (0.75 + 0.25 * slow(r, d, 0.05, 0, 1)[:n])
+    bits = [(tick(r, 1500, 7000, r.uniform(0.004, 0.02), 0.09), at, r.uniform(0.08, 0.3) * (1 - (at - 1.62) / 1.5)) for at in 1.62 + r.exponential(0.38, 60) if at < 2.95]
+    return far(add((skin(r, 38, 1.3), 0, 1.5), (furnace, 0, 1.2), (beast, 0, 0.62), (skin(r, 41), 1.61, 1.2), (tick(r, 500, 5000, 0.06, 0.5), 1.62, 0.8), (crumble(r, 1.3, 60, 500, 4000), 1.65, 0.5), *bits), r, 2.6, 2600, 0.38)
+
+
+def wardrum(r):
+    # The beat in their blood: two blows and a rest, five times in six seconds (src/render/warRun.ts), embers over it.
+    x = np.zeros(int(6.4 * SR))
+    for i in range(5):
+        put(x, skin(r, 46), i * 1.2 + 0.001, 1.0)
+        put(x, skin(r, 41, 0.8), i * 1.2 + 0.241, 0.66)
+        if i % 2:
+            put(x, tick(r, 500, 2600, 0.012), i * 1.2 + 0.72, 0.18)
+    for at in r.uniform(0, 5.8, 34):
+        put(x, tick(r, 1500, 6000, r.uniform(0.002, 0.007), 0.05), at, r.uniform(0.03, 0.12))
+    return far(x, r, 1.2, 1700, 0.25, 0.3)
+
+
+def warlast(r):
+    # And its end: each beat later and weaker than the last, the coals ticking as they cool.
+    x = np.zeros(int(6.2 * SR))
+    for i, at in enumerate((0, 1.3, 2.75, 4.4)):
+        put(x, skin(r, 45 - 2 * i), at + 0.001, 0.95 * 0.72 ** i)
+        put(x, skin(r, 40 - 2 * i, 0.8), at + 0.241 + 0.03 * i, 0.62 * 0.7 ** i)
+    for at in r.uniform(0.5, 6.0, 40):
+        put(x, tick(r, 2200, 8000, r.uniform(0.001, 0.004), 0.04), at, r.uniform(0.03, 0.13))
+    t = secs(1.6)
+    put(x, band(white(r, len(t)), 1800, 6000) * np.sin(np.pi * t / 1.6) ** 2, 4.5, 0.05)
+    return far(x, r, 1.6, 1700, 0.3, 0.6)
+
+
+def strike(r):
+    # Spirit Bolt strikes: a flat crack, the ground's thud, and the light ringing away over it like struck glass.
+    k = r.uniform(0.95, 1.06)
+    t = secs(1.5)
+    thud = np.sin(2 * np.pi * (52 * k * t + 1.8 * (1 - np.exp(-t / 0.03)))) * np.exp(-t / 0.2)
+    glass = ring(r, [hz(74) * k, hz(81) * k, hz(86) * k * 1.007, hz(93) * k], [0.7, 0.55, 0.4, 0.25], 1.8, [0.6, 1, 0.7, 0.4])
+    return far(add((thud, 0, 1.4), (tick(r, 700, 7000, 0.03), 0, 1.1), (band(pink(r, len(t)), 70, 800) * np.exp(-t / 0.13), 0, 1.2), (glass, 0.012, 0.3), (crumble(r, 1.2, 24, 400, 2600), 0.05, 0.3)), r, 2.0, 4200, 0.4)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
            ("roar", roar, 2), ("great", great, 1), ("swayed", swayed, 1), ("click", click, 2), ("pick", pick, 2), ("order", order, 2), ("place", place, 1), ("good", good, 1), ("note", note_, 1), ("warn", warn, 2),
            ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("settle", settle, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
-           ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2))
+           ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2), ("warbeat", warbeat, 2), ("warroar", warroar, 2), ("wardrum", wardrum, 2), ("warlast", warlast, 1), ("strike", strike, 3))
 
 
 def level(x, struck=False):

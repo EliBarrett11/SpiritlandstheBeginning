@@ -973,8 +973,8 @@ export class KinView {
   readonly veiled = new Map<number, boolean>();
   /** Those called by Call of Kin (id -> callFx.ts calledGlow): her tribe's signs spread over them. */
   readonly called = new Map<number, number>();
-  /** Step 164: people with War Fever. */
-  readonly fevered = new Set<number>();
+  /** Step 164: people with War Fever, and how far its paint is drawn and cooled (warRun.ts paintAt). */
+  readonly fevered = new Map<number, number>();
   /** Step 170: in a Night Drake's jaws (id -> where their feet are, how they lie, how much of them is left 1..0). */
   readonly held = new Map<number, { p: THREE.Vector3; q: THREE.Quaternion; k: number }>();
   /** Step 166: on a Spirit Step (id -> how much they are light, and are there at all, 0..1). */
@@ -1249,7 +1249,7 @@ export class KinView {
       const veil = this.veiled.get(u.id);
       if (veil !== undefined) p.veilOwn = veil;
       p.veilW = Math.max(0, Math.min(1, p.veilW + (veil !== undefined ? dt / 0.9 : -dt / (u.swing >= 0 ? 0.25 : 0.8))));
-      p.feverW = Math.max(0, Math.min(1, p.feverW + (this.fevered.has(u.id) ? dt / 0.5 : -dt / 0.8)));
+      p.feverW = this.fevered.get(u.id) ?? 0;
       p.sickW = Math.max(0, Math.min(1, p.sickW + (p.sick ? dt / 1.2 : -dt / 1.5)));
       p.seen = this.frameNo;
       p.dir.copy(p.p0).lerp(p.p1, alpha).normalize();

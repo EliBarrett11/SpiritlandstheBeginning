@@ -18,7 +18,7 @@ type P = readonly number[];
 /** What a spell sounds like as it lands. The rest are heard by what they bring (bolts, storms, falling fire). */
 export const LANDS: Readonly<Record<number, EffectName>> = {
   [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'water', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'earth', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
-  [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'roar', [SPELL_WARD]: 'bless', [SPELL_VEIL]: 'hush', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
+  [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'warroar', [SPELL_WARD]: 'bless', [SPELL_VEIL]: 'hush', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
   [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'curse', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'choir', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
   [SPELL_STEP]: 'leap', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
 };
@@ -91,7 +91,7 @@ export class Happenings {
       // (The great spells are everyone's: the whole world hears them.)
       if (what) tell(what, p.at, what === 'great' || this.seesAt(p.at));
     }
-    if (u.castTick >= 0) { tell(u.spell === SPELL_VEIL ? 'whisper' : u.spell === SPELL_SWARM ? 'stir' : 'call', u.p, this.seesUnit(u)); p.at = [...u.castAt]; p.spell = u.spell; }
+    if (u.castTick >= 0) { tell(u.spell === SPELL_VEIL ? 'whisper' : u.spell === SPELL_SWARM ? 'stir' : u.spell === SPELL_FEVER ? 'warbeat' : 'call', u.p, this.seesUnit(u)); p.at = [...u.castAt]; p.spell = u.spell; }
     p.cast = u.castTick;
   }
 
@@ -157,10 +157,14 @@ export class Happenings {
     // Call of Kin: the spirit bird's wings, and those it called as they join.
     for (const o of S.orbs) once('wings', o.id, o.t0, o.from);
     for (const u of U.list) if (u.callT) once('join', `${u.callV}.${u.callT}`, u.callT - 1, u.p);
-    for (const b of U.bolts) { once('bolt', b.id, b.t0, b.from); once('blast', `b${b.id}`, b.arrive - 1, b.to); }
+    for (const b of U.bolts) { once('bolt', b.id, b.t0, b.from); once('strike', `b${b.id}`, b.arrive - 1, b.to); }
     // Stinging Swarm: the giant hornet comes down (its blow is in the sound), then the swarm hunts.
     for (const s of U.swarms) once('sting', s.id, s.t0, s.at);
     for (const s of U.swarms) goesOn('swarm', s.id, s.t0, s.until, s.at);
+    // War Fever: the drum beats under each band while it lasts, counted from its end (warRun.ts), and slows at the last.
+    const bands = new Map<number, number[]>();
+    for (const u of U.list) if (u.feverT > T && u.state === ALIVE && !u.inside && u.type !== CALLER) { const b = bands.get(u.feverT) ?? [0, 0, 0]; bands.set(u.feverT, b.map((x, i) => x + u.p[i])); }
+    for (const [end, at] of bands) { const m = Math.ceil((end - T) / 60) - 1; once(m > 0 ? 'wardrum' : 'warlast', `${end}.${m}`, end - 60 * (m + 1), at); }
     for (const s of U.winds) goesOn('twister', s.id, s.t0, s.until, s.p);
     for (const d of U.drakes) goesOn('roar', d.id, 0, T + 100, d.p);
     for (const s of S.stars) { once('star', s.id, s.t0, s.at); once('blast', `s${s.id}`, s.lands - 1, s.at); }

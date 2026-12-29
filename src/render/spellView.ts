@@ -22,7 +22,8 @@ import { RiseFx, type RiseCast, type RiseNow } from './riseFx';
 import { HungerFx, type HungerNow } from './hungerFx';
 import { DrakeFx, type DrakeCast, type DrakeNow } from './drakeFx';
 import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
-import { WarFx, type WarCast, type WarLand, type WarOne } from './warFx';
+import { WarFx, type EachWeapon, type WarCast, type WarHit, type WarLand, type WarOne } from './warFx';
+import { paintAt } from './warRun';
 import { GatherFx, type GatherCast } from './gatherFx';
 import type { TerrainTextures } from './terrainTextures';
 import { GATHER_LOOK } from './spellLooks';
@@ -40,7 +41,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
-import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_WANDERER, ROLE_EMBER, Units, type Unit } from '../sim/units';
+import { ROLE_SHADE, ROLE_SHIELD, ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_WANDERER, ROLE_EMBER, Units, type Unit } from '../sim/units';
 import { LAND, SPELLS, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_DRAKE, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
@@ -121,6 +122,8 @@ export interface SpellViewDeps {
   /** Step 159: the village the player plays (its own veiled stay visible), and whether the player sees someone's place now. */
   viewer: () => number;
   seen: (u: { readonly point: number }) => boolean;
+  /** War Fever: the blades of the weapons that glow (people.ts hotWeapons). */
+  weapons: EachWeapon;
   /** The view camera (Spirit Bolt's trails face it). */
   camera: THREE.Camera;
 }
@@ -184,7 +187,7 @@ export class SpellView {
     this.bolts.group.add(this.trance.group);
     this.drake = new DrakeFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.drake.group);
-    this.war = new WarFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.war = new WarFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.fever.radiusCm / 100, d.weapons);
     this.bolts.group.add(this.war.group);
     this.host = new HostFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.host.group);
@@ -518,6 +521,12 @@ export class SpellView {
   readonly veiledFrom = new Map<number, number>();
   /** Step 164: everyone with War Fever and the tick it caught them. */
   private readonly feveredFrom = new Map<number, number>();
+  private warLands: { id: number; at: THREE.Vector3; r: number; t0: number; tribe: number }[] = [];
+  private warHitSeen = 0;
+  /** War Fever's paint on someone (people.ts): from when it took them to when it ends (ticks). */
+  feverPaint(id: number, until: number, now: number): number {
+    return paintAt((now - (this.feveredFrom.get(id) ?? now)) / 10, (until - now) / 10);
+  }
   /** Mist Veil's look (src/render/veilFx.ts). */
   readonly veil: VeilFx;
   /** Last Gathering's look (src/render/gatherFx.ts), and its people torn away (stepFx.ts). */
@@ -716,12 +725,14 @@ export class SpellView {
     // War Fever (step 164): the beats and the cry, the rings where it lands, everyone it burns in.
     {
       const ct = SPELLS[SPELL_FEVER].castTicks / 10, now = tick + alpha;
-      const wCasts: WarCast[] = [], wLands: WarLand[] = [], ones: WarOne[] = [];
+      const wCasts: WarCast[] = [], wLands: WarLand[] = [], ones: WarOne[] = [], hits: WarHit[] = [];
       for (const u of U.list) {
         if (u.order === ORDER_CAST && u.spell === SPELL_FEVER && u.castTick >= 0) {
           const s = (now - u.castTick) / 10;
           wCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - WAR_CRY) / Math.max(0.1, ct - WAR_CRY))) });
         }
+        // (A blow one of them landed since the last frame.)
+        if (u.hitT > this.warHitSeen && u.hitBy) { const by = U.byId(u.hitBy); if (by && by.feverT > tick && this.d.seen(u)) hits.push({ at: this.dirAt(u.p, new THREE.Vector3()), from: this.dirAt(by.p, new THREE.Vector3()) }); }
         if (u.feverT <= tick) {
           this.feveredFrom.delete(u.id);
           continue;
@@ -729,11 +740,16 @@ export class SpellView {
         if (!this.feveredFrom.has(u.id)) this.feveredFrom.set(u.id, tick);
         if (u.inside || u.type === CALLER || (u.state !== ALIVE && u.state !== DOWN) || !this.d.seen(u) || U.hiddenFrom(u, this.d.viewer() % 4)) continue;
         const sw = u.swing >= 0 && u.role !== ROLE_EMBER ? (now - u.swing) / 10 : -1;
-        ones.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), fwd: new THREE.Vector3(u.h[0], u.h[1], u.h[2]), t: (now - this.feveredFrom.get(u.id)!) / 10, left: (u.feverT - now) / 10, swing: sw < 0.6 ? sw : -1 });
+        ones.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), fwd: new THREE.Vector3(u.h[0], u.h[1], u.h[2]), t: (now - this.feveredFrom.get(u.id)!) / 10, left: (u.feverT - now) / 10, swing: sw < 0.6 ? sw : -1, armed: u.role === ROLE_SHIELD || u.role === ROLE_SHADE });
       }
       for (const id of this.feveredFrom.keys()) if (!U.byId(id)) this.feveredFrom.delete(id);
-      for (const z of U.spells.zones) if (z.spell === SPELL_FEVER && now - z.t0 < 15) wLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (now - z.t0) / 10 });
-      this.war.update(dt * this.fxRate, this.d.camera, wCasts, wLands, ones);
+      for (const z of U.spells.zones) if (z.spell === SPELL_FEVER && !this.warLands.some((q) => q.id === z.id)) this.warLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t0: z.t0, tribe: z.village % 4 });
+      // (Its drum and mask last longer than the rules keep it.)
+      this.warLands = this.warLands.filter((q) => now >= q.t0 - 1 && now - q.t0 < 65);
+      for (const q of this.warLands) wLands.push({ ...q, t: (now - q.t0) / 10 });
+      this.warHitSeen = tick;
+      this.war.update(dt * this.fxRate, this.d.camera, wCasts, wLands, ones, hits, fireSrc);
+      if (this.war.blasts.length) this.bolts.others = [...this.war.blasts, ...this.bolts.others];
     }
     // Shadow Host (step 165): the pool of dark and the threads to it, the warriors rising, and any phantom's end.
     {
