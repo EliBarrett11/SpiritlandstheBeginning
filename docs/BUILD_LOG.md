@@ -4,6 +4,22 @@ Newest entry at the top.
 
 ---
 
+## Step 218: the banners choose the nearest one, idle or busy (2026-12-29)
+
+Elliott: choosing units with the banners has been "immensely useful", but "it's missing the option to select the nearest unit instead of an idle one". No rule changes, so saved matches go on.
+
+- **Two stones beside the banners:** Idle only (as it was, and what a match begins with) and Idle or busy. The second makes a click on a banner choose the nearest one of that kind to the middle of the view, whatever they are doing.
+- **Right-click a banner:** always the nearest, idle or busy, without touching the stones.
+- Both work as the idle choice does: each click adds one more, Shift takes all of them, On screen keeps to those in view. After an order the next click starts a new group.
+- Not chosen this way: those aboard a canoe or balloon (click the vehicle) and those shut inside a Hut or a lodge.
+- When nobody is idle, the message says to right-click for a busy one. The controls page (F9) has both.
+
+**Code:** `src/input/bannerPick.ts` (whom a click takes, when it starts afresh: pure, tested), `bannerTap` in `src/input/orders.ts`, `src/ui/banners.ts`.
+
+**Tests:** new `test/banners218.test.ts`. @@
+
+---
+
 ## Step 215: the sounds that were missing (2026-12-29)
 
 The other half of the sound plan: 19 things that made no sound at all. Elliott asked for all of them to go live to be tested in the game.

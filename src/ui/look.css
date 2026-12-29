@@ -246,6 +246,8 @@
 .uc-caller .plume.a { left: -9px; transform: rotate(188deg); }
 .uc-caller .plume.b { right: -9px; transform: rotate(172deg); }
 .unit-banners .sc2 { margin-right: 8px; }
+/* (Step 218: whom a click takes, then a gap, then where from.) */
+.unit-banners .sc2 .pair-end { margin-bottom: 13px; }
 
 /* the map, its stones and what hangs under it */
 .map-panel { position: fixed; right: 20px; top: 16px; width: 244px; zoom: var(--z); z-index: 6; display: flex; flex-direction: column; align-items: center; }

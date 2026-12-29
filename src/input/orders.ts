@@ -16,6 +16,7 @@ import type { OrderMarkers } from '../render/orderMarkers';
 import type { TreeView } from '../render/trees';
 import { R } from '../render/terrainMath';
 import { UnitBanners, type BannerRow } from '../ui/banners';
+import { bannerAdds, bannerPick } from './bannerPick';
 import { Hud } from '../ui/hud';
 import { CURSOR_ATTACK, CURSOR_BOARD, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE, CURSOR_TRAIN } from '../ui/icons';
 
@@ -145,7 +146,7 @@ export class OrderInput {
   ) {
     this.debug = debug;
     this.hud = new Hud({ hut: () => this.hooks.hut(), lodge: (t) => this.hooks.lodge(t) });
-    this.banners = new UnitBanners((role, all) => this.bannerTap(role, all), () => this.countBanners());
+    this.banners = new UnitBanners((role, all, anyone) => this.bannerTap(role, all, anyone), () => this.countBanners());
     this.sayEl.className = 'hud-say';
     this.sayEl.style.opacity = '0';
     document.body.appendChild(this.sayEl);
@@ -1028,34 +1029,46 @@ export class OrderInput {
     this.banners.caller(PLAYER_VILLAGE % 4, !this.hadHer ? null : { alive: !!her, backIn: her || back < 0 ? -1 : back / 10, doing: her ? callerDoing(her) : '', chosen: !!her && this.kin.selected.has(her.id) });
   }
 
+  /** Step 218: those the banners chose as "idle or busy", until they get an order: the next click adds to them. */
+  private readonly picked = new Set<number>();
+
+  /** Step 218: an order went to people: the next click on a banner starts afresh when they are at work. */
+  ordered(): void {
+    this.picked.clear();
+  }
+
   /**
    * Step 194 (Elliott): a banner clicked: the nearest idle one of that kind is chosen, the next click adds one more, and
    * so on over several banners; `all` (Shift): every idle one of the kind. A selection with anyone busy in it starts
-   * afresh. "On screen" chooses only from those in view.
+   * afresh. "On screen" chooses only from those in view. Step 218: `anyone`: the nearest, idle or busy (not those aboard
+   * a canoe or balloon: a click on it chooses them).
    */
-  bannerTap(role: number, all: boolean): void {
+  bannerTap(role: number, all: boolean, anyone = false): void {
     const units = this.world.units, sel = this.kin.selected;
-    for (const id of [...sel]) {
+    if (!bannerAdds(sel, this.picked, (id) => {
       const u = units.byId(id);
-      if (!u || u.type !== KIN || !this.idleOf(u, u.role)) {
-        sel.clear();
-        break;
-      }
-    }
+      return !!u && u.type === KIN && this.idleOf(u, u.role);
+    })) sel.clear();
+    for (const id of this.picked) if (!sel.has(id)) this.picked.delete(id);
     this.mode = null;
     this.lookInView();
     const mid = this.cam.rig.focus.clone().normalize(), here = this.banners.scope === 'screen';
     const far = (u: Unit): number => this._v.set(u.p[0], u.p[1], u.p[2]).normalize().distanceTo(mid) * R;
-    const left = units.list.filter((u) => u.type === KIN && this.idleOf(u, role) && !sel.has(u.id) && (!here || this.inView.has(u.id))).map((u) => ({ id: u.id, d: far(u) })).sort((a, b) => a.d - b.d || a.id - b.id);
-    const names = ['Kin', 'Shieldbearers', 'Emberthrowers', 'Truthsingers', 'Shades'];
-    if (!left.length) {
+    const kind = units.list.filter((u) => this.isOwn(u) && u.role === role && !u.vessel && (!here || this.inView.has(u.id))).map((u) => ({ id: u.id, idle: this.idleOf(u, role), d: far(u) }));
+    const add = bannerPick(kind, sel, anyone, all);
+    const names = ['Kin', 'Shieldbearers', 'Emberthrowers', 'Truthsingers', 'Shades'], where = here ? ' on screen' : '';
+    if (!add.length) {
       const have = [...sel].some((id) => units.byId(id)?.role === role);
-      this.say(have ? `Every idle one of your ${names[role]} is chosen` : `None of your ${names[role]} are idle${here ? ' on screen' : ''}`);
+      if (anyone) this.say(have ? `Every one of your ${names[role]}${where} is chosen` : `None of your ${names[role]} can be chosen${where}`);
+      else this.say(have ? `Every idle one of your ${names[role]} is chosen` : `None of your ${names[role]} are idle${where}. Right-click the banner for the nearest busy one`);
       return;
     }
     // The first one: the camera goes there only when it is out of view.
-    if (!sel.size && left[0].d > Math.max(35, this.cam.rig.screenGroundSpan() * 0.75)) this.centreOn([left[0].id]);
-    for (const k of all ? left : left.slice(0, 1)) sel.add(k.id);
+    if (!sel.size && add[0].d > Math.max(35, this.cam.rig.screenGroundSpan() * 0.75)) this.centreOn([add[0].id]);
+    for (const k of add) {
+      sel.add(k.id);
+      if (anyone) this.picked.add(k.id);
+    }
     this.countBanners();
   }
 
