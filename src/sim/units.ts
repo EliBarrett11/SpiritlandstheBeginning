@@ -1162,6 +1162,10 @@ class ObstacleMap {
 }
 const EMPTY: readonly number[] = [];
 
+const NO_PUSH: V = [0, 0, 0];
+/** Step 207: the sides of an enemy, from the way one comes: cos and sin x Q, the nearest first (45 degrees apart). */
+const ROUND: readonly (readonly [number, number])[] = [[1024, 0], [724, 724], [724, -724], [0, 1024], [0, -1024], [-724, 724], [-724, -724], [-1024, 0]];
+
 // ---------------------------------------------------------------- the units
 export class Units {
   readonly list: Unit[] = [];
@@ -10027,7 +10031,9 @@ export class Units {
       }
       // Avoidance: other bodies and obstacles push the wish aside; two walkers meeting keep to their right.
       const push: V = [0, 0, 0];
-      const reach = 2 * RU.bodyR + RU.personalSpace;
+      const reach0 = 2 * RU.bodyR + RU.personalSpace;
+      // Step 207: an army running in to a fight opens out: more room round each one, but not from the enemy it goes for.
+      const wide = want > 0 && u.order === ORDER_ATTACK && u.foeU ? unitsFromCm(COMBAT.runInCm) : 0;
       // Step 45 (cost only, same order): the units on its point, then on each neighbour (forNear, without a callback).
       const P0 = u.point, nS = this.graph.nStart, nL = this.graph.nList, hd = this.head, nx = this.next;
       for (let n = nS[P0] - 1; n < nS[P0 + 1]; n++) {
@@ -10047,6 +10053,7 @@ export class Units {
               }
               this.maybeChat(u, w, d2v);
             }
+            const reach = wide > reach0 && w.id !== u.foeU && w.foeU !== u.id ? wide : reach0;
             if (d2v >= reach * reach) continue;
             const d = isqrt(d2v);
             // Strength 0..Q as the gap closes; a carrier pushes twice as hard, and is pushed at a third.
@@ -11434,6 +11441,8 @@ export class Units {
     const tp = foe ? foe.p : this.info(b as Building).c;
     const tPoint = foe ? foe.point : this.pointOf(tp, u.point);
     const d2v = dist2(u.p, tp);
+    // Step 207: enough of its side at this enemy already: it waits its turn a few steps back.
+    if (foe && !this.combat2 && this.waitTurn(u, foe, d2v)) return;
     // An automatic fight ends when the enemy gets far away, or the chase has led far from where it began.
     const leash2 = unitsFromCm(COMBAT.leashCm) * unitsFromCm(COMBAT.leashCm);
     // (Step 152: from a tower, as far as it can throw.)
@@ -11475,6 +11484,8 @@ export class Units {
         return;
       }
       const ranged = u.role === ROLE_EMBER || chantNow;
+      // Step 207: to a free side of the enemy.
+      if (foe && !ranged && !this.combat2 && this.goRound(u, foe, d2v)) return;
       this.closeIn(u, tp, ranged ? Math.trunc((reach * 3) / 4) : Math.max(extra + unitsFromCm(60), Math.trunc((reach * 2) / 3)));
       return;
     }
@@ -11512,6 +11523,8 @@ export class Units {
         }
       }
     }
+    // Step 207: within reach but on top of somebody: on round the enemy to a free side first.
+    if (!this.combat2 && foe && u.walking && foe.state === ALIVE && this.melee(u) && this.goRound(u, foe, d2v)) return;
     this.stand(u, tp);
     // Step 54 (Elliott): no blow reaches someone up in a tower; a melee enemy at its door goes in and pulls them out.
     if (foe && foe.onTower && this.melee(u)) {
@@ -11545,6 +11558,110 @@ export class Units {
     const table = this.combat2 ? COMBAT2.meleeDmg : COMBAT.meleeDmg;
     const dmg = u.phantomT ? 0 : u.feverT > T ? Math.trunc((table[ROLE_EMBER] * LAND.fever.dmgPct) / 100) : table[ROLE_EMBER];
     this.blows.push({ from: u.id, to: foe.id, b: 0, at: T + COMBAT.meleeLand, dmg, shove: false });
+  }
+
+  /**
+   * Step 207: those fighting on the spot ease apart (COMBAT.roomCm), so that a battle is many fights and not one knot.
+   * Someone in a fight goes round its enemy, never nearer to it or away from it; two who fight each other are moved
+   * off together. Nobody moves in the middle of a swing, nor into deep water, nor off its post.
+   */
+  private makeRoom(): void {
+    const T = this.tickNo, room = unitsFromCm(COMBAT.roomCm), most = unitsFromCm(COMBAT.roomStepCm);
+    if (!room) return;
+    const push = this.roomPush;
+    push.clear();
+    const engaged: Unit[] = [];
+    for (const u of this.fighters) if (u.state === ALIVE && u.order === ORDER_ATTACK && u.foeU && !u.walking && !u.vessel && !u.onTower && !u.hold && !u.listen && !this.casting(u)) engaged.push(u);
+    for (const u of engaged) {
+      let x = 0, y = 0, z = 0;
+      this.nearFighters(u.p, room, (w) => {
+        if (w === u || w.state !== ALIVE || w.id === u.foeU || w.foeU === u.id || w.vessel || w.onTower) return;
+        const dx = u.p[0] - w.p[0], dy = u.p[1] - w.p[1], dz = u.p[2] - w.p[2];
+        const d2v = dx * dx + dy * dy + dz * dz;
+        if (d2v >= room * room || !d2v) return;
+        const d = isqrt(d2v), over = room - d;
+        x += Math.trunc((dx * over) / d);
+        y += Math.trunc((dy * over) / d);
+        z += Math.trunc((dz * over) / d);
+      });
+      if (x || y || z) push.set(u.id, tangent([x, y, z], u.p));
+    }
+    if (!push.size) return;
+    for (const u of engaged) {
+      if (u.swing >= 0 && T - u.swing <= COMBAT.meleeLand + 1) continue;
+      let p = push.get(u.id) ?? NO_PUSH;
+      const foe = this.byId(u.foeU);
+      if (foe && this.melee(u)) {
+        const mine = scaleTo(tangent([u.p[0] - foe.p[0], u.p[1] - foe.p[1], u.p[2] - foe.p[2]], u.p), Q);
+        const along = (v: readonly number[]): number => Math.trunc(dot(v, mine) / Q);
+        const theirs = foe.foeU === u.id ? push.get(foe.id) ?? NO_PUSH : NO_PUSH;
+        // Its own push to and from the enemy is left out; the two of them share what pushes them both that way.
+        const a = along(p), d = isqrt(dist2(u.p, foe.p));
+        const k = (foe.foeU === u.id ? Math.trunc((a + along(theirs)) / 2) : a > 0 && d < Math.trunc((this.meleeReach(u) * 4) / 5) ? a : 0) - a;
+        p = [p[0] + Math.trunc((mine[0] * k) / Q), p[1] + Math.trunc((mine[1] * k) / Q), p[2] + Math.trunc((mine[2] * k) / Q)];
+      }
+      const l = len(p);
+      if (l < 2 * most) continue; // (near enough: no shuffling)
+      const s = scaleTo(p, Math.min(most, l >> 2));
+      const np = onSphere([u.p[0] + s[0], u.p[1] + s[1], u.p[2] + s[2]]);
+      const point = this.graph.nearest(np, u.point);
+      if (this.deep(np, point)) continue;
+      u.p[0] = np[0]; u.p[1] = np[1]; u.p[2] = np[2];
+      u.point = point;
+    }
+  }
+  private readonly roomPush = new Map<number, V>();
+  /** Step 207: how many strike at each enemy hand to hand. */
+  private readonly strikers = new Map<number, number>();
+
+  /** Step 207: strikersMax round one enemy at once (and the one it fights itself); the rest stand ready behind them. */
+  private waitTurn(u: Unit, foe: Unit, d2v: number): boolean {
+    if (u.acting || !this.melee(u) || u.hold || u.onTower || u.vessel || foe.foeU === u.id || (this.strikers.get(foe.id) ?? 0) < COMBAT.strikersMax) return false;
+    const wait = unitsFromCm(COMBAT.turnCm), far = unitsFromCm(COMBAT.turnCm + 60);
+    if (d2v > unitsFromCm(COMBAT.roundCm) ** 2) return false;
+    if (d2v > far * far) this.closeIn(u, foe.p, wait);
+    else {
+      this.stand(u, foe.p);
+      u.acting = false;
+    }
+    return true;
+  }
+
+  /**
+   * Step 207: someone on the way into a fight goes to the side of its enemy with room on it, the nearest first. False:
+   * the side it comes from is as good as any (or it is there).
+   */
+  private goRound(u: Unit, foe: Unit, d2v: number): boolean {
+    const near = unitsFromCm(COMBAT.roundCm);
+    if (d2v > near * near) return false;
+    const stay = Math.trunc((this.meleeReach(u) * 2) / 3), clear = unitsFromCm(COMBAT.clearCm);
+    const f = scaleTo(tangent([u.p[0] - foe.p[0], u.p[1] - foe.p[1], u.p[2] - foe.p[2]], foe.p), Q);
+    if (!len(f)) return false;
+    const r = scaleTo(crossR(foe.p, f), Q);
+    const around: Unit[] = [];
+    this.nearFighters(foe.p, stay + clear, (w) => {
+      if (w !== u && w !== foe && w.state === ALIVE && !w.vessel && !w.onTower && dist2(w.p, foe.p) < (stay + clear) ** 2) around.push(w);
+    });
+    if (!around.length) return false;
+    let best = -1, bd = -1, spot: V = [0, 0, 0];
+    for (let k = 0; k < ROUND.length; k++) {
+      const [c, s] = ROUND[k];
+      const x = (j: number): number => foe.p[j] + Math.trunc((((f[j] * c + r[j] * s) / Q) * stay) / Q);
+      const q = onSphere([x(0), x(1), x(2)]);
+      let d = clear * clear;
+      for (const w of around) d = Math.min(d, dist2(w.p, q));
+      // (A side further round must be clearly better.)
+      if (d > bd + (bd >> 2)) {
+        bd = d;
+        best = k;
+        spot = q;
+      }
+      if (d >= clear * clear) break;
+    }
+    if (best <= 0) return false;
+    if (dist2(u.p, spot) <= unitsFromCm(40) * unitsFromCm(40)) return false;
+    this.closeAt(u, spot);
+    return true;
   }
 
   /** Step 183: busy hand to hand (its enemy within arm's reach): its shield is turned to that one, not to the fire. */
@@ -11735,11 +11852,15 @@ export class Units {
   /** Melee attackers per enemy, and each village's Spiritcaller. */
   private pairTick(): void {
     this.pairs.clear();
+    this.strikers.clear();
     this.callers.clear();
     for (const u of this.fighters) {
       if (u.state !== ALIVE) continue;
       if (u.type === CALLER) this.callers.set(u.village, u);
-      if (u.order === ORDER_ATTACK && u.foeU && this.melee(u)) this.pairs.set(u.foeU, (this.pairs.get(u.foeU) ?? 0) + 1);
+      if (u.order === ORDER_ATTACK && u.foeU && this.melee(u)) {
+        this.pairs.set(u.foeU, (this.pairs.get(u.foeU) ?? 0) + 1);
+        if (u.acting && !u.walking) this.strikers.set(u.foeU, (this.strikers.get(u.foeU) ?? 0) + 1);
+      }
     }
   }
 
@@ -12640,6 +12761,7 @@ export class Units {
         if (f && f.role !== ROLE_SINGER) this.autoFight(u, f);
       }
     }
+    this.makeRoom();
     this.chantTick(listeners);
     if (T % 5 === 1) {
       if (!this.combat2) this.spotShades();

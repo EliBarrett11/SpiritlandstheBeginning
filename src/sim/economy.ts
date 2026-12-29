@@ -518,6 +518,18 @@ export const COMBAT = {
   callerDmg: 20,
   callerTicks: 16,
   callerCm: 170,
+  /** Step 207 (Elliott: fights should be easy to read): those fighting on the spot keep roomCm from everyone but the
+   *  enemy they fight, easing apart by up to roomStepCm a tick, never in the middle of a swing. */
+  roomCm: 200,
+  roomStepCm: 8,
+  /** Those running in to a fight steer this far clear of each other. */
+  runInCm: 200,
+  /** Whoever comes into a fight goes, from roundCm away, to a side of its enemy with clearCm free round it. */
+  roundCm: 450,
+  clearCm: 125,
+  /** This many strike one enemy at a time; the others wait turnCm from it. */
+  strikersMax: 4,
+  turnCm: 260,
   /** A blow lands this many ticks after the swing starts (the punch's and the sword's strike frames). */
   meleeLand: 4,
   /** Shoves (Kin and Shieldbearers): at most one every shoveTicks; one swing in shoveOdds is a shove (when ready);
@@ -544,15 +556,16 @@ export const COMBAT = {
   ballDmg: 24,
   ballSplash: 6,
   directCm: 80,
-  splashCm: 200,
+  /** (Step 207: was 200; people in a fight stand further apart.) */
+  splashCm: 220,
   knockCm: [225, 500] as readonly number[],
   ballBuildingPct: 50,
   ballBurnPct: 50,
   /** The two balls fly this far apart (cm, each side of the line). */
   twinCm: 30,
   /** The Shieldbearer's shield takes this per cent off fireballs from the front (step 149: 50 to 70; step 179: 40, step 183: 30, as
-   *  their own side's fireballs no longer hurt them). */
-  shieldPct: 30,
+   *  their own side's fireballs no longer hurt them; step 207: 24, as a spread-out line is hit by fewer at once). */
+  shieldPct: 24,
   /** Emberthrowers step back from melee enemies closer than kiteCm, to kiteToCm away. */
   kiteCm: 400,
   kiteToCm: 700,
