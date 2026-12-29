@@ -28,8 +28,14 @@ const AGAIN = { earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90, burning
 /** One stroke of the hammer or the levelling jump, ticks. */
 const HAMMER = 13, JUMP = 8;
 
-interface WasUnit { state: number; hitT: number; cast: number; spell: number; at: P; conv: number; lighting: number }
+interface WasUnit { state: number; cast: number; spell: number; at: P; conv: number; lighting: number }
 interface WasBuilding { done: boolean; gone: boolean; fire: boolean; hot: boolean }
+
+/** Step 213: every other blow at a Shieldbearer from the front is met by the shield. */
+function onShield(a: Unit | undefined, t: Unit, h: { at: number; shove: boolean }): boolean {
+  if (!a || h.shove || t.role !== ROLE_SHIELD || t.type === CALLER || (h.at + t.id) % 2) return false;
+  return (a.p[0] - t.p[0]) * t.h[0] + (a.p[1] - t.p[1]) * t.h[1] + (a.p[2] - t.p[2]) * t.h[2] > 0;
+}
 
 /** Step 213: what a stroke with the tool sounds like. The figures use one hammer clip for several kinds of work. */
 export function strokeOf(u: Pick<Unit, 'act' | 'order' | 'actId' | 'tree' | 'douse'>, fallen: (tree: number) => boolean): 'chop' | 'split' | 'stone' | 'hunt' | 'douse' | 'hammer' {
@@ -39,10 +45,10 @@ export function strokeOf(u: Pick<Unit, 'act' | 'order' | 'actId' | 'tree' | 'dou
   return (u.order === ORDER_CHOP || u.order === ORDER_BUILD) && u.tree >= 0 && fallen(u.tree) ? 'split' : 'chop';
 }
 /** Step 213: a blow that went home, by who struck it and with what. */
-export function blowOf(by: Pick<Unit, 'type' | 'role' | 'swingKind'> | undefined): 'staff' | 'bash' | 'cut' | 'burnhand' | 'thump' | 'punch' {
+export function blowOf(by: Pick<Unit, 'type' | 'role'> | undefined, shove = false): 'staff' | 'bash' | 'cut' | 'burnhand' | 'thump' | 'punch' {
   if (!by) return 'thump';
   if (by.type === CALLER) return 'staff';
-  if (by.role === ROLE_SHIELD) return by.swingKind === 2 ? 'bash' : 'cut';
+  if (by.role === ROLE_SHIELD) return shove ? 'bash' : 'cut';
   return by.role === ROLE_SHADE ? 'cut' : by.role === ROLE_EMBER ? 'burnhand' : by.role === ROLE_SINGER ? 'thump' : 'punch';
 }
 
@@ -73,6 +79,8 @@ export class Happenings {
   update(): void {
     const w = this.world, T = w.tick, since = this.tick;
     if (T === since) return;
+    // (What the rules stamp during a step bears the tick before it: new is `>= since`. Step 213: it was `>`, and
+    // blows, axes on buildings and changes of side went unheard whenever every tick was seen.)
     // (Longer than this and it was a replay or a hidden page: only taken note of.)
     const quiet = since < 0 || T < since || T - since > 40;
     this.tick = T;
@@ -86,20 +94,21 @@ export class Happenings {
     const U = this.world.units;
     for (const u of U.list) {
       let p = this.units.get(u.id);
-      if (!p) { this.units.set(u.id, { state: u.state, hitT: u.hitT, cast: u.castTick, spell: u.spell, at: u.type === CALLER ? [...u.castAt] : u.p, conv: u.converted, lighting: u.fireB }); continue; }
+      if (!p) { this.units.set(u.id, { state: u.state, cast: u.castTick, spell: u.spell, at: u.type === CALLER ? [...u.castAt] : u.p, conv: u.converted, lighting: u.fireB }); continue; }
       if (u.fireB !== p.lighting) { if (p.lighting && !u.fireB && u.state === ALIVE) this.lit.add(p.lighting); p.lighting = u.fireB; }
       if (u.state !== p.state) {
         if (u.state === DROWNED) tell('splash', u.p, this.seesUnit(u));
         else if (u.state === DEAD || (p.state === FLYING && u.state === DOWN)) tell('body', u.p, this.seesUnit(u));
         p.state = u.state;
       }
-      if (u.hitT !== p.hitT) {
-        p.hitT = u.hitT;
-        if (u.hitT > since) tell(u.hitKind === 2 ? 'shield' : blowOf(U.byId(u.hitBy)), u.p, this.seesUnit(u));
-      }
-      if (u.converted !== p.conv) { p.conv = u.converted; if (u.converted > since) tell('swayed', u.p, this.seesUnit(u)); }
+      if (u.converted !== p.conv) { p.conv = u.converted; if (u.converted >= since) tell('swayed', u.p, this.seesUnit(u)); }
       if (u.type === CALLER) this.caster(u, p, T, tell);
       else if (u.acting && u.state === ALIVE && !u.inside) this.work(u, T, since, tell);
+    }
+    // Step 213: every blow that landed (units.struck: u.hitT is only kept under the arena's own rules).
+    for (const h of U.struck) {
+      const t = h.at >= since ? U.byId(h.to) : undefined;
+      if (t) tell(onShield(U.byId(h.from), t, h) ? 'shield' : blowOf(U.byId(h.from), h.shove), t.p, this.seesUnit(t));
     }
     if (this.units.size > U.list.length + 200) for (const id of [...this.units.keys()]) if (!U.byId(id)) this.units.delete(id);
   }
@@ -126,7 +135,7 @@ export class Happenings {
     }
     // (Building goes round: hammering, then the lashings pulled tight.)
     const at = (T + u.id * 37) % 260, tied = u.act === DO_BUILD && !u.douse && at >= 140;
-    if (tied && at === 170) tell('creak', u.p, this.seesUnit(u));
+    if (tied && at >= 170 && at - 170 < Math.min(90, T - since)) tell('creak', u.p, this.seesUnit(u));
     const hammer = u.act === DO_HUNT || u.act === DO_CHOP || (u.act === DO_BUILD && !tied);
     if (!hammer && u.act !== DO_LEVEL) return;
     const per = hammer ? HAMMER : JUMP;
@@ -153,7 +162,7 @@ export class Happenings {
       if (!p || p.done !== now.done || p.gone !== now.gone || p.fire !== now.fire || p.hot !== now.hot) this.buildings.set(b.id, now);
     }
     for (const [id, hit] of w.units.buildingHurt) {
-      if (hit <= since || this.hewn.get(id) === hit) continue;
+      if (hit < since || this.hewn.get(id) === hit) continue;
       this.hewn.set(id, hit);
       const b = w.buildings.byId(id);
       // Step 213: a home stormed gives up someone at each such blow; a Shade's fire is a flint, not an axe.
@@ -169,7 +178,7 @@ export class Happenings {
     }
     for (const id of this.stormed) if (!w.units.storms.get(id)?.by) this.stormed.delete(id);
     for (const y of w.units.wyrms) {
-      if (y.struck > since && this.wyrms.has(y.id)) tell('swoop', y.last);
+      if (y.struck >= since && this.wyrms.has(y.id)) tell('swoop', y.last);
       this.wyrms.set(y.id, y.struck);
     }
     for (const t of W.active) {
