@@ -60,7 +60,11 @@ class Sound {
   }
 
   /** Step 198: a match begins: its effects are fetched ahead, a few at a time, so the first blow is heard. */
-  ready(): void { this.ahead = EFFECT_NAMES.flatMap((k) => Array.from({ length: EFFECTS[k].files }, (_, i) => `${k}${i + 1}`)); }
+  ready(): void {
+    // (Step 213: what the player's own hand does first: it is wanted at once.)
+    const hand: EffectName[] = ['pick', 'go', 'fight', 'work', 'place'];
+    this.ahead = [...hand, ...EFFECT_NAMES.filter((k) => !hand.includes(k))].flatMap((k) => Array.from({ length: EFFECTS[k].files }, (_, i) => `${k}${i + 1}`));
+  }
 
   /** Step 198: something was done or happened. Too many at once, or one too soon after the last, are left out. */
   effect(name: EffectName, heard: Heard = { gain: EFFECTS[name].gain, pan: 0 }): boolean {

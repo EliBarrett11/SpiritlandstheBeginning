@@ -1,4 +1,4 @@
-// npm run check:sound (ONLY=sound or ONLY=files for half of it): the sound in the built game, in the real Chrome (muted, its window off the desktop):
+// npm run check:sound (ONLY=sound, ONLY=fight or ONLY=files for a part of it): the sound in the built game, in the real Chrome (muted, its window off the desktop):
 // the title, the settings, home by day and by night, the shore, high above, silence at 0; and that no page asks for
 // a file that the site does not have (tools/leftOut.mjs).
 import { existsSync } from 'node:fs';
@@ -90,6 +90,7 @@ async function fight() {
     g.setView({ dir: d, altitude: 28, heading: 0 });
     for (const [v, role, side] of [[0, 0, 0], [0, 1, 1], [0, 2, 2], [1, 1, 3], [1, 0, 4], [1, 2, 5]]) g.kin.issue({ kind: 'spawnArmy', village: v, role, count: 5, at: at(150 + side * 60) });
   });
+  await p.waitForTimeout(3000);
   const hand = await p.evaluate(() => { const ids = window.__game.village.jobs().slice(0, 2).map((x) => x.id); window.__game.kin.select(ids); return ids.length; });
   await p.waitForTimeout(600);
   await p.mouse.click(300, 420, { button: 'right' });
@@ -122,11 +123,12 @@ try {
   };
   const high = () => { window.__game.setView({ altitude: 450 }); return true; };
   const home = () => true;
-  if (only !== 'files') await Promise.all([title(), fight(),
+  if (only === 'fight') await fight();
+  else if (only !== 'files') await Promise.all([title(), fight(),
     match('day', 'seed=1&tribe=0&rival=1&weather=0', [['home', ['breeze', 'leaves', 'fire'], home], ['the shore', ['sea'], shore], ['from high above', ['gust'], high]]),
     match('night', 'seed=1&tribe=0&rival=1&weather=0&time=0', [['home by night', ['breeze', 'crickets'], home]])]);
   const q = 'start=match&gfx=ultra&sound=0&seed=1&';
-  if (only !== 'sound') {
+  if (only !== 'sound' && only !== 'fight') {
     await Promise.all([files('Bison and Lion', `?${q}tribe=0&rival=1`), files('Serpent and Owl', `?${q}tribe=2&rival=3`)]);
     await Promise.all([files('all four', `?${q}ais=3`), files('the arena', '?arena=1&sound=0')]);
     await files('the unit viewer', '?view=unit&sound=0');
