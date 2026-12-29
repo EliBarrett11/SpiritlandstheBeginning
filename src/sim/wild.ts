@@ -3,38 +3,61 @@
  * start. Only Call of Kin brings them into a tribe (never past its population limit); nobody fights them, though
  * spells still hurt them (friendly fire is on).
  *
- * - At the start every side gets one band at the same distance from its Spirit Circle (ownCm), on the side away from
- *   its rivals; the rest are dealt out where they are about as far from every side (spreadPct), spread apart.
- * - A band rests at its camp (most of it sitting), then walks a short hop together to a new camp; it keeps clear of
- *   every building (buildingCm) and runs from fights and from being hurt.
+ * Step 209 (Elliott): they are the way to grow early on.
+ * - At the start every side gets the same camps at the same distances from its Spirit Circle (homeCm: 60, 90 and 120 m),
+ *   homeSize people each, nearer to it than to any other side. They stay put for holdTicks. Larger bands (midMin to
+ *   midMax) camp between two sides, about as far from both (spreadPct).
+ * - For the first earlyTicks, every earlyEvery ticks a new camp comes to each side that has fewer than at the start
+ *   (it called some); after that one band at a time, every arriveEvery ticks while there are fewer than at the start,
+ *   near the side with the fewest people (taking turns when no side is behind).
+ * - The smoke of a resting camp is seen from smokeCm away (smokeFrom): that is how a tribe finds it.
+ * - A band rests at its camp (most of it sitting round the middle, which stays free for the fire), then walks a short
+ *   hop together to a new camp, clear of every building (buildingCm); it runs from fights and from being hurt, and a
+ *   camp that is built up to (crowdCm) moves off.
  * - Catch-up: every driftEvery ticks, when one side has driftPct % or less of the biggest side's people, the bands'
  *   hops lean towards it (they stop at the edge of its land, never walking in by themselves).
- * - Every arriveEvery ticks a new band walks in from the wilds when there are fewer than at the start, near the side
- *   with the fewest people (taking turns when no side is behind).
  *
  * Pure and deterministic: integers, its own seeded Rng, run from World.step after the units move.
  */
-import { isqrt, pointIndex } from './cube';
+import { isqrt, pointIndex, SPHERE_UNITS } from './cube';
+import { PLANET_RADIUS_M } from './planetConstants';
 import { DESTROYED, type Buildings } from './buildings';
 import type { Match } from './match';
 import { WILD_NONE } from './matchOptions';
 import { Rng } from './rng';
-import { ALIVE, DEAD, DROWNED, onSphere, ROLE_WANDERER, unitsFromCm, type Units, type V } from './units';
+import { ALIVE, DEAD, DROWNED, onSphere, ROLE_WANDERER, unitsFromCm, WILD_FIRE_CM, type Units, type V } from './units';
 
 /** Wild men amounts in the match setup. */
 export { WILD_FEW, WILD_LEVEL_NAMES, WILD_MANY, WILD_NONE, WILD_NORMAL } from './matchOptions';
 
 export const WILD = {
-  /** Bands at the start by level (rows) and tribes in the match 2, 3, 4 (columns). */
-  bands: [[0, 0, 0], [3, 4, 5], [6, 8, 10], [9, 12, 15]] as readonly (readonly number[])[],
-  /** Wild men in a band. */
-  sizeMin: 3,
-  sizeMax: 5,
-  /** Each side's own band: this far from its Spirit Circle (cm), and further from every other side by aheadCm. */
-  ownCm: [7000, 9000] as const,
+  /** Each side's own camps by level: this far from its Spirit Circle (cm), in the order they are dealt out. */
+  homeCm: [[], [6000, 9000], [6000, 9000, 12000], [6000, 9000, 12000, 10500]] as readonly (readonly number[])[],
+  /** ... give or take (cm: the first of these that finds a place), and further from every other side by aheadCm. */
+  homeOffCm: [400, 900, 1800] as const,
   aheadCm: 4000,
-  /** Shared bands: at least this far from every Spirit Circle, distances to the sides within spreadPct of each other. */
-  sharedMinCm: 10000,
+  /** The walk there is at most this much longer than the straight way (%; let go when no place is found). */
+  detourPct: 150,
+  homeSize: 5,
+  /** Large bands between the sides (each between two of them, in turn), by level (rows) and tribes in the match 2, 3, 4 (columns), and their size. */
+  mid: [[0, 0, 0], [1, 3, 4], [2, 3, 4], [4, 6, 8]] as readonly (readonly number[])[],
+  midMin: 8,
+  midMax: 10,
+  /** Bands that walk in later. */
+  sizeMin: 4,
+  sizeMax: 6,
+  /** Home camps stay where they are this long from the start (ticks: 10 minutes), a new one at least holdNewTicks. */
+  holdTicks: 6000,
+  holdNewTicks: 3000,
+  /** A home camp starts at least this far from any building, and moves off when one goes up within crowdCm. */
+  homeClearCm: 3000,
+  crowdCm: 1800,
+  /** Nobody sits or stands this near the middle of a camp (cm): the fire's place. */
+  fireCm: WILD_FIRE_CM,
+  /** How far the smoke of a resting camp is seen (cm). */
+  smokeCm: 10000,
+  /** ... at least this far from every Spirit Circle, distances to the two sides within spreadPct of each other. */
+  midMinCm: 10000,
   spreadPct: [10, 20, 35] as const,
   /** Bands at the start at least this far apart. */
   apartCm: 5000,
@@ -54,7 +77,11 @@ export const WILD = {
   /** Catch-up: checked every driftEvery ticks; a side at driftPct % or less of the biggest is helped. */
   driftEvery: 1200,
   driftPct: 80,
-  /** New bands: every arriveEvery ticks (up to the start count), arriveCm from the side they come to help. */
+  /** New camps early on: until earlyTicks, every earlyEvery ticks, earlyCm from the side they come to. */
+  earlyTicks: 6000,
+  earlyEvery: 1200,
+  earlyCm: [7000, 11000] as const,
+  /** New bands after that: every arriveEvery ticks (up to the start count), arriveCm from the side they come to help. */
   arriveEvery: 2400,
   arriveCm: [10000, 13000] as const,
   /** How often bands think (ticks). */
@@ -75,6 +102,11 @@ export interface WildBand {
   until: number;
   /** Running away (a flee is not started again while it runs). */
   run: boolean;
+  /** Step 209: the side whose own camp it is (village), -1 for the others; it stays put until the tick `hold`. */
+  readonly home: number;
+  readonly hold: number;
+  /** It stopped short of its new camp and is gathering again where it is. */
+  gather: boolean;
 }
 
 const d2 = (a: readonly number[], b: readonly number[]): number => {
@@ -85,6 +117,7 @@ const sq = (cm: number): number => {
   const u = unitsFromCm(cm);
   return u * u;
 };
+const cmFromUnits = (u: number): number => Math.trunc((u * PLANET_RADIUS_M * 100) / SPHERE_UNITS);
 const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export class Wild {
@@ -108,10 +141,10 @@ export class Wild {
     this.rng = new Rng((seed ^ 0x5a17d00d) | 0);
   }
 
-  /** Bands at the start for a level and a number of sides. */
+  /** Bands at the start for a level and a number of sides (each side's own, and the large ones between them). */
   static bandsFor(level: number, sides: number): number {
-    const row = WILD.bands[Math.max(0, Math.min(3, level | 0))];
-    return row[Math.max(0, Math.min(2, sides - 2))];
+    const l = Math.max(0, Math.min(3, level | 0));
+    return WILD.homeCm[l].length * sides + WILD.mid[l][Math.max(0, Math.min(2, sides - 2))];
   }
 
   /** Puts the bands down at the start of a match (after Match.start). */
@@ -126,68 +159,82 @@ export class Wild {
     const g = units.graph;
     // Where a walker can go from any side's village.
     const reach = new Uint8Array(g.count);
-    for (const v of sides) {
+    const walks = sides.map((v) => {
       const c = units.villagePos(v);
-      const r = units.paths.reachFrom(g.nearest(c, g.locate(c)));
-      for (let p = 0; p < g.count; p++) reach[p] |= r[p];
-    }
+      const r = units.paths.walkFrom(g.nearest(c, g.locate(c)));
+      for (let p = 0; p < g.count; p++) if (r[p] >= 0) reach[p] = 1;
+      return r;
+    });
     this.reach = reach;
     const centres = sides.map((v) => units.villagePos(v));
-    const total = Wild.bandsFor(this.level, sides.length);
     const camps: V[] = [];
     const at = (p: number): V => [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]];
-    const ok = (p: number): boolean => reach[p] === 1 && units.wildSpotOk(at(p)) && this.clearOfBuildings(at(p), units, buildings, WILD.buildingCm);
+    const ok = (p: number, cm: number): boolean => reach[p] === 1 && units.wildSpotOk(at(p)) && this.clearOfBuildings(at(p), units, buildings, cm);
     // Distances (units) from every grid point to every side.
     const dist: Int32Array[] = centres.map((c) => {
       const out = new Int32Array(g.count);
       for (let p = 0; p < g.count; p++) out[p] = isqrt(d2(at(p), c));
       return out;
     });
-    // 1. One band per side, the same distance out, away from its rivals.
-    const lo = unitsFromCm(WILD.ownCm[0]), hi = unitsFromCm(WILD.ownCm[1]), mid = (lo + hi) >> 1, ahead = unitsFromCm(WILD.aheadCm);
-    for (let k = 0; k < sides.length && camps.length < total; k++) {
-      const cand: [number, number][] = [];
-      for (let p = 0; p < g.count; p++) {
-        const dk = dist[k][p];
-        if (dk < lo || dk > hi || !reach[p]) continue;
-        let other = 1 << 30;
-        for (let j = 0; j < sides.length; j++) if (j !== k) other = Math.min(other, dist[j][p]);
-        if (other < dk + ahead) continue;
-        cand.push([p, other - 2 * Math.abs(dk - mid)]);
-      }
-      cand.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-      for (const [p] of cand) if (ok(p)) { camps.push(at(p)); break; }
-    }
-    // 2. The rest where they are about as far from every side, spread out (each as far from the others as can be).
-    const minD = unitsFromCm(WILD.sharedMinCm), apart = sq(WILD.apartCm);
-    for (const pct of WILD.spreadPct) {
-      if (camps.length >= total) break;
-      const cand: number[] = [];
-      for (let p = 0; p < g.count; p++) {
-        if (!reach[p]) continue;
-        let mn = 1 << 30, mx = 0;
-        for (let k = 0; k < sides.length; k++) { mn = Math.min(mn, dist[k][p]); mx = Math.max(mx, dist[k][p]); }
-        if (mn < minD || (mx - mn) * 100 > mx * pct) continue;
-        cand.push(p);
-      }
-      const bad = new Uint8Array(g.count);
-      while (camps.length < total) {
-        let best = -1, bestD = -1;
-        for (const p of cand) {
-          if (bad[p]) continue;
-          let near = Number.MAX_SAFE_INTEGER;
-          const q = at(p);
-          for (const c of camps) near = Math.min(near, d2(q, c));
-          if (camps.length && near < apart) continue;
-          if (!camps.length) near = 0;
-          if (near > bestD || (near === bestD && p < best)) { best = p; bestD = near; }
+    // 1. The sides' own camps: ring by ring, every side at the same distance, spread round it.
+    const homes: number[] = [];
+    const ahead = unitsFromCm(WILD.aheadCm), spread = unitsFromCm(WILD.apartCm);
+    for (const ringCm of WILD.homeCm[this.level])
+      for (let k = 0; k < sides.length; k++) {
+        const mid = unitsFromCm(ringCm);
+        let spot = -1;
+        for (const [n, offCm] of WILD.homeOffCm.entries()) {
+          const off = unitsFromCm(offCm), last = n === WILD.homeOffCm.length - 1;
+          const cand: [number, number][] = [];
+          for (let p = 0; p < g.count; p++) {
+            const dk = dist[k][p], step = Math.abs(dk - mid);
+            if (step > off || walks[k][p] < 0) continue;
+            if (!last && walks[k][p] * 100 > cmFromUnits(dk) * WILD.detourPct) continue;
+            let other = 1 << 30;
+            for (let j = 0; j < sides.length; j++) if (j !== k) other = Math.min(other, dist[j][p]);
+            if (other < dk + (last ? 0 : ahead)) continue;
+            // (Away from the camps there already, then away from the other sides.)
+            let near = spread * 2;
+            const q = at(p);
+            for (const c of camps) near = Math.min(near, isqrt(d2(q, c)));
+            if (near < spread >> 1) continue;
+            cand.push([p, near * 4 + other - step]);
+          }
+          cand.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+          for (const [p] of cand) if (ok(p, WILD.homeClearCm)) { spot = p; break; }
+          if (spot >= 0) break;
         }
-        if (best < 0) break;
-        if (ok(best)) camps.push(at(best));
-        else bad[best] = 1;
+        if (spot < 0) continue;
+        camps.push(at(spot));
+        homes.push(sides[k]);
       }
+    // 2. The large bands, each between two sides: about as far from both, as near as there is a place, no nearer to a
+    //    third. The pairs take turns round the table, so every side has as many beside it.
+    const minD = unitsFromCm(WILD.midMinCm), apart = sq(WILD.apartCm), n = sides.length;
+    for (let m = 0; m < WILD.mid[this.level][Math.min(2, n - 2)]; m++) {
+      const a = m % n, b = (m + 1) % n;
+      let spot = -1;
+      for (const pct of WILD.spreadPct) {
+        const cand: [number, number][] = [];
+        for (let p = 0; p < g.count; p++) {
+          const da = dist[a][p], db = dist[b][p], mn = Math.min(da, db), mx = Math.max(da, db);
+          if (walks[a][p] < 0 && walks[b][p] < 0) continue;
+          if (mn < minD || (mx - mn) * 100 > mx * pct || dist.some((d) => d[p] < mn)) continue;
+          cand.push([p, mx]);
+        }
+        cand.sort((x, y) => x[1] - y[1] || x[0] - y[0]);
+        for (const [p] of cand) {
+          const q = at(p);
+          if (camps.every((c) => d2(c, q) >= apart) && ok(p, WILD.buildingCm)) { spot = p; break; }
+        }
+        if (spot >= 0) break;
+      }
+      if (spot >= 0) camps.push(at(spot));
     }
-    for (const c of camps) this.addBand(c, units, sides[0], 0);
+    camps.forEach((c, k) => {
+      if (k < homes.length) this.addBand(c, units, sides[0], 0, WILD.homeSize, homes[k], WILD.holdTicks);
+      else this.addBand(c, units, sides[0], 0, this.between([WILD.midMin, WILD.midMax]));
+    });
     this.startCount = this.bands.length;
   }
 
@@ -195,7 +242,9 @@ export class Wild {
   step(tick: number, units: Units, match: Match, buildings: Buildings): void {
     if (!this.level || match.sides.length < 2) return;
     if (tick % WILD.driftEvery === 0) this.pickDrift(units, match);
-    if (tick % WILD.arriveEvery === 0 && this.bands.length < this.startCount) this.arrive(tick, units, match, buildings);
+    if (tick <= WILD.earlyTicks) {
+      if (tick % WILD.earlyEvery === 0) this.arriveEarly(tick, units, match, buildings);
+    } else if (tick % WILD.arriveEvery === 0 && this.bands.length < this.startCount) this.arrive(tick, units, match, buildings);
     if (tick % WILD.thinkEvery !== 3) return;
     for (let b = this.bands.length - 1; b >= 0; b--) {
       const band = this.bands[b];
@@ -236,15 +285,30 @@ export class Wild {
     }
     if (band.state === WALK) {
       if (tick < band.until && us.some((u) => u.walking || u.order !== 0)) return;
-      band.camp = this.middle(us);
+      // There (the middle free for the fire); stopped short, they gather once more round where they are.
+      const mid = this.middle(us);
+      if (d2(mid, band.camp) > sq(400)) {
+        band.camp = mid;
+        if (!band.gather && units.wildSpotOk(mid)) {
+          this.walk(band, us, mid, false, tick, units);
+          band.gather = true;
+          return;
+        }
+      }
       band.state = REST;
-      band.run = false;
-      band.until = tick + this.between(WILD.restTicks);
+      band.run = band.gather = false;
+      band.until = this.restUntil(tick, band.hold);
       const sit = Math.max(1, Math.trunc((us.length * WILD.sitPct) / 100));
       us.forEach((u, i) => units.wildRest(u, i < sit, band.camp));
       return;
     }
-    if (tick < band.until) return;
+    if (tick < band.until) {
+      // A home camp stays put, unless someone builds right up to it.
+      if (tick >= band.hold || tick % 100 !== 3 || this.clearOfBuildings(band.camp, units, buildings, WILD.crowdCm)) return;
+      const out = this.pickCamp(band.camp, units, buildings, WILD.hopCm[0], WILD.hopCm[1], this.awayFrom(band.camp, units.villagePos(band.home)), WILD.homeClearCm);
+      if (out) this.walk(band, us, out, false, tick, units);
+      return;
+    }
     // Move on: a hop, leaning towards the side that is behind.
     const lean = this.drift >= 0 ? units.villagePos(this.drift) : null;
     const to = this.pickCamp(band.camp, units, buildings, WILD.hopCm[0], WILD.hopCm[1], lean);
@@ -264,7 +328,7 @@ export class Wild {
    * A new camp lo..hi cm from `from`: dry, walkable, clear of buildings. With `toward`, the try that gets nearest to
    * it (and nearer than now); else the first good try.
    */
-  private pickCamp(from: V, units: Units, buildings: Buildings, loCm: number, hiCm: number, toward: V | null): V | null {
+  private pickCamp(from: V, units: Units, buildings: Buildings, loCm: number, hiCm: number, toward: V | null, clearCm: number = WILD.buildingCm, good?: (p: V) => boolean): V | null {
     const g = units.graph;
     let best: V | null = null, bestD = toward ? d2(from, toward) : 0;
     for (let t = 0; t < 12; t++) {
@@ -285,7 +349,7 @@ export class Wild {
       }
       const pt = g.nearest(p, g.locate(p));
       if (this.reach && !this.reach[pt]) continue;
-      if (!units.wildSpotOk(p) || !this.clearOfBuildings(p, units, buildings, WILD.buildingCm)) continue;
+      if (!units.wildSpotOk(p) || !this.clearOfBuildings(p, units, buildings, clearCm) || (good && !good(p))) continue;
       if (!toward) return p;
       const dd = d2(p, toward);
       if (dd < bestD) { best = p; bestD = dd; }
@@ -317,6 +381,29 @@ export class Wild {
     this.drift = lowV >= 0 && high > 0 && low * 100 <= high * WILD.driftPct ? lowV : -1;
   }
 
+  /**
+   * Step 209: early on, a new camp for every side that has fewer of its own than at the start: nearer to it than to
+   * the others, and not on top of another camp.
+   */
+  private arriveEarly(tick: number, units: Units, match: Match, buildings: Buildings): void {
+    match.sides.forEach((v, k) => {
+      if (match.outAt[k] >= 0 || this.bands.filter((b) => b.home === v).length >= WILD.homeCm[this.level].length) return;
+      const c = units.villagePos(v), others = match.sides.filter((o) => o !== v).map((o) => units.villagePos(o)), apart = sq(WILD.apartCm >> 1);
+      const good = (p: V): boolean => others.every((o) => d2(p, o) > d2(p, c)) && this.bands.every((b) => d2(b.camp, p) >= apart);
+      let to: V | null = null;
+      for (let t = 0; t < 4 && !to; t++) to = this.pickCamp(c, units, buildings, WILD.earlyCm[0], WILD.earlyCm[1], null, WILD.homeClearCm, good);
+      if (!to) return;
+      this.arrivals++;
+      this.addBand(to, units, match.sides[0], tick, WILD.homeSize, v, Math.max(WILD.holdTicks, tick + WILD.holdNewTicks));
+    });
+  }
+
+  /** Step 209: the resting camps whose smoke is seen from p. */
+  smokeFrom(p: readonly number[]): WildBand[] {
+    const r = sq(WILD.smokeCm);
+    return this.bands.filter((b) => b.state === REST && d2(b.camp, p) <= r);
+  }
+
   /** A new band walks in near the side that is behind (or the next side in turn). */
   private arrive(tick: number, units: Units, match: Match, buildings: Buildings): void {
     const live = match.sides.filter((_, k) => match.outAt[k] < 0);
@@ -326,14 +413,13 @@ export class Wild {
     const to = this.pickCamp(c, units, buildings, WILD.arriveCm[0], WILD.arriveCm[1], null);
     if (!to) return;
     this.arrivals++;
-    this.addBand(to, units, match.sides[0], tick);
+    this.addBand(to, units, match.sides[0], tick, this.between([WILD.sizeMin, WILD.sizeMax]));
   }
 
-  private addBand(camp: V, units: Units, village: number, tick: number): void {
-    const n = WILD.sizeMin + this.rng.nextInt(WILD.sizeMax - WILD.sizeMin + 1);
+  private addBand(camp: V, units: Units, village: number, tick: number, n: number, home = -1, hold = 0): void {
     const ids = units.wildSpawn(village, camp, n);
     if (!ids.length) return;
-    const band: WildBand = { id: this.nextId++, ids, camp, state: REST, until: tick + this.between(WILD.restTicks), run: false };
+    const band: WildBand = { id: this.nextId++, ids, camp, state: REST, until: this.restUntil(tick, hold), run: false, home, hold, gather: false };
     this.bands.push(band);
     const sit = Math.max(1, Math.trunc((ids.length * WILD.sitPct) / 100));
     ids.forEach((id, i) => {
@@ -353,6 +439,12 @@ export class Wild {
     return onSphere([from[0] * 2 - threat[0], from[1] * 2 - threat[1], from[2] * 2 - threat[2]]);
   }
 
+  /** When a camp breaks up: after a rest, a home camp not before its hold is over (nor all of them at once). */
+  private restUntil(tick: number, hold: number): number {
+    const rest = this.between(WILD.restTicks);
+    return Math.max(tick, hold) + rest;
+  }
+
   private between([a, b]: readonly [number, number]): number {
     return a + this.rng.nextInt(b - a + 1);
   }
@@ -361,7 +453,7 @@ export class Wild {
     if (!this.level) return;
     mix(this.level); mix(this.bands.length); mix(this.drift); mix(this.arrivals); mix(this.startCount); mix(this.rng.getState());
     for (const b of this.bands) {
-      mix(b.id); mix(b.state); mix(b.until); mix(b.camp[0]); mix(b.camp[1]); mix(b.camp[2]);
+      mix(b.id); mix(b.home); mix(b.hold); mix(b.gather ? 1 : 0); mix(b.state); mix(b.until); mix(b.camp[0]); mix(b.camp[1]); mix(b.camp[2]);
       for (const id of b.ids) mix(id);
     }
   }

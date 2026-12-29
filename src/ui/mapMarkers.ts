@@ -12,11 +12,12 @@
  *  - Step 182: armies. Far out, three or more warriors of a tribe close together are one shield with their number
  *    (armyGroups.ts); a click on one of yours selects them all (main). Herds, goods on the ground and the Sky Stone have
  *    badges too; a herd lost sight of leaves a faded one with a question mark where it was last seen (herdMemory.ts).
+ *    Step 209: so do the Wanderers' camps.
  * Only what the player can see is marked (fog of war: other tribes' people in sight, buildings once known). People on
  * the far side of the planet are skipped. The sprites are drawn once into small canvases; a frame is drawImage calls.
  */
 import * as THREE from 'three/webgpu';
-import { ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER, ICON_SKY, ICON_STORE } from './icons';
+import { ICON_BALLOON, ICON_CAMP, ICON_CANOE, ICON_EMBER, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER, ICON_SKY, ICON_STORE } from './icons';
 import { ARMY_LEAST, ArmyGroups, type ArmyGroup, type GroupPoint } from './armyGroups';
 
 /** The tribes' marker dyes (Bison red, Lion blue, Serpent green, Owl ochre), brightened for small sizes; Wanderers grey. */
@@ -50,10 +51,10 @@ export interface MarkerSources {
 }
 
 /** Badge mark by building type (rules types 0 Hut .. 11 Storehouse, then a food grove; Campfire and Woodpile get none). */
-const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_FOOD, ICON_HERD, ICON_GOODS, ICON_SKY];
+const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_FOOD, ICON_HERD, ICON_GOODS, ICON_SKY, ICON_CAMP];
 /** Step 182: the marks after the buildings' own, and their colours (none of them a tribe's). */
-export const MARK_FOOD = 12, MARK_HERD = 13, MARK_GOODS = 14, MARK_SKY = 15;
-const THING_DYE: Readonly<Record<number, string>> = { [MARK_FOOD]: '#b8562a', [MARK_HERD]: '#94713f', [MARK_GOODS]: '#6f5a3c', [MARK_SKY]: '#7d5cc4' };
+export const MARK_FOOD = 12, MARK_HERD = 13, MARK_GOODS = 14, MARK_SKY = 15, MARK_CAMP = 16;
+const THING_DYE: Readonly<Record<number, string>> = { [MARK_FOOD]: '#b8562a', [MARK_HERD]: '#94713f', [MARK_GOODS]: '#6f5a3c', [MARK_SKY]: '#7d5cc4', [MARK_CAMP]: '#6d6a66' };
 /** People shorter than this on screen (px) are gathered into army badges, wholly so from ARMY_PX - 5. */
 const ARMY_PX = 17;
 /** How close together on screen (px) a band's warriors stand. */

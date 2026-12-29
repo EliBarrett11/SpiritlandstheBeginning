@@ -4,6 +4,36 @@ Newest entry at the top.
 
 ---
 
+## Step 209: Wanderers that help a tribe grow early (2026-12-29)
+
+Elliott: there weren't many Wanderers, above all at the start, and "they should be a useful tool to boost early population". He approved the plan below ("Sounds perfect, go ahead!"). Rules and numbers: `WILD` in `src/sim/wild.ts`.
+
+- **At the start** every tribe has three camps of five Wanderers, 60, 90 and 120 m from its Spirit Circle, nearer to it than to any other tribe. They stay put for the first 10 minutes, unless someone builds right up to them.
+- **Between the tribes** (each between two of them) camp large bands of 8 to 10.
+- **One Call of Kin is charged from the start**, for every tribe. More cost mana, as before.
+- **New camps:** for the first 10 minutes, every 2 minutes a camp comes to each tribe that has called one of its own. Then one band every 4 minutes, near the tribe with the fewest people.
+- **Finding them:** the smoke of a resting camp is seen from 100 m by a tribe's Spiritcaller (`Wild.smokeFrom`). That puts the camp on the screen and on both maps (a grey shelter); a camp lost sight of leaves a faded mark. So two camps are marked from the first second. The fire and smoke themselves are drawn in the step that gives the Wanderers their new look; the middle of a camp is kept free for the fire.
+- **Computer tribes** know camps by the same smoke, call them first in the early minutes, build homes ahead for them, and go further for a large band. An Easy one only uses the Call it starts with.
+- **Match setup, "Wild men":** Few is 2 camps a tribe and 1 large band (two tribes), Normal 3 and 2, Many 4 and 4.
+
+**Ends older saved matches.**
+
+**Growth**, Hard against Hard, 6 maps, average people per tribe (before: 6 bands, no free Call):
+
+| Minute | Before | Now | Called in by then (before / now) |
+|---|---|---|---|
+@@ROWS@@
+
+**Who wins:** @@WIN@@
+
+**Tests:** @@TESTS@@ `test/wild80.test.ts` covers the new rules.
+
+**Looked at** on the software GPU: the start of a match, the markers and the big map. Speed was not measured. There are up to 53 Wanderers in a match of two tribes (about 24 before) and about 96 with four, so please check F3 in a four-tribe match.
+
+**Tool:** `tools/wild-probe.mjs`: people and Wanderers called, minute by minute.
+
+---
+
 ## Step 207: the combat overhaul (2026-12-29)
 
 Elliott wanted to look closely at how combat really looks, one pairing at a time, then as a whole battle, and to make it "as best quality as possible". Every pairing of Kin, Shieldbearer, Shade, Truthsinger, Emberthrower and Spiritcaller was filmed at full speed and reworked, and then a battle of 25 against 25. All of it goes live together.

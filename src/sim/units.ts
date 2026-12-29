@@ -102,6 +102,8 @@ export const ROLE_EMBER = 2;
 export const ROLE_SINGER = 3;
 export const ROLE_SHADE = 4;
 export const ROLE_WANDERER = 5;
+/** Step 209: nobody of a wild band stands or sits this near the middle of its camp (cm): the fire's place. */
+export const WILD_FIRE_CM = 130;
 export const ROLE_NAMES = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade', 'Wanderer'] as const;
 
 /** What a unit's body is doing (the renderer picks clips from this, the speed and `carrying`). */
@@ -8743,7 +8745,9 @@ export class Units {
     const c = onSphere(target);
     const e = this.basis(c);
     const ids: number[] = [];
-    for (const [p, point] of this.placesAround(c, Math.min(count, 12))) {
+    // (Step 209: the middle stays free for the fire.)
+    const fire = unitsFromCm(WILD_FIRE_CM), places = this.placesAround(c, Math.min(count, 12) + 7).filter(([p]) => dist2(p, c) >= fire * fire);
+    for (const [p, point] of places.slice(0, Math.min(count, 12))) {
       const h = scaleTo(tangent([c[0] - p[0] + e[0][0], c[1] - p[1] + e[0][1], c[2] - p[2] + e[0][2]], p), Q);
       const u = this.newUnit(v, p, len(h) ? h : scaleTo(tangent(e[0], p), Q), point, false);
       u.role = ROLE_WANDERER;
@@ -8760,7 +8764,8 @@ export class Units {
     if (!us.length) return;
     us.sort((a, b) => dist2(a.p, t) - dist2(b.p, t) || a.id - b.id);
     const e = this.basis(t);
-    const slots = Units.hexSlots(us.length * 2 + 12, unitsFromCm(150));
+    const slots = Units.hexSlots(us.length * 2 + 12, unitsFromCm(170));
+    const fire = unitsFromCm(WILD_FIRE_CM);
     let start = this.graph.locate(t);
     let s = 0;
     for (const u of us) {
@@ -8770,7 +8775,7 @@ export class Units {
         const q = this.offset(t, e, a + this.jitter(UNIT_RULES.groupJitter), b + this.jitter(UNIT_RULES.groupJitter));
         const point = this.graph.nearest(q, start);
         start = point;
-        if (this.free(q, point, 0)) {
+        if (dist2(q, t) >= fire * fire && this.free(q, point, 0)) {
           p = q;
           break;
         }
