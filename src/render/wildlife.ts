@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sdfGeometry, toModel, type Prim } from './sdfModel';
 import { takeShape } from './shapesAhead';
 import { wolfGeometry } from './wolfShape';
+import { guardianGeometry } from './wardShape';
 import { R, dirToFace, type FaceST } from './terrainMath';
 import { villageCount, villageDir } from './villages';
 import { cubePos, spherifyInt } from '../sim/cube';
@@ -1920,6 +1921,10 @@ type Shape = THREE.BufferGeometry | Record<string, THREE.BufferGeometry>;
 /** Step 107: the shapes every planet's wildlife starts with, and Saltshore's, by name (shapesWorker.ts builds them ahead). */
 export const ANIMAL_SHAPES = {
   mistWolf: () => wolfGeometry(),
+  wardBison: () => guardianGeometry(0),
+  wardLion: () => guardianGeometry(1),
+  wardSerpent: () => guardianGeometry(2),
+  wardOwl: () => guardianGeometry(3),
   deer: () => deerGeometry(),
   rabbit: () => rabbitGeometry(),
   crow: () => crowGeometry(),

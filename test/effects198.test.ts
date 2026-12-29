@@ -28,7 +28,7 @@ describe('step 198: effects', () => {
     const u = (id: number, more = {}): Record<string, unknown> => ({ id, type: 0, role: 1, state: 0, hitT: -1, hitKind: 0, hitBy: 0, converted: -1, veilT: 0, castTick: -1, spell: -1, castAt: [0, 0, 0], p: [id, 0, 0], acting: false, act: 0, work: 0, inside: false, ...more });
     const a = u(1, { hitT: 3 }), b = u(2), list = [a, b];
     const none: unknown[] = [];
-    const units = { list, byId: (i: number) => list.find((x) => x.id === i), buildingHurt: new Map(), woods: { active: none }, balls: none, impacts: none, bolts: none, swarms: none, winds: none, drakes: none,
+    const units = { list, byId: (i: number) => list.find((x) => x.id === i), buildingHurt: new Map(), woods: { active: none }, balls: none, impacts: none, bolts: none, wardHits: none, swarms: none, winds: none, drakes: none,
       spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none, morphs: none, orbs: none } };
     const world = { tick: 5, units, buildings: { list: none, byId: () => null } };
     let sees = true;

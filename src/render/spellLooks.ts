@@ -226,44 +226,39 @@ export const WIND_LOOK: LookValues = {
   endTime: 2.2, // s to lift off and fade
 };
 
-/** Spirit Ward (step 30): her cast's light, the shimmer to the target, the rising tribe marks, each one's bubble, the
- * ripple where it is struck, the flicker as it ends and the crack. */
+/** Spirit Ward: the beadwork ring, the tribe's guardian, the mantles it leaves and their shields (wardFx.ts). */
 export const WARD_LOOK: LookValues = {
-  // Colours.
-  paleColour: '#dff8ff', // pale cyan-white: the bead, the threads, the shimmer's head, the hit's heart
-  edgeColour: '#58d2ff', // soft cyan: the bubble's rim, the ring, the hex ripple
-  tribeMix: 0.45, // how much of her tribe's colour runs through the bubble's shimmer
-  // Cast.
-  beadGlow: 1.8, // the bead's glow while she lifts the staff
-  threadRate: 220, // motes a second spilling off the bead along the sweep
-  // The shimmer from her staff to the target.
-  shimmerRate: 500, // sparkles a second along its path
-  shimmerArc: 1.5, // m it arcs up on the way
-  // Landing.
-  ringRate: 700, // motes a second on the ground ring as it spreads
-  ringTime: 0.5, // s to spread to its edge (then it holds and fades)
-  pulseLight: 70,
-  // The marks.
-  marks: 5, // tribe marks rising round each one
-  markSize: 0.42, // m
-  markRing: 0.95, // m out from them
-  markTime: 1.3, // s to rise, spin once and fold upward
-  // The bubble.
-  width: 0.6, // m (half: across)
-  height: 1.08, // m (half: up)
-  rim: 0.55, // the rim's strength once settled (subtle)
-  formFlash: 1.5, // the rim's strength as it forms
-  motes: 2.5, // drifting motes a second on each
-  flickerFrom: 4, // s before the end it starts to flicker
-  // A hit.
-  hexScale: 26, // hex cells round it
-  rippleSpeed: 4.5, // how fast the ripple runs over it
-  rippleTime: 0.7, // s it lasts
-  hitSparks: 14,
-  hitLight: 18,
-  // The end.
-  crackTime: 0.75, // s to crack and dissolve
-  crackMotes: 26,
+  // Colours: the threads' light, the deep of the spirits' bodies, and each tribe's own.
+  paleColour: '#eefaff',
+  deepColour: '#16364f',
+  spiritColour: '#7cc4ea',
+  eyeColour: '#ffc24a',
+  bisonColour: '#ff8436',
+  lionColour: '#6fa4ff',
+  serpentColour: '#4fe39a',
+  owlColour: '#ffd052',
+  // The cast and the ring.
+  castLight: 16,
+  beads: 1.1, // how bright each bead is
+  ringGlow: 1,
+  ringLight: 16,
+  // The guardian.
+  spiritSize: 3.7, // times its own shape, which is about 2 m high
+  spiritBack: 2.2, // m behind the middle of its people
+  spiritLight: 90,
+  threads: 22, // threads that leave it for each one
+  // The mantle and shields.
+  mantle: 1,
+  facing: 0.42, // how much of the weave shows straight on (it is clearest at its edges)
+  mantleLight: 5, // by night, on the grass and the face
+  shieldSize: 0.15, // m, half across
+  shieldOut: 0.82, // m from them
+  circle: 0.75, // radians a second
+  // A blow, and one who would have been thrown.
+  hitSparks: 22,
+  hitLight: 16,
+  holdSize: 1.7,
+  holdLight: 26,
 };
 
 /** Fire Mountain (step 31): src/render/mountainFx.ts, plus the cast's bead and cracks in caller.ts. */

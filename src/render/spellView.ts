@@ -38,6 +38,7 @@ import { SwarmFx, type SwarmCast, type SwarmChased, type SwarmCloud } from './sw
 import { QuakeFx, type QuakeBuilding, type QuakeCast, type QuakeNow } from './quakeFx';
 import { HUT, DESTROYED } from '../sim/buildings';
 import { WardFx, type WardCast, type WardHit, type WardNow, type WardRing } from './wardFx';
+const GUARDIANS = ['wardBison', 'wardLion', 'wardSerpent', 'wardOwl'] as const; // (Spirit Ward's, by tribe)
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
@@ -168,7 +169,7 @@ export class SpellView {
     this.bolts.group.add(this.wind.group);
     this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100, LAND.call.kneelTicks / 10, d.callers.people?.a ?? null, d.tribes);
     this.bolts.group.add(this.call.group);
-    this.ward = new WardFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.ward = new WardFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, GUARDIANS.map((k, i) => (d.tribes.includes(i) ? shape(k) : null)), (p) => this.dayAt(p));
     this.bolts.group.add(this.ward.group);
     this.mountain = new MountainFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.mountain.group);
@@ -852,7 +853,7 @@ export class SpellView {
       if (u.wardT > tick && u.state !== DEAD && u.state !== DROWNED && !u.inside)
         wards.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), t: (tick + alpha - (u.wardT - LAND.ward.ticks)) / 10, left: (u.wardT - tick - alpha) / 10, tribe: u.village % 4 });
       if (u.order === ORDER_CAST && u.spell === SPELL_WARD && u.castTick >= 0)
-        wCasts.push({ key: u.id * 100000 + u.castTick, staff: this.d.callers.crystalOf(u.id), at: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_WARD].castTicks)), tribe: u.village % 4 });
+        wCasts.push({ key: u.id * 100000 + u.castTick, staff: this.d.callers.crystalOf(u.id), at: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_WARD].castTicks)), tribe: u.village % 4, feet: this.dirAt(u.p, new THREE.Vector3()) });
     }
     for (const h of U.wardHits) {
       if (this.wardSeen.has(h)) continue;
@@ -862,7 +863,8 @@ export class SpellView {
     }
     const rings: WardRing[] = [];
     for (const z of U.spells.zones) if (z.spell === SPELL_WARD) rings.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: LAND.ward.radiusCm / 100, t: (tick + alpha - z.t0) / 10, last: (z.until - z.t0) / 10, tribe: z.village % 4 });
-    this.ward.update(dt * this.fxRate, wards, wCasts, rings, hits, fireSrc);
+    this.ward.update(dt * this.fxRate, this.d.camera, wards, wCasts, rings, hits, fireSrc);
+    if (this.ward.blasts.length) this.bolts.others = [...this.ward.blasts, ...this.bolts.others];
     // Fire Mountain (step 31): cracks from her palm as she casts; the mountain rising, erupting; its lava bombs.
     const mCasts: MountainCast[] = [];
     for (const u of U.list)

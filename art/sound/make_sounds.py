@@ -996,12 +996,75 @@ def strike(r):
     return far(add((thud, 0, 1.4), (tick(r, 700, 7000, 0.03), 0, 1.1), (band(pink(r, len(t)), 70, 800) * np.exp(-t / 0.13), 0, 1.2), (light, 0.012, 0.4), (swish(r, 0.6, 500, 4200, 0.15, 1.6), 0.02, 0.6), (grains(r, 1.2, 24, 400, 2600), 0.05, 0.3)), r, 2.0, 4200, 0.4)
 
 
+def beadring(r):
+    # Spirit Ward's call: her staff set down in the grass, threads running out through it, and the beads falling into their places round the ring. (Room is left for her word.)
+    d = 1.5
+    parts = [(thud(r, 58, 0.07), 0.12, 0.5)]
+    for _ in range(9):
+        parts.append((swish(r, r.uniform(0.25, 0.4), 900, 5200, 0.4, 1.5), r.uniform(0.15, 0.55), r.uniform(0.12, 0.3)))
+    for at in np.sort(0.22 + 0.85 * r.random(110) ** 0.75):  # (wood and bone on each other, dry)
+        parts.append((tick(r, r.uniform(700, 1700), r.uniform(2600, 5200), r.uniform(0.002, 0.006), 0.05), at, r.uniform(0.1, 0.45)))
+    return far(add(*parts, (np.zeros(int(d * SR)), 0, 0)), r, 1.4, 3600, 0.3)
+
+
+def guardian(r):
+    # The guardian: the ground gives a little as it comes up, it draws a great breath and lets it go over them (0 to 1.6 s); it comes apart and its threads are drawn tight round each one (1.5 to 2.45 s); the ward settles with a soft thump (2.5 s).
+    d = 3.4
+    t = secs(d)
+    n = len(t)
+    hump = lambda a, b, p=1.5: np.sin(np.pi * np.clip((t - a) / (b - a), 0, 1)) ** p
+    rough = 0.7 + 0.3 * slow(r, d, 0.025, 0, 1)[:n]
+    air = band(pink(r, n), 180, 900) * hump(0.0, 0.62) * 0.55 + band(pink(r, n), 90, 620) * hump(0.6, 1.75, 1.1) * 1.25 * rough + band(white(r, n), 900, 2600) * hump(0.6, 1.5) * 0.1
+    f = r.uniform(34, 39) * (1 + 0.18 * hump(0.55, 1.6))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    chest = sum(np.sin(k * ph + 0.9 * np.sin(ph * 0.5) + r.uniform(0, 6)) / k ** 0.8 for k in range(1, 22))
+    chest = (band(chest, 40, 170) + band(chest, 240, 520) * 0.6) * (0.6 + 0.4 * np.sin(2 * np.pi * 19 * t + 2 * slow(r, d, 0.07, -1, 1)[:n])) * hump(0.5, 1.75, 1.2)
+    rise = band(pink(r, n), 30, 150) * hump(-0.3, 0.9)
+    parts = [(air, 0, 1.0), (chest, 0, 0.34), (rise, 0, 0.9)]
+    for _ in range(26):  # (each thread hisses by and is pulled close)
+        k = r.uniform(0.16, 0.34)
+        parts.append((swish(r, k, 1100, r.uniform(4200, 7500), 0.75, 1.8), r.uniform(1.4, 2.3), r.uniform(0.08, 0.26)))
+    for at in r.uniform(1.7, 2.5, 34):  # (cords creak as they tighten)
+        parts.append((tick(r, 300, 1500, 0.008, 0.06), at, r.uniform(0.04, 0.16)))
+    return far(add(*parts, (thud(r, 50, 0.13), 2.5, 0.85), (band(pink(r, n), 120, 700) * np.exp(-t / 0.18), 2.5, 0.35)), r, 2.2, 2800, 0.34)
+
+
+def hideknock(r):
+    # A blow on a spirit shield: a dull knock on stretched hide, with nothing in it that rings, and splinters of light flying off.
+    t = secs(0.7)
+    n = len(t)
+    knock = np.sin(2 * np.pi * (r.uniform(88, 108) * t + 1.1 * (1 - np.exp(-t / 0.018)))) * np.exp(-t / 0.05) + band(pink(r, n), 110, 900) * np.exp(-t / 0.045) * 1.5
+    return far(add((knock, 0, 1.0), (tick(r, 500, 2600, 0.012, 0.3), 0, 0.7), (grains(r, 0.5, 40, 1400, 5200), 0.03, 0.22)), r, 1.0, 3200, 0.22)
+
+
+def heldfast(r):
+    # The guardian holds someone whom a spell would have thrown: a heavy blow stopped dead, and one short huff of its breath.
+    d = 1.3
+    t = secs(d)
+    n = len(t)
+    huff = np.minimum(1, np.maximum(0, t - 0.05) / 0.05) * np.exp(-np.maximum(0, t - 0.1) / 0.2)
+    ph = 2 * np.pi * np.cumsum(r.uniform(46, 54) * (1 - 0.25 * t / d)) / SR
+    chest = sum(np.sin(k * ph + 0.9 * np.sin(ph * 0.5)) / k ** 0.75 for k in range(1, 20))
+    beast = (band(chest, 45, 200) * 0.45 + band(chest, 280, 620) * 0.4 + band(pink(r, n), 160, 1300) * 1.1) * huff * (0.7 + 0.3 * np.sin(2 * np.pi * 24 * t))
+    return far(add((thud(r, 62, 0.1), 0, 1.1), (beast, 0, 0.75), (swish(r, 0.5, 700, 4200, 0.2, 1.6), 0, 0.35)), r, 1.5, 3000, 0.32)
+
+
+def unweave(r):
+    # The ward ends: the threads slip loose one after another and go up on the air.
+    d = 2.2
+    parts = [(swish(r, 2.0, 300, 1800, 0.35, 1.5), 0, 0.45)]
+    for i in range(16):
+        parts.append((swish(r, r.uniform(0.25, 0.5), 1200 + 60 * i, 4800 + 160 * i, 0.3, 1.7), 0.02 + 1.4 * (i / 16) ** 0.9 + r.uniform(0, 0.06), r.uniform(0.1, 0.26) * (1 - i / 22)))
+    return far(add(*parts, (grains(r, 1.0, 16, 700, 2600), 0.05, 0.12), (np.zeros(int(d * SR)), 0, 0)), r, 2.2, 4200, 0.45)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
            ("roar", roar, 2), ("great", great, 1), ("swayed", swayed, 1), ("click", click, 2), ("pick", pick, 2), ("order", order, 2), ("place", place, 1), ("good", good, 1), ("note", note_, 1), ("warn", warn, 2),
            ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("skycall", skycall, 2), ("settle", settle, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
-           ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2), ("warbeat", warbeat, 2), ("warroar", warroar, 2), ("wardrum", wardrum, 2), ("warlast", warlast, 1), ("strike", strike, 3))
+           ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2), ("warbeat", warbeat, 2), ("warroar", warroar, 2), ("wardrum", wardrum, 2), ("warlast", warlast, 1), ("strike", strike, 3),
+           ("beadring", beadring, 2), ("guardian", guardian, 2), ("hideknock", hideknock, 4), ("heldfast", heldfast, 2), ("unweave", unweave, 2))
 
 
 def level(x, struck=False):

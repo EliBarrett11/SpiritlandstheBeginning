@@ -38,6 +38,8 @@ export const EFFECTS = {
   good: e(1, -6, 0, 2, 1), note: e(1, -6, 0, 2, 1), warn: e(2, -2, 0, 5, 1), omen: e(1, -1, 0, 5, 1), won: e(1, 0, 0, 5, 1), lost: e(1, -2, 0, 5, 1),
   // Sky Spear's cast.
   skycall: e(2, 0, 240, 0.4, 2),
+  // Spirit Ward: the ring drawn, the guardian, a blow met, one held who would have been thrown, the end.
+  beadring: e(2, -2, 150, 0.4, 2), guardian: e(2, 1, 200, 0.5, 2), hideknock: e(4, -2, 110, 0.06, 4), heldfast: e(2, 1, 170, 0.25, 2), unweave: e(2, -5, 100, 0.5, 2),
 } satisfies Record<string, Effect>;
 export type EffectName = keyof typeof EFFECTS;
 export const EFFECT_NAMES = Object.keys(EFFECTS) as EffectName[];
