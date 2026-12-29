@@ -4,6 +4,28 @@ Newest entry at the top.
 
 ---
 
+## Step 213: a sound of its own for each cause (2026-12-29)
+
+Elliott: most of the sound is great, the music most of all, but many effects "weren't very clear on what they were for". A plan of every cause went to them first; they agreed to start with the unclear ones.
+
+- **Fixed: blows, axes on buildings and changes of side were silent.** Since step 198, at normal speed. The rules stamp what happens in a step with the tick before it, and `happenings.ts` asked for later than that. Blows were also read from a record that only the arena's own rules keep; they now come from `units.struck`. A test plays a real fight to hold both.
+- **Work:** cutting up a trunk, hammering, lashings pulled tight, digging, hunting, beating out a fire and work at the Sky Stone each have their own.
+- **Fights:** blade, shield, shield bash, fists, burning hands, Shaman's staff, a fireball landing, a fall. Every other blow at a Shieldbearer from the front is met by the shield.
+- **Buildings:** axes on a wall, a home stormed, someone thrown out, a Shade's flint, burning on, a fire put out.
+- **News:** homes full, food low, food again, your Shaman falls or returns, the enemy's sighted, night, an enemy's great spell, warriors ready, a vehicle ready, the Sky Stone cracking, a Starwyrm hatching and hunting. The horn is only for an attack now (and victory).
+- **Orders:** go, attack and work sound different. They are heard through `handGave` in `main.ts`, which is told of every order the player gives by mouse or keys. The tap for picking no longer sounds when someone picked dies. These load first when a match starts.
+- **Not made:** flood damage (only Rushing Tide causes it, and it is not in matches). Spells keep their sounds until their own steps.
+
+**Measured:** the likeness of the effects to each other fell in every group (work 0.72 to 0.53, fights 0.70 to 0.59, news 0.66 to 0.13; 1 is the same sound). Nobody but Elliott can say whether they are clear: Claude cannot hear them.
+
+**Tests:** 1,347 of 1,348 before the two fixes above and the loading order; the miss is the speed limit in `wood.test.ts`, which passes alone (9 of 9). After them, the tests that touch those files (22). 10a, 10b and 12a were not run (known misses on this PC). `check:sound` has a new part, a fight (`ONLY=fight`): all heard. Its files part was not run again.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 10 | 10 | 5 | 10 | about 45 |
+
 ## Step 212: balloons and canoes put right (2026-12-29)
 
 Elliott's five points from play-testing. **Ends older saved matches.**
