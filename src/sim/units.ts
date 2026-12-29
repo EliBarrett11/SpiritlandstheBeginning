@@ -5375,6 +5375,11 @@ export class Units {
     return this.tickNo - (this.homeFood.get(b.id) ?? -BUILD.homeHungryTicks) < BUILD.homeHungryTicks;
   }
 
+  /** Step 216: how long the walk over the land from a to b is (cm, along the grid; -1: no way there). */
+  walkCm(a: readonly number[], b: readonly number[]): number {
+    return this.paths.walkFrom(this.pointOf(a))[this.pointOf(b)];
+  }
+
   /** Step 216: whether a home has fresh food: a Storehouse in reach with some in it, and a grove or herd that lives beside it. */
   homeFresh(b: Building, v: number): boolean {
     return this.food.on && this.freshAt(this.info(b).c) && !!this.homeStore(b, v);
