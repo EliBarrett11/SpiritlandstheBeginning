@@ -1396,6 +1396,10 @@ export class KinView {
       } else this.animate(p, pdt);
       // Step 7c: thrown (no ragdoll) lifts on its arc; drowning sinks.
       if (p.lift || p.sink) p.feet.addScaledVector(p.dir, p.lift - p.sink);
+      // Spirit Step: down through the water, and up out of it.
+      const through = this.stepping.get(p.id);
+      if (through?.y) p.feet.addScaledVector(p.dir, through.y);
+      if (through?.leap && p.ov?.as !== 'jump' && p.ust === ALIVE && this.isNew(p)) p.ov = { name: 'wave', t: 0, as: 'jump', dur: 0.8 };
       this.stepInto(p, pdt, cam);
       // Step 25b: a blow's jolt (about 8 cm, gone in 0.2 s).
       if (p.jolt > 0) {
@@ -3149,6 +3153,12 @@ export class KinView {
     return this.newView !== null && (p.id !== -1 || (this.viewer !== null && this.viewer.lod < 0)) && PEOPLE_ROLES.includes(p.drawRole);
   }
 
+  /** What someone looks like from far (Spirit Step's reflections): a man or not, their size and the way they face. */
+  figureOf(id: number): { man: boolean; size: number; fwd: THREE.Vector3 } | null {
+    const p = this.people.get(id);
+    return p ? { man: p.look.man, size: this.scaleOf(p), fwd: p.head } : null;
+  }
+
   /** Each person's own height: +-4 % (seeded by unit id). */
   private scaleOf(p: Person): number {
     return 0.96 + 0.08 * seedU(p.id * 2654435761, 31);
@@ -3433,7 +3443,7 @@ export class KinView {
   private footing(p: Person, d: number, clip: string, S: { propBones: Record<string, Float32Array>; start: Record<string, number> }, pose: { a: { clip: string }; b: { clip: string }; w: number }, fa: number, fb: number): { x: number; z: number; drop: number } | undefined {
     const s = p.slope;
     const lying = p.ust === DEAD || p.ust === DOWN;
-    const stands = p.ust === ALIVE && !p.gu && !p.lift && !p.sink && !p.floating && !this.perched.has(p.id) && onFeet(clip);
+    const stands = p.ust === ALIVE && !p.gu && !p.lift && !p.sink && !p.floating && !this.stepping.get(p.id)?.y && !this.perched.has(p.id) && onFeet(clip);
     let x = 0, z = 0;
     if (d < 45 && (stands || lying)) {
       const h = 0.35 / R, u = p.dir, f = p.head, l = this.sideV.crossVectors(u, f);

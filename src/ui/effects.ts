@@ -48,6 +48,8 @@ export const EFFECTS = {
   beadring: e(2, -2, 150, 0.4, 2), guardian: e(2, 1, 200, 0.5, 2), hideknock: e(4, -2, 110, 0.06, 4), heldfast: e(2, 1, 170, 0.25, 2), unweave: e(2, -5, 100, 0.5, 2),
   // Wasting Fever: her palm, the spirit's breath, the sick, and one of them well again.
   dustblow: e(2, -4, 110, 0.4, 2), plague: e(2, 1, 200, 0.5, 2), cough: e(5, -7, 70, 0.22, 3), lastdust: e(2, -8, 70, 0.4, 2),
+  // Spirit Step: still water and those who drop through it; then the river beneath, and up out of it again.
+  stillpool: e(2, -3, 130, 0.4, 2), upwater: e(2, 0, 180, 0.4, 2),
   curse: e(2, -2, 150, 0.3, 2), leap: e(1, -3, 140, 0.3, 2), roar: e(2, 0, 220, 1, 2), great: e(1, 2, 0, 4, 1), swayed: e(1, -2, 90, 0.4, 2), swoop: e(1, 1, 220, 0.6, 2),
   // The player's own hand, and news.
   click: e(2, -16, 0, 0.04, 2), pick: e(2, -14, 0, 0.08, 1), go: e(2, -9, 0, 0.1, 1), fight: e(2, -11, 0, 0.1, 1), work: e(2, -9, 0, 0.1, 1), place: e(1, -6, 0, 0.1, 1), nope: e(1, -4, 0, 0.25, 1), charged: e(1, -17, 0, 1.5, 1), greatready: e(1, -9, 0, 2, 1),

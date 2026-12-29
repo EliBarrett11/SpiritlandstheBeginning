@@ -28,12 +28,14 @@ import { paintAt } from './warRun';
 import { GatherFx, type GatherCast } from './gatherFx';
 import type { TerrainTextures } from './terrainTextures';
 import { GATHER_LOOK } from './spellLooks';
-import { GATHER_FLY, STEP_FLY, StepFx, stepBody, type Stepping, type StepCast, type StepJump } from './stepFx';
+import { GATHER_FLY, StepFx, stepBody, type StepJump, type Stepping } from './stepFx';
+import { STEP_GONE, ownOf, stepBody as bodyThrough } from './stepRun';
+import { StepWorld, type Figure, type StepScene } from './stepWorld';
 import { HostFx, type HostCast, type HostLand, type HostOne } from './hostFx';
 import { shape } from './wildlife';
 import { T_FULL } from '../sim/wood';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
-import { setBlights } from './blast';
+import { setBlights, setHollows } from './blast';
 import { coughAt } from './feverRun';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
 import { SwarmFx, type SwarmCast, type SwarmChased, type SwarmCloud } from './swarmFx';
@@ -133,6 +135,8 @@ export interface SpellViewDeps {
   seen: (u: { readonly point: number }) => boolean;
   /** War Fever: the blades of the weapons that glow (people.ts hotWeapons). */
   weapons: EachWeapon;
+  /** Spirit Step: what someone looks like from far (people drawn now). */
+  figure: (id: number) => Figure | null;
   /** The view camera (Spirit Bolt's trails face it). */
   camera: THREE.Camera;
 }
@@ -200,7 +204,7 @@ export class SpellView {
     this.bolts.group.add(this.war.group);
     this.host = new HostFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.host.group);
-    this.step = new StepFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.step.takeCm / 100);
+    this.step = new StepWorld(LAND.step.takeCm / 100 + 0.3, d.ground, d.callers.people?.a ?? null, (p) => this.dayAt(p));
     this.bolts.group.add(this.step.group);
     this.torn = new StepFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, 0, GATHER_LOOK, GATHER_FLY);
     this.gather = new GatherFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, d.textures);
@@ -221,6 +225,7 @@ export class SpellView {
     this.host.prepare();
     this.ward.prepare(true);
     this.fever.prepare(true);
+    this.step.prepare(true);
   }
 
   prepared(): void {
@@ -228,6 +233,7 @@ export class SpellView {
     this.first.length = 0;
     this.ward.prepare(false);
     this.fever.prepare(false);
+    this.step.prepare(false);
   }
 
   /** Step 159: whether someone's veil closed over them just now (an enemy is still drawn, fading, for that long). */
@@ -581,7 +587,7 @@ export class SpellView {
   readonly gather: GatherFx;
   readonly torn: StepFx;
   /** Spirit Step's look (src/render/stepFx.ts), and who is on one now (id -> light, there: kin.ts draws them so). */
-  readonly step: StepFx;
+  readonly step: StepWorld;
   readonly stepping = new Map<number, Stepping>();
   /** Shadow Host's look (src/render/hostFx.ts), and the last phantom's end shown. */
   readonly host: HostFx;
@@ -820,31 +826,44 @@ export class SpellView {
       if (U.pops.length) this.popSeen = Math.max(this.popSeen, U.pops[U.pops.length - 1].at);
       this.host.update(dt * this.fxRate, this.d.camera, hCasts, hLands, ones, gone);
     }
-    // Spirit Step (step 166): the rings, who is turning to light, their way over, and them standing solid again.
+    // Spirit Step (step 166): the pools, who drops through, their way under the ground, and their leap out (stepWorld.ts).
     {
       const ct = SPELLS[SPELL_STEP].castTicks / 10, now = tick + alpha, r = (LAND.step.takeCm / 100) * (SPHERE_UNITS / R);
-      const sCasts: StepCast[] = [], sJumps: StepJump[] = [], torn: StepJump[] = [];
+      const scenes: StepScene[] = [], torn: StepJump[] = [], at = (p: readonly number[]): THREE.Vector3 => this.dirAt(p as [number, number, number], new THREE.Vector3());
+      const facing = (u: { h: readonly number[] } | undefined, x: THREE.Vector3): THREE.Vector3 => { const n = x.clone().normalize(), f = u ? new THREE.Vector3(u.h[0], u.h[1], u.h[2]) : new THREE.Vector3(0, 1, 0); f.addScaledVector(n, -f.dot(n)); return f.lengthSq() < 1e-9 ? new THREE.Vector3(1, 0, 0) : f.normalize(); };
       this.stepping.clear();
       for (const u of U.list) {
         if (u.order !== ORDER_CAST || u.spell !== SPELL_STEP || u.castTick < 0) continue;
-        const t = (now - u.castTick) / 10, who: THREE.Vector3[] = [], b = stepBody(t - ct);
+        const t = (now - u.castTick) / 10 - ct, ones: StepScene['ones'] = [];
         for (const q of U.list) {
           if (q.village !== u.village || q.role === ROLE_WANDERER || q.state !== ALIVE || q.inside || q.onTower) continue;
           if (Math.hypot(q.p[0] - u.p[0], q.p[1] - u.p[1], q.p[2] - u.p[2]) > r) continue;
-          who.push(this.dirAt(q.p, new THREE.Vector3()));
+          const b = bodyThrough(Math.min(-0.001, t), ownOf(q.id));
+          ones.push({ id: q.id, a: at(q.p), b: null, now: null, figure: this.d.figure(q.id) });
           if (b.light > 0) this.stepping.set(q.id, b);
         }
-        sCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t, left: ct - t, who });
+        const from = at(u.p);
+        scenes.push({ key: u.id, from, to: at(u.castAt), fwd: facing(u, from), t: Math.min(-0.001, t), ones });
       }
-      for (const j of U.jumps) {
-        const t = (now - j.at) / 10;
-        const far = j.spell === SPELL_GATHER;
-        if (!j.who.length || t > (far ? 2.6 : 1.8)) continue;
-        const b: Stepping = { ...stepBody(Math.max(0, t), far ? GATHER_FLY : STEP_FLY), ember: far };
-        for (const w of j.who) this.stepping.set(w.id, b);
-        (far ? torn : sJumps).push({ from: this.dirAt(j.a, new THREE.Vector3()), to: this.dirAt(j.b, new THREE.Vector3()), t: Math.max(0, t), ways: j.who.map((w) => ({ a: this.dirAt(w.a, new THREE.Vector3()), b: this.dirAt(w.b, new THREE.Vector3()) })) });
+      const byId = new Map(U.jumps.length ? U.list.map((u) => [u.id, u] as const) : []);
+      for (let i = U.jumps.length - 1; i >= 0; i--) { // (the newest first: one step of hers at a time)
+        const j = U.jumps[i], t = Math.max(0, (now - j.at) / 10), far = j.spell === SPELL_GATHER;
+        if (!j.who.length || t > (far ? 2.6 : STEP_GONE)) continue;
+        if (far) {
+          const b: Stepping = { ...stepBody(t, GATHER_FLY), ember: true };
+          for (const w of j.who) this.stepping.set(w.id, b);
+          torn.push({ from: at(j.a), to: at(j.b), t, ways: j.who.map((w) => ({ a: at(w.a), b: at(w.b) })) });
+          continue;
+        }
+        // (Whoever cast it goes with it: the same step as her cast's.)
+        const her = j.who.map((w) => byId.get(w.id)).find((u) => u?.type === CALLER), from = at(j.who.find((w) => w.id === her?.id)?.a ?? j.a); // (j.a may be where she is now)
+        for (const w of j.who) { const b = bodyThrough(t, ownOf(w.id)); if (b.light > 0 || b.y || !b.there) this.stepping.set(w.id, { ...b, leap: b.there > 0 && b.y !== 0 }); }
+        if (scenes.some((q) => q.key === (her?.id ?? -j.at))) continue; // (she casts again already)
+        scenes.push({ key: her?.id ?? -j.at, from, to: at(j.b), fwd: facing(her, from), t, ones: j.who.map((w) => { const u = byId.get(w.id), out = u && u.state === ALIVE && !u.inside; return { id: w.id, a: at(w.a), b: at(w.b), now: out ? at(u.p) : null, figure: this.d.figure(w.id) }; }) });
       }
-      this.step.update(dt * this.fxRate, this.d.camera, sCasts, sJumps);
+      this.step.update(dt * this.fxRate, this.d.camera, scenes, fireSrc);
+      setHollows(this.step.hollows, this.step.ways);
+      if (this.step.blasts.length) this.bolts.others = [...this.bolts.others, ...this.step.blasts];
       this.torn.update(dt * this.fxRate, this.d.camera, [], torn);
       // Last Gathering (step 167): her call, and the ring.
       const gCasts: GatherCast[] = [], G = U.gathering, gt = SPELLS[SPELL_GATHER].castTicks / 10;

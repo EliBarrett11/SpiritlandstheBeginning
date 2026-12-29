@@ -1145,6 +1145,50 @@ def cough(r):
     return far(x, r, 0.6, 4200, 0.14)
 
 
+def plunge(r, k=1.0):
+    # Someone goes through deep water: a soft heavy blow, the hollow closing over them, a little spray. (Nothing that rings.)
+    d = 0.75
+    t = secs(d)
+    n = len(t)
+    gulp = band(pink(r, n), 70, 420 * k) * np.exp(-((t - 0.09) / 0.07) ** 2) * 1.2 + band(pink(r, n), 180, 900 * k) * np.minimum(1, t / 0.004) * np.exp(-t / 0.055)
+    spray = band(white(r, n), 1600, 6800) * np.minimum(1, t / 0.02) * np.exp(-t / 0.16) * (0.4 + 0.6 * slow(r, d, 0.012, 0, 1)[:n] ** 2)
+    return add((thud(r, 62 * k, 0.07), 0, 0.8), (gulp, 0, 1.3), (spray, 0.01, 0.34), (bubbles(r, 0.4, 18, 260, 900), 0.1, 0.3))
+
+
+def stillpool(r):
+    # Spirit Step's cast: the world falls quiet (its air is drawn away inward), one heavy drop into deep water (0.8 s), then they go through, one just after another (1.4 to 1.8 s). (Room is left for her word.)
+    d = 3.0
+    t = secs(d)
+    n = len(t)
+    hush = band(pink(r, n), 90, 520) * np.clip(t / 0.7, 0, 1) ** 2 * np.clip((1.5 - t) / 0.7, 0, 1) * 0.5
+    thin = band(white(r, n), 2500, 8000) * np.clip(t / 0.5, 0, 1) ** 2 * np.clip((0.78 - t) / 0.06, 0, 1) * 0.12 * slow(r, d, 0.08, 0.3, 1)[:n]
+    parts = [(hush, 0, 0.8), (thin, 0, 0.7), (plunge(r, 0.62), 0.8, 1.0)]
+    for at in 1.4 + np.sort(r.random(7)) * 0.42:
+        parts.append((plunge(r, r.uniform(0.8, 1.25)), at + 0.0, r.uniform(0.35, 0.75)))
+    under = band(pink(r, n), 60, 300) * np.clip((t - 1.5) / 0.3, 0, 1) * np.clip((2.7 - t) / 0.9, 0, 1)
+    return far(add(*parts, (under, 0, 0.9)), r, 1.6, 4200, 0.32)
+
+
+def upwater(r):
+    # Spirit Step arrives: a river rushes close beneath the ground and swells (0 to 0.6 s), they burst up out of the water, land on it one after another, and it rains off them; at the end one last drop.
+    d = 4.0
+    t = secs(d)
+    n = len(t)
+    swell = np.clip(t / 0.55, 0, 1) ** 1.6 * np.exp(-np.maximum(0, t - 0.6) / 0.35)
+    churn = 0.45 + 0.55 * slow(r, d, 0.045, 0, 1)[:n]
+    rush = (band(pink(r, n), 55, 420) * 1.2 + band(pink(r, n), 420, 1900) * 0.5 * churn) * swell
+    burst = (band(white(r, n), 900, 6500) * 0.7 * churn + band(pink(r, n), 120, 900)) * np.clip((t - 0.6) / 0.03, 0, 1) * np.exp(-np.maximum(0, t - 0.62) / 0.26)
+    parts = [(rush, 0, 1.2), (burst, 0, 1.0), (thud(r, 50, 0.11), 0.6, 0.7)]
+    for at in 0.6 + np.sort(r.random(6)) * 0.2:
+        parts.append((plunge(r, r.uniform(0.9, 1.3)), at, r.uniform(0.2, 0.42)))
+    for at in 1.14 + np.sort(r.random(6)) * 0.22:  # (feet come down in shallow water)
+        parts.append((tick(r, 220, 2600, 0.03), at, r.uniform(0.3, 0.6)))
+        parts.append((swish(r, 0.22, 900, 5200, 0.12, 1.6), at, r.uniform(0.15, 0.3)))
+    for at in 0.95 + 1.9 * r.random(210) ** 1.5:  # (it runs off them)
+        parts.append((tick(r, r.uniform(900, 2600), r.uniform(3200, 7600), r.uniform(0.002, 0.006), 0.04), at, r.uniform(0.04, 0.3) ** 1.2))
+    return far(add(*parts, (bubbles(r, 1.6, 40, 280, 1200), 0.8, 0.22), (plunge(r, 0.8), 2.9, 0.24)), r, 1.4, 5200, 0.28)
+
+
 def lastdust(r):
     # The sickness leaves someone: one long breath out, easier and easier, and a little dust with it.
     d = 1.9
@@ -1162,7 +1206,7 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("skycall", skycall, 2), ("bedded", bedded, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
            ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2), ("warbeat", warbeat, 2), ("warroar", warroar, 2), ("wardrum", wardrum, 2), ("warlast", warlast, 1), ("strike", strike, 3),
            ("beadring", beadring, 2), ("guardian", guardian, 2), ("hideknock", hideknock, 4), ("heldfast", heldfast, 2), ("unweave", unweave, 2),
-           ("dustblow", dustblow, 2), ("plague", plague, 2), ("cough", cough, 5), ("lastdust", lastdust, 2))
+           ("dustblow", dustblow, 2), ("plague", plague, 2), ("cough", cough, 5), ("lastdust", lastdust, 2), ("stillpool", stillpool, 2), ("upwater", upwater, 2))
 
 
 def level(x, struck=False):

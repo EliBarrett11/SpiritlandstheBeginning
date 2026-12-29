@@ -679,6 +679,12 @@ export class CallerView implements Fighters {
     return c && !this.hidden.has(id) ? c.crystal : null;
   }
 
+  /** What she looks like from far (Spirit Step's reflections). */
+  figureOf(id: number): { man: boolean; size: number; fwd: THREE.Vector3 } | null {
+    const c = this.callers.get(id);
+    return c ? { man: false, size: SPIRIT_SCALE, fwd: c.head } : null;
+  }
+
   /** Her free hand while she casts a Spirit Bolt (where the bolts leave from), or null. */
   boltHand(id: number): THREE.Vector3 | null {
     const c = this.callers.get(id);
@@ -764,7 +770,7 @@ export class CallerView implements Fighters {
     if (perch) {
       c.dir.copy(perch.dir);
       c.feet.copy(c.dir).multiplyScalar(R + perch.groundM);
-    } else c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z));
+    } else c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z) + (this.stepping.get(c.id)?.y ?? 0)); // (Spirit Step: down through the water, and up out of it)
   }
 
   // ---------------------------------------------------------------- step 207: her fights

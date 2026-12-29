@@ -1581,6 +1581,11 @@ function skinned(read: N, cols: number, cloth: Cloth | null = null): Skinned {
   return { pos, nrm: vN, fade: varying(iS.w, 'vPeopleFade'), tribe: varying(iS.y, 'vPeopleTribe'), tint: varying(iS.z, 'vPeopleTint'), hair: hv.x, hl: hv.y, veil: hv.z };
 }
 /** Step 178: how sick they look (0..1): the part of the number over 5. */
+/** Spirit Step: the stars that cling to someone who has been in the water, sliding down off them. */
+function starlit(k: N): N {
+  const p = positionGeometry.mul(26).add(vec3(0, time.mul(9), 0)), id = p.floor(), h = sin(dot(id, vec3(127.1, 311.7, 74.7))).mul(43758.5).fract(), d = p.fract().sub(0.5).length(), c = lookColour(STEP_LOOK.starColour);
+  return vec3(c.r, c.g, c.b).mul(smoothstep(0.42, 0.05, d)).mul(smoothstep(0.93, 0.97, h)).mul(lookNum(STEP_LOOK, 'bodyStars')).mul(k);
+}
 function sickly(mist: N): N {
   return max(float(0), mist.sub(5.005)).min(float(1)).mul(step(mist, 6.005));
 }
@@ -1738,7 +1743,7 @@ function fevered(mist: N, n: N | null, war: N | null = null): N {
     .add(war ? mix(vec3(hot.r, hot.g, hot.b), vec3(low.r, low.g, low.b), W.cool.mul(1.4).min(1)).mul(war.x.mul(beat).mul(W.cool.oneMinus()).mul(lookNum(WAR_LOOK, 'paint')).add(war.y.mul(lookNum(WAR_LOOK, 'paint') * 1.6))).mul(warLight.mul(0.6).add(0.4)) : vec3(0))
     .add(vec3(h.r, h.g, h.b).mul(s).mul(pow(rim, float(3))).mul(lookNum(HOST_LOOK, 'shadeRim')))
     // (A Shadow Host's cold edges; step 166: and the light of those on a Spirit Step; over 4 in the ember of a Last Gathering.)
-    .add(mix(vec3(l.r, l.g, l.b), vec3(l2.r, l2.g, l2.b), ember).mul(lookNum(STEP_LOOK, 'body')).add(mix(vec3(w.r, w.g, w.b), vec3(w2.r, w2.g, w2.b), ember).mul(rim).mul(lookNum(STEP_LOOK, 'bodyRim'))).mul(g))
+    .add(mix(vec3(l.r, l.g, l.b), vec3(l2.r, l2.g, l2.b), ember).mul(lookNum(STEP_LOOK, 'body')).add(mix(vec3(w.r, w.g, w.b), vec3(w2.r, w2.g, w2.b), ember).mul(rim).mul(lookNum(STEP_LOOK, 'bodyRim'))).add(starlit(ember.oneMinus())).mul(g).mul(mix(warLight.mul(0.8).add(0.2), float(1), ember)))
     // (step 178: the sick: a slow, unwell green at their edges, swelling and sinking like a shallow breath.)
     .add(vec3(sk.r, sk.g, sk.b).mul(sickly(mist)).mul(sin(time.mul(2.6)).mul(0.3).add(0.7)).mul(pow(rim, float(1.4)).mul(lookNum(FEVER_LOOK, 'bodyRim')).add(lookNum(FEVER_LOOK, 'bodyGlow'))))
     .add(n ? mix(vec3(zg.r, zg.g, zg.b).mul(pow(rim, float(2.2)).mul(0.5).add(0.05)), vec3(zc.r, zc.g, zc.b).mul(lookNum(SPEAR_LOOK, 'bones')), bonesOf(n)).mul(zapOf(mist)) : vec3(zg.r, zg.g, zg.b).mul(zapOf(mist)))

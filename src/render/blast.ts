@@ -7,13 +7,17 @@
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import { spellSight } from './spellSight';
+import { SWAY } from './stepRun';
+import { R } from './terrainMath';
 import { uniform, uniformArray } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
-const { Fn, If, float, fract, length, max, normalize, sin, smoothstep, vec2, vec3, vec4 } = tsl as any;
+const { Fn, If, abs, atan, dot, float, fract, length, max, normalize, sin, smoothstep, vec2, vec3, vec4 } = tsl as any;
 
 export const BLASTS = 4;
+/** The planet's radius (m). */
+const WAY_R = R;
 
 export interface Blast {
   at: THREE.Vector3;
@@ -85,6 +89,20 @@ export function setBlasts(all: readonly Blast[], camera: THREE.PerspectiveCamera
   uBend.value = bend;
 }
 
+/** Water a spell opens in the ground (Spirit Step): no plant stands in it. A round pool (m), or a way along a great circle: its side, where it begins (unit), from and to along it and half its width (m). */
+export interface Hollow { at: THREE.Vector3; r: number }
+export interface HollowWay { side: THREE.Vector3; a: THREE.Vector3; from: number; to: number; half: number; long: number }
+const POOLS = 4, HOLLOW_WAYS = 2, H = Array.from({ length: POOLS + HOLLOW_WAYS * 3 }, () => new THREE.Vector4()), uH: N = uniformArray(H, 'vec4'), uHollow: N = uniform(0);
+export function setHollows(pools: readonly Hollow[], ways: readonly HollowWay[]): void {
+  uHollow.value = pools.length || ways.length ? 1 : 0;
+  for (let i = 0; i < POOLS; i++) { const p = pools[i]; if (p && spellSight.sees(p.at)) H[i].set(p.at.x, p.at.y, p.at.z, p.r); else H[i].set(0, 0, 0, 0); }
+  for (let i = 0; i < HOLLOW_WAYS; i++) {
+    const w = ways[i], k = POOLS + i * 3;
+    if (!w) { H[k + 2].z = 0; continue; }
+    H[k].set(w.side.x, w.side.y, w.side.z, 0); H[k + 1].set(w.a.x, w.a.y, w.a.z, 0); H[k + 2].set(w.from, w.to, w.half, w.long);
+  }
+}
+
 /** For a plant standing at ip (world): the way it is pushed (xyz, 0..1) and how far it is burnt away (w, 0..1). */
 export const grassBlast: (ip: N) => N = Fn(([ip]: N[]) => {
   const out: N = vec4(0).toVar();
@@ -97,6 +115,16 @@ export const grassBlast: (ip: N) => N = Fn(([ip]: N[]) => {
       const push: N = smoothstep(WIDE, 0, d.sub(b.x).abs()).mul(b.y);
       const burn: N = smoothstep(a.w, a.w.mul(0.72), d.add(odd.mul(a.w).mul(0.3))).mul(b.z);
       out.assign(vec4(out.xyz.add(normalize(off.add(vec3(1e-4))).mul(push)), max(out.w, burn)));
+    }
+  });
+  If(uHollow.greaterThan(0.5), () => {
+    for (let i = 0; i < POOLS; i++) { const h: N = uH.element(i); out.w.assign(max(out.w, smoothstep(h.w.add(0.02), h.w.sub(0.25), length(ip.sub(h.xyz))).mul(h.w.greaterThan(0.05).select(1, 0)))); }
+    for (let i = 0; i < HOLLOW_WAYS; i++) {
+      const k = POOLS + i * 3, side: N = uH.element(k).xyz, a: N = uH.element(k + 1).xyz, w: N = uH.element(k + 2);
+      If(w.z.greaterThan(0.01), () => {
+        const u: N = normalize(ip), s: N = atan(dot(u, side.cross(a)), dot(u, a)).mul(WAY_R).toVar(), L: N = w.w, off: N = dot(ip, side).sub(sin(s.mul(SWAY.a).add(1)).mul(SWAY.ka).add(sin(s.mul(SWAY.b).add(4)).mul(SWAY.kb)).mul(smoothstep(1, SWAY.in, s)).mul(smoothstep(L.sub(1), L.sub(SWAY.in), s)));
+        out.w.assign(max(out.w, smoothstep(w.z.add(0.1), w.z.sub(0.15), abs(off)).mul(smoothstep(w.x, w.x.add(1.5), s)).mul(smoothstep(w.y, w.y.sub(1.5), s))));
+      });
     }
   });
   return out;

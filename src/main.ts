@@ -1657,6 +1657,7 @@ async function boot(): Promise<void> {
     viewer: () => PLAYER_VILLAGE,
     seen: (u) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, u.point),
     weapons: (each) => people.hotWeapons(each),
+    figure: (id) => callers.figureOf(id) ?? kin.figureOf(id),
     ground: (x, y, z) => heightField.groundDir(x, y, z),
     redoRegion: (face, i0, j0, i1, j1) => {
       const d = [0, 0, 0];
@@ -3740,11 +3741,11 @@ async function boot(): Promise<void> {
           seeThrough.gain.value = 0.9 / Math.max(0.5, renderer.toneMappingExposure);
           seeThrough.pixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, innerHeight);
           // Only people the player can see now (those in the fog are left out by the views' own lists).
-          kin.forShown((id, feet, tribe) => seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.85));
+          kin.forShown((id, feet, tribe) => !spellView.stepping.get(id)?.y && seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.85));
           for (const u of callerUnits) {
             if (u.state !== ALIVE || callers.hidden.has(u.id)) continue;
             const f = callers.feetOf(u.id);
-            if (f) seeThrough.add(f, 1.55, u.tribe, 1);
+            if (f && !spellView.stepping.get(u.id)?.y) seeThrough.add(f, 1.55, u.tribe, 1);
           }
         }
         seeThrough.end();
