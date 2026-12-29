@@ -342,7 +342,7 @@ export const LEVEL_LOOK: LookValues = {
   soilColour: '#2f2115', // fresh earth on the swells' crests
   earthColour: '#8f7a60', // the hanging stones and crumbs
   grassColour: '#5d7030',
-  dustColour: '#94846a',
+  dustColour: '#7c6e57',
   // The cast.
   early: 0.35, // the turf at the spot stirs before she presses the staff down: so much of its light and trembling
   beadGlow: 1.6,
@@ -363,20 +363,20 @@ export const LEVEL_LOOK: LookValues = {
   seams: 1.5, // the light in the turf's seams
   shiver: 1, // how the grass trembles
   // The swells.
-  swell: 0.62, // m high
+  swell: 0.7, // m high
   swellTime: 2.1, // s for one to run from the middle to the rim
   swellGap: 0.85, // s between them
   crumbs: 9, // bits of earth a swell tosses, a second and metre round (thinly)
-  crestDust: 14, // puffs of dust a second along the crests
+  crestDust: 7, // puffs of dust a second along the crests
   moteRate: 26, // spirit motes a second
   moteGlow: 1.3,
-  light: 5, // soft turquoise light over it while it flows
+  light: 3, // soft turquoise light over it while it flows
   // It settles.
   skirt: 64, // puffs of dust that roll out as everything drops
   skirtSpeed: 4.6, // m/s
   dustSize: 2.1, // m
   // After.
-  markGlow: 1.25, // the pattern in the turf
+  markGlow: 1.9, // the pattern in the turf
   markDraw: 0.55, // s it takes to draw itself
   markTime: 5, // s until it has faded
 };

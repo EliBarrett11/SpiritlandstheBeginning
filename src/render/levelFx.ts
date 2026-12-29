@@ -154,7 +154,7 @@ export class LevelFx {
         L.crumb += (dt * this.n('crumbs') * r) / 6;
         for (; L.crumb >= 1; L.crumb--) this.debris.burst(this.flat(L, Math.random() * 6.283, r + 0.4, h * 0.8), 0.3, 2, Math.random() < 0.4 ? 1 : 0, 1.9, 3.5, 0, 1);
         L.dust += (dt * this.n('crestDust')) / WAVES;
-        for (; L.dust >= 1; L.dust--) this.debris.skirt(this.flat(L, Math.random() * 6.283, r, h * 0.7), 0.3, 1, 1.1, this.n('dustSize') * 0.7, 0.5);
+        for (; L.dust >= 1; L.dust--) this.debris.skirt(this.flat(L, Math.random() * 6.283, r, h * 0.7), 0.3, 1, 1.1, this.n('dustSize') * 0.7, 0.38);
       }
     } else if (!L.dropped) {
       L.dropped = true;

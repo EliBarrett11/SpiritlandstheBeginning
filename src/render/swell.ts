@@ -190,7 +190,7 @@ const look: (p: N) => N = Fn(([p]: N[]) => {
             const left: N = smoothstep(0, 0.35, glow.sub(n3.mul(0.35).add(0.35).mul(glow.oneMinus())));
             const edge: N = smoothstep(0.09, 0, abs(r.sub(e.y))).mul(smoothstep(1.02, 0.98, r)).mul(e.y.lessThan(1.1).select(1, 0));
             // A slow pulse walks out through it, and its edges are uneven, as if rubbed into the turf.
-            const pulse: N = sin(r.mul(9).sub(uT.mul(3))).mul(0.22).add(0.78).mul(n3.mul(0.55).add(0.95));
+            const pulse: N = sin(r.mul(9).sub(uT.mul(3))).mul(0.18).add(0.85).mul(n3.mul(0.4).add(1));
             o.y.addAssign(k.mul(left).mul(pulse).mul(1.2).add(edge.mul(0.5).mul(there)));
             o.z.assign(max(o.z, e.x.mul(smoothstep(1.03, 0.97, r)).mul(there).mul(k.mul(0.45).add(0.22))));
           });
