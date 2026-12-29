@@ -95,6 +95,9 @@ export class Happenings {
     private readonly says: (word: Word, her: Unit) => boolean = () => false,
   ) {}
 
+  /** Step 225: whether someone is drawn kneeling to their Shaman (then no practice is heard from them). */
+  kneeling: (id: number) => boolean = () => false;
+
   update(): void {
     const w = this.world, T = w.tick, since = this.tick;
     if (T === since) return;
@@ -186,7 +189,7 @@ export class Happenings {
     p.log = u.log; p.basket = u.basket; p.vessel = u.vessel; p.hid = hid; p.role = u.role;
     if (!up || u.inside) return;
     if (u.craft && u.craftT > 0) { if (now(EVERY.make)) say(this.world.buildings.byId(u.craft)?.type === BALLOON_HUT ? 'hide' : 'hollow'); }
-    else if (u.drill === DRILL_PRACTICE) { if (u.role !== ROLE_SINGER && now(EVERY.spar)) say('spar'); }
+    else if (u.drill === DRILL_PRACTICE) { if (u.role !== ROLE_SINGER && now(EVERY.spar) && !this.kneeling(u.id)) say('spar'); }
     // (Those who sing, pray or dance together do it in one time.)
     else if (u.chant && u.role === ROLE_SINGER) { if (now(EVERY.chant, 0)) say('chant'); }
     else if (u.wildSit) { if (now(EVERY.camp, 0)) say('camp'); }

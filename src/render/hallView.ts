@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { abs, attribute, float, normalView, pow, smoothstep, texture, uniform, uv, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { R, valueNoise } from './terrainMath';
+import type { HoverTarget } from './hoverShape';
 import type { TerrainTextures } from './terrainTextures';
 import { TRIBE_COLOURS } from './standins';
 import { ringGeometry, stoneMaterial } from './watcherHeads';
@@ -163,8 +164,9 @@ export class HallView {
     bg.translate(0, 25, 0);
     this.beam = new THREE.Mesh(bg, bm);
     this.beam.visible = false;
-    const pg = new THREE.CylinderGeometry(7.5, 7.5, PILLAR_H + 1, 16);
-    pg.translate(0, (PILLAR_H + 1) / 2 - 0.5, 0);
+    // (Its pillars, and the rock below them down to the scree.)
+    const pg = new THREE.CylinderGeometry(7.5, 11, PILLAR_H + 7, 16);
+    pg.translate(0, (PILLAR_H + 7) / 2 - 6.5, 0);
     this.pick = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ visible: false }));
     if (hall) {
       const stone = new THREE.Mesh(hallGeometry(), stoneMaterial(tex, uniform(0)));
@@ -200,11 +202,21 @@ export class HallView {
     this.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
   }
 
-  /** Whether a screen point is on the Hall. */
-  hallAt(x: number, y: number, camera: THREE.Camera): boolean {
-    if (!this.hall) return false;
+  /** Step 217: the Hall's own shape, for the line round it. */
+  target(): HoverTarget | null {
+    const stone = this.group.children[0] as THREE.Mesh | undefined;
+    return this.hall && stone ? { key: 'hall', m: stone.matrixWorld, balls: () => [], trunk: () => stone.geometry.clone() } : null;
+  }
+
+  /** How far off the Hall is under a screen point, or null (step 217: its rock counts too, and near it from far off). */
+  hallAt(x: number, y: number, camera: THREE.Camera): number | null {
+    if (!this.hall) return null;
     this.ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
-    return this.ray.intersectObject(this.pick, false).length > 0;
+    const hit = this.ray.intersectObject(this.pick, false)[0];
+    if (hit) return hit.distance;
+    const p = new THREE.Vector3(0, 2, 0).applyMatrix4(this.group.matrixWorld), t = p.distanceTo(camera.position);
+    p.project(camera);
+    return p.z < 1 && Math.hypot(((p.x + 1) / 2) * innerWidth - x, ((1 - p.y) / 2) * innerHeight - y) < 24 ? t : null;
   }
 
   update(now: number, dt: number): void {
