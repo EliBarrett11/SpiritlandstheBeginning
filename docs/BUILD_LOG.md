@@ -38,7 +38,7 @@ Elliott: "bring them up to the same quality as the other unit updates we did. Th
 
 **Pictures:** `docs/shots/step-210/`.
 
-**Tests:** full `npm test` with steps 209 and 211 joined: 1,332 passed, 2 failed at first. `wood.test.ts` missed its time limit while everything ran at once and passes alone; `tribe108.test.ts` held the old line for outlines and now also checks that Wanderers are of no tribe. The three timing files (`tick10a`, `tick10b`, `tick12a`) ran after them on their own: TICK_HERE New: `test/nomads.test.ts`. On maps 1 to 8 all 64 camps have their fire and all their pieces.
+**Tests:** full `npm test` with steps 209 and 211 joined: 1,332 passed, 2 failed at first. `wood.test.ts` missed its time limit while everything ran at once and passes alone; `tribe108.test.ts` held the old line for outlines and now also checks that Wanderers are of no tribe. The three timing files (`tick10a`, `tick10b`, `tick12a`) ran after them on their own: all three miss their 4 ms limit on this PC (4.3 to 7.1 ms, with another game window open). Not new: `tick10a` run in turn on steps 207, 208 and 209 misses as much (5.0 to 10.2 ms, this one 5.1 to 7.3), and the same files missed on 206 and 207 on a quiet PC this morning (as reported by the thread that ran them). GitHub's limit is 16 ms. New: `test/nomads.test.ts`. On maps 1 to 8 all 64 camps have their fire and all their pieces.
 
 **Time report** (minutes, a rough guess)
 
