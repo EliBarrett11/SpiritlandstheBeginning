@@ -14,7 +14,7 @@ The other half of the sound plan: 19 things that made no sound at all. Elliott a
 - **The land:** a Wanderer camp, Wanderers joining (no longer the sound of an enemy changing sides), a herd running.
 - **The player's hand:** a double knock when a spot or an order won't do, and a breath of air when a spell has its first charge (a deeper one for the great spells).
 
-What goes on for a while is sounded again every few seconds in `happenings.ts` (`EVERY`); those who sing, pray or dance keep one time. New files in all: 47, 0.6 MB.
+What goes on for a while is sounded again every few seconds in `happenings.ts` (`EVERY`); those who sing, pray or dance keep one time. New files in all: 47, 0.5 MB.
 
 **Tests:** new `test/sounds215.test.ts` (each cue once, those that go on, and a real match between two rivals). TESTLINE
 
