@@ -18,7 +18,7 @@ Elliott: "Units should respond when selected and tasked, and the Shaman should c
 
 **Files:** 165 voices, 1.33 MB in all (`public/sound/voice`).
 
-**Tests:** RESULTS
+**Tests:** new `test/voices214.test.ts`. The first part of `npm test`: 1,352 of 1,354. The two that failed: the list of sound files did not know of the new voice folder (`sound197` put right, passes), and `wood`'s timing test took 7.7 ms against 6 while everything ran at once (passes alone). The timing tests of 10a, 10b and 12a miss their 4 ms here (5 to 11 ms); nothing in `src/sim` or `src/ai` differs from step 213. `npm run check:sound` (`ONLY=sound`) in Chrome passed in full: her word for Sky Spear, Kin chosen, Kin ordered by a right-click, a chosen rival silent, silence at 0. Afterwards her words were made louder (0.95 to 1.4), not heard in the game since. No speed run on the graphics card.
 
 ---
 
