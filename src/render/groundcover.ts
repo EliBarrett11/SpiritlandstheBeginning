@@ -12,7 +12,7 @@ import { grassVariation } from './terrainLod';
 import { cubeToDir, dirToFace, R, valueNoise, type FaceST, type HeightField } from './terrainMath';
 import { gustAt, uWind } from './trees';
 import { grassWave, sunShade, uHere } from './weather';
-import { grassBlast } from './blast';
+import { grassBlast, grassBlight } from './blast';
 import { swellGrass, swellLift } from './swell';
 import { pathBare } from './pathGround';
 import { fixedArray, uniform } from './sharedUniforms';
@@ -504,7 +504,7 @@ function frame(ip: N, yaw: N): { up: N; ax: N; az: N } {
  * Builds the vertex position for a card or blade instance: scaled into its frame, thinned and shrunk with
  * distance (end = draw distance), bent by the wind (the trees' gusts, stronger on grass).
  */
-function instancePosition(end: number, windScale: number, big = false): { pos: N; up: N; dist: N; az: N } {
+function instancePosition(end: number, windScale: number, big = false): { pos: N; up: N; dist: N; az: N; dead: N } {
   const ip = attribute('iPos', 'vec4').xyz;
   const ia = attribute('iA', 'vec4');
   const ib = attribute('iB', 'vec4');
@@ -523,7 +523,9 @@ function instancePosition(end: number, windScale: number, big = false): { pos: N
   const blast: N = grassBlast(ip);
   // Level Ground's swells carry it up, bend it over their crests and leave it pressed for a while (swell.ts).
   const swell: N = swellGrass(ip);
-  const height = ia.y.mul(shrink).mul(blast.w.oneMinus()).mul(swell.w.oneMinus());
+  // Wasting Fever's withered ground: it dries, shrinks and hangs its head.
+  const dead: N = grassBlight(ip);
+  const height = ia.y.mul(shrink).mul(blast.w.oneMinus()).mul(swell.w.oneMinus()).mul(dead.mul(-0.5).add(1));
   const width = ia.z.mul(big ? shrink : shrink.mul(0.5).add(0.5));
   const bare: N = pathBare(ip); // (none through a Rising Path's fresh stone)
   let p: N = ax.mul(g.x.mul(width)).add(up.mul(g.y.mul(height))).add(az.mul(g.z.mul(width)));
@@ -543,7 +545,7 @@ function instancePosition(end: number, windScale: number, big = false): { pos: N
   const push: N = blast.xyz.add(swell.xyz);
   p = p.add(push.sub(up.mul(length(push).mul(0.55))).mul(flat)).add(up.mul(swellLift(ip)));
   const pos = select(keep.and(blast.w.lessThan(0.97)).and(bare.lessThan(0.97)), ip.add(p.mul(bare.oneMinus())), vec3(0));
-  return { pos, up, dist, az };
+  return { pos, up, dist, az, dead };
 }
 
 /** Sun through the blades (seen against the sun), mostly at low sun; tips glow more than bases. */
@@ -556,10 +558,13 @@ function translucency(albedo: N, tip: N): N {
   return albedo.mul(uSunCol).mul(sunShade()).mul(pow(back, float(4)).mul(0.28).add(0.02)).mul(tip).mul(sunUp);
 }
 
+/** Wasting Fever's withered grass: its green gone to a dead, ashen straw. */
+const withered = (col: N, dead: N): N => mix(col, vec3(0.3, 0.25, 0.17).mul(dot(col, vec3(0.3, 0.59, 0.11)).mul(1.35).add(0.03)), dead.mul(0.92));
+
 /** Card material (grass clumps and plants): photographed cards, alpha-tested with alpha to coverage. */
 function cardMaterial(tex: PlantTextures, end: number, windScale: number, groundAvg: number[], layerMatch: THREE.Vector3[], name: string, big = false): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
-  const { pos, up, dist } = instancePosition(end, windScale, big);
+  const { pos, up, dist, dead } = instancePosition(end, windScale, big);
   mat.positionNode = Fn(() => pos)();
   const ia = attribute('iA', 'vec4');
   const ib = attribute('iB', 'vec4');
@@ -585,6 +590,7 @@ function cardMaterial(tex: PlantTextures, end: number, windScale: number, ground
   // (Step 81: the desert's plants, layers 8+, keep their own colour: there is no grass texture for them to melt into.)
   const farCol = big ? col : select(layer.greaterThanEqual(int(8)), col, vec3(groundAvg[0], groundAvg[1], groundAvg[2]).mul(ao.mul(0.4).add(0.6)));
   col = mix(col, farCol, smoothstep(end * 0.45, end, dv));
+  col = withered(col, varying(dead));
   mat.colorNode = vec4(col, c.a as N);
   mat.alphaTest = 0.5;
   mat.alphaToCoverage = true;
@@ -601,7 +607,7 @@ function cardMaterial(tex: PlantTextures, end: number, windScale: number, ground
 /** Code-built blade tufts: plain colour, base to tip. */
 function bladeMaterial(end: number, groundAvg: number[]): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
-  const { pos, up, dist } = instancePosition(end, 1.2);
+  const { pos, up, dist, dead } = instancePosition(end, 1.2);
   mat.positionNode = Fn(() => pos)();
   const ib = attribute('iB', 'vec4');
   const v = uv().y;
@@ -613,6 +619,7 @@ function bladeMaterial(end: number, groundAvg: number[]): THREE.MeshStandardNode
   let col: N = mix(base, tip, smoothstep(0, 1, v));
   const dv: N = varying(dist);
   col = mix(col, g, smoothstep(end * 0.5, end, dv));
+  col = withered(col, varying(dead));
   mat.colorNode = col;
   mat.side = THREE.DoubleSide;
   mat.normalNode = transformNormalToView(normalize(varying(up)));

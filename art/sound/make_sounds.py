@@ -1058,13 +1058,89 @@ def unweave(r):
     return far(add(*parts, (grains(r, 1.0, 16, 700, 2600), 0.05, 0.12), (np.zeros(int(d * SR)), 0, 0)), r, 2.2, 4200, 0.45)
 
 
+def throat(r, x, formants):
+    """A noise or a hum through a throat and an open mouth (Hz, how wide, how much)."""
+    return sum(band(x, f / w, f * w) * k for f, w, k in formants)
+
+
+def dustblow(r):
+    # Wasting Fever's cast: a dried seed head crushed in her palm (0.3 to 0.8 s), a short breath in, and the dust blown off it (0.9 s). (Room is left for her word.)
+    d = 2.3
+    t = secs(d)
+    n = len(t)
+    parts = []
+    for at in 0.28 + 0.55 * np.sort(r.random(85)):  # (husks: dry, tiny, close together)
+        parts.append((tick(r, r.uniform(900, 2200), r.uniform(3500, 7500), r.uniform(0.0015, 0.005), 0.04), at, r.uniform(0.08, 0.42) ** 1.2))
+    sip = np.sin(np.pi * np.clip((t - 0.55) / 0.3, 0, 1)) ** 2
+    puff = np.clip((t - 0.88) / 0.05, 0, 1) * np.exp(-np.maximum(0, t - 0.95) / 0.34)
+    lips = 0.75 + 0.25 * slow(r, d, 0.03, 0, 1)[:n]
+    air = band(white(r, n), 1300, 4200) * sip * 0.18 + (band(pink(r, n), 260, 1500) * 1.1 + band(white(r, n), 1500, 6000) * 0.28) * puff * lips
+    sand = band(white(r, n), 3500, 9000) * np.clip((t - 1.0) / 0.2, 0, 1) * np.exp(-np.maximum(0, t - 1.2) / 0.45) * slow(r, d, 0.02, 0, 1)[:n] ** 2
+    return far(add(*parts, (air, 0, 1.0), (sand, 0, 0.35)), r, 1.0, 5200, 0.2)
+
+
+def plague(r):
+    # The plague spirit breathes out over them (0 to 1.7 s): a dry rattle from a ruined chest; the grass crackles as it withers away outward, mushrooms push up with soft wet pops, and flies gather.
+    d = 5.2
+    t = secs(d)
+    n = len(t)
+    out = np.clip(t / 0.18, 0, 1) * np.clip((1.95 - t) / 0.9, 0, 1) ** 1.3
+    # The rattle: a throat that opens and shuts unevenly, slower as the breath runs out.
+    beat = np.cumsum(np.interp(t, [0, 1.9], [29, 13]) * (1 + 0.35 * slow(r, d, 0.05, -1, 1)[:n])) / SR
+    shut = np.exp(-((beat % 1.0) / 0.3))
+    raw = pink(r, n)
+    rasp = throat(r, raw * (0.25 + 1.3 * shut), ((310, 1.5, 1.0), (820, 1.35, 0.8), (1750, 1.3, 0.4), (3100, 1.4, 0.16)))
+    moan_f = np.interp(t, [0, 0.5, 1.9], [74, 66, 47]) * (1 + 0.03 * slow(r, d, 0.06, -1, 1)[:n])
+    ph = 2 * np.pi * np.cumsum(moan_f) / SR
+    low = throat(r, sum(np.sin(k * ph + 1.3 * np.sin(ph * 0.5) + r.uniform(0, 6)) / k ** 0.7 for k in range(1, 26)), ((130, 1.6, 0.9), (420, 1.5, 0.7))) * (0.5 + 0.5 * shut)
+    sweep = band(pink(r, n), 90, 480) * np.sin(np.pi * np.clip((t - 0.2) / 2.4, 0, 1)) ** 1.5
+    parts = [(rasp * out, 0, 1.25), (low * out, 0, 0.16), (sweep, 0, 0.6), (thud(r, 46, 0.16), 0.02, 0.35)]
+    for at in 0.5 + 3.0 * r.random(150) ** 1.3:  # (dry stalks give way)
+        parts.append((tick(r, r.uniform(700, 1500), r.uniform(2800, 6000), r.uniform(0.0015, 0.006), 0.05), at, r.uniform(0.05, 0.26)))
+    for at in np.sort(r.uniform(1.1, 4.2, 17)):  # (flesh pushed up out of wet earth: a dull pop with no note in it)
+        m = secs(0.12)
+        parts.append((band(pink(r, len(m)), 170, 720) * np.exp(-m / r.uniform(0.012, 0.022)) * np.minimum(1, m / 0.004), at, r.uniform(0.3, 0.75)))
+    flies = buzzing(r, d, 5, 172, 0.12, 180, 3000) * np.clip((t - 1.8) / 1.4, 0, 1) * np.clip((d - t) / 0.9, 0, 1) * (0.25 + 0.75 * slow(r, d, 0.3, 0, 1)[:n])
+    return far(add(*parts, (flies, 0, 0.09)), r, 2.0, 3400, 0.3)
+
+
+def cough(r):
+    # Three coughs from a wet chest (0, 0.33 and 0.68 s), each shut off in the throat, and a rattling breath in after them.
+    d = 1.75
+    t = secs(d)
+    n = len(t)
+    big = r.uniform(0.88, 1.2)
+    x = np.zeros(n)
+    for at, k in ((0.0, 1.0), (0.33, r.uniform(0.65, 0.9)), (0.68, r.uniform(0.8, 1.05))):
+        u = np.maximum(0, t - at)
+        on = (t >= at) * (np.exp(-u / 0.022) * 1.5 + np.exp(-u / 0.085) * np.minimum(1, u / 0.012))
+        wet = 0.45 + 0.55 * (np.sin(2 * np.pi * np.cumsum(r.uniform(34, 48) * (1 + 0.4 * slow(r, d, 0.03, -1, 1)[:n])) / SR) > r.uniform(-0.2, 0.3))
+        ph = 2 * np.pi * np.cumsum(165 * big * np.exp(-u / 0.35) * (1 + 0.06 * slow(r, d, 0.012, -1, 1)[:n])) / SR
+        voice = sum(np.sin(j * ph + r.uniform(0, 6)) / j ** 0.6 for j in range(1, 18)) * 0.07 * np.exp(-u / 0.05)
+        x += throat(r, (pink(r, n) * wet + voice) * on, ((210 * big, 1.6, 0.9), (690 * big, 1.35, 1.1), (1250 * big, 1.3, 0.75), (2700 * big, 1.35, 0.35))) * k
+    after = np.sin(np.pi * np.clip((t - 1.0) / 0.55, 0, 1)) ** 1.4 * (0.35 + 0.65 * (slow(r, d, 0.028, 0, 1)[:n] > 0.45))
+    x += throat(r, white(r, n), ((950 * big, 1.4, 0.12), (2100 * big, 1.4, 0.07))) * after
+    return far(x, r, 0.6, 4200, 0.14)
+
+
+def lastdust(r):
+    # The sickness leaves someone: one long breath out, easier and easier, and a little dust with it.
+    d = 1.9
+    t = secs(d)
+    n = len(t)
+    out = np.clip(t / 0.25, 0, 1) * np.clip((1.7 - t) / 1.2, 0, 1) ** 1.6
+    x = throat(r, pink(r, n) * (1 - 0.5 * np.exp(-t / 0.3) * (slow(r, d, 0.03, 0, 1)[:n] > 0.5)), ((480, 1.5, 0.9), (1150, 1.4, 0.7), (2500, 1.4, 0.3))) * out
+    return far(x + band(white(r, n), 4500, 9500) * out ** 2 * 0.06, r, 1.0, 5000, 0.25)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
            ("roar", roar, 2), ("great", great, 1), ("swayed", swayed, 1), ("click", click, 2), ("pick", pick, 2), ("order", order, 2), ("place", place, 1), ("good", good, 1), ("note", note_, 1), ("warn", warn, 2),
            ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("skycall", skycall, 2), ("settle", settle, 2), ("grind", grind, 2), ("slam", slam, 2), ("wings", wings, 2), ("choir", choir, 2), ("join", join, 2),
            ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2), ("warbeat", warbeat, 2), ("warroar", warroar, 2), ("wardrum", wardrum, 2), ("warlast", warlast, 1), ("strike", strike, 3),
-           ("beadring", beadring, 2), ("guardian", guardian, 2), ("hideknock", hideknock, 4), ("heldfast", heldfast, 2), ("unweave", unweave, 2))
+           ("beadring", beadring, 2), ("guardian", guardian, 2), ("hideknock", hideknock, 4), ("heldfast", heldfast, 2), ("unweave", unweave, 2),
+           ("dustblow", dustblow, 2), ("plague", plague, 2), ("cough", cough, 5), ("lastdust", lastdust, 2))
 
 
 def level(x, struck=False):

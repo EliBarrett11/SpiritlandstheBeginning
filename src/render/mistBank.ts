@@ -9,7 +9,7 @@ import { across } from './callGround';
 import { billows } from './clouds';
 import { gradeSun, mistTint } from './mistLight';
 import { R } from './terrainMath';
-import { VEIL_LOOK, lookColour, lookNum } from './spellLooks';
+import { VEIL_LOOK, lookColour, lookNum, type LookValues } from './spellLooks';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -20,6 +20,10 @@ type Ground = (x: number, y: number, z: number) => number;
 const SLICES = 26, SIDE = 40, BANKS = 3, SIGNS = 7;
 /** How far past its circle the mist reaches (of the radius), and how high it stands (m). */
 const OVER = 1.22, HIGH = 3.4;
+
+/** Another body of mist than Mist Veil's: its colours and numbers, how high it stands (m), how many at once, signs in it. */
+export interface BankKind { look: LookValues; high: number; banks: number; signs: boolean; order: number }
+const VEIL_KIND: BankKind = { look: VEIL_LOOK, high: HIGH, banks: BANKS, signs: true, order: 10 };
 
 interface Bank {
   mesh: THREE.Mesh; signs: THREE.Mesh; key: number; grow: N; thick: N; light: N; turn: N; radius: N; seed: N;
@@ -34,7 +38,7 @@ export class MistBank {
   private readonly uUp: N = uniform(new THREE.Vector3(0, 1, 0));
   private readonly uBack: N = uniform(new THREE.Vector3(0, 0, 1));
 
-  constructor(private readonly ground: Ground) {
+  constructor(private readonly ground: Ground, private readonly kind: BankKind = VEIL_KIND) {
     const n = 32, tex = new THREE.Data3DTexture(billows(n) as unknown as BufferSource as never, n, n, n);
     tex.format = THREE.RedFormat;
     tex.type = THREE.UnsignedByteType;
@@ -42,7 +46,7 @@ export class MistBank {
     tex.minFilter = tex.magFilter = THREE.LinearFilter;
     tex.unpackAlignment = 1;
     tex.needsUpdate = true;
-    for (let k = 0; k < BANKS; k++) {
+    for (let k = 0; k < kind.banks; k++) {
       const heights = new THREE.DataTexture(new Uint16Array(SIDE * SIDE), SIDE, SIDE, THREE.RedFormat, THREE.HalfFloatType);
       heights.minFilter = heights.magFilter = THREE.LinearFilter;
       const b = { key: -1, heights } as unknown as Bank;
@@ -57,6 +61,7 @@ export class MistBank {
   }
 
   private slices(b: Bank, tex: THREE.Data3DTexture): THREE.Mesh {
+    const HIGH = this.kind.high, LOOK = this.kind.look;
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2);
     g.setAttribute('position', q.attributes.position);
     g.setIndex(q.index);
@@ -65,7 +70,7 @@ export class MistBank {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const p: N = positionGeometry, S: N = attribute('aS', 'float'), size: N = b.radius.mul(OVER);
     m.positionNode = b.at.add(b.up.mul(HIGH * 0.4)).add(this.uRight.mul(p.x.mul(size))).add(this.uUp.mul(p.y.mul(size))).add(this.uBack.mul(S.mul(size)));
-    const c = (k: string): N => { const v = lookColour(VEIL_LOOK[k]); return vec3(v.r, v.g, v.b); };
+    const c = (k: string): N => { const v = lookColour(LOOK[k]); return vec3(v.r, v.g, v.b); };
     const t = this.uT, noise = (x: N): N => texture3D(tex, x, 0).r;
     // How thick the mist is at a place in the bank (x, y along the ground, z up from it), all of it turning.
     const dense = (l: N, fine: boolean): N => {
@@ -73,7 +78,7 @@ export class MistBank {
       const w: N = vec3(l.x.mul(cs).add(l.y.mul(sn)), l.y.mul(cs).sub(l.x.mul(sn)), l.z.mul(1.5).sub(t.mul(0.16)));
       const big: N = noise(w.div(8.5).add(b.seed)), out: N = d.div(b.radius);
       // It stands highest a little in from its edge, and rolls outwards as it grows.
-      const top: N = mix(float(0.9), float(HIGH), smoothstep(1.12, 0.55, out).mul(big.mul(0.9).add(0.35))).mul(b.grow);
+      const top: N = mix(float(HIGH * 0.265), float(HIGH), smoothstep(1.12, 0.55, out).mul(big.mul(0.9).add(0.35))).mul(b.grow);
       const inside: N = smoothstep(b.grow.mul(0.95).add(0.18), b.grow.mul(0.95).sub(0.14), out).mul(smoothstep(top, top.mul(0.3), l.z)).mul(smoothstep(-0.15, 0.12, l.z));
       let x: N = big.mul(1.45).add(inside.mul(0.6)).sub(0.92);
       if (fine) x = x.sub(noise(w.div(2.6).add(vec3(0.3, 0.1, t.mul(0.03)))).oneMinus().mul(0.4)).add(0.12);
@@ -92,10 +97,10 @@ export class MistBank {
       // Rays: the same pattern all along the way the light falls.
       const s1: N = vec3(sun.z, 0, sun.x.negate()).normalize(), s2: N = sun.cross(s1).normalize();
       const ray: N = noise(vec3(dot(l, s1).div(4.4), dot(l, s2).div(4.4), t.mul(0.018).add(b.seed)));
-      const beam: N = smoothstep(0.42, 0.75, ray).mul(lookNum(VEIL_LOOK, 'ray')).mul(smoothstep(0, 1.5, l.z).mul(0.7).add(0.3));
+      const beam: N = smoothstep(0.42, 0.75, ray).mul(lookNum(LOOK, 'ray')).mul(smoothstep(0, 1.5, l.z).mul(0.7).add(0.3));
       const lit: N = through.mul(0.8).add(l.z.div(HIGH).mul(0.2)).add(D.oneMinus().mul(0.1)).add(0.02).clamp(0, 1);
       const col: N = mix(c('shadeColour'), c('mistColour'), lit).mul(beam.add(0.86)).add(c('rayColour').mul(beam).mul(through).mul(0.5));
-      const step: N = b.radius.mul((OVER * 2) / SLICES), alpha: N = exp(D.mul(step).mul(b.thick).mul(-lookNum(VEIL_LOOK, 'bank'))).oneMinus();
+      const step: N = b.radius.mul((OVER * 2) / SLICES), alpha: N = exp(D.mul(step).mul(b.thick).mul(-lookNum(LOOK, 'bank'))).oneMinus();
       return tsl.vec4(col.mul(mistTint(b.light)), alpha.mul(interleavedGradientNoise(screenCoordinate.xy.add(S.mul(97))).mul(0.3).add(0.85)));
     })();
     m.colorNode = made.rgb;
@@ -106,7 +111,7 @@ export class MistBank {
     mesh.frustumCulled = false;
     mesh.visible = false;
     // (After the wolves, which keep out what lies behind them.)
-    mesh.renderOrder = 10;
+    mesh.renderOrder = this.kind.order;
     mesh.name = 'mist-bank';
     return mesh;
   }
@@ -184,7 +189,8 @@ export class MistBank {
     b.thick.value = thick;
     b.turn.value = turn;
     b.light.value = light;
-    b.mesh.visible = b.signs.visible = true;
+    b.mesh.visible = true;
+    b.signs.visible = this.kind.signs;
   }
 }
 

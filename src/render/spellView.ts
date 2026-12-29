@@ -11,7 +11,7 @@
  *    lava, smoke, ash and sparks from the crater, burning trees.
  * All effects are CPU particles in the existing fire and spirit systems (no new draw calls but the ground map).
  */
-import { BoltFx, type BoltCast, type BoltNow } from './boltFx';
+import { BoltFx, type BoltCast, type BoltNow, daylight } from './boltFx';
 import { SpearFx, type SpearCast, type SpearHit, type Struck } from './spearFx';
 import { ZAP_S, zapAt } from './spearRun';
 import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
@@ -33,6 +33,8 @@ import { HostFx, type HostCast, type HostLand, type HostOne } from './hostFx';
 import { shape } from './wildlife';
 import { T_FULL } from '../sim/wood';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
+import { setBlights } from './blast';
+import { coughAt } from './feverRun';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
 import { SwarmFx, type SwarmCast, type SwarmChased, type SwarmCloud } from './swarmFx';
 import { QuakeFx, type QuakeBuilding, type QuakeCast, type QuakeNow } from './quakeFx';
@@ -180,7 +182,7 @@ export class SpellView {
     this.rise = new RiseFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.rise.group);
     this.hunger = new HungerFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
-    this.fever = new FeverFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.fever = new FeverFx(d.ground, (p) => this.dayAt(p));
     this.bolts.group.add(this.fever.group);
     this.swarm = new SwarmFx(d.fire, d.ground);
     this.veil = new VeilFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p), (at, r) => this.standing(at, r), shape('mistWolf'));
@@ -213,12 +215,14 @@ export class SpellView {
     this.first.push(...this.drake.prepare(this.d.camera), ...this.gather.prepare());
     this.host.prepare();
     this.ward.prepare(true);
+    this.fever.prepare(true);
   }
 
   prepared(): void {
     for (const o of this.first) o.visible = false;
     this.first.length = 0;
     this.ward.prepare(false);
+    this.fever.prepare(false);
   }
 
   /** Step 159: whether someone's veil closed over them just now (an enemy is still drawn, fading, for that long). */
@@ -239,11 +243,11 @@ export class SpellView {
     return out;
   }
 
-  /** Step 159: how much it is day at a place (0 in full night .. 1), as the rules' night has it. */
+  /** Step 159: how much it is day at a place (0 in full night .. 1), as the rules' night has it, and never lighter than the picture is (a match without the night rule still has a dark sky). */
   private dayAt(p: THREE.Vector3): number {
     const N = this.d.world.night;
     const k = SPHERE_UNITS / (p.length() || 1);
-    return N.on ? 1 - N.darkAt([p.x * k, p.y * k, p.z * k], this.d.world.tick) / 100 : 1;
+    return Math.min(N.on ? 1 - N.darkAt([p.x * k, p.y * k, p.z * k], this.d.world.tick) / 100 : 1, Math.max(0, (daylight() - 0.24) / 0.76));
   }
 
   /** A grid point's world position on the drawn ground (m). */
@@ -944,8 +948,8 @@ export class SpellView {
     for (const u of U.list) {
       if (u.order !== ORDER_CAST || u.spell !== SPELL_SICK || u.castTick < 0) continue;
       const s = (tick + alpha - u.castTick) / 10;
-      if (s < FEVER_BLOW) continue;
-      fFlights.push({ key: u.id * 100000 + u.castTick, palm: this.d.callers.feverHand(u.id), to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, (s - FEVER_BLOW) / Math.max(0.1, ct / 10 - FEVER_BLOW)) });
+      if (s < 0.3) continue;
+      fFlights.push({ key: u.id * 100000 + u.castTick, palm: this.d.callers.feverHand(u.id), to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, (s - FEVER_BLOW) / Math.max(0.1, ct / 10 - FEVER_BLOW)) }); // (below 0: still in her hand)
     }
     const fClouds: FeverCloud[] = [];
     for (const z of U.spells.zones)
@@ -959,9 +963,12 @@ export class SpellView {
       const face = new THREE.Vector3(u.h[0], u.h[1], u.h[2]);
       face.addScaledVector(up, -face.dot(up));
       if (face.lengthSq() < 1e-6) face.set(0, 1, 0).cross(up);
-      fSick.push({ id: u.id, head, face: face.normalize(), pow: u.sickPow / 100 });
+      fSick.push({ id: u.id, head, face: face.normalize(), pow: u.sickPow / 100, cough: coughAt(tick + alpha, u.id) });
     }
-    this.fever.update(dt * this.fxRate, this.d.camera, fFlights, fClouds, fSick, fireSrc);
+    const headOf = (id: number): THREE.Vector3 | null => { const u = U.list.find((x) => x.id === id); if (!u || u.state !== ALIVE || u.inside) return null; const h = this.dirAt(u.p, new THREE.Vector3()); return h.addScaledVector(h.clone().normalize(), 1.55); };
+    this.fever.update(dt * this.fxRate, this.d.camera, fFlights, fClouds, fSick, fireSrc, headOf);
+    setBlights(this.fever.blights);
+    if (this.fever.blasts.length) this.bolts.others = [...this.fever.blasts, ...this.bolts.others];
     // Sea's Hunger (step 60): the rim tearing as it lands, the new water churning while it sinks and after.
     const HG = LAND.hunger;
     const hNow: HungerNow[] = [];

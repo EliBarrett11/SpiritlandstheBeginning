@@ -4,7 +4,7 @@
  * smoke. People carrying a blessing show it: War Fever red embers, Swift Wind pale streaks at the feet, Mist Veil a
  * grey mist round them. A spell or fireball that breaks on a ward flashes the dome. All CPU particles through FireFx.
  * Batch 3 (strikes):
- * sickly motes on people with Wasting Fever and dark wisps on panicking ones.
+ * dark wisps on panicking ones.
  */
 import * as THREE from 'three/webgpu';
 import { R } from './terrainMath';
@@ -32,8 +32,6 @@ const COL: Record<number, [THREE.Color, THREE.Color]> = {
 COL[SPELL_STEP] = [new THREE.Color(0.6, 2.2, 2.0), new THREE.Color(0.05, 0.3, 0.3)];
 COL[SPELL_GATE] = [new THREE.Color(0.5, 2.0, 2.4), new THREE.Color(0.05, 0.25, 0.35)];
 COL[SPELL_FEATHER] = [new THREE.Color(2.2, 2.2, 2.4), new THREE.Color(0.3, 0.3, 0.4)];
-const SICK0 = new THREE.Color(0.35, 0.4, 0.12);
-const SICK1 = new THREE.Color(0.25, 0.28, 0.1);
 const DREAD0 = new THREE.Color(0.06, 0.03, 0.04);
 const DREAD1 = new THREE.Color(0.15, 0.1, 0.1);
 const HUSH0 = new THREE.Color(0.12, 0.08, 0.18);
@@ -132,9 +130,9 @@ export class BlessView {
     // People carrying a blessing (the view shows every tribe's: the test range only has the player's).
     for (const u of this.world.units.list) {
       if (u.state !== ALIVE && u.state !== DOWN) continue;
-      const sw = u.swiftT > tick, sick = u.sickT > tick, fear = u.fearT > tick;
+      const sw = u.swiftT > tick, fear = u.fearT > tick;
       const ph = u.phantomT > 0 && u.type === CALLER && u.village === this.viewer; // (a Shadow Host: hostFx.ts)
-      if (!sw && !sick && !fear && !ph) continue;
+      if (!sw && !fear && !ph) continue;
       const p = this.onGround(u.p, this.v, 0.9);
       const up = this.w.copy(p).normalize();
       if (sw && u.speed > 0 && Math.random() < dt * 14) {
@@ -142,8 +140,6 @@ export class BlessView {
         const foot = p.clone().addScaledVector(up, -0.8);
         fire.glow(foot, new THREE.Vector3(-u.h[0], -u.h[1], -u.h[2]).normalize().multiplyScalar(2), 0.05, 0.5, a, b, 0, 2);
       }
-      // Step 59: Wasting Fever: a faint sickly haze round the sick (their coughs: feverFx.ts).
-      if (sick && Math.random() < dt * 2.5) fire.puffs(p, 1, 0.3, 0.3, 1.6, SICK0, SICK1, 0.05, 0.2);
       if (ph && Math.random() < dt * 10) {
         const [a, b] = COL[SPELL_HOST];
         fire.glow(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 0.6)), up.clone().multiplyScalar(0.3), 0.03, 0.9, a, b, 0.2, 0.8);

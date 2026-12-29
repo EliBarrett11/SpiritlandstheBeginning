@@ -7,6 +7,7 @@ import type { World } from '../sim';
 import { DESTROYED, PROGRESS_FULL, type Building } from '../sim/buildings';
 import { pointIndex } from '../sim/cube';
 import { ECONOMY } from '../sim/economy';
+import { coughFit, coughTick } from './feverRun';
 import { LAND, SPELL_BIND, SPELL_BRIDGE, SPELL_CALL, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_SPEAR, SPELL_STEP, SPELL_SUN, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_SWARM, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELLS } from '../sim/spells';
 import { ALIVE, CALLER, DEAD, DO_BUILD, DO_CHOP, DO_HUNT, DO_LEVEL, DOWN, DROWNED, FLYING, ROLE_SHADE, ROLE_SHIELD, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
@@ -19,7 +20,7 @@ type P = readonly number[];
 export const LANDS: Readonly<Record<number, EffectName>> = {
   [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'water', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'earth', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
   [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'warroar', [SPELL_WARD]: 'guardian', [SPELL_VEIL]: 'hush', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
-  [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'curse', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'choir', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
+  [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'plague', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'choir', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
   [SPELL_STEP]: 'leap', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
 };
 /** What goes on for a while is sounded again this often (ticks; its files are a little longer). */
@@ -91,7 +92,7 @@ export class Happenings {
       // (The great spells are everyone's: the whole world hears them.)
       if (what) tell(what, p.at, what === 'great' || this.seesAt(p.at));
     }
-    if (u.castTick >= 0) { tell(u.spell === SPELL_VEIL ? 'whisper' : u.spell === SPELL_SWARM ? 'stir' : u.spell === SPELL_FEVER ? 'warbeat' : u.spell === SPELL_SPEAR ? 'skycall' : u.spell === SPELL_WARD ? 'beadring' : 'call', u.p, this.seesUnit(u)); p.at = [...u.castAt]; p.spell = u.spell; }
+    if (u.castTick >= 0) { tell(u.spell === SPELL_VEIL ? 'whisper' : u.spell === SPELL_SWARM ? 'stir' : u.spell === SPELL_FEVER ? 'warbeat' : u.spell === SPELL_SPEAR ? 'skycall' : u.spell === SPELL_WARD ? 'beadring' : u.spell === SPELL_SICK ? 'dustblow' : 'call', u.p, this.seesUnit(u)); p.at = [...u.castAt]; p.spell = u.spell; }
     p.cast = u.castTick;
   }
 
@@ -164,6 +165,12 @@ export class Happenings {
     // Spirit Ward: each blow it meets, those it holds fast, and its end.
     for (const h of U.wardHits) once(h.spell ? 'heldfast' : 'hideknock', `w${h.id}.${h.tick}`, h.tick, h.from);
     for (const u of U.list) if (u.wardT && u.state === ALIVE && !u.inside) once('unweave', `${u.village}.${u.wardT}`, u.wardT, u.p);
+    // Wasting Fever: the sick cough (as feverFx.ts shows it), and breathe out when it leaves them.
+    for (const u of U.list) {
+      if (u.state !== ALIVE || u.inside) continue;
+      if (u.sickT > T) { const n = coughFit(T, u.id); once('cough', `${u.id}.${n}`, coughTick(n, u.id), u.p); }
+      else if (u.sickImm > T) once('lastdust', `${u.id}.${u.sickImm}`, u.sickImm - LAND.sick.immuneTicks, u.p);
+    }
     // War Fever: the drum beats under each band while it lasts, counted from its end (warRun.ts), and slows at the last.
     const bands = new Map<number, number[]>();
     for (const u of U.list) if (u.feverT > T && u.state === ALIVE && !u.inside && u.type !== CALLER) { const b = bands.get(u.feverT) ?? [0, 0, 0]; bands.set(u.feverT, b.map((x, i) => x + u.p[i])); }

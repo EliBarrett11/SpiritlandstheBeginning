@@ -47,7 +47,7 @@ type N = any;
 const {
   attribute, float, int, select, ivec2, vec2, vec3, vec4, Fn, If, mix, max, min, clamp, dot, step, smoothstep, fract, floor, texture, textureLoad,
   storage, instanceIndex, uniform, uv, interleavedGradientNoise, screenCoordinate, normalLocal, positionGeometry, normalGeometry,
-  varying, dFdx, dFdy, cross, time, sin, pow, abs, normalize, cameraPosition, positionWorld,
+  varying, dFdx, dFdy, cross, time, sin, pow, abs, normalize, cameraPosition, positionWorld, mx_noise_float,
 } = tsl as any;
 const { fixedArray, uniform: passUniform, uniformArray } = shared as any;
 
@@ -1584,6 +1584,22 @@ function skinned(read: N, cols: number, cloth: Cloth | null = null): Skinned {
 function sickly(mist: N): N {
   return max(float(0), mist.sub(5.005)).min(float(1)).mul(step(mist, 6.005));
 }
+/**
+ * Wasting Fever's veins: dark, branching, on their skin only; they creep out from the heart as it takes hold and draw
+ * back as it leaves them. (Worked out only for the sick.)
+ */
+function feverVeins(mist: N): N {
+  return Fn(() => {
+    const k = sickly(mist).toVar(), out = float(0).toVar();
+    If(k.greaterThan(0.01), () => {
+      const P = positionGeometry, d = vec3(P.x.mul(0.85), P.y.sub(1.3), P.z).length(), bend = mx_noise_float(P.mul(14)).mul(0.35).toVar(), Q = P.mul(vec3(1.15, 0.75, 1.15));
+      const a = abs(mx_noise_float(Q.mul(17).add(bend))).toVar(), b = abs(mx_noise_float(Q.mul(39).add(bend.mul(2)).add(5)));
+      const line = max(smoothstep(0.075, 0.012, a), smoothstep(0.075, 0.01, b).mul(smoothstep(0.42, 0.06, a)).mul(0.7));
+      out.assign(line.mul(smoothstep(k.mul(1.5), k.mul(1.5).sub(0.35), d.add(bend.mul(0.2)))));
+    });
+    return out;
+  })();
+}
 /** The tribes' colours as light. */
 const CALL_SIGN_COLOURS = ['#ff4a2c', '#3f8cff', '#2fe08a', '#ffb81c'];
 /**
@@ -1660,7 +1676,8 @@ function bonesOf(n: N): N {
 }
 /** Step 159: someone under a Mist Veil: their colours wash out into the mist, most at the edges of the body. */
 /** war: War Fever's paint (warPaintOn), dark under its own light; it stays as ash when it has cooled, and flakes off. */
-function veiled(col: N, mist: N, n: N | null, war: N | null = null): N {
+/** flesh: where it is bare skin (0..1), which shows a fever's veins. */
+function veiled(col: N, mist: N, n: N | null, war: N | null = null, flesh: N | null = null): N {
   const veil = veilOf(mist);
   if (war) { const a = lookColour(WAR_LOOK.ashColour); col = mix(col, vec3(a.r, a.g, a.b), war.x.mul(0.85).mul(smoothstep(1, 0.86, warOf(mist).cool))); }
   // (Step 165: over 2, one of a Shadow Host as its own side sees it: sunk into the dark.)
@@ -1668,7 +1685,8 @@ function veiled(col: N, mist: N, n: N | null, war: N | null = null): N {
   col = mix(col, vec3(sh.r, sh.g, sh.b), max(float(0), mist.sub(2.005)).min(float(1)).mul(step(mist, 3.005)).mul(lookNum(HOST_LOOK, 'shade')));
   // (Step 178: over 5, someone with the Wasting Fever: their colour drains to a sallow green.)
   const pale = lookColour(FEVER_LOOK.bodyColour);
-  col = mix(col, vec3(pale.r, pale.g, pale.b).mul(dot(col, vec3(0.3, 0.59, 0.11)).mul(lookNum(FEVER_LOOK, 'bodyGain')).add(lookNum(FEVER_LOOK, 'bodyLift'))), sickly(mist).mul(lookNum(FEVER_LOOK, 'body')));
+  col = mix(col, vec3(pale.r, pale.g, pale.b).mul(dot(col, vec3(0.3, 0.59, 0.11)).mul(flesh ? mix(float(lookNum(FEVER_LOOK, 'bodyGain')), float(lookNum(FEVER_LOOK, 'fleshGain')), flesh) : float(lookNum(FEVER_LOOK, 'bodyGain'))).add(flesh ? flesh.mul(lookNum(FEVER_LOOK, 'fleshLift')).add(lookNum(FEVER_LOOK, 'bodyLift')) : float(lookNum(FEVER_LOOK, 'bodyLift')))), sickly(mist).mul(flesh ? mix(float(lookNum(FEVER_LOOK, 'body')), float(lookNum(FEVER_LOOK, 'flesh')), flesh) : float(lookNum(FEVER_LOOK, 'body'))));
+  if (flesh) { const v = lookColour(FEVER_LOOK.veinColour); col = mix(col, vec3(v.r, v.g, v.b), feverVeins(mist).mul(flesh).mul(lookNum(FEVER_LOOK, 'veins'))); }
   // (Sky Spear's lightning in them: the flesh goes dark, so that the bones stand out.)
   col = mix(col, vec3(0.02, 0.012, 0.055), zapOf(mist).mul(0.93));
   const c = lookColour(VEIL_LOOK.ghostColour);
@@ -1976,7 +1994,7 @@ export class PeopleView {
     if (A.glow) m.emissiveNode = this.embers(gar.rgb, fixedArray(A.glow, 'float').element(int(cell)).mul(step(3.5, pid)), sk.tint);
     m.roughnessNode = wetRough(mix(float(0.62), float(0.88), step(2.5, pid)), 0.42);
     m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(worn(sk.veil)).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
-    m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm, war);
+    m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm, war, step(pid, float(1.5)));
     m.emissiveNode = A.glow ? (m.emissiveNode as N).add(fevered(sk.veil, sk.nrm, war)) : fevered(sk.veil, sk.nrm, war);
     ghostly(m, sk.veil, sk.nrm);
     m.name = `people-crowd-${w}-${o}`;
@@ -2048,7 +2066,7 @@ export class PeopleView {
     m.roughnessNode = wetRough(mix(orm.g.max(0.45), float(0.25), isEye), 0.3);
     m.aoNode = mix(orm.r, float(1), isEye);
     m.metalnessNode = float(0);
-    m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm, war);
+    m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm, war, isEye.oneMinus());
     m.emissiveNode = fevered(sk.veil, sk.nrm, war).mul(isEye.oneMinus());
     // War Fever: their eyes burn.
     { const W = warOf(sk.veil), e = lookColour(WAR_LOOK.glowColour); m.emissiveNode = (m.emissiveNode as N).add(vec3(e.r, e.g, e.b).mul(isEye).mul(W.drawn.mul(W.cool.oneMinus())).mul(warBeat.mul(0.8).add(1.2)).mul(lookNum(WAR_LOOK, 'eyes'))); }

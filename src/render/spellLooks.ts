@@ -454,47 +454,77 @@ export const RISE_LOOK: LookValues = {
   stoneTime: 16, // s until the stone has broken up and the ground shows again
 };
 
-/** Wasting Fever (step 59): src/render/feverFx.ts (the blown cloud, the sick cloud, coughs), the cast in caller.ts. */
+/** Wasting Fever: src/render/feverFx.ts (the plague spirit, the withered ground, the sick), the cast in caller.ts. */
 export const FEVER_LOOK: LookValues = {
-  // Colours.
+  // Her cast.
   beadColour: '#b8c83a', // her bead: sickly yellow-green
-  sporeColour: '#d8e060', // the faint glinting spores
-  cloudColour: '#8a9435', // the cloud, lit side
-  cloudColour1: '#4b5222', // the cloud, its shadowed, older puffs
-  coughColour: '#9aa24a', // a cough's little puff
-  // The cast.
   beadGlow: 1.2,
-  sporeGlow: 1.6,
-  // The blown cloud's flight (from her palm to the target).
-  flightArc: 1.6, // m, how high it rises on the way
-  flightPuffs: 70, // puffs a second along it
-  flightSize: 0.35, // m, a puff as it leaves her hand
-  flightGrow: 1.4, // m/s
-  // The cloud over the target while it hangs.
-  burstPuffs: 40, // puffs as it lands
-  fillPuffs: 26, // puffs a second while it hangs
-  puffSize: 1.3, // m
-  puffGrow: 0.5, // m/s
-  puffLife: 3.2, // s
-  low: 1.2, // m, how high the puffs sit (most low, a few higher)
-  swirl: 0.35, // m/s, slow drift round its middle
-  spores: 30, // glinting spores a second
-  light: 3, // a faint sickly light under it
-  // The sick (Step 178: they turn a sallow green and a thin haze clings to them, to be told from the healthy at once).
-  bodyColour: '#7cb33f', // what their colour drains to: dark, or they sink into sunlit grass
-  body: 0.6, // how much of their own colour it takes (0..1)
-  bodyGain: 0.6, // how bright the sallow colour is, against their own brightness
-  bodyLift: 0.01,
-  rimColour: '#bce726', // the unwell light at their edges
-  bodyRim: 2.8,
-  bodyGlow: 0.02,
-  hazeRate: 3.5, // wisps a second off each one's head and shoulders
-  hazeSize: 0.16, // m
+  sporeColour: '#d9cf8a', // a spore where the light falls on it; the pinch of dust in her palm
+  sporeGlow: 0.9,
+  // The dust and spores (feverDust.ts).
+  sporeDark: '#4a4426', // a spore's shadowed side
+  dustColour: '#7a7142', // soft wisps of dust, lit
+  murkShade: '#1d1c0b', // and their shadow
+  flyColour: '#0b0a08',
+  glint: 0.7, // how a spore flashes as it turns
+  sporeNight: 0.5, // its own faint light by night
+  nightColour: '#62ffb0', // what glows by night: spores, threads of fungus, gills
+  dustRate: 760, // grains a second off her palm
+  dustSpread: 0.26, // m
+  // The spirit (feverSpirit.ts).
+  spiritSize: 2.7, // m; its head is about 1.3 of this
+  spiritHigh: 4.6, // m over the ground, the middle of its head
+  spiritBack: 2.1, // m behind the middle of the circle, as the player sees it
+  spiritPale: '#d8cf9f',
+  spiritColour: '#6a6a48',
+  spiritShade: '#080a06',
+  emberColour: '#ffb03a', // its eyes, and down its throat
+  ember: 2.2,
+  throat: 0.05,
+  spiritLight: 5, // by night
+  breathRate: 520, // grains a second out of its mouth
+  // The low murk (mistBank.ts).
+  shadeColour: '#17180c',
+  mistColour: '#6f6c3e',
+  rayColour: '#a59a55',
+  ray: 0.35,
+  bank: 0.95, // how thick
+  murkSpores: 110, // turning in it, a second
+  // The ground (feverGround.ts).
+  deadColour: '#544a38',
+  deadDark: '#1c1811',
+  threadColour: '#a89f86',
+  threadNight: 0.16,
+  shroom: 0.54, // m, the largest
+  capColour: '#b9ad92',
+  capMiddle: '#6f5232',
+  capSpot: '#8f7452',
+  gillColour: '#7a6550',
+  stemColour: '#b5ad98',
+  shroomNight: 0.5,
+  groundLight: 2.2, // by night
+  // The sick (Step 178: to be told from the healthy at once).
+  bodyColour: '#8f9a6c', // what their colour drains to
+  body: 0.66, // how much of it their clothes take (0..1), and their skin
+  flesh: 0.8,
+  bodyGain: 0.8, // how bright that is, against their own brightness
+  bodyLift: 0.03,
+  fleshGain: 1.5, // and their skin: ashen
+  fleshLift: 0.07,
+  veinColour: '#120d16',
+  veins: 0.92,
+  rimColour: '#a3a85a', // the unwell light at their edges
+  bodyRim: 0.34,
+  bodyGlow: 0.01,
+  hazeRate: 5, // wisps a second off each one's head and shoulders
+  hazeSize: 0.42, // m
   hazeLife: 1.5, // s
-  hazeMost: 140, // wisps a second for all the sick together
-  coughEvery: 3.2, // s between coughing fits (three coughs)
-  coughSize: 0.12, // m
-  coughLife: 1.4, // s
+  hazeMost: 200, // wisps a second for all the sick together
+  flies: 2, // round each of them
+  coughSize: 0.22, // m, a puff of it
+  coughSpores: 14,
+  passSpores: 90, // from one of the sick to the next
+  lastSpores: 46, // with the breath in which it leaves them
 };
 
 /** Sea's Hunger (step 60): src/render/hungerFx.ts (the bite itself is the rules' ground morph), the cast in caller.ts. */

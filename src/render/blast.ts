@@ -32,6 +32,27 @@ const uA: N = uniformArray(A, 'vec4'), uB: N = uniformArray(B, 'vec4'), uC: N = 
 /** How many are at work, on the grass and on the picture: 0 costs one comparison. */
 const uGrass: N = uniform(0), uBend: N = uniform(0);
 
+/** Withered places (Wasting Fever): middle and how far out (m); how withered (0..1). */
+export const BLIGHTS = 4;
+export interface Blight { at: THREE.Vector3; out: number; there: number }
+const W = zeros(), uW: N = uniformArray(W, 'vec4'), WS = zeros(), uWS: N = uniformArray(WS, 'vec4'), uDry: N = uniform(0);
+export function setBlights(list: readonly Blight[]): void {
+  uDry.value = list.length ? 1 : 0;
+  for (let i = 0; i < BLIGHTS; i++) { const b = list[i]; if (b) { W[i].set(b.at.x, b.at.y, b.at.z, b.out); WS[i].x = b.there; } else { W[i].set(0, 0, 0, 0); WS[i].x = 0; } }
+}
+/** For a plant standing at ip (world): how withered it is (0..1), ragged from one to the next. */
+export const grassBlight: (ip: N) => N = Fn(([ip]: N[]) => {
+  const out: N = float(0).toVar();
+  If(uDry.greaterThan(0.5), () => {
+    const odd: N = fract(sin(ip.x.mul(12.99).add(ip.y.mul(78.23)).add(ip.z.mul(37.72))).mul(437.58));
+    for (let i = 0; i < BLIGHTS; i++) {
+      const w: N = uW.element(i), d: N = length(ip.sub(w.xyz)).add(odd.mul(1.5)).sub(0.4);
+      out.assign(max(out, smoothstep(w.w, w.w.sub(0.8), d).mul(uWS.element(i).x)));
+    }
+  });
+  return out;
+});
+
 /** Half the width of the front (m), for the grass and for the picture. */
 const WIDE = 1.5, THIN = 0.8;
 

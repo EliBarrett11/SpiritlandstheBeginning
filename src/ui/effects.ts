@@ -40,6 +40,8 @@ export const EFFECTS = {
   skycall: e(2, 0, 240, 0.4, 2),
   // Spirit Ward: the ring drawn, the guardian, a blow met, one held who would have been thrown, the end.
   beadring: e(2, -2, 150, 0.4, 2), guardian: e(2, 1, 200, 0.5, 2), hideknock: e(4, -2, 110, 0.06, 4), heldfast: e(2, 1, 170, 0.25, 2), unweave: e(2, -5, 100, 0.5, 2),
+  // Wasting Fever: her palm, the spirit's breath, the sick, and one of them well again.
+  dustblow: e(2, -4, 110, 0.4, 2), plague: e(2, 1, 200, 0.5, 2), cough: e(5, -7, 70, 0.22, 3), lastdust: e(2, -8, 70, 0.4, 2),
 } satisfies Record<string, Effect>;
 export type EffectName = keyof typeof EFFECTS;
 export const EFFECT_NAMES = Object.keys(EFFECTS) as EffectName[];
