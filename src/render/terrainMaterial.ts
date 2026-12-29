@@ -16,6 +16,7 @@ import { ASH_DUST, DUST, fallAt, grassWave, rainRings, roughSea, streams, trail,
 import { shareNode } from './weatherKinds';
 import { fenMist, fenMistU, terrainKinds, washWet } from './terrainKinds';
 import { swellGround, swellLift } from './swell';
+import { biteGround } from './hungerGround';
 import { pathGround } from './pathGround';
 import { fixedArray, uniform } from './sharedUniforms';
 
@@ -1051,7 +1052,12 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   mat.colorNode = mix(mat.colorNode as N, pg.colour, pg.stone).mul(pg.light.clamp(0, 1).mul(0.85).oneMinus());
   mat.emissiveNode = (mat.emissiveNode as N).add(pg.glow.mul(pg.light));
   mat.roughnessNode = mix(mat.roughnessNode as N, mix(float(0.86), float(0.3), pg.wet), pg.stone);
-  const nFinal = normalize(mix(nWet, up, pg.stone.mul(0.35)).add(sw.lean).add(pg.lean));
+  // Sea's Hunger: the wet shape under the turf, the cracks that well up, the torn earth going down.
+  const bg = biteGround(p);
+  mat.colorNode = mix(mat.colorNode as N, bg.earth, bg.soil).mul(bg.wet.mul(0.5).oneMinus()).mul(bg.light.clamp(0, 1).mul(0.6).oneMinus());
+  mat.emissiveNode = (mat.emissiveNode as N).add(bg.glow.mul(bg.light));
+  mat.roughnessNode = mix(mat.roughnessNode as N, float(0.32), bg.wet.mul(0.85));
+  const nFinal = normalize(mix(nWet, up, pg.stone.mul(0.35)).add(sw.lean).add(pg.lean).add(bg.lean));
   mat.normalNode = transformNormalToView(nFinal).normalize();
   return mat;
 }

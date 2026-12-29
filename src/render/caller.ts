@@ -1389,7 +1389,7 @@ export class CallerView implements Fighters {
           if (!a.fired && tc >= 0) a.fired = true;
         } else if (hungerCast(c)) {
           // Sea's Hunger: the bead turns sea blue through the sweep; as she presses down, sea-blue drops fall from her
-          // palm and the land under it starts to give (the bite itself: the rules' morph, hungerFx.ts).
+          // palm and the land under it starts to give (the bite itself: the rules' morph, hungerWorld.ts).
           const L = SPELL_LOOKS[SPELL_HUNGER];
           const sea = lookColour(L.beadColour);
           const on = smooth(0.15, 0.6, a.t), press = smooth(HUNGER_CUE - 0.4, HUNGER_CUE, a.t);

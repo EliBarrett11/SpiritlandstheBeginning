@@ -533,24 +533,28 @@ export const FEVER_LOOK: LookValues = {
   lastSpores: 46, // with the breath in which it leaves them
 };
 
-/** Sea's Hunger (step 60): src/render/hungerFx.ts (the bite itself is the rules' ground morph), the cast in caller.ts. */
+/** Sea's Hunger: src/render/hungerWorld.ts (its times: hungerRun.ts; ground and sea: hungerGround.ts), the cast's bead in caller.ts. */
 export const HUNGER_LOOK: LookValues = {
   // Colours.
   beadColour: '#3aa8e0', // her bead: sea blue
-  glowColour: '#4fc4ff', // the rim's flash of spirit light, the light under the bite
-  waterColour: '#5f8fa0', // spray
-  foamColour: '#e6f0ef', // foam
+  glowColour: '#1fb4e8', // the light in the deep: cracks, the shape under the turf
+  waterColour: '#3f9c98', // the waves where light comes through them
+  deepColour: '#0c3440', // and where they are thick
+  foamColour: '#e6efee',
+  eyeColour: '#d8d66a', // its iris
   // The cast.
   beadGlow: 1.6,
-  // The bite.
-  rimPuffs: 60, // dust as the rim tears
-  rimGlow: 2.2,
-  rockBits: 6, // soil and stones tumbling in where a point starts to fall
-  sprayBits: 7, // spray where dry land drops under the sea
-  foamRate: 40, // foam puffs a second churning in the bowl
-  spin: 2.2, // m/s, the churning whirl
-  churn: 5, // s the water churns on after the land has sunk
-  light: 6,
+  // The light.
+  crackGlow: 2.4,
+  nightGlow: 0.45, // of it by night: against the dark it would burn out
+  waterGlow: 0.5, // in the waves by night
+  dropGlow: 0.07,
+  eyeGlow: 1.5,
+  light: 5, // on the land round it by night
+  // The water.
+  spin: 1.5, // how fast the whirlpool turns
+  crestSpray: 420, // drops a second torn off the jaws
+  burstDrops: 1500, // thrown up where they meet
 };
 
 export const SPELL_DRAFTS: Record<number, LookValues> = {};

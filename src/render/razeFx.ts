@@ -71,7 +71,11 @@ export class RazeFx {
     this.high = Math.max(this.high, i + 1);
   }
 
+  /** Where the sea is swallowing the land (Sea's Hunger, hungerWorld.ts): all is wet there, no dust rises. */
+  wet: readonly { at: THREE.Vector3; r: number }[] = [];
+
   private dust(p: THREE.Vector3, v: THREE.Vector3, size: number, grow: number, life: number): void {
+    for (const w of this.wet) if (w.at.distanceTo(p) < w.r * 2.4) return;
     this.fire.cloud(p, v, size, grow, life, DUST0, DUST1, 0.12, 2);
   }
 

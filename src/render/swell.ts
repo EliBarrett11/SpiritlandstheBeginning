@@ -19,6 +19,8 @@ export const SWELLS = 4;
 export const WAVES = 3;
 /** Rising Paths drawn as fresh at once. */
 export const PATHS = 3;
+/** Sea's Hungers drawn at once. */
+export const BITES = 3;
 
 export interface Swell {
   at: THREE.Vector3;
@@ -44,7 +46,10 @@ const A = zeros(), B = zeros(), C = zeros(), D = zeros(), E = zeros();
 /** (One list for them all: the ground's shader may read only twelve uniform buffers.) */
 /** Rising Paths' numbers share it (pathGround.ts): four of these for each path. */
 export const pathRows = Array.from({ length: PATHS * 4 }, () => new THREE.Vector4());
-const uAll: N = uniformArray([...A, ...B, ...C, ...D, ...E, ...pathRows], 'vec4');
+/** And Sea's Hunger's (hungerGround.ts): six for each bite; the fourth and fifth are the shape that runs under the turf. */
+export const biteRows = Array.from({ length: BITES * 6 }, () => new THREE.Vector4());
+const uAll: N = uniformArray([...A, ...B, ...C, ...D, ...E, ...pathRows, ...biteRows], 'vec4');
+export const biteRow = (bite: number, k: number): N => uAll.element(5 * SWELLS + PATHS * 4 + bite * 6 + k);
 export const pathRow = (path: number, k: number): N => uAll.element(5 * SWELLS + path * 4 + k);
 const part = (k: number): { element: (i: number) => N } => ({ element: (i) => uAll.element(k * SWELLS + i) });
 const uA = part(0), uB = part(1), uC = part(2), uD = part(3), uE = part(4);
@@ -112,12 +117,19 @@ function waves(p: N, i: number): { lift: N; slope: N; d: N; out: N } {
   return { lift, slope, d, out: flat.div(max(d, 1e-3)) };
 }
 
+/** What runs under the turf (Sea's Hunger): how much it lifts the ground at p, 0..1, for bite i. */
+function under(p: N, i: number): N {
+  const h: N = biteRow(i, 3), ab: N = biteRow(i, 4).xyz.sub(h.xyz), q: N = normalize(p).mul(length(h.xyz)).sub(h.xyz), s: N = dot(q, ab).div(max(dot(ab, ab), 0.01)).clamp(0, 1);
+  return smoothstep(mix(float(1.7), float(0.5), s), 0, length(q.sub(ab.mul(s)))).mul(s.oneMinus().mul(0.8).add(0.2)).mul(h.w);
+}
+
 /** The lift of the ground's surface at p (world), m. */
 export const swellLift: (p: N) => N = Fn(([p]: N[]) => {
   const h: N = float(0).toVar();
   If(uOn.greaterThan(0.5), () => {
     for (let i = 0; i < SWELLS; i++) If(length(p.sub(uA.element(i).xyz)).lessThan(uA.element(i).w.add(BACK)).and(uA.element(i).w.greaterThan(0)), () => { h.addAssign(waves(p, i).lift); });
   });
+  for (let i = 0; i < BITES; i++) If(biteRow(i, 3).w.greaterThan(0.01), () => { h.addAssign(under(p, i).mul(0.5)); });
   return h;
 });
 
@@ -164,6 +176,7 @@ export const swellGrass: (p: N) => N = Fn(([p]: N[]) => {
       o.w.assign(max(o.w, max(w.lift.mul(1.1).clamp(0, 0.6), e.x.mul(inside).mul(pattern(v).mul(0.24).add(0.74)))));
     });
   });
+  for (let i = 0; i < BITES; i++) If(biteRow(i, 3).w.greaterThan(0.01), () => { o.w.assign(max(o.w, smoothstep(0.05, 0.5, under(p, i)).mul(0.85))); });
   return o;
 });
 

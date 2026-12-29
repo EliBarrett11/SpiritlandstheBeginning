@@ -10,6 +10,7 @@ import { PLANET_RADIUS } from './planet';
 import { ATMO } from './atmosphere';
 import { uniform as passUniform } from './sharedUniforms';
 import { shareNode } from './weatherKinds';
+import { biteSea } from './hungerGround';
 import { pathGlow, pathSea } from './pathGround';
 import { fallAt, moonShade, rainRings, roughSea, skyShade, sunShade, uWindDir } from './weather';
 import {
@@ -113,7 +114,7 @@ export class Sea {
     const washV = wash(base, cubeTexture(this.heightCube, dir).level(0).r.negate()).mul(float(1).sub(lakeV));
     // Step 101: bigger waves under a front, but not in the shallows (the water never comes farther up the land).
     const deepV = smoothstep(1, 5, cubeTexture(this.heightCube, dir).level(0).r.negate());
-    mat.positionNode = base.add(wv.offset.mul(roughSea(base).mul(deepV).mul(0.8).add(1)).mul(float(1).sub(lakeV)).mul(float(1).sub(fenV))).add(dir.mul(washV)).add(dir.mul(pathSea(base).x));
+    mat.positionNode = base.add(wv.offset.mul(roughSea(base).mul(deepV).mul(0.8).add(1)).mul(float(1).sub(lakeV)).mul(float(1).sub(fenV))).add(dir.mul(washV)).add(dir.mul(pathSea(base).x)).add(dir.mul(biteSea(base, dir).element(0).x));
 
     // ---- fragment
     const p = positionWorld;
@@ -144,9 +145,11 @@ export class Sea {
     const ripple = r1.mul(open.mul(0.5).add(0.5)).add(r2.mul(open.mul(0.3).add(0.7))).mul(float(1).sub(fen.mul(0.7)));
     // Step 101: the front's rough water (see the waves above), and rings where rain falls.
     const storm = roughSea(p).mul(open).toVar('seaStorm');
-    const rings = rainRings(p, t).mul(fallAt(p)).mul(shareNode(kindAt ?? null, depth.negate()).rain).mul(smoothstep(50, 18, dist)).mul(0.22);
+    // Sea's Hunger: the whirlpool, its foam and light, the eye.
+    const bite = biteSea(p, view).toVar('seaBite'), bit = bite.element(0);
+    const rings = rainRings(p, t).mul(max(fallAt(p), bit.w)).mul(shareNode(kindAt ?? null, depth.negate()).rain).mul(smoothstep(50, 18, dist)).mul(0.22);
     const slope = sw.slope.mul(storm.mul(smoothstep(1, 5, depth)).mul(0.8).add(1)).mul(open).add(ripple.sub(up.mul(dot(ripple, up))).mul(storm.mul(0.9).add(1)));
-    const nrm = normalize(up.sub(slope).add(rings.sub(up.mul(dot(rings, up))))).toVar('seaN');
+    const nrm = normalize(up.sub(slope).sub(bite.element(1).xyz).add(rings.sub(up.mul(dot(rings, up))))).toVar('seaN');
     mat.normalNode = transformNormalToView(nrm);
     // Roughness: glassy close up; wider glitter where the ripples fade (keeps the sun path, no shimmer), widest
     // from space for a soft glint.
@@ -209,7 +212,7 @@ export class Sea {
     // Rising Path: the water it throws back, and its light coming up from below.
     const risen = pathSea(p).toVar('seaPath');
     const foam = max(clamp(max(max(beachFoam, surf), caps), 0, 1).mul(open).mul(calm)
-      .mul(float(1).sub(smoothstep(150, 600, dist)).mul(0.6).add(0.4)), clamp(risen.y, 0, 1))
+      .mul(float(1).sub(smoothstep(150, 600, dist)).mul(0.6).add(0.4)), clamp(max(risen.y, bit.y), 0, 1))
       .toVar('seaFoam');
 
     // Opaque deep-water body (the seabed stops being drawn below SEABED_CULL_M); lakes a little greener/darker.
@@ -248,6 +251,8 @@ export class Sea {
     }
     // Step 101: a front's sea is darker and greyer.
     deep = mix(deep, vec3(dot(deep, vec3(0.3, 0.6, 0.1))).mul(vec3(0.6, 0.75, 0.8)), storm.mul(0.75));
+    deep = deep.mul(float(1).sub(bit.z.mul(0.85)));
+    body = max(body, bit.z);
     const notF = float(1).sub(fres);
     // Diffuse: the water body (lit like the ground) and foam (bright white surf, softer beach foam).
     const foamCol = mix(vec3(0.82, 0.84, 0.82), vec3(0.95, 0.96, 0.95), surf);
@@ -291,7 +296,7 @@ export class Sea {
     const msp = mSpark.mul(fMoon).mul(60);
     const mGl = mPath.mul(fMoon).mul(4).add(msp.div(msp.mul(0.45).add(1))).mul(moonOn).mul(float(1).sub(foam));
     const moonGlint = vec3(0.62, 0.72, 0.9).mul(mGl).mul(1.6).mul(moonShade());
-    const shine = refl.mul(fres).mul(float(1).sub(foam)).add(glint).add(spray).add(moonGlint).add(pathGlow.mul(risen.z));
+    const shine = refl.mul(fres).mul(float(1).sub(foam)).add(glint).add(spray).add(moonGlint).add(pathGlow.mul(risen.z)).add(bite.element(2).xyz.mul(float(1).sub(foam)));
     const alpha = clamp(fres.add(notF.mul(max(body, foam))).add(gl.mul(0.5)), 0, 1);
     // Step 90: the fen's low mist lies over its water too (premultiplied: the mist's own light, at the mist's share).
     mat.emissiveNode = kinds?.hasMire ? shine.mul(float(1).sub(weed.mul(0.85))).mul(float(1).sub(fm)).add(fenMistU.colour.mul(fm)) : shine;

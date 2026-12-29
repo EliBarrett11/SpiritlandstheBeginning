@@ -63,6 +63,10 @@ export interface HutTarget {
   dir: readonly number[];
   fwd: readonly number[];
   levelM: number;
+  /** Its own upright where the land under it has sunk and slopes (hutGame.ts: fallen). */
+  tip?: readonly number[];
+  /** The sea put its fire out. */
+  out?: boolean;
   size: number;
   fromSize: number;
   progress: number;
@@ -627,7 +631,14 @@ export class BuildingView {
         s.origin.copy(s.up).multiplyScalar(R + t.levelM);
       } else if (t.levelM !== s.levelM) {
         // Step 47: its plot rode Level Ground up or down.
-        s.origin.copy(s.up).multiplyScalar(R + t.levelM);
+        s.origin.set(t.dir[0], t.dir[1], t.dir[2]).normalize().multiplyScalar(R + t.levelM);
+      }
+      if (!t.moving && (t.tip || s.tip)) {
+        const u = t.tip ?? t.dir;
+        s.up.set(u[0], u[1], u[2]).normalize();
+        s.z.set(t.fwd[0], t.fwd[1], t.fwd[2]);
+        s.z.addScaledVector(s.up, -s.z.dot(s.up)).normalize();
+        s.x.crossVectors(s.up, s.z).normalize();
       }
       if (t.size !== s.shownSize) {
         s.shownSize = t.size;
@@ -635,7 +646,7 @@ export class BuildingView {
       }
       // (Step 233: burning as it comes down, it lies charred; a vessel falls apart as it always did.)
       if (t.ruinS < 0 || t.moving) s.raze.burnt = t.fire > 0.15 || !!t.moving;
-      Object.assign(s, t, { origin: s.origin, x: s.x, up: s.up, z: s.z });
+      Object.assign(s, t, { tip: t.tip, origin: s.origin, x: s.x, up: s.up, z: s.z });
     }
     for (const k of [...this.shown.keys()]) if (!seen.has(k)) this.shown.delete(k);
   }
@@ -678,6 +689,7 @@ export class BuildingView {
   /** Step 233: what gave way since it was last asked (razeFx.ts): a stage of damage reached, a fall begun, or the crash. */
   readonly broke: { what: 'stage' | 'sway' | 'crash'; stage: number; at: THREE.Vector3; up: THREE.Vector3; x: THREE.Vector3; z: THREE.Vector3; key: number; r: number; tall: number; type: number; lean: { x: number; z: number }; burnt: boolean }[] = [];
   private tell(s: Shown, what: 'stage' | 'sway' | 'crash'): void {
+    if (s.out && what !== 'stage') return; // (the water takes it: no dust)
     if (this.broke.length > 40) this.broke.shift();
     const r = this.half(s);
     this.broke.push({ what, stage: s.raze.stage, at: s.origin, up: s.up, x: s.x, z: s.z, key: s.key, r, tall: s.type === 8 ? 6.5 : s.type === 2 ? 2.5 : 2.2 + r * 0.45, type: s.type ?? 0, lean: { x: s.raze.leanX, z: s.raze.leanZ }, burnt: s.raze.burnt });
@@ -852,6 +864,7 @@ export class BuildingView {
       ];
     };
     for (const s of this.shown.values()) {
+      if (s.out) continue;
       if (s.type === 1) {
         const f = fuel(s.key);
         if (f <= 0.01) continue;
@@ -901,6 +914,7 @@ export class BuildingView {
   siteSpots(fuel: (key: number) => number): { fires: CampfireSpot[]; totems: { x: number; y: number; z: number; seed: number }[] } {
     const fires: CampfireSpot[] = [], totems: { x: number; y: number; z: number; seed: number }[] = [];
     for (const s of this.shown.values()) {
+      if (s.out) continue;
       if (s.type === 1) {
         const p = s.origin.clone().addScaledVector(s.up, 0.05);
         fires.push({ x: p.x, y: p.y, z: p.z, fuel: fuel(s.key), seed: s.seed });

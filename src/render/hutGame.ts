@@ -51,6 +51,23 @@ function placed(b: Building, villages: readonly number[][]): Placed {
   return c;
 }
 
+/** Where the land has sunk away under a building (Sea's Hunger), it goes down with it and leans the way the land now slopes. */
+function fallen(dir: readonly number[], levelM: number, ground: (x: number, y: number, z: number) => number): { levelM: number; tip: number[] } | null {
+  const h = ground(dir[0], dir[1], dir[2]), drop = levelM - h;
+  if (drop < 0.4) return null;
+  const k = Math.min(1, (drop - 0.4) / 0.8), s = k * k * (3 - 2 * k);
+  // The slope, from the heights 2 m to either side.
+  const a = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], cross = (p: readonly number[], q: readonly number[]): number[] => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+  let e = cross(a, dir);
+  const l = Math.hypot(e[0], e[1], e[2]);
+  e = e.map((x) => x / l);
+  const g = cross(dir, e), step = 2 / R, at = (v: readonly number[], q: number): number => ground(dir[0] + v[0] * q, dir[1] + v[1] * q, dir[2] + v[2] * q);
+  let se = (at(e, step) - at(e, -step)) / 4, sg = (at(g, step) - at(g, -step)) / 4;
+  const steep = Math.hypot(se, sg), hold = (Math.min(steep, 0.75) / Math.max(steep, 1e-6)) * s;
+  se *= hold; sg *= hold;
+  return { levelM: levelM - drop * s, tip: dir.map((x, i) => x - e[i] * se - g[i] * sg) };
+}
+
 /** The rules' building list as the renderer sees it (stage, damage, fire, ruin time, tribe). isNow (step 219): in sight now; others show no life. */
 export function hutTargets(world: World, villages: readonly number[][], alpha: number, override?: Partial<HutTarget>, ground?: (x: number, y: number, z: number) => number, isNow: (id: number) => boolean = () => true): HutTarget[] {
   const out: HutTarget[] = [];
@@ -66,8 +83,9 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
   for (const b of world.buildings.list) {
     const { dir, fwd, tribe, scale } = placed(b, villages);
     const ruinS = b.state === DESTROYED ? (world.tick - b.destroyedTick + alpha) / TICKS_PER_SECOND : -1;
+    const fell = ground && b.type !== DOCK ? fallen(dir, b.levelCm / 100, ground) : null;
     out.push({
-      key: b.id, dir, fwd, levelM: b.levelCm / 100,
+      key: b.id, dir, fwd, levelM: fell ? fell.levelM : b.levelCm / 100, tip: fell?.tip, out: !!fell && (fell.levelM < 0 || b.levelCm / 100 - fell.levelM > 2.5),
       size: b.size, fromSize: b.fromSize,
       progress: b.progress / PROGRESS_FULL, finished: b.progress >= PROGRESS_FULL,
       damage: (HEALTH_FULL - b.health) / 250,

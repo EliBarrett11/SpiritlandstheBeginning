@@ -61,9 +61,11 @@ function plank(): THREE.BufferGeometry {
   g.computeVertexNormals();
   return g;
 }
-const HUES: Record<Kind, readonly string[]> = {
+export const HUES: Record<Kind, readonly string[]> = {
   leaf: ['#5d7a2c', '#7d8c34', '#a08a36', '#8a5a26', '#3f5f26'], straw: ['#b89a5c', '#9c7f45', '#cdb478'], stick: ['#4a3524', '#5e4630', '#3a2a1e'], plank: ['#7a5a3a', '#64482d', '#8e6d49'], clod: ['#ffffff'],
 };
+
+export const shapeOf = (k: Kind): THREE.BufferGeometry => (k === 'leaf' ? leaf() : k === 'straw' ? straw() : k === 'stick' ? new THREE.CylinderGeometry(0.5, 0.36, 1, 5, 1).rotateX(Math.PI / 2) : k === 'plank' ? plank() : clod());
 
 export class WindLitter {
   readonly group = new THREE.Group();
@@ -75,13 +77,12 @@ export class WindLitter {
   landed = 0;
 
   constructor(private readonly ground: Ground) {
-    const shape: Record<Kind, THREE.BufferGeometry> = { leaf: leaf(), straw: straw(), stick: new THREE.CylinderGeometry(0.5, 0.36, 1, 5, 1).rotateX(Math.PI / 2), plank: plank(), clod: clod() };
     for (const k of KINDS) {
       const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0, side: k === 'leaf' || k === 'straw' ? THREE.DoubleSide : THREE.FrontSide });
       mat.name = 'wind-' + k;
       const grain: N = mx_noise_float(positionLocal.mul(k === 'plank' || k === 'stick' ? vec3(9, 9, 1.2) : vec3(4)));
       mat.colorNode = mix(vec3(0.62), vec3(1.25), smoothstep(-0.5, 0.5, grain));
-      const mesh = new THREE.InstancedMesh(shape[k], mat, CAP[k]);
+      const mesh = new THREE.InstancedMesh(shapeOf(k), mat, CAP[k]);
       mesh.name = 'wind-' + k;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.setColorAt(0, new THREE.Color(1, 1, 1));

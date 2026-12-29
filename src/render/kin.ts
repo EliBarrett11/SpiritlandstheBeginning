@@ -1398,6 +1398,7 @@ export class KinView {
       } else this.animate(p, pdt);
       // Step 7c: thrown (no ragdoll) lifts on its arc; drowning sinks.
       if (p.lift || p.sink) p.feet.addScaledVector(p.dir, p.lift - p.sink);
+      if (p.ust === DROWNED && this.pools.length) this.sweep(p);
       // Spirit Step: down through the water, and up out of it.
       const through = this.stepping.get(p.id);
       if (through?.y) p.feet.addScaledVector(p.dir, through.y);
@@ -2712,6 +2713,22 @@ export class KinView {
     // (Step 7e: not for the spear, the fire or the rattle in hand.)
     if (o.name.startsWith('club') && (p.drawRole === 0 || p.drawRole >= 4)) p.prop = 2;
   }
+
+  /** Whirlpools (Sea's Hunger: hungerWorld.ts), this frame: who drowns in one is swept round and in before they go under. */
+  pools: readonly { at: THREE.Vector3; up: THREE.Vector3; r: number; t: number }[] = [];
+  private sweep(p: Person): void {
+    for (const P of this.pools) {
+      const off = this.swept.copy(p.feet).sub(P.at), high = off.dot(P.up);
+      off.addScaledVector(P.up, -high);
+      const d = off.length();
+      if (d > P.r * 1.05 || d < 0.05) continue;
+      const k = Math.min(1.5, p.fallT), turn = (-2.6 * k * k) / (0.5 + d / P.r);
+      off.applyAxisAngle(P.up, -turn * 0.6).multiplyScalar(1 - 0.22 * k);
+      p.feet.copy(P.at).addScaledVector(P.up, high).add(off);
+      return;
+    }
+  }
+  private readonly swept = new THREE.Vector3();
 
   /**
    * Thrown, down, dead and drowned: the falling clip (held on the ground), getting up as the rules stand it up,

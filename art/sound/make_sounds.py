@@ -1253,6 +1253,58 @@ def windfall(r):
     return far(x, r, 1.2, 4600, 0.22)
 
 
+def deepcall(r):
+    # Sea's Hunger's cast: water curls round her staff, pours into the ground (0.4 to 0.9 s), and something huge answers from far beneath. (Room is left for her word.)
+    d = 3.2
+    t = secs(d)
+    n = len(t)
+    curl = (band(pink(r, n), 250, 1500) * 0.7 + band(white(r, n), 1500, 5000) * 0.1) * np.clip(t / 0.4, 0, 1) * np.clip((0.95 - t) / 0.25, 0, 1) * (0.5 + 0.5 * slow(r, d, 0.09, 0, 1)[:n])
+    # (A groan: rough breath through a vast throat that opens and closes; its roughness keeps it from being a note.)
+    env = np.clip((t - 0.6) / 0.7, 0, 1) ** 1.5 * np.clip((d - t) / 1.3, 0, 1) ** 1.4
+    rough = 0.35 + 0.65 * np.abs(slow(r, d, 0.034, -1, 1))[:n]
+    groan = throat(r, pink(r, n) * rough, ((58, 1.5, 1.6), (125, 1.4, 1.2), (290, 1.4, 0.55))) * env
+    return far(add((curl, 0, 1.0), (plunge(r, 0.7), 0.5, 0.7), (groan, 0, 1.7), (grains(r, 2.2, 26, 150, 900, 0.2), 0.9, 0.35)), r, 2.0, 2600, 0.34)
+
+
+def seabite(r):
+    # Sea's Hunger: the turf tears (0 to 1.3 s) as the waves climb, they fall together on it (1.8 s), the column bursts up and rains down.
+    d = 6.4
+    t = secs(d)
+    n = len(t)
+    tear = np.clip(t / 0.08, 0, 1) * np.clip((1.7 - t) / 0.9, 0, 1)
+    ripped = band(pink(r, n), 90, 1300) * (0.2 + 0.8 * slow(r, d, 0.03, 0, 1)[:n] ** 3) * tear
+    climb = np.clip((t - 0.35) / 1.35, 0, 1) ** 1.8 * np.clip((1.95 - t) / 0.18, 0, 1)
+    rise = (band(pink(r, n), 60, 600) + band(pink(r, n), 600, 2600) * 0.5) * climb
+    hit = np.clip((t - 1.78) / 0.03, 0, 1) * np.exp(-np.maximum(0, t - 1.85) / 0.85)
+    churn = 0.55 + 0.45 * slow(r, d, 0.06, 0, 1)[:n]
+    crash = (band(pink(r, n), 32, 380) * 1.6 + band(pink(r, n), 380, 2200) * 0.85 * churn + band(white(r, n), 2200, 7500) * 0.2 * churn) * hit
+    rain = band(white(r, n), 1100, 6800) * np.clip((t - 2.5) / 0.9, 0, 1) * np.clip((d - t) / 2.6, 0, 1) ** 1.3 * (0.4 + 0.6 * slow(r, d, 0.05, 0, 1)[:n]) * 0.24
+    parts = [(ripped, 0, 1.3), (grains(r, 2.4, 70, 110, 1000, 0.4), 0.1, 0.9), (rise, 0, 0.9), (crash, 0, 1.3), (rain, 0, 1.0), (thud(r, 40, 0.24), 1.78, 1.5)]
+    for at in 2.3 + r.random(9) * 1.8:  # (slabs of turf going under)
+        parts.append((plunge(r, r.uniform(0.6, 1.0)), at, r.uniform(0.3, 0.6)))
+    return far(add(*parts), r, 2.2, 3800, 0.3)
+
+
+def seaswirl(r):
+    # The whirlpool: water sucked round and down, slower and slower, until small waves lap at the new shore.
+    d = 13.0
+    t = secs(d)
+    n = len(t)
+    pull = np.clip(t / 0.9, 0, 1) * np.clip((9.6 - t) / 5.5, 0, 1) ** 1.2
+    phase = 2 * np.pi * np.cumsum(0.75 - 0.045 * t) / SR
+    turn = 0.55 + 0.45 * np.sin(phase)
+    deep = band(pink(r, n), 45, 340) * 1.2 * (0.6 + 0.4 * turn)
+    suck = band(pink(r, n), 340, 1500) * (0.25 + 0.75 * turn ** 2) * (0.6 + 0.4 * slow(r, d, 0.07, 0, 1)[:n]) * 0.8
+    foam = band(white(r, n), 2000, 7000) * (0.4 + 0.6 * (1 - turn)) * 0.09
+    parts = [((deep + suck + foam) * pull, 0, 1.0), (bubbles(r, 7.5, 34, 130, 700), 0.4, 0.22)]
+    at = 5.2
+    while at < d - 1.5:
+        lap = swish(r, r.uniform(0.9, 1.4), 220, 2600, 0.3, 1.8)
+        parts.append((lap, at, r.uniform(0.3, 0.5)))
+        at += r.uniform(1.0, 1.5)
+    return far(add(*parts)[:n] * np.clip((d - t) / 1.5, 0, 1), r, 1.5, 3400, 0.26)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
@@ -1261,7 +1313,8 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("whisper", whisper, 2), ("hush", hush, 2), ("growl", growl, 2), ("stir", stir, 2), ("sting", sting, 2), ("warbeat", warbeat, 2), ("warroar", warroar, 2), ("wardrum", wardrum, 2), ("warlast", warlast, 1), ("strike", strike, 3),
            ("beadring", beadring, 2), ("guardian", guardian, 2), ("hideknock", hideknock, 4), ("heldfast", heldfast, 2), ("unweave", unweave, 2),
            ("dustblow", dustblow, 2), ("plague", plague, 2), ("cough", cough, 5), ("lastdust", lastdust, 2), ("stillpool", stillpool, 2), ("upwater", upwater, 2),
-           ("windrise", windrise, 2), ("windtear", windtear, 3), ("windfall", windfall, 2))
+           ("windrise", windrise, 2), ("windtear", windtear, 3), ("windfall", windfall, 2),
+           ("deepcall", deepcall, 2), ("seabite", seabite, 2), ("seaswirl", seaswirl, 2))
 
 
 def level(x, struck=False):

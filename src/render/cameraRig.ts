@@ -302,6 +302,24 @@ export class CameraRig {
     this.pose();
   }
 
+  /** Where the focus was last, how high the ground was there, and how much of that a spell has sunk under a still camera (m). */
+  private readonly restAt = new Vector3();
+  private restH = 0;
+  private sunk = 0;
+
+  /**
+   * The height the camera stands on at the focus. Where the land sinks away under a camera that is not moving
+   * (Sea's Hunger), it stays where it was, looking down into the hole, and comes down as it is moved or zoomed in.
+   */
+  private held(up: Vector3, alt: number): number {
+    const h = this.groundHeight(up), moved = this.restAt.distanceTo(up) * PLANET_RADIUS;
+    this.sunk = moved < 0.02 ? Math.max(0, this.sunk + this.restH - h) : this.sunk * Math.exp(-moved / 10);
+    this.sunk = Math.min(this.sunk, alt);
+    this.restAt.copy(up);
+    this.restH = h;
+    return h + this.sunk;
+  }
+
   /** Compute eye, frame and camera matrices from the current state. */
   pose(): void {
     const q = this.current.q;
@@ -309,7 +327,7 @@ export class CameraRig {
     const fwd = this.forward.set(0, 0, -1).applyQuaternion(q);
     this.right.set(1, 0, 0).applyQuaternion(q);
     const alt = Math.exp(this.current.logAlt);
-    this.focus.copy(up).multiplyScalar(PLANET_RADIUS + this.groundHeight(up));
+    this.focus.copy(up).multiplyScalar(PLANET_RADIUS + this.held(up, alt));
 
     this.tiltDeg = MathUtils.clamp(tiltForAltitude(alt) + this.current.tiltOffset, 0, MAX_TILT_DEG);
     const tilt = MathUtils.degToRad(this.tiltDeg);

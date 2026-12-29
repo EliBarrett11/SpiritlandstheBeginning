@@ -10,15 +10,15 @@ import { type Blast, setWhirls, type Whirl } from './blast';
 import { across } from './callGround';
 import { Dust } from './debris';
 import type { FireSource } from './fireLight';
-import { ashAt, desertAt, tundraAt } from './groundcover';
+import { landUnder } from './landUnder';
 import { WIND_LOOK, lookColour, lookNum } from './spellLooks';
 import type { Ground } from './swarmGround';
-import { dirToFace, R } from './terrainMath';
+import { R } from './terrainMath';
 import { WindLitter, type Carrier, type Kind } from './windLitter';
 import { WindRibbons } from './windRibbons';
 import { STORMS, WindStorm } from './windStorm';
 import { WindTrack, scarAt } from './windTrack';
-import { END_S, FORM_S, TALL, dancerAt, ending, forming, landAt, pose, radiusAt, sizeAt, smooth, type Land } from './windRun';
+import { END_S, FORM_S, TALL, dancerAt, ending, forming, pose, radiusAt, sizeAt, smooth, type Land } from './windRun';
 
 /** A storm the rules have going: where it stands (unit), which way it goes, how strong (0..1), seconds since it was cast, seconds left, seconds in all. */
 export interface WindNow { id: number; at: THREE.Vector3; dir: THREE.Vector3; s: number; t: number; left: number; last: number }
@@ -31,7 +31,6 @@ export interface WindThrown { id: number; at: THREE.Vector3 }
 
 /** When she lets the wind go (caller.ts: WIND_CUE), how long the ribbons take to the spot (s); beyond FAR_M nothing small is drawn. */
 const SEND_S = 0.92, RACE_S = 0.6, FAR_M = 170;
-const FACE = { face: 0, s: 0, t: 0 };
 const mixLand = (a: Land, b: Land, k: number): void => { a.rock += (b.rock - a.rock) * k; for (let i = 0; i < 3; i++) { a.dust[i] += (b.dust[i] - a.dust[i]) * k; a.deep[i] += (b.deep[i] - a.deep[i]) * k; } a.water += (b.water - a.water) * k; a.snow += (b.snow - a.snow) * k; a.grass += (b.grass - a.grass) * k; };
 
 /** A rope of wind that winds up round the storm. */
@@ -94,12 +93,7 @@ export class WindWorld {
 
   private high(dir: THREE.Vector3): number { return this.ground(dir.x, dir.y, dir.z); }
 
-  /** What the ground gives here: sand, snow, ash, bare rock (steep). */
-  private land(u: THREE.Vector3): Land {
-    const h = this.high(u), f = dirToFace(u.x, u.y, u.z, FACE), [e1, e2] = across(u), q = new THREE.Vector3();
-    const slope = Math.max(...[e1, e2].map((e) => { q.copy(u).addScaledVector(e, 1.5 / R).normalize(); return Math.abs(this.high(q) - h) / 1.5; }));
-    return landAt(h, { sand: desertAt(f.face, f.s, f.t), snow: 0.75 * tundraAt(f.face, f.s, f.t), ash: ashAt(f.face, f.s, f.t), rock: smooth(0.7, 1.3, slope), red: 0 });
-  }
+  private land(u: THREE.Vector3): Land { return landUnder(this.ground, u); }
   private onGround(p: THREE.Vector3, h: number): THREE.Vector3 { p.normalize(); return p.multiplyScalar(R + Math.max(0, this.high(p)) + h); }
 
   /** dt: effect time (slowed with the game). */

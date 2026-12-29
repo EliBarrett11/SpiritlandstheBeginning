@@ -20,7 +20,8 @@ import { WindWorld, type WindCast, type WindHurt, type WindNow, type WindThrown 
 import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
 import { LevelFx, type LevelCast, type LevelNow } from './levelFx';
 import { RiseFx, type RiseCast, type RiseNow } from './riseFx';
-import { HungerFx, type HungerNow } from './hungerFx';
+import { gradeSun } from './mistLight';
+import { HungerWorld, type HungerCast, type HungerNow } from './hungerWorld';
 import { DrakeFx, type DrakeCast, type DrakeNow } from './drakeFx';
 import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
 import { WarFx, type EachWeapon, type WarCast, type WarHit, type WarLand, type WarOne } from './warFx';
@@ -190,7 +191,8 @@ export class SpellView {
     this.bolts.group.add(this.level.group);
     this.rise = new RiseFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.rise.group);
-    this.hunger = new HungerFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
+    this.hunger = new HungerWorld(d.ground, (p) => this.dayAt(p), (out) => out.copy(gradeSun.value as THREE.Vector3));
+    this.bolts.group.add(this.hunger.group);
     this.fever = new FeverFx(d.ground, (p) => this.dayAt(p));
     this.bolts.group.add(this.fever.group);
     this.swarm = new SwarmFx(d.fire, d.ground);
@@ -227,6 +229,7 @@ export class SpellView {
     this.fever.prepare(true);
     this.step.prepare(true);
     this.wind.prepare(true);
+    this.hunger.prepare(true);
   }
 
   prepared(): void {
@@ -236,6 +239,7 @@ export class SpellView {
     this.fever.prepare(false);
     this.step.prepare(false);
     this.wind.prepare(false);
+    this.hunger.prepare(false);
   }
 
   /** Step 159: whether someone's veil closed over them just now (an enemy is still drawn, fading, for that long). */
@@ -385,7 +389,7 @@ export class SpellView {
       this.morphSeen.add(m.id);
       // (Level Ground's own ring: levelFx.ts.)
       if (m.spell === SPELL_LEVEL) continue;
-      if (m.spell === SPELL_BRIDGE) continue;
+      if (m.spell === SPELL_BRIDGE || m.spell === SPELL_HUNGER) continue;
       this.pulses.push({ at: this.dirAt(m.at, new THREE.Vector3()).clone(), t: 0, r: RING_M[m.spell] });
     }
     this.pulseFx(dt, fireSrc);
@@ -572,9 +576,8 @@ export class SpellView {
   readonly quake: QuakeFx;
   /** Level Ground's look (src/render/levelFx.ts; drawn inside bolts.group). */
   readonly level: LevelFx;
-  /** Sea's Hunger's look (src/render/hungerFx.ts); per bite, each point's state (1 falling, 2 under the sea). */
-  readonly hunger: HungerFx;
-  private readonly hungerState = new Map<number, Uint8Array>();
+  /** Sea's Hunger's look (src/render/hungerWorld.ts; drawn inside bolts.group). */
+  readonly hunger: HungerWorld;
   /** Wasting Fever's look (src/render/feverFx.ts). */
   readonly fever: FeverFx;
   /** Step 159: everyone under a Mist Veil and the tick it closed over them. */
@@ -1018,12 +1021,20 @@ export class SpellView {
     this.fever.update(dt * this.fxRate, this.d.camera, fFlights, fClouds, fSick, fireSrc, headOf);
     setBlights(this.fever.blights);
     if (this.fever.blasts.length) this.bolts.others = [...this.fever.blasts, ...this.bolts.others];
-    // Sea's Hunger (step 60): the rim tearing as it lands, the new water churning while it sinks and after.
+    // Sea's Hunger: the shape under the turf, the jaws, the land going down, the whirlpool (hungerWorld.ts).
     const HG = LAND.hunger;
     const hNow: HungerNow[] = [];
     for (const m of U.spells.morphs)
-      if (m.spell === SPELL_HUNGER) hNow.push({ id: m.id, at: this.dirAt(m.at, new THREE.Vector3()), r: (HG.radiusCm * m.pct) / 10000, t: (tick + alpha - m.t0) / 10, last: m.end / 10 });
-    this.hunger.update(dt * this.fxRate, this.d.camera.position, hNow, fireSrc);
+      if (m.spell === SPELL_HUNGER) hNow.push({ id: m.id, at: this.dirAt(m.at, new THREE.Vector3()), r: (HG.radiusCm * m.pct) / 10000, t: (tick + alpha - m.t0) / 10 });
+    const hCasts: HungerCast[] = [];
+    for (const u of U.list) {
+      if (u.type !== CALLER || u.order !== ORDER_CAST || u.spell !== SPELL_HUNGER || u.castTick < 0) continue;
+      const stone = this.d.callers.crystalOf(u.id);
+      if (stone) hCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), stone, to: this.dirAt(u.castAt, new THREE.Vector3()), r: HG.radiusCm / 100, t: (tick + alpha - u.castTick) / 10 });
+    }
+    this.hunger.update(dt * this.fxRate, this.d.camera, hNow, hCasts, (at, r) => near(at, r).map((h) => h.at), fireSrc);
+    this.bolts.shake = Math.max(this.bolts.shake, this.hunger.shake);
+    this.hunger.shake = 0;
   }
 
   /** Step 14e: the mire bubbles now and then (a few low dark puffs a second over the live mud). */
@@ -1099,33 +1110,7 @@ export class SpellView {
     // (Level Ground: its own calm mist and dust, levelFx.ts.)
     if (m.spell === SPELL_LEVEL) return;
     if (m.spell === SPELL_HUNGER) {
-      // Sea's Hunger (step 60): each point breaks as it starts to fall; dry land dropping under the sea floods.
-      let st = this.hungerState.get(m.id);
-      if (!st) {
-        st = new Uint8Array(m.pts.length);
-        this.hungerState.set(m.id, st);
-        for (const id of this.hungerState.keys()) if (!this.d.world.units.spells.morphs.some((x) => x.id === id)) this.hungerState.delete(id);
-      }
-      const cam = this.d.camera.position;
-      const c = this.dirAt(m.at, new THREE.Vector3());
-      for (let i = 0; i < m.pts.length; i++) {
-        if (t < m.delay[i] || st[i] === 2) continue;
-        const k = Math.min(1, (t - m.delay[i]) / m.dur[i]);
-        const h = m.h0[i] + (m.h1[i] - m.h0[i]) * k * k * (3 - 2 * k);
-        const at = this.pointAt(m.pts[i], new THREE.Vector3(), 0.1);
-        const inward = c.clone().sub(at);
-        inward.addScaledVector(at.clone().normalize(), -inward.dot(at.clone().normalize()));
-        if (inward.lengthSq() > 1e-6) inward.normalize();
-        const p = { at, inward, fall: (m.h0[i] - m.h1[i]) / 100 };
-        if (!st[i]) {
-          st[i] = 1;
-          if (p.fall > 0.3) this.hunger.start(p, cam);
-        }
-        if (m.h0[i] >= 0 && h < 0) {
-          st[i] = 2;
-          this.hunger.flood(p, cam);
-        }
-      }
+      // (Sea's Hunger's own: hungerWorld.ts.)
       return;
     }
     // (Rising Path's own: riseFx.ts.)
@@ -1144,7 +1129,7 @@ export class SpellView {
         fire.puffs(at, 2, 0.9, rise ? 0.7 : 0.45, 2.6, rise ? DUST0 : GRIT0, DUST1, 0.6, 1.0);
       } else if (m.spell === SPELL_MIRE) {
         fire.puffs(at, 1, 0.5, 0.3, 1.2, MUD0, MUD1, 0.15, 0.25);
-      } else if (m.spell === SPELL_HUNGER || !rise) {
+      } else if (!rise) {
         // Sinking: dark grit falling in, and (round the rim) a little dust.
         fire.puffs(at, 1, 0.6, 0.35, 1.6, GRIT0, GRIT1, -0.3, 0.2);
       } else if (h < 0.3 && m.h0[i] < 0) {

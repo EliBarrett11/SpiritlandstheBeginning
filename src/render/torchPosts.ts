@@ -155,9 +155,11 @@ export class TorchPostView {
    * the player knows of this post; `burning`: whether the player can see it is lit (own posts, or in sight now).
    */
   sync(list: readonly TorchPost[], version: number, tick: number, shown: (t: TorchPost) => boolean, burning: (t: TorchPost) => boolean): void {
-    if (version === this.seenVersion && tick - this.seenTick < 5 && tick >= this.seenTick) return;
+    if (version === this.seenVersion && tick - this.seenTick < (this.sinking ? 1 : 5) && tick >= this.seenTick) return;
     this.seenVersion = version;
     this.seenTick = tick;
+    // (While the land goes down under one of them, they are set on it anew ten times a second.)
+    this.sinking = false;
     let np = 0, nb = 0, nf = 0;
     this.lit = [];
     const put = (m: THREE.InstancedMesh, k: number, tribe: number): void => {
@@ -169,6 +171,10 @@ export class TorchPostView {
       cubeToDir(t.face, t.i, t.j, this.d);
       this.up.set(this.d[0], this.d[1], this.d[2]).normalize();
       const h = this.ground(this.up.x, this.up.y, this.up.z);
+      const was = this.stoodAt.get(t.id);
+      if (was !== undefined && was - h > 0.05) this.sinking = true;
+      this.stoodAt.set(t.id, h);
+      if (h < -0.8) continue; // (gone under)
       const at = this.up.clone().multiplyScalar(PLANET_RADIUS + h);
       this.q.setFromUnitVectors(this.y, this.up);
       const spin = new THREE.Quaternion().setFromAxisAngle(this.y, (t.id * 2.399) % (Math.PI * 2));
@@ -199,6 +205,10 @@ export class TorchPostView {
     fin(this.glows, nf);
     this.stats = { posts: np + nb, lit: nf };
   }
+
+  private sinking = false;
+  /** The ground's height at each post when last set, by its id. */
+  private readonly stoodAt = new Map<number, number>();
 
   /** This frame: how dark it is where the camera looks, and the time (flicker). */
   update(night: number, t: number): void {

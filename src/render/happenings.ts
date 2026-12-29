@@ -23,7 +23,7 @@ type P = readonly number[];
 
 /** What a spell sounds like as it lands. The rest are heard by what they bring (bolts, storms, falling fire). */
 export const LANDS: Readonly<Record<number, EffectName>> = {
-  [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'water', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'earth', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
+  [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'seabite', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'earth', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
   [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'warroar', [SPELL_WARD]: 'guardian', [SPELL_VEIL]: 'hush', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
   [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'plague', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'choir', [SPELL_TRANCE]: 'bless', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'curse',
   [SPELL_STEP]: 'upwater', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
@@ -35,7 +35,7 @@ export const SPELL_WORDS: Readonly<Record<number, Word>> = {
   [SPELL_TRANCE]: 'trance', [SPELL_FEVER]: 'fever', [SPELL_DRAKE]: 'drake', [SPELL_HOST]: 'host', [SPELL_STEP]: 'step', [SPELL_GATHER]: 'gather',
 };
 /** What a spell sounds like as she begins it (the others have her word alone). */
-export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow' };
+export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow', [SPELL_HUNGER]: 'deepcall' };
 /** What goes on for a while is sounded again this often (ticks; its files are a little longer). */
 const AGAIN = { earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
 /** Step 215: the same for what people, herds and vessels go on doing (ticks). */
@@ -324,6 +324,7 @@ export class Happenings {
     for (const s of S.bombs) once('blast', `m${s.id}`, s.lands - 1, s.at);
     for (const s of S.rains) goesOn('embers', s.id, s.t0, s.until, s.at);
     for (const m of S.morphs) if (m.spell === SPELL_LEVEL) once('bedded', m.id, m.t0 + LAND.level.ticks - 1, m.at); // (all its earth drops at once)
+    for (const m of S.morphs) if (m.spell === SPELL_HUNGER) once('seaswirl', m.id, m.t0 + LAND.hunger.ticks - 2, m.at);
     for (const m of S.morphs) if (m.spell === SPELL_BRIDGE) {
       // Its slabs grind up all along it, the sea pours off them, and the last slam home at the far end.
       const mid = m.from.map((x, i) => (x + m.at[i]) / 2);
