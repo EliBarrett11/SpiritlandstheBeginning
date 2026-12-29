@@ -6,7 +6,7 @@ import { warmPipelines } from './render/warmup';
 import { EmptyMeshes } from './render/emptyMeshes';
 import './ui/style.css';
 import './ui/look.css';
-import { World, TICK_MS, DEFAULT_SEED } from './sim';
+import { World, TICK_MS, DEFAULT_SEED, type Command } from './sim';
 import { ASHLANDS, EMBERLEAF, CLASSIC, GREENWOOD, MIREFEN, parsePlanetCode, SALTSHORE, STONECROWN } from './sim/planetSettings';
 import { isElder, ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, CRAGBERRY, DROWNED, DRUMLEAF, EMBERWOOD, GOLDENOAK, KNOTWOOD, SALTPALM, SIGHWOOD, WEEPWILLOW, WINDPINE } from './sim/trees';
 import { createRenderer, probeChip } from './render/gpu';
@@ -897,7 +897,10 @@ async function boot(): Promise<void> {
   document.body.appendChild(debugLabel);
   applyFit();
   wearTribe(PLAYER_VILLAGE % 4);
-  const orders = new OrderInput(world, kin, cam, trees, orderMarkers, renderer.domElement, params.get('debug') === '1' || viewMode || unitView, (on) => {
+  // Step 213: told of every order the player gives with the mouse or keys (never a rival's or another player's): push a listener.
+  const handGave: ((cmd: Command) => void)[] = [];
+  const byHand: World = Object.create(world, { issue: { value: (cmd: Command) => { for (const f of handGave) f(cmd); return world.issue(cmd); } } });
+  const orders = new OrderInput(byHand, kin, cam, trees, orderMarkers, renderer.domElement, params.get('debug') === '1' || viewMode || unitView, (on) => {
     debugLabel.style.display = on ? '' : 'none';
   });
   debugLabel.style.display = orders.debug && !viewMode && !unitView ? '' : 'none';
@@ -940,7 +943,7 @@ async function boot(): Promise<void> {
   budget.register('Tribe rings', 0.1);
   const towerRings = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(towerRings.mesh);
-  const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, hoverRing, renderer.domElement, settingsMenu);
+  const build = new BuildInput(byHand, kin, cam, orders, ghost, hutRing, hoverRing, renderer.domElement, settingsMenu);
   build.reach = towerRings;
   // Step 196: a figure on a home: the camera goes to that person, chosen when it is yours.
   build.flyToPerson = (u) => {
