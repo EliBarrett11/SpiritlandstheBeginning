@@ -21,11 +21,11 @@ Elliott wanted to look closely at how combat really looks, one pairing at a time
 
 **Ends older saved matches.**
 
-**Who wins:** 16 to 32 battles for each of 30 pairings, old rules against new. Most end as they did. Shieldbearers come out a little stronger against as many Emberthrowers and against large crowds of Kin and Shades. Rivals, 45-minute matches: @RIVALS@
+**Who wins:** 16 to 32 battles for each of 30 pairings, old rules against new. Most end as they did. Shieldbearers come out a little stronger against as many Emberthrowers and against large crowds of Kin and Shades. Rivals, 45-minute matches: Hard beats Easy 24 of 24; Hard beats Normal 15 of 24 (step 206: 17 of 24).
 
-**Speed** (Elliott's PC, Ultra, 200 against 200, three runs each in turn): 56.3 fps, step 206 57.9. It was 55.2 before fighters far off were made cheaper to draw.
+**Speed** (Elliott's PC, Ultra, 200 against 200, three runs each in turn): 56.3 fps, step 206 57.9 (measured just before the last change to the spacing rule). It was 55.2 before fighters far off were made cheaper to draw.
 
-**Tests:** @TESTS@ New: `callerFight`, `crowdLook`, `fight207`, `spread207`.
+**Tests:** the full run passes 1,303 of 1,305. The wood speed test (step 9a) misses beside the others and passes alone. The night attack test (step 157) plays one chosen map, and on map 3 the first attack now comes after its 20 minutes, so it plays map 1, where one comes at 18.5 minutes, in the dark. (Over maps 1 to 12, a first attack comes within 20 minutes on 2 maps, step 206: 3; on map 12 it comes by day, in both.) The speed tests of steps 10a and 12a (4 ms) missed when run alone on Elliott's PC, 5.0 and 5.4 ms, as they did before this step. New: `callerFight`, `crowdLook`, `fight207`, `spread207`.
 
 **Looked at:** films of all 21 pairings and of the battle, from close by and from the match's own view.
 
