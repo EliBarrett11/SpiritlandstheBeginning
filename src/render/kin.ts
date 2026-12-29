@@ -811,6 +811,8 @@ interface Person {
   tumbleCut: boolean;
   /** Step 29: flung by a Whirlwind: seconds in the air (0: an ordinary knock). */
   windFly: number;
+  /** A Whirlwind's throw goes round with the storm before it lets go: how far off the straight way they are now (m). */
+  whirl: THREE.Vector3;
   /** Step 150: seconds in the air of any throw. */
   flyS: number;
   /** Getting up: clip, seconds into it; the turn and shift that line it up with the ragdoll (eased away). */
@@ -1651,7 +1653,7 @@ export class KinView {
       prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, hungry: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, braceT: 9, braceAt: d.clone(), joltDir: new THREE.Vector3(), inFight: false, heed: -1, blade: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
       wading: false, sick: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
-      rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, gu: null, holdRow: 0,
+      rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, whirl: new THREE.Vector3(), gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
       lift: 0, floating: false, floatM: 0, sink: 0, fadeMul: 1, veilW: 0, veilOwn: true, feverW: 0, sickW: 0, eve: 0, eveStance: null, sitT: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
       inside: false, uSneak: false, warSt: null, dummyHit: -1, converted: -2, work: 0, danceA: 0, item: null,
@@ -2809,6 +2811,7 @@ export class KinView {
         const { pos } = blendPose(this.anim, p.look.body, p.rowA, p.rowB, p.blend);
         p.ragQ.copy(this.frameQuat(p));
         p.ragFeet.copy(p.feet);
+        p.whirl.set(0, 0, 0);
         const qi = p.ragQ.clone().invert();
         // The throw's speed (it lands in 0.8 s), up to make the arc, and a tumble the way it is thrown.
         const T = p.windFly || 0.8;
@@ -2823,6 +2826,13 @@ export class KinView {
     const r = p.rag;
     if (!r) return;
     this.ragdolls++;
+    if (p.windFly) {
+      // Round with the storm on the way, and back on the throw's own way by the landing.
+      p.ragFeet.sub(p.whirl);
+      const f = p.ust === FLYING ? Math.min(1, p.fallT / p.windFly) : 1, r = 2.6 * Math.sin(Math.PI * f) ** 1.5, a = p.id * 2.4 - f * 9;
+      p.whirl.set(Math.cos(a) * r, 0, Math.sin(a) * r).applyQuaternion(p.ragQ);
+      p.ragFeet.add(p.whirl);
+    }
     if (p.ust !== FLYING && r.still > 1.5) return;
     const qi = p.ragQ.clone().invert();
     const tmp = new THREE.Vector3();
@@ -2838,6 +2848,13 @@ export class KinView {
       p.ragAcc -= 1 / 60;
       stepRagdoll(r, 1 / 60, ground, target, p.ust === FLYING ? 0.02 : 0.08);
     }
+  }
+
+  /** Those a Whirlwind has in the air, and where each one's chest is (their dust: windWorld.ts). */
+  blown(): { id: number; at: THREE.Vector3 }[] {
+    const out: { id: number; at: THREE.Vector3 }[] = [];
+    for (const p of this.people.values()) if (p.ust === FLYING && p.windFly && p.rag) { const b = p.rag.x[0]; out.push({ id: p.id, at: new THREE.Vector3(b[0], b[1], b[2]).applyQuaternion(p.ragQ).add(p.ragFeet) }); }
+    return out;
   }
 
   /** Step 188: ragdolls moving at once before they take turns (each is then worked out every 2nd or 3rd frame). */

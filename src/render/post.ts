@@ -6,6 +6,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Atmosphere } from './atmosphereGpu';
 import { cloudNode } from './clouds';
 import { pictureBend } from './blast';
+import { pictureDepth } from './pictureDepth';
 import { fogPicture, fogU, setCardFog } from './fogTint';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
@@ -159,6 +160,7 @@ export class PostChain {
     this.prePass.overrideMaterial = depthOnly;
     const depth = this.prePass.getTextureNode('depth');
     this.depthNode = depth;
+    pictureDepth.node = depth;
 
     this.aoNode = ao(depth, null, this.preCamera);
     this.aoNode.resolutionScale = 0.5;

@@ -1708,6 +1708,7 @@ async function boot(): Promise<void> {
   });
   spellView.spear.roofTop = (at) => huts.roofTop(at);
   scene.add(spellView.bolts.group);
+  spellView.blown = () => kin.blown();
   budget.register('Spells', 0.6);
   budget.register('Spirit console', 0.15);
   // Step 14b: the minimap (bottom left); click or drag on it to fly there at the same height.
