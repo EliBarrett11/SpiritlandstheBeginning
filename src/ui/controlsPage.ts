@@ -30,6 +30,8 @@ export const CONTROLS: readonly Group[] = [
     ['F1 or .', 'Add the nearest idle Kin (press again for one more)'],
     ['Shift + F1 or .', 'Every idle Kin in view'],
     ['Click a unit banner', 'The nearest idle one of that kind; each click adds one more; Shift + click: all of them'],
+    ['Right-click a unit banner', 'The nearest one of that kind, idle or busy; again adds one more; Shift: all of them'],
+    ['Idle only, Idle or busy', 'The stones by the banners: whom a plain click on a banner chooses'],
     ['Click the Spiritcaller banner', 'Choose her; click again: the camera flies to her (also F4)'],
     ['F2', 'All your warriors'],
     [',', 'Your idle warriors'],

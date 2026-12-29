@@ -4,6 +4,67 @@ Newest entry at the top.
 
 ---
 
+## Step 226 (built as 216): reasons to settle beyond the start (2026-12-29)
+
+Elliott: "there's currently a bit too much available space around the start, meaning players may ignore building in other parts of the planet", herds make a Storehouse hard to place, and what homes need must be clearer. Then: homes grow faster beside food "but not only when beside food", no extra limits on where homes go, and a full tribe at a mature base is fine. So settling is a reward; staying at home loses nothing.
+
+- **Homes beside food:** within 45 m of a grove or a herd's grazing place, with a Storehouse in reach that holds food, children and growth come half as fast again (`BUILD.freshPct`). Homes fed by carriers keep the speed they had. The home's card says "Fresh food", and the spot says so while a Hut is placed.
+- **A Storehouse opens land** for about 20 m round it, so homes can stand by the food it was built for. Before, only Campfires, homes and warrior buildings did.
+- **Herds:** the three grazing places lie at most 26 m apart (they were up to 50), and a Storehouse that reaches one is hunted from at all three. One herd starts beside each shared grove. While a Storehouse is placed, the places of herds you have found are marked and lit when in reach.
+- **Space:** low hills round the starts (`KNOLLS`, made with the map; median 1.3 m, all walkable). Nothing forbids building.
+- **What homes lack:** a sign over homes with no fire or Storehouse, a warning in the news, the reason on the card, and the 45 m ring while placing a Campfire, Spirit Circle or Storehouse. The build menu explains the rule.
+- **Trade:** a Storehouse says what it sends and receives a minute and by how many carriers; a sign halfway along each route shows its load, or that it is under attack, which the news tells too (`src/ui/tradeWatch.ts`).
+- **Computer tribes** settle beside food: Hard from 24 people, Normal from 34, Easy from 60 (`SETTLE_PEOPLE`, `SETTLE_HOMES`).
+
+**Measured** (12 maps, small homes that fit): round the start (42 m) 37.5 before, 31.5 now; at a contested place with grove and herd a median of 28. Herds: before, 8 of 24 had no spot reaching all three places; now each has at least 22.
+
+Minutes to 100 people, a scripted player without enemies (seeds 1, 4, 7): staying home 16.3, 17.4, 18.5 (before this step 16.1, 17.2, 18.6); settling early 16.2, 13.8, 15.0.
+
+- **Found on the way:** a Hard tribe with a tower across a long cliff called its army back and forth to it; that walk is longer than one path search, so people went straight, over the cliff into the sea (62 drowned in one match). A forward base must now be within a 120 m walk (`FORWARD_WALK_CM`). The same can still happen to a player who orders a walk of more than about 150 m round water or cliffs.
+
+## Step 224: the banners choose the nearest one, idle or busy (2026-12-29)
+
+Elliott: choosing units with the banners has been "immensely useful", but "it's missing the option to select the nearest unit instead of an idle one". No rule changes, so saved matches go on.
+
+- **Two stones beside the banners:** Idle only (as it was, and what a match begins with) and Idle or busy. The second makes a click on a banner choose the nearest one of that kind to the middle of the view, whatever they are doing.
+- **Right-click a banner:** always the nearest, idle or busy, without touching the stones.
+- Both work as the idle choice does: each click adds one more, Shift takes all of them, On screen keeps to those in view. After an order the next click starts a new group.
+- Not chosen this way: those aboard a canoe or balloon (click the vehicle) and those shut inside a Hut or a lodge.
+- When nobody is idle, the message says to right-click for a busy one. The controls page (F9) has both.
+
+**Code:** `src/input/bannerPick.ts` (whom a click takes, when it starts afresh: pure, tested), `bannerTap` in `src/input/orders.ts`, `src/ui/banners.ts`.
+
+**Tests:** new `test/banners224.test.ts`. It covers the choice itself and a real match's rules with busy and idle Kin. `npm test`, main part: 222 of 222 files, 1,342 tests passed and 20 skipped; six tests in the new file ran after it. The speed tests of 10a, 10b and 12a missed their 4 ms on the cloud machine, as before; nothing in `src/sim` or `src/ai` changed. The banners were clicked and looked at on a page of their own. **Not tried in the running game:** a match would not load on the cloud machine's software graphics (three tries). No speed run.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 1 | 16 | 13 | 1 | about 32 |
+
+Wasted: about 12 minutes waiting for the game to load without a graphics card.
+
+---
+
+## Step 223: softer rain (2026-12-29)
+
+Elliott, after playing v215: "The rain sound needs to be softer and better quality." The old rain was a bright hiss with about 300 tiny tones in it every second, which fizzed like something frying.
+
+- `rain` in `art/sound/make_sounds.py` is made anew without any tones: a dark, breathing curtain of rain, a patter of drops close by (short breaths of noise), and now and then a fat drop. Far less treble.
+- 4 dB quieter in the mix (`rain` in `src/ui/soundscape.ts`, -5 to -9 dB).
+
+Elliott heard the old beside the new on the sound page and said yes to going live.
+
+**Tests:** types and `test/sound197.test.ts`. The full tests were left to the publish, and `check:sound` was not run, because Elliott was playing on this PC. (Merged ahead of the steps numbered before it.)
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 3 | 5 | 3 | 0 | about 12 |
+
+---
+
 ## Step 215: the sounds that were missing (2026-12-29)
 
 The other half of the sound plan: 19 things that made no sound at all. Elliott asked for all of them to go live to be tested in the game.
