@@ -60,7 +60,7 @@ import { Hearing } from './render/hearing';
 import { type EffectName, ORDER_SOUNDS, orderSound, type OrderSound, reach } from './ui/effects';
 import { Answers, orderSaid, type Said, type Speaker } from './ui/voices';
 import { CampfireFx, type CampfireSpot } from './render/campfireFx';
-import { hideInFog } from './render/fogTint';
+import { hideInFog, offDepth } from './render/fogTint';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
@@ -3531,12 +3531,14 @@ async function boot(): Promise<void> {
 
   // Step 219: what stands on land never seen is not drawn, and spells, fires and animals only where the tribe sees now.
   const veil = (): void => {
+    const magic = [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group];
+    for (const o of magic) offDepth(o);
     if (!fogMap) return;
     for (const v of [waterfallView, reedView, springView, hotView, desertMarks, jungleMarks, plainsMarks, mireMarks, ashVents, ashMarks, emberMarks, stoneMarks, shoreMarks, rocks, groveView, bonesView, archView, oldGiantView, blowholeView, needleView, headView, hallView])
       if (v) hideInFog(v.group, fogMap.cube, 'unknown');
     hideInFog(skyView.group, fogMap.cube, 'unknown');
     hideInFog(wildView.group, fogMap.cube, 'live');
-    for (const o of [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group]) hideInFog(o, fogMap.cube, 'live', true);
+    for (const o of magic) hideInFog(o, fogMap.cube, 'live', true);
   };
   veil();
   await loading.stage('light');

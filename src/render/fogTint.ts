@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { nightAt } from './lighting';
 import { PLANET_RADIUS } from './planet';
+import { CUTOUT_LAYER } from './trees';
 import * as shared from './sharedUniforms';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -108,6 +109,17 @@ export function smokeMask(opacity: N): N {
   return mrt({ outline: vec4(0, 1, 0, opacity) });
 }
 
+/**
+ * See-through things are left out of the depth pass (post.ts draws everything of layer 0 in it as if it were solid): the
+ * fog of war and the ambient shade read it, and a spell under the fog would stand there as a grey shape.
+ */
+export function offDepth(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    if (m && (Array.isArray(m) ? m : [m]).every((x) => x.transparent) && o.layers.mask === 1) o.layers.set(CUTOUT_LAYER);
+  });
+}
+
 const hiddenIn = new WeakSet<THREE.Material>();
 /**
  * Step 219: hides what stands or moves where the player may not see it, by the fog map (`cube`), for everything drawn in
@@ -123,7 +135,8 @@ export function hideInFog(root: THREE.Object3D, cube: THREE.CubeTexture, what: '
       if (hiddenIn.has(m)) continue;
       hiddenIn.add(m);
       const from = what === 'live' ? 0.62 : 0.03;
-      if (cut) {
+      // (Something solid is also in the depth pass, which knows no mask: it goes corner by corner. One of many copies cannot.)
+      if (cut && (m.transparent || (o as THREE.InstancedMesh).isInstancedMesh)) {
         const seen = cubeTexture(cube, positionWorld).r.greaterThan(from);
         m.maskNode = m.maskNode ? bool(m.maskNode).and(seen) : seen;
         if (m.maskShadowNode) m.maskShadowNode = bool(m.maskShadowNode).and(seen);
