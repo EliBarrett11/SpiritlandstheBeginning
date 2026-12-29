@@ -2221,6 +2221,8 @@ export class PeopleView {
   private inHand(it: PeopleItem, name: string, out: THREE.Matrix4): THREE.Matrix4 | null {
     const S = this.a.sexes[it.sex];
     if (!this.posed(it, name, out)) return null;
+    // (Too far off to see the hand, or out of the picture: as the clip has it.)
+    if (!it.seen || (it.near <= 0 && it.outfit !== 'spirit')) return out;
     const J = this.gpu.jobs.array as Float32Array, o = it.slot * JOB_FLOATS, h = J[o + 8];
     if (h < 0) return out;
     const col = S.boneCols[name], key = h * this.a.cols + col;

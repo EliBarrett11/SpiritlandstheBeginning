@@ -126,12 +126,19 @@ class Particles {
  * battle no longer add up until everyone there is plain orange. From: the first of the list that belongs to this.
  */
 export function shareLight(out: FireSource[], from: number): void {
-  const n = out.length - from, near = new Float32Array(n);
+  const n = out.length - from;
+  let all = 0;
+  for (let i = 0; i < n; i++) all += out[from + i].r;
+  if (all <= 22) return;
+  const near = new Float32Array(n);
+  for (let i = 0; i < n; i++) near[i] += out[from + i].r;
   for (let i = 0; i < n; i++) {
     const a = out[from + i];
-    for (let j = 0; j < n; j++) {
-      const b = out[from + j], q = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / Math.max(a.range, b.range);
-      if (q < 1) near[i] += b.r * (1 - q * q);
+    for (let j = i + 1; j < n; j++) {
+      const b = out[from + j], x = a.x - b.x, y = a.y - b.y, z = a.z - b.z, m = Math.max(a.range, b.range), q = (x * x + y * y + z * z) / (m * m);
+      if (q >= 1) continue;
+      near[i] += b.r * (1 - q);
+      near[j] += a.r * (1 - q);
     }
   }
   // (Up to 22 together, one ground fire, nothing changes; beyond that the whole grows by its fourth root.)
