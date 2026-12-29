@@ -13,6 +13,7 @@ import { cubeToDir, dirToFace, R, valueNoise, type FaceST, type HeightField } fr
 import { gustAt, uWind } from './trees';
 import { grassWave, sunShade, uHere } from './weather';
 import { grassBlast } from './blast';
+import { swellGrass, swellLift } from './swell';
 import { fixedArray, uniform } from './sharedUniforms';
 import { BIG_GROWS, BIG_PLACES, BIG_THIN, BLOCK, BLOCKS, bigPlantAt } from './bigPlants';
 
@@ -197,6 +198,8 @@ export interface CellInfo {
  */
 export class CellCache {
   private readonly cells = new Map<number, Float32Array>();
+  /** Cells whose ground has changed since they were built. */
+  private readonly stale = new Set<number>();
   private wanted: number[] = [];
   private readonly lastEye = new THREE.Vector3(1e9, 0, 0);
   private pending = 0;
@@ -370,12 +373,13 @@ export class CellCache {
     if (moved || this.pending > 0) {
       const t0 = performance.now();
       for (const key of this.wanted) {
-        if (this.cells.has(key)) continue;
+        if (this.cells.has(key) && !this.stale.has(key)) continue;
         if (performance.now() - t0 > budgetMs) {
           pending++;
           continue;
         }
         this.cells.set(key, this.build(key));
+        this.stale.delete(key);
         built++;
       }
     }
@@ -409,6 +413,7 @@ export class CellCache {
       const keep = new Set(this.wanted);
       for (const key of this.cells.keys()) if (!keep.has(key)) {
         this.cells.delete(key);
+        this.stale.delete(key);
         this.centres.delete(key);
       }
     }
@@ -456,8 +461,8 @@ export class CellCache {
     const r2 = radius * radius;
     for (const [key, c] of this.centres) {
       if ((c[0] - x) ** 2 + (c[1] - y) ** 2 + (c[2] - z) ** 2 > r2) continue;
-      this.cells.delete(key);
-      this.centres.delete(key);
+      // (Its plants stay until the new ones are ready: the meadow round a spell went bare for a moment each time.)
+      this.stale.add(key);
     }
     this.lastEye.set(1e9, 0, 0);
   }
@@ -515,7 +520,9 @@ function instancePosition(end: number, windScale: number, big = false): { pos: N
   if (big) shrink = shrink.mul(smoothstep(BIG_GROWS[0], BIG_GROWS[1], dist).mul(BIG_GROWS[2]).add(1));
   // A spell's blast: burnt away in its crater, pushed flat as its front passes (blast.ts).
   const blast: N = grassBlast(ip);
-  const height = ia.y.mul(shrink).mul(blast.w.oneMinus());
+  // Level Ground's swells carry it up, bend it over their crests and leave it pressed for a while (swell.ts).
+  const swell: N = swellGrass(ip);
+  const height = ia.y.mul(shrink).mul(blast.w.oneMinus()).mul(swell.w.oneMinus());
   const width = ia.z.mul(big ? shrink : shrink.mul(0.5).add(0.5));
   let p: N = ax.mul(g.x.mul(width)).add(up.mul(g.y.mul(height))).add(az.mul(g.z.mul(width)));
   // Wind: lean with the gust plus a sway, more towards the tip (y^2); a little flutter on top.
@@ -531,7 +538,8 @@ function instancePosition(end: number, windScale: number, big = false): { pos: N
   const bend = g.y.mul(g.y).mul(height).mul(ib.w).mul(windScale);
   p = p.add(wdir.mul(bend.mul(sway.add(wave)))).add(side.mul(bend.mul(flutter))).sub(up.mul(bend.mul(bend).mul(0.25).mul(sway.mul(sway))));
   const flat = g.y.mul(height);
-  p = p.add(blast.xyz.sub(up.mul(length(blast.xyz).mul(0.55))).mul(flat));
+  const push: N = blast.xyz.add(swell.xyz);
+  p = p.add(push.sub(up.mul(length(push).mul(0.55))).mul(flat)).add(up.mul(swellLift(ip)));
   const pos = select(keep.and(blast.w.lessThan(0.97)), ip.add(p), vec3(0));
   return { pos, up, dist, az };
 }

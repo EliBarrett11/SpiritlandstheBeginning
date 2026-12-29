@@ -154,6 +154,8 @@ export class SpellShop {
       this.aimAt = qa && TARGETS[qs].includes(qa) ? qa : TARGETS[qs][0];
     }
     this.drawSide();
+    // Tools (filming): the stage's world, to clear it and set people on it.
+    (window as unknown as { __shop: unknown }).__shop = this;
     addEventListener('keydown', (e) => {
       if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !(e.target instanceof HTMLInputElement)) {
         e.preventDefault();

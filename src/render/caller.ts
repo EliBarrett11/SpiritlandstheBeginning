@@ -588,6 +588,7 @@ export class CallerView {
         const tt = this.time + c.id * 1.7;
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
         staffs.add(held, glow, c.crystal, tribe);
+        if (levelCast(c)) c.palm.setFromMatrixColumn(held, 1).normalize().multiplyScalar(-STAFF_M).add(c.crystal);
       } else c.crystal.copy(c.feet).addScaledVector(c.dir, 2.8);
       if ((boltCast(c) || callCast(c) || windCast(c) || mountainCast(c) || feverCast(c) || hungerCast(c) || veilCast(c) || tranceCast(c) || drakeCast(c)) && !V.palm(it, 'l', c.palm))
         c.palm.copy(c.feet).addScaledVector(c.dir, 2.1).addScaledVector(c.head, 0.75);
@@ -668,6 +669,12 @@ export class CallerView {
   boltHand(id: number): THREE.Vector3 | null {
     const c = this.callers.get(id);
     return c && boltCast(c) ? c.palm : null;
+  }
+
+  /** The foot of her staff while she casts Level Ground (its light runs from the stone to there), or null. */
+  levelStaff(id: number): THREE.Vector3 | null {
+    const c = this.callers.get(id);
+    return c && levelCast(c) ? c.palm : null;
   }
 
   /** Step 31: her free hand while she casts Fire Mountain (pressed to the earth: the cracks run from it), or null. */
@@ -1755,6 +1762,8 @@ function riseCast(c: Caller): boolean {
  *  her body, swept slowly side to side, pressed down flat at LEVEL_CUE (the rules' ground starts to flow then). */
 const LEVEL_CUE = 1.2;
 const LEVEL_ACT = 1.6;
+/** From her staff's stone to its foot, m. */
+const STAFF_M = 1.9;
 function levelCast(c: Caller): boolean {
   return c.act?.spell === SPELL_LEVEL && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }

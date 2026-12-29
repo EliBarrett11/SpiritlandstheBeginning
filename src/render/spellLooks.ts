@@ -332,34 +332,53 @@ export const QUAKE_LOOK: LookValues = {
   scarFade: 15, // s they take to fade (the rifts stay in the ground for good)
 };
 
-/** Level Ground (step 47): src/render/levelFx.ts, the cast's bead in caller.ts. Peaceful: no shake. */
+/** Level Ground: src/render/levelFx.ts, the rolling ground in swell.ts, the cast's bead in caller.ts. Peaceful and heavy: no shake. */
 export const LEVEL_LOOK: LookValues = {
   // Colours.
   beadColour: '#6ff5e0', // her bead: soft turquoise
-  ringColour: '#7ff0dc', // the ring of spirit light, the wave fronts, the motes
-  mistColour: '#a9d6cf', // the low mist (pale turquoise-grey)
-  mistColour1: '#d4ece6',
-  gridColour: '#8ff7e6', // the grid left on the new flat ground
+  ringColour: '#00d8b4', // the light: along her staff, the roots, the seams in the turf, the pattern
+  coreColour: '#d2fff4', // the hot middle of it
+  deepColour: '#046a78', // its thin ends
+  soilColour: '#2f2115', // fresh earth on the swells' crests
+  earthColour: '#8f7a60', // the hanging stones and crumbs
+  grassColour: '#5d7030',
+  dustColour: '#94846a',
   // The cast.
+  early: 0.35, // the turf at the spot stirs before she presses the staff down: so much of its light and trembling
   beadGlow: 1.6,
-  // The levelling.
-  lift: 0.05, // m over the ground
-  ringTime: 0.8, // s for the ring to spread over the 16 m
-  ringWidth: 0.35, // m
-  ringGlow: 1.1,
-  waves: 3, // rings of light riding the ground's wave fronts
-  frontWidth: 0.7, // m
-  frontGlow: 0.45,
-  mistRate: 16, // mist puffs a second
-  moteRate: 40, // spirit motes a second
+  glow: 0.62, // how bright the light burns
+  nightGlow: 0.5, // the ground's light at night, of its light by day
+  staffWidth: 0.085, // m: the light winding along her staff
+  staffRound: 0.13, // m: how wide it winds
+  sweep: 0.3, // s: the light its ends leave behind them as she sweeps it
+  poolSize: 2.2, // m: the ring that opens round her feet as the light goes into the ground
+  poolTime: 0.5, // s
+  roots: 6, // roots of light that race under the grass to the spot
+  rootWidth: 0.19, // m
+  rootTime: 0.34, // s they take
+  rootStay: 0.9, // s they glow on
+  // The ground wakes.
+  stones: 64, // stones and crumbs that rise and hang
+  stoneHigh: 0.75, // m: about knee height
+  seams: 1.5, // the light in the turf's seams
+  shiver: 1, // how the grass trembles
+  // The swells.
+  swell: 0.62, // m high
+  swellTime: 2.1, // s for one to run from the middle to the rim
+  swellGap: 0.85, // s between them
+  crumbs: 9, // bits of earth a swell tosses, a second and metre round (thinly)
+  crestDust: 14, // puffs of dust a second along the crests
+  moteRate: 26, // spirit motes a second
   moteGlow: 1.3,
-  dustRate: 6, // fine dust puffs a second
-  light: 6, // soft turquoise light over it while it flows
+  light: 5, // soft turquoise light over it while it flows
+  // It settles.
+  skirt: 64, // puffs of dust that roll out as everything drops
+  skirtSpeed: 4.6, // m/s
+  dustSize: 2.1, // m
   // After.
-  gridStep: 1.5, // m between grid lines
-  gridWidth: 0.09, // m
-  gridGlow: 0.7,
-  gridFade: 4, // s the grid takes to fade
+  markGlow: 1.25, // the pattern in the turf
+  markDraw: 0.55, // s it takes to draw itself
+  markTime: 5, // s until it has faded
 };
 
 /** Rising Path (step 48): src/render/riseFx.ts (the path is the ground itself), the cast's bead in caller.ts. */

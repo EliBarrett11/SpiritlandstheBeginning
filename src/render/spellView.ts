@@ -17,7 +17,7 @@ import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emb
 import { CallFx, type CallOrb, type Called } from './callFx';
 import { WindFx, type WindNow } from './windFx';
 import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
-import { LevelFx, type LevelNow } from './levelFx';
+import { LevelFx, type LevelCast, type LevelNow } from './levelFx';
 import { RiseFx } from './riseFx';
 import { HungerFx, type HungerNow } from './hungerFx';
 import { DrakeFx, type DrakeCast, type DrakeNow } from './drakeFx';
@@ -169,7 +169,7 @@ export class SpellView {
     this.bolts.group.add(this.mountain.group);
     this.quake = new QuakeFx(d.fire, d.ground);
     this.bolts.group.add(this.quake.group);
-    this.level = new LevelFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.level = new LevelFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.level.group);
     this.rise = new RiseFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
     this.hunger = new HungerFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
@@ -844,12 +844,18 @@ export class SpellView {
       return out;
     };
     this.quake.update(dt * this.fxRate, this.d.camera, qCasts, qNow, near, fireSrc, dt);
-    // Level Ground (step 47): the ring of spirit light, the mist and the waves while the ground flows; the grid after.
+    // Level Ground: the light from her staff, the rolling swells, the hanging stones, the pattern after.
     const LV = LAND.level;
     const lNow: LevelNow[] = [];
     for (const m of U.spells.morphs)
-      if (m.spell === SPELL_LEVEL) lNow.push({ id: m.id, at: this.dirAt(m.at, new THREE.Vector3()), t: (tick + alpha - m.t0) / 10, last: m.end / 10, r: LV.radiusCm / 100, outer: (LV.radiusCm + LV.edgeCm) / 100, front: (LV.ticks - LV.eachTicks) / 10 });
-    this.level.update(dt * this.fxRate, this.d.camera, lNow, fireSrc, dt);
+      if (m.spell === SPELL_LEVEL) lNow.push({ id: m.id, at: this.dirAt(m.at, new THREE.Vector3()), t: (tick + alpha - m.t0) / 10, last: m.end / 10, r: LV.radiusCm / 100, outer: (LV.radiusCm + LV.edgeCm) / 100, home: near(this.dirAt(m.at, new THREE.Vector3()), (LV.radiusCm + LV.edgeCm) / 100 + 3).length > 0 });
+    const lCasts: LevelCast[] = [];
+    for (const u of U.list) {
+      if (u.type !== CALLER || u.order !== ORDER_CAST || u.spell !== SPELL_LEVEL || u.castTick < 0) continue;
+      const foot = this.d.callers.levelStaff(u.id), stone = this.d.callers.crystalOf(u.id);
+      if (foot && stone) lCasts.push({ id: u.id, stone, foot, to: this.dirAt(u.castAt, new THREE.Vector3()), t: (tick + alpha - u.castTick) / 10, cue: SPELLS[SPELL_LEVEL].castTicks / 10, r: LV.radiusCm / 100, outer: (LV.radiusCm + LV.edgeCm) / 100 });
+    }
+    this.level.update(dt * this.fxRate, this.d.camera, lNow, lCasts, fireSrc);
     // Wasting Fever (step 59): the cloud blown from her palm (after the blow, FEVER_BLOW s into the cast), the cloud
     // hanging over the target while the rules have it, and the sick coughing.
     const fFlights: FeverFlight[] = [];
@@ -906,8 +912,8 @@ export class SpellView {
       this.castSeen.set(u.id, u.castTick);
       this.d.callers.play(u.id, SPELLS[u.spell].big ? 'cast-big' : 'cast-small', target, u.spell);
     }
-    // The ring of motes at the target, thickening as the cast builds (not for Sky Spear: its storm knot is the warning).
-    if (u.spell === SPELL_SPEAR || u.spell === SPELL_EMBERS) return;
+    // The ring of motes at the target, thickening as the cast builds (not for Sky Spear: its storm knot is the warning; nor Level Ground: the turf itself stirs).
+    if (u.spell === SPELL_SPEAR || u.spell === SPELL_EMBERS || u.spell === SPELL_LEVEL) return;
     const k = Math.min(1, (this.d.world.tick - u.castTick) / SPELLS[u.spell].castTicks);
     const r = RING_M[u.spell];
     const up = target.clone().normalize();

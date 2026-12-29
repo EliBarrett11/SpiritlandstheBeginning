@@ -29,7 +29,7 @@ describe('step 198: effects', () => {
     const a = u(1, { hitT: 3 }), b = u(2), list = [a, b];
     const none: unknown[] = [];
     const units = { list, byId: (i: number) => list.find((x) => x.id === i), buildingHurt: new Map(), woods: { active: none }, balls: none, impacts: none, bolts: none, swarms: none, winds: none, drakes: none,
-      spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none } };
+      spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none, morphs: none } };
     const world = { tick: 5, units, buildings: { list: none, byId: () => null } };
     let sees = true;
     const h = new Happenings(world as never, (what) => told.push(what), () => sees, () => sees);

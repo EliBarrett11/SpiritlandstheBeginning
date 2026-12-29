@@ -513,6 +513,14 @@ def earth(r):
     return far((band(pink(r, n), 24, 130) * 1.3 + band(pink(r, n), 120, 650) * 0.4) * env * shake + crumble(r, d, 22, 120, 900, 0.3) * 0.9, r, 1.5, 1500, 0.3, 0.4)
 
 
+def settle(r):
+    # The levelled land coming to rest: one deep soft thud, a breath of dust after it, a few crumbs.
+    k = r.uniform(0.95, 1.06)
+    t = secs(2.2)
+    sigh = band(pink(r, len(t)), 120, 900) * np.minimum(1, t / 0.12) * np.exp(-t / 0.55)
+    return far(add((ring(r, [38 * k, 57 * k, 88 * k], [0.55, 0.32, 0.14], 1.8), 0, 1.9), (band(pink(r, SR), 30, 220) * np.exp(-secs(1.0) / 0.16), 0, 1.2), (sigh, 0.05, 0.5), (crumble(r, 1.4, 14, 160, 900), 0.12, 0.35)), r, 1.8, 1400, 0.32)
+
+
 def water(r):
     d = 4.5
     t = secs(d)
@@ -695,7 +703,7 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 1), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
            ("roar", roar, 2), ("great", great, 1), ("swayed", swayed, 1), ("click", click, 2), ("pick", pick, 2), ("order", order, 2), ("place", place, 1), ("good", good, 1), ("note", note_, 1), ("warn", warn, 2),
-           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1))
+           ("omen", omen, 1), ("won", won, 1), ("lost", lost, 1), ("settle", settle, 2))
 
 
 def level(x, struck=False):

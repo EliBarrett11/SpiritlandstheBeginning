@@ -7,7 +7,7 @@ import type { World } from '../sim';
 import { DESTROYED, PROGRESS_FULL, type Building } from '../sim/buildings';
 import { pointIndex } from '../sim/cube';
 import { ECONOMY } from '../sim/economy';
-import { SPELL_BIND, SPELL_BRIDGE, SPELL_CALL, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_STEP, SPELL_SUN, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELLS } from '../sim/spells';
+import { LAND, SPELL_BIND, SPELL_BRIDGE, SPELL_CALL, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_STEP, SPELL_SUN, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELLS } from '../sim/spells';
 import { ALIVE, CALLER, DEAD, DO_BUILD, DO_CHOP, DO_HUNT, DO_LEVEL, DOWN, DROWNED, FLYING, ROLE_SHADE, ROLE_SHIELD, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
 import type { EffectName } from '../ui/effects';
@@ -161,6 +161,7 @@ export class Happenings {
     for (const s of S.stones) once('blast', `r${s.id}`, s.lands - 1, s.at);
     for (const s of S.bombs) once('blast', `m${s.id}`, s.lands - 1, s.at);
     for (const s of S.rains) goesOn('embers', s.id, s.t0, s.until, s.at);
+    for (const m of S.morphs) if (m.spell === SPELL_LEVEL) once('settle', m.id, m.t0 + LAND.level.ticks - 1, m.at); // (all its earth drops at once)
     for (const s of S.quakes) goesOn('earth', s.id, s.t0 + AGAIN.earth, s.until, s.at); // (its first is the cast's landing)
     for (const s of S.eruptions) if (s.t0 > 0) goesOn('earth', s.id, s.t0, s.until, s.at);
     if (this.told.size > 400) for (const k of [...this.told]) if (!live.has(k)) this.told.delete(k);

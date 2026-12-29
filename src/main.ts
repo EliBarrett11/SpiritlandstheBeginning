@@ -92,6 +92,7 @@ import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
+import { swellAt } from './render/swell';
 import { CUTOUT_LAYER, TreeView, uWind, WIND } from './render/trees';
 import { FellView } from './render/felling';
 import { OrderMarkers } from './render/orderMarkers';
@@ -274,7 +275,7 @@ async function boot(): Promise<void> {
   // Step 86: people and animals stand on the Frostmoor's frozen water (at its level) wherever it is still frozen.
   const iceSt = { face: 0, s: 0, t: 0 };
   const iceRules = world.terrain.ice;
-  const standGround = iceRules
+  const firmGround = iceRules
     ? (x: number, y: number, z: number): number => {
         const g = heightField.groundDir(x, y, z);
         const q = dirToFace(x, y, z, iceSt);
@@ -283,6 +284,8 @@ async function boot(): Promise<void> {
         return l > 0 && iceRules.frozen(q.face, k) ? Math.max(g, l / 100) : g;
       }
     : (x: number, y: number, z: number): number => heightField.groundDir(x, y, z);
+  // (Level Ground's swells carry people up and down.)
+  const standGround = (x: number, y: number, z: number): number => { const g = firmGround(x, y, z); return g + swellAt(x, y, z, R + g); };
   // Steps 65-66: the inland water's level for the ground shader (lake and river beds drawn like the sea bed).
   const inlandMap = new InlandWaterMap(world.terrain.lakes, world.terrain.heights, world.terrain.rivers);
   setInlandWater(inlandMap);

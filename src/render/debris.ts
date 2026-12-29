@@ -16,6 +16,8 @@ type Ground = (x: number, y: number, z: number) => number;
 export interface Piece {
   x: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; axis: THREE.Vector3; spin: number;
   size: THREE.Vector3; age: number; life: number; rest: boolean; bounce: number; drag: number;
+  /** Held in the air by a spell: how high (m), and until which age (s); then it drops. */
+  hang?: { high: number; until: number };
 }
 
 const GRAVITY = 14;
@@ -26,6 +28,13 @@ export function stepPiece(p: Piece, dt: number, ground: Ground): void {
   p.age += dt;
   if (p.rest) return;
   up.copy(p.x).normalize();
+  if (p.hang && p.age < p.hang.until) {
+    // It comes up out of the ground slowly, floats a little up and down, and turns.
+    const k = Math.min(1, p.age / 1.1), h = p.hang.high * (k * k * (3 - 2 * k)) * (1 + 0.12 * Math.sin(p.age * 2.3 + p.hang.high * 40));
+    p.x.copy(up).multiplyScalar(R + ground(up.x, up.y, up.z) + p.size.y * 0.3 + h);
+    p.q.premultiply(turn.setFromAxisAngle(p.axis, p.spin * dt)).normalize();
+    return;
+  }
   p.v.addScaledVector(up, -GRAVITY * dt).multiplyScalar(Math.max(0, 1 - p.drag * dt));
   p.x.addScaledVector(p.v, dt);
   p.q.premultiply(turn.setFromAxisAngle(p.axis, p.spin * dt)).normalize();
@@ -182,6 +191,7 @@ export class Debris {
   private readonly clods: Pieces;
   private readonly tufts: Pieces;
   private readonly dust: Dust;
+  private readonly ground: Ground;
 
   constructor(name: string, earth: THREE.Color, dust: THREE.Color, grass: THREE.Color, glow: THREE.Color, ground: Ground) {
     const soil = new THREE.MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0 });
@@ -192,6 +202,7 @@ export class Debris {
     blade.colorNode = mix(e, vec3(grass.r, grass.g, grass.b), smoothstep(-0.15, 0.25, positionLocal.y));
     this.clods = new Pieces(name + '-clods', lump(), soil, 160, ground);
     this.tufts = new Pieces(name + '-tufts', tuft(), blade, 120, ground);
+    this.ground = ground;
     this.dust = new Dust(name + '-dust', dust, glow, 160, ground);
     this.group.add(this.clods.mesh, this.tufts.mesh, this.dust.mesh);
   }
@@ -224,6 +235,35 @@ export class Debris {
       const p = at.clone().addScaledVector(d, r * (low ? 0.35 : 0.12)).addScaledVector(u, low ? 0.3 : 0.6);
       const w = d.multiplyScalar(low ? 5 + Math.random() * 4 : rnd(1.2)).addScaledVector(u, low ? 0.5 + Math.random() * 0.6 : 3 + Math.random() * 3.5);
       this.dust.add(p, w, puffSize * (0.6 + Math.random() * 0.5), puffSize * (low ? 1.1 : 0.9), 1.3 + Math.random() * 1.5, low ? 0.85 : 1, 0.3);
+    }
+  }
+
+  /** Stones and crumbs of earth that rise within r m of a spot and hang there for `until` s, then drop and lie. */
+  hang(at: THREE.Vector3, r: number, n: number, high: number, until: number, life: number): void {
+    const u = at.clone().normalize(), e1 = new THREE.Vector3(0, 1, 0).cross(u).normalize(), e2 = u.clone().cross(e1);
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r, grass = k % 6 === 5;
+      const big = grass ? 0.2 + Math.random() * 0.12 : Math.random() < 0.18 ? 0.17 + Math.random() * 0.12 : 0.045 + Math.random() * 0.08;
+      const x = at.clone().addScaledVector(e1, Math.cos(a) * d).addScaledVector(e2, Math.sin(a) * d).normalize();
+      (grass ? this.tufts : this.clods).add({
+        x: x.multiplyScalar(R + this.ground(x.x, x.y, x.z)), v: new THREE.Vector3(),
+        q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize(), Math.random() * 6),
+        axis: new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize(), spin: 0.4 + Math.random() * 1.2,
+        size: grass ? new THREE.Vector3(big, big, big) : new THREE.Vector3(big * (0.8 + Math.random() * 0.5), big * (0.6 + Math.random() * 0.5), big * (0.8 + Math.random() * 0.5)),
+        age: -Math.random() * 0.5, life: life * (0.75 + Math.random() * 0.25), rest: false, bounce: 0.2, drag: 0.15,
+        hang: { high: high * (0.35 + Math.random() * 0.9), until: until + Math.random() * 0.06 },
+      });
+    }
+  }
+
+  /** Dust rolling out low from a ring r m round a spot, at about v m/s. */
+  skirt(at: THREE.Vector3, r: number, n: number, v: number, size: number, k = 1): void {
+    const u = at.clone().normalize(), e1 = new THREE.Vector3(0, 1, 0).cross(u).normalize(), e2 = u.clone().cross(e1);
+    for (let i = 0; i < n; i++) {
+      const a = ((i + Math.random()) / n) * 6.283, d = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
+      const p = at.clone().addScaledVector(d, r * (0.9 + Math.random() * 0.15)).normalize();
+      p.multiplyScalar(R + this.ground(p.x, p.y, p.z) + 0.2);
+      this.dust.add(p, d.multiplyScalar(v * (0.7 + Math.random() * 0.6)).addScaledVector(u, 0.2 + Math.random() * 0.3), size * (0.7 + Math.random() * 0.5), size * 0.8, 1.2 + Math.random() * 1.3, k, 0.15);
     }
   }
 
