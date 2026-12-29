@@ -37,6 +37,7 @@ import {
   isGreat,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
+import { CLOCK, inWindow } from '../sim/dayClock';
 import { NIGHT } from '../sim/night';
 import { SECRET_ARMY, SECRET_SPELLS, SECRET_STORES } from '../sim/scouting';
 import { Spies } from './spies';
@@ -451,6 +452,7 @@ export class Rival {
     }
     const busy = this.guardCaller(mine);
     if (!busy && !this.bridge(mine)) {
+      this.bringHome(mine);
       this.cast(mine);
       this.fetchWild(mine);
     }
@@ -2205,6 +2207,17 @@ export class Rival {
       }
     }
     return false;
+  }
+
+  /** Step 211: a Spiritcaller no longer walks home by herself at nightfall, so a rival calls hers in: at night, idle, far
+   * out and with no wave to follow. */
+  private bringHome(m: { caller: Unit | null }): void {
+    const c = m.caller, w = this.world;
+    if (!c || c.order !== ORDER_NONE || c.vessel || c.board || c.onTower || this.onWave.size || this.flying.size) return;
+    if (!inWindow(w.clock.s, CLOCK.dusk, CLOCK.dawn)) return;
+    const home = w.units.villagePos(this.village);
+    if (d2(c.p, home) < r2(HOME_CM)) return;
+    w.issue({ kind: 'moveUnits', ids: [c.id], target: [home[0], home[1], home[2]] });
   }
 
   /** A point `cm` from `from` toward `to` (or `to` if nearer). */
