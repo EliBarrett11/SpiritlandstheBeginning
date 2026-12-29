@@ -4,6 +4,36 @@ Newest entry at the top.
 
 ---
 
+## Step 245: Shadow Host's new look (2026-12-29)
+
+The fourteenth spell of Elliott's round through all the effects. He agreed the plan first. Looks and sounds only: the rules and the
+mana are the same.
+
+- **The cast:** her own shadow reaches over the grass and lifts its arms before she does. A small black moon in a ring of cold fire
+  slides over the place and the daylight dims under it; the shadows of the trees, rocks and people near by come loose and run into one pool.
+- **The pool:** black glass with cold stars deep inside it and the black moon mirrored in it. No plant stands in it.
+- **The rising:** hands grip the glass, eight warriors climb out, and their eyes light one after another.
+- **As their owner sees them:** black bodies with cold edges and smoke moving inside, cloaks torn to smoke at the hem, dark
+  footprints that draw in on themselves. A rival sees the dark run off them, and after that ordinary warriors.
+- **One blow:** the warrior splits like an empty cloak into black rags and ash. When their time is up they sink into their own shadows.
+- **Sounds:** a long breath drawn in over a rumble while the world falls quiet, the climb, a soft dry burst (`darkbreath`,
+  `hostclimb`, `emptycloak`), for the old ringing one.
+- **Fog of war:** a rival's Shadow Host under the fog shows nothing.
+- Files: `hostRun.ts` (its timing: pure, tested), `hostGround.ts`, `hostShapes.ts`, `hostFx.ts`, `eclipse.ts` (the dimmed light, in
+  `post.ts`); the bodies are in `people.ts` (`hostOf`, `torn`), the climb in `kin.ts` (`shades`), the quiet in `sound.ts` (`quieten`).
+
+**Tests:** 1,520 of 1,523 pass. The three that miss are the tick-time tests (10a, 10b, 12a), as in step 244. New: `test/hostLook.test.ts`.
+All shaders accepted.
+**Speed:** on Elliott's PC at 2560 x 1440 on Ultra: 60 fps, no slow frame in 28 s of casting it again and again.
+**Pictures:** none in the repo; the film is in the project (`shadow-host.mp4`).
+
+**Left:** Earthshake, Ember Rain, Night Drake, Fire Mountain, Last Gathering.
+
+| Time | Minutes |
+|---|---|
+| Building, looking and tuning, with film and checks | about 65 |
+| **Total** | **about 65** |
+
 ## Step 244: Trance Song's new look (2026-12-29)
 
 The thirteenth spell of Elliott's round through all the effects. He agreed the plan first and approved the film ("Love the Trance

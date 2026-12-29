@@ -6,6 +6,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Atmosphere } from './atmosphereGpu';
 import { cloudNode } from './clouds';
 import { pictureBend } from './blast';
+import { dusked } from './eclipse';
 import { pictureDepth } from './pictureDepth';
 import { fogPicture, fogU, setCardFog } from './fogTint';
 
@@ -237,6 +238,8 @@ export class PostChain {
     // A spell's front bends the air as it runs over the ground (blast.ts).
     const boff = pictureBend(fogU.camWorld.mul(vec4(getViewPosition(screenUV, hdz, fogU.projInv), 1)).xyz, screenUV);
     let color: N = raw.sample(screenUV.add(off).add(hoff).add(boff));
+    // (The dark under Shadow Host's black moon: eclipse.ts.)
+    color = vec4(dusked(color.rgb, fogU.camWorld.mul(vec4(getViewPosition(screenUV, hdz, fogU.projInv), 1)).xyz), color.a);
     // Step 83: jungle mist over the land (not the sky), deepening with distance.
     const mm = smoothstep(20, 220, hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(jungleMistU.strength);
     color = vec4(mix(color.rgb, jungleMistU.colour, mm), color.a);

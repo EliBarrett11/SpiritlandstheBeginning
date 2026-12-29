@@ -36,6 +36,8 @@ import { StormView } from './render/stormFx';
 import { coverAt, fallAt, frontAt, skyState, stormAt as thunderAt, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU } from './render/clouds';
 import { ghosts, gradeSun } from './render/mistLight';
+import { shadeNow } from './render/hostRun';
+import { duskOver } from './render/eclipse';
 import { RainView } from './render/rainFx';
 import { LeafView, PeakCloudView, PuffView, SandView, SnowView, SparkView } from './render/airFx';
 import { shareOf, weightsAt, type Share } from './render/weatherKinds';
@@ -1775,6 +1777,7 @@ async function boot(): Promise<void> {
   const hearing = new Hearing(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z)), rightV = new THREE.Vector3();
   let soundAt = -1e9;
   const tellSound = (now: number): void => {
+    sound.quieten(duskOver(cam.rig.focus));
     if (now - soundAt < 300 || loading.shown || net?.replaying) return;
     soundAt = now;
     const w = airNow.here, others = w.sand + w.jungle + w.savanna + w.ash + w.mire * w.land + w.ember + w.stone, cold = Math.max(0, Math.min(w.snow, w.land - others));
@@ -3768,7 +3771,7 @@ async function boot(): Promise<void> {
       }
       kin.held.clear();
       for (const [id, b] of spellView.drake.held) kin.held.set(id, b);
-      for (const u of world.units.list) if (u.phantomT && u.type !== CALLER) kin.shades.set(u.id, { own: u.village === PLAYER_VILLAGE, t: (world.tick + alpha - (u.phantomT - LAND.host.ticks)) / 10 });
+      for (const u of world.units.list) if (u.phantomT && u.type !== CALLER) { const own = u.village === PLAYER_VILLAGE, t = (world.tick + alpha - (u.phantomT - LAND.host.ticks)) / 10; kin.shades.set(u.id, { own, t, ...shadeNow(u.id, own, t, LAND.host.ticks / 10 - t) }); }
       // Step 14c: people the player cannot see now are not drawn.
       if (fogMap) {
         const tribe = PLAYER_VILLAGE % 4;
@@ -3804,7 +3807,7 @@ async function boot(): Promise<void> {
           seeThrough.gain.value = 0.9 / Math.max(0.5, renderer.toneMappingExposure);
           seeThrough.pixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, innerHeight);
           // Only people the player can see now (those in the fog are left out by the views' own lists).
-          kin.forShown((id, feet, tribe) => !spellView.stepping.get(id)?.y && seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.85));
+          kin.forShown((id, feet, tribe) => !spellView.stepping.get(id)?.y && !kin.shades.get(id)?.y && seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.85));
           for (const u of callerUnits) {
             if (u.state !== ALIVE || callers.hidden.has(u.id)) continue;
             const f = callers.feetOf(u.id);
