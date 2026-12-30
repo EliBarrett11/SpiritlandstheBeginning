@@ -7,7 +7,6 @@
 import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import type { PeopleClip } from './peopleClips';
 
-/** Step 145: stands as a role of its own: a Kin of a hungry tribe. */
 /** Each role's ways of standing: the clip and how often it comes up. The first is what they come to a halt in. */
 export const RESTS: Readonly<Record<number, readonly (readonly [PeopleClip, number])[]>> = {
   [ROLE_KIN]: [['rest-hip', 4], ['idle', 2], ['rest-look', 1.2], ['rest-fold', 2], ['rest-hips', 2], ['rest-stretch', 0.7], ['rest-dust', 0.8]],

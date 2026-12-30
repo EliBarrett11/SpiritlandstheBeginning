@@ -2596,7 +2596,7 @@ export class Units {
     if (this.tickNo % 10 === 5 && this.zonesDue < 0) {
       let key = '';
       for (const b of this.buildings.list) {
-        if (b.state === DESTROYED || b.type === WOODPILE || b.type === STOREHOUSE) continue;
+        if (b.state === DESTROYED || b.type === WOODPILE) continue;
         if (b.progress < PROGRESS_FULL && (b.kin === 1 || (b.type !== CIRCLE && b.type !== CAMPFIRE))) continue;
         if (this.villageOfSite(b) >= 0) key += (key ? ',' : '') + b.id;
       }
