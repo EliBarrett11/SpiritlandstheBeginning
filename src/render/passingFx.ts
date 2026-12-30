@@ -199,20 +199,22 @@ export class PassingFx {
     this.column(r.at, r.up, foot, HIGH, 0.65, 0.95 * d.k, r.tribe, 0.71);
     if (d.down >= 1) this.spiral(r.at, r.up, r.a, r.b, 4, 0, 26, 1.6, 0.7 * d.k, r.tribe, -0.5);
     fireSrc.push(this.lamp(r.at, r.up, 3, r.tribe, 7 * d.k * d.down, 28, 73));
-    // From there she steps out: the light runs to where she stands, and closes round her.
-    const go = (r.t - 0.45) / 0.55, N = 24;
+    // From there she steps out: her spirit leaps in an arch from the Circle to where she stands, and closes round her.
+    const go = (r.t - 0.4) / 0.75, N = 30;
     if (go <= 0) return;
-    const leave = 1 - ease((r.t - 1.2) / 1.2);
-    for (let k = 0; k < 3; k++) {
+    const leave = 1 - ease((r.t - 1.2) / 1.2), far = r.at.distanceTo(r.to), arch = Math.min(9, 0.8 + 0.42 * far), long = 0.55;
+    for (let k = 0; k < 4; k++) {
+      const head = ease(go - 0.07 * k) * (1 + long);
+      if (head <= 0 || head >= 1 + long) continue;
       for (let i = 0; i < N; i++) {
-        const u = (i / (N - 1)) * Math.min(1, go), p = this.v.copy(r.at).lerp(r.to, u);
-        p.addScaledVector(r.up, 0.5 + 0.8 * Math.sin(Math.PI * u) + 0.35 * k).addScaledVector(r.a, Math.sin(u * 7 + k * 2 + this.t * 4) * 0.4 * Math.sin(Math.PI * u));
-        S.pts[i].copy(p);
-        S.wid[i] = this.wide(p, 0.2);
-        S.str[i] = 0.8 * leave * ease(u * 6);
+        const u = Math.min(1, Math.max(0, head - long * (1 - i / (N - 1)))), w = u * 11 + (k / 4) * TAU + this.t * 5, off = 0.55 * Math.sin(Math.PI * u);
+        const p = S.pts[i].copy(r.at).lerp(r.to, u).addScaledVector(r.up, 0.9 + arch * Math.sin(Math.PI * u) + Math.sin(w) * off).addScaledVector(r.a, Math.cos(w) * off);
+        S.wid[i] = this.wide(p, 0.06 + 0.16 * (i / (N - 1)));
+        S.str[i] = 0.85 * (i / (N - 1)) ** 1.5 * (u >= 1 ? 0.25 : 1);
       }
-      S.ribbon(N, r.tribe + 0.15 + 0.3 * k);
+      S.ribbon(N, r.tribe + 0.15 + 0.2 * k);
     }
+    if (go > 0.8) this.column(r.to, r.up, 0, 16 * leave, 0.9, 0.6 * leave * ease((go - 0.8) / 0.3), r.tribe, 0.47);
     if (go > 1) this.spiral(r.to, r.up, r.a, r.b, 3, 0, 3.4, 0.75, 0.8 * leave, r.tribe, 1.6);
   }
 

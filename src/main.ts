@@ -1358,7 +1358,8 @@ async function boot(): Promise<void> {
     callers: () => callers.screenPositions(cam.camera, innerWidth, innerHeight),
     look: (id) => {
       const u = quickUnit(id);
-      if (!u) return null;
+      // (Step 258: the dead bear no mark: her crest hung over the spot for as long as she was away.)
+      if (!u || (u.state !== ALIVE && u.state !== DOWN)) return null;
       const mine = u.village === PLAYER_VILLAGE;
       if (u.role === ROLE_WANDERER) return { tribe: -1, role: 0, mine: false, caller: false };
       // A disguised enemy Shade shows as a Kin of the tribe it imitates (until selected).

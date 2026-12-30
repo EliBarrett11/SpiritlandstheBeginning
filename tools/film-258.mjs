@@ -14,20 +14,20 @@ try {
   page.setDefaultTimeout(400000);
   await page.addInitScript(() => {
     const now = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window);
-    let held = false, t = 0, todo = [];
+    let held = false, t = 0, todo = [], undrawn = false, warm = 0;
     performance.now = () => (held ? t : now() + (window.__off ?? 0));
-    window.requestAnimationFrame = (f) => (held ? todo.push(f) : raf((x) => (held ? todo.push(f) : f(x))));
+    window.requestAnimationFrame = (f) => (held ? todo.push(f) : raf((x) => { if (held) { todo.push(f); return; } if (window.__game) undrawn = ++warm > 6; f(x); }));
     // (Frames on the way to the next picture are worked out but not drawn: on a software GPU a drawn one takes seconds.)
     const submit = GPUQueue.prototype.submit;
-    let 
     GPUQueue.prototype.submit = function (c) { if (!undrawn) submit.call(this, c); };
-    window.__hold = () => { t = now(); held = true; };
-    window.__step = (ms, n = 1) => new Promise((done) => {
+    window.__warm = () => warm;
+    window.__hold = () => { t = now(); held = true; undrawn = false; };
+    window.__step = (ms, n = 1, draw = 2) => new Promise((done) => {
       const one = () => {
         t += ms;
         const run = todo;
         todo = [];
-        undrawn = n > 2;
+        undrawn = n > draw;
         for (const f of run) f(t);
         
         if (--n > 0) setTimeout(one, 0); else raf(() => raf(() => done()));
@@ -36,8 +36,10 @@ try {
     });
   });
   const t0 = Date.now(), say = (s) => console.log(Math.round((Date.now() - t0) / 1000), s);
-  await page.goto(`${BASE_URL}?start=match&perf=0&fog=${E.FOG || 0}&edge=0&gfx=${E.GFX || 'low'}&rivals=1&seed=3&sound=0`);
+  await page.goto(`${BASE_URL}?start=match&perf=0&fog=${E.FOG || 0}&edge=0&gfx=${E.GFX || 'low'}&rivals=1&village=small&seed=3&sound=0`);
+  const beat = setInterval(() => page.evaluate(() => `${!!window.__game} ${window.__game?.ready} ${window.__warm?.()} ${document.body.innerText.slice(0, 60)}`).then((x) => say(x), () => {}), 10000);
   await page.waitForFunction(() => window.__game?.ready === true, null, { polling: 500 });
+  clearInterval(beat);
   say('ready');
   await page.evaluate(({ hour }) => {
     const g = window.__game;
@@ -46,7 +48,7 @@ try {
     g.setView({ dir: her.p.map((x) => x / n), altitude: 30 });
     window.__hold();
   }, { hour: Number(E.HOUR || 17.2) });
-  await page.evaluate(() => window.__step(33, 30));
+  await page.evaluate(() => window.__step(33, 30, 1));
   const info = await page.evaluate(({ who, alt }) => {
     const g = window.__game, list = g.caller.list(), her = list.find((c) => c.tribe === 0), foe = list.find((c) => c.tribe === 1), n = Math.hypot(...her.p);
     const q = g.screenToGround(innerWidth * 0.72, innerHeight * 0.62), v = Array.isArray(q) ? q : q.point ?? q.dir ?? [q.x, q.y, q.z], m = Math.hypot(...v), dir = v.map((x) => x / m);
@@ -72,7 +74,7 @@ try {
     return { dies, other, dir };
   }, { who, alt: ALT });
   say(JSON.stringify(info));
-  await page.evaluate(() => window.__step(33, 20));
+  await page.evaluate(() => window.__step(33, 20, 0));
   const st = () => page.evaluate(() => { const c = window.__game.caller.list().find((x) => x.id === window.__dies); return { state: c?.state ?? -1, notes: [...document.querySelectorAll('.alert-note')].map((x) => x.textContent) }; });
   if (who !== 'kin') {
     // (Her attackers are sent at her until she falls.)
@@ -81,7 +83,7 @@ try {
         const g = window.__game, ids = g.kin.list().filter((u) => u.tribe === window.__by && u.role === 1).map((u) => u.id);
         g.kin.issue({ kind: 'attack', ids, unit: window.__dies });
       });
-      await page.evaluate(() => window.__step(33, 5));
+      await page.evaluate(() => window.__step(33, 8, 0));
       const s = await st();
       if (k % 10 === 0) say(JSON.stringify(s));
       if (s.state >= 3 || s.state < 0) break;
