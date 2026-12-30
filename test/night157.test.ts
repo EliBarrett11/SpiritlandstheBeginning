@@ -111,8 +111,8 @@ describe('step 157: the night', () => {
   });
 
   it('a rival times its first wave to reach its foe in the dark, and the same match plays the same twice', () => {
-    // (Hard on map 1 was out at the other village in its 19th minute. Step 205: on map 2 the armies now meet on the way; step 207: on map 3 none comes within the 20 minutes any more; step 208: map 2 again, in the 16th minute; step 232: map 3, in the 19th.)
-    const play = (every?: (w: World) => void): number => runDuel(3, 12000, [2, 1], [0, 1], every, 0, 0, 1).checksum;
+    // (Hard on map 1 was out at the other village in its 19th minute. Step 205: on map 2 the armies now meet on the way; step 207: on map 3 none comes within the 20 minutes any more; step 208: map 2 again, in the 16th minute; step 232: map 3, in the 19th; step 254: map 10, in the 15th.)
+    const play = (every?: (w: World) => void): number => runDuel(10, 12000, [2, 1], [0, 1], every, 0, 0, 1).checksum;
     const dark: number[] = [];
     const one = play((w) => {
       const at = w.units.villagePos(1), near = (SPHERE_UNITS / 200) * 50;

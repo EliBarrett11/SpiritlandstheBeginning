@@ -460,6 +460,20 @@ export class PathFinder {
     return s;
   }
 
+  /**
+   * Step 251: a whole search at once, outside the tick's budget and with memory of its own: the way between an Outpost and
+   * its Storehouse. With no starts it finds the way from everywhere to the goal. It leaves nothing behind in the rules'
+   * state, so the interface may ask too. `ws`: the memory of an earlier one, used again.
+   */
+  survey(goal: number, starts: readonly number[], maxPoints: number, old?: Search): Search {
+    const s = new Search(0, goal, Array.from(new Set(starts)).sort((a, b) => a - b), maxPoints, old?.ws ?? new Workspace(this.g.count));
+    const n = this.searches;
+    this.begin(s);
+    while (!s.done) this.run(s, maxPoints);
+    this.searches = n;
+    return s;
+  }
+
   /** Drops a search that is no longer wanted (its memory goes back to the pool). */
   release(s: Search | null): void {
     if (!s) return;
@@ -587,7 +601,8 @@ export class PathFinder {
     const ws = s.ws, g = this.g, B = this.blocked;
     let used = 0;
     const startSet = s.starts;
-    let remaining = 0;
+    // (Step 251: a survey with no starts goes everywhere.)
+    let remaining = s.id === 0 && !startSet.length ? 1 : 0;
     for (const p of startSet) if (!(ws.stamp[p] === ws.gen && ws.closed[p])) remaining++;
     while (used < budget) {
       if (!ws.heapN && remaining && startSet.length && s.spent < PATHING.shutPoints && this.openUp(s)) continue;

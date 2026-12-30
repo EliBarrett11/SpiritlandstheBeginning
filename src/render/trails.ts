@@ -1,10 +1,10 @@
 /**
- * Step 203: the trails trade wears into the ground. The rules say where carriers walk between two Storehouses and how worn
+ * Step 203: the trails trade wears into the ground. The rules say where traders walk from an Outpost to its Storehouse and how worn
  * the way is (Food.trails); here it becomes trampled earth, in the same mask as the ground round the buildings
  * (groundRules.ts), so the ground, the grass and the plants all follow it. It is drawn in a few steps of depth, so the
  * ground is only redone when one of them is passed. Another tribe's trail is drawn as it was when last seen.
  */
-import { FOOD } from '../sim/economy';
+import { TRADE } from '../sim/economy';
 import type { Trail } from '../sim/food';
 import { PLANET_RADIUS_M as R } from '../sim/planetConstants';
 import { SITE_STRIDE, TRAIL_MARK } from './groundRules';
@@ -28,11 +28,14 @@ export function trailLine(pts: readonly (readonly number[])[]): P3[] {
   const end = ps[ps.length - 1];
   if (out.length > 1 && far(out[out.length - 1], end) < STEP_M / 2) out.pop();
   out.push(end);
-  return out.map((p, k) => (k === 0 || k === out.length - 1 ? p : unit([0, 1, 2].map((n) => out[k - 1][n] + 2 * p[n] + out[k + 1][n]))));
+  // (Step 251: three times over, so it winds along the land in long curves.)
+  let line = out;
+  for (let n = 0; n < 3; n++) line = line.map((p, k) => (k === 0 || k === line.length - 1 ? p : unit([0, 1, 2].map((c) => line[k - 1][c] + 2 * p[c] + line[k + 1][c]))));
+  return line;
 }
 
 /** How deep a trail is drawn (0: not at all). */
-export const trailDepth = (wear: number): number => (wear <= 0 ? 0 : Math.min(TRAIL_STEPS, 1 + Math.trunc((wear * TRAIL_STEPS) / (FOOD.trailMax + 1))));
+export const trailDepth = (wear: number): number => (wear <= 0 ? 0 : Math.min(TRAIL_STEPS, 1 + Math.trunc((wear * TRAIL_STEPS) / (TRADE.trailMax + 1))));
 
 export class TrailGround {
   private readonly lines = new Map<string, { line: P3[]; depth: Uint8Array; seed: number }>();
@@ -42,7 +45,7 @@ export class TrailGround {
   /** Reads the rules; `seen`: whether the player sees this place now. True when something drawn has changed. */
   update(trails: readonly Trail[], seen: (village: number, dir: P3) => boolean): boolean {
     let changed = false;
-    const now = new Map(trails.map((t) => [`${t.village}.${t.a}.${t.b}`, t]));
+    const now = new Map(trails.map((t) => [`${t.village}.${t.id}`, t]));
     for (const [key, t] of now)
       if (!this.lines.has(key)) {
         const line = trailLine(t.pts);

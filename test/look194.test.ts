@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { PROGRESS_FULL, STOREHOUSE } from '../src/sim/buildings';
 import { UI_SIZES, fitOf } from '../src/ui/fit';
-import { foodInReach, homesState } from '../src/ui/markInfo';
+import { homesState } from '../src/ui/markInfo';
 
 const start = (seed: number, huts = 3, kin = 12, wood = 7): World => {
   const w = new World(seed);
@@ -43,12 +43,6 @@ describe('step 194: homes', () => {
     expect(homesState(w, 0)).toBe('full');
   });
 
-  it('a Storehouse with no food source near does not count as food in reach', () => {
-    const w = start(3);
-    expect(foodInReach(w, 0)).toBe(w.units.stores[0].some((s) => w.units.grovesNear(w.units.building(s.id)!).length > 0));
-    w.units.food.groves.length = 0;
-    expect(foodInReach(w, 0)).toBe(false);
-  });
 });
 
 describe('step 194: the interface fits any window', () => {

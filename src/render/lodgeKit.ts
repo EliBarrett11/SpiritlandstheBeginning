@@ -1011,12 +1011,14 @@ export const TW = { deck: 4.6, half: 1.35, foot: 1.75, top: 1.2, rail: 1.05 } as
  * pole at one corner. Stages: footings 0-20 %, legs and braces 20-50 %, the platform 50-75 %, the parapet and ladder
  * 75-100 %, finishing touches (banner, charms) after. The warrior posted on it stands on the deck (y = TW.deck).
  */
-export function buildTower(L: LodOpts, seed: number, T?: Dress): HutModel {
+export function buildTower(L: LodOpts, seed: number, T?: Dress, post?: { plot: number; more: (O: Builder, C: Builder, D: Builder) => void }): HutModel {
   const parts: PartInfo[] = [];
   const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
   const r = rng(seed);
   const { deck, half, foot, top, rail } = TW;
-  plotStakes(O, L, seed, [[-2.8, 0, -2.8], [-2.8, 0, 2.8], [2.8, 0, 2.8], [2.8, 0, -2.8]]);
+  // (Step 251: an Outpost is one too, with more on its larger plot, and its banner elsewhere.)
+  const e = post?.plot ?? 2.8;
+  plotStakes(O, L, seed, [[-e, 0, -e], [-e, 0, e], [e, 0, e], [e, 0, -e]]);
   const corners: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   // Footings (0 - 20 %): a ring of stones round each leg's foot.
   corners.forEach(([sx, sz], k) => {
@@ -1102,7 +1104,7 @@ export function buildTower(L: LodOpts, seed: number, T?: Dress): HutModel {
   // Finished: the banner pole at the back corner with a dyed banner, a few feather charms hanging from the rails.
   const bp = legAt(-1, -1, deck + rail + 0.1);
   if (T) {
-    T.banner(O, C, L, [bp[0] + 0.1, 0, bp[2] + 0.1], bp[1] + 3.0, seed + 150, bp[1] - 0.6);
+    if (!post) T.banner(O, C, L, [bp[0] + 0.1, 0, bp[2] + 0.1], bp[1] + 3.0, seed + 150, bp[1] - 0.6);
     const gx = legAt(1, 1, deck + rail)[0], gy = deck + rail + 1.3;
     O.begin('gate bar', { layer: KL.wood, kind: KIND.solid, tIn: 0.99 });
     pole(O, [-gx - 0.4, gy, gx], [gx + 0.4, gy, gx], 0.09, 0.085, seed + 155, L.sides, 3, 0.02, true);
@@ -1114,7 +1116,7 @@ export function buildTower(L: LodOpts, seed: number, T?: Dress): HutModel {
       T.fringe(C, L, (u) => add(add(mul(out, e), mul(side, (u - 0.5) * 2 * e)), [0, deck + 0.06, 0]), 2 * e, out, 0.55, seed + 3 * sx + sz);
     }
     for (const s of [-1, 1]) T.fringe(C, L, (u) => [s * (0.45 + 1.1 * u), deck + 0.06, half + 0.24], 1.1, [0, 0, 1], 0.55, seed + 20 + s);
-  } else tribeBanner(O, C, L, seed + 150, [bp[0] + 0.1, 0, bp[2] + 0.1], [0, 0, 1], { h: bp[1] + 3.0, w: 1.0, drop: 2.0, tIn: 1.0, foot: bp[1] - 0.9 });
+  } else if (!post) tribeBanner(O, C, L, seed + 150, [bp[0] + 0.1, 0, bp[2] + 0.1], [0, 0, 1], { h: bp[1] + 3.0, w: 1.0, drop: 2.0, tIn: 1.0, foot: bp[1] - 0.9 });
   // Step 108: the tribe's sign hung over the parapet hides on the three closed sides.
   if (!T) for (const [sx, sz] of [[0, -1], [1, 0], [-1, 0]] as const) {
     const out: V3 = [sx, 0, sz], side = norm(cross([0, 1, 0], out));
@@ -1130,6 +1132,7 @@ export function buildTower(L: LodOpts, seed: number, T?: Dress): HutModel {
     clothBand(C, legAt(1, 1, deck + rail + 0.05), [0, 1, 0], 0.14, 0.12, L.sides + 1, 1.01);
     clothBand(C, legAt(-1, 1, deck + rail + 0.05), [0, 1, 0], 0.14, 0.12, L.sides + 1, 1.01);
   }
+  post?.more(O, C, D);
   // Ground: a trampled ring round the foot of the tower.
   trample(D, L, seed, 0, 0.6, 2.6, 2.9, 0.8);
   // Flames when it burns: on the hides and the deck.

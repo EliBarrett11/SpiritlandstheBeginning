@@ -17,7 +17,7 @@
  * the far side of the planet are skipped. The sprites are drawn once into small canvases; a frame is drawImage calls.
  */
 import * as THREE from 'three/webgpu';
-import { ICON_BALLOON, ICON_CAMP, ICON_CANOE, ICON_EMBER, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER, ICON_SKY, ICON_STORE } from './icons';
+import { ICON_BALLOON, ICON_CAMP, ICON_CANOE, ICON_EMBER, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER, ICON_SKY, ICON_STORE, ICON_TRADE } from './icons';
 import { ARMY_LEAST, ArmyGroups, type ArmyGroup, type GroupPoint } from './armyGroups';
 
 /** The tribes' marker dyes (Bison red, Lion blue, Serpent green, Owl ochre), brightened for small sizes; Wanderers grey. */
@@ -55,10 +55,10 @@ export interface MarkerSources {
   buildings: (each: (top: THREE.Vector3, tribe: number, type: number, done: boolean, mine: boolean, lost?: boolean) => void) => void;
 }
 
-/** Badge mark by building type (rules types 0 Hut .. 11 Storehouse, then a food grove; Campfire and Woodpile get none). */
-const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_FOOD, ICON_HERD, ICON_GOODS, ICON_SKY, ICON_CAMP];
+/** Badge mark by building type (rules types 0 Hut .. 11 Storehouse, 12 Outpost, then a food grove; Campfire and Woodpile get none). */
+const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_TRADE, ICON_FOOD, ICON_HERD, ICON_GOODS, ICON_SKY, ICON_CAMP];
 /** Step 182: the marks after the buildings' own, and their colours (none of them a tribe's). */
-export const MARK_FOOD = 12, MARK_HERD = 13, MARK_GOODS = 14, MARK_SKY = 15, MARK_CAMP = 16;
+export const MARK_FOOD = 13, MARK_HERD = 14, MARK_GOODS = 15, MARK_SKY = 16, MARK_CAMP = 17;
 const THING_DYE: Readonly<Record<number, string>> = { [MARK_FOOD]: '#b8562a', [MARK_HERD]: '#94713f', [MARK_GOODS]: '#6f5a3c', [MARK_SKY]: '#7d5cc4', [MARK_CAMP]: '#6d6a66' };
 /** People shorter than this on screen (px) are gathered into army badges, wholly so from ARMY_PX - 5. */
 const ARMY_PX = 17;

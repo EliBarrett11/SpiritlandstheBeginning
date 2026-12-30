@@ -48,7 +48,12 @@ export const BALLOON_CELLS = 3;
 /** Step 144: the Storehouse (3 x 3 cells, any of 8 facings): keeps wood and food; as many as you like, away from home too. */
 export const STOREHOUSE = 11;
 export const STOREHOUSE_CELLS = 3;
-export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge', 'Watch Tower', 'Dock', 'Balloon Hut', 'Storehouse'] as const;
+/** Step 251: the Outpost (3 x 3 cells, any of 8 facings): works a far food source, keeps watch, and sends its goods along its own route to a Storehouse. */
+export const OUTPOST = 12;
+/** Step 251: a building goods are kept in, and one with a platform somebody can keep watch on. */
+export const isStore = (type: number): boolean => type === STOREHOUSE || type === OUTPOST;
+export const isLookout = (type: number): boolean => type === TOWER || type === OUTPOST;
+export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge', 'Watch Tower', 'Dock', 'Balloon Hut', 'Storehouse', 'Outpost'] as const;
 /**
  * Step 16a: the Dock's water rules (cm against sea level). The shore half stands on dry land (above dryCm; a low beach is
  * raised to BUILDING_RULES.minHeightCm like any plot) no higher than highCm (never on a cliff top); the first row out is
@@ -58,7 +63,7 @@ export const DOCK_RULES = { wetCm: 0, tipCm: -40, dryCm: -5, highCm: 300 } as co
 /** Step 10a: whether a building type is one of the four warrior lodges. */
 export const isLodge = (type: number): boolean => type >= LODGE_SHIELD && type <= LODGE_SHADE;
 /** Step 10a: the types the Kin build from the build bar (the Hut and the four lodges). */
-export const isKinBuilt = (type: number): boolean => type === HUT || isLodge(type) || type === TOWER || type === DOCK || type === BALLOON_HUT || type === STOREHOUSE;
+export const isKinBuilt = (type: number): boolean => type === HUT || isLodge(type) || type === TOWER || type === DOCK || type === BALLOON_HUT || isStore(type);
 /** Step 57 (Elliott): the Campfire and Spirit Circle are built from the build bar too (the first ones come with the village). */
 export const isFeature = (type: number): boolean => type === CAMPFIRE || type === CIRCLE;
 /** Step 57: a type the build bar places (Kin build it). */
@@ -71,7 +76,7 @@ export const isYard = (type: number): boolean => type === DOCK || type === BALLO
 export function typeCells(type: number, i: number, j: number, facing: number): number[] {
   if (type === DOCK) return dockCells(i, j, facing);
   if (type === BALLOON_HUT) return squareCells(i, j, BALLOON_CELLS);
-  if (type === STOREHOUSE) return squareCells(i, j, STOREHOUSE_CELLS);
+  if (isStore(type)) return squareCells(i, j, STOREHOUSE_CELLS);
   if (type === LODGE_SHADE) return hutCells(i, j, facing);
   if (type === CIRCLE) return squareCells(i, j, CIRCLE_CELLS);
   if (type === CAMPFIRE) return squareCells(i, j, CAMPFIRE_CELLS);
@@ -82,6 +87,7 @@ export function stageWoodRow(type: number, size: number): readonly number[] {
   if (type === DOCK) return BUILD.dockStageWood;
   if (type === BALLOON_HUT) return BUILD.balloonStageWood;
   if (type === STOREHOUSE) return BUILD.storeStageWood;
+  if (type === OUTPOST) return BUILD.outpostStageWood;
   if (type === CAMPFIRE) return BUILD.campfireStageWood;
   if (type === CIRCLE) return BUILD.circleStageWood;
   return isLodge(type) ? BUILD.lodgeStageWood[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerStageWood : BUILD.stageWood[size];
@@ -91,6 +97,7 @@ export function woodNeedOf(type: number, size: number): number {
   if (type === DOCK) return BUILD.dockWood;
   if (type === BALLOON_HUT) return BUILD.balloonWood;
   if (type === STOREHOUSE) return BUILD.storeWood;
+  if (type === OUTPOST) return BUILD.outpostWood;
   if (type === CAMPFIRE) return BUILD.campfireWood;
   if (type === CIRCLE) return BUILD.circleWood;
   return isLodge(type) ? BUILD.lodgeWood[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerWood : BUILD.hutWood[size];
@@ -99,7 +106,7 @@ export function woodNeedOf(type: number, size: number): number {
 /** Step 12b: most builders on a site: by type, and for a Hut by the size it is being built to. */
 export function maxBuildersOf(type: number, size = 0): number {
   if (type === DOCK || type === BALLOON_HUT) return BUILD.yardMaxBuilders;
-  if (type === STOREHOUSE) return BUILD.storeMaxBuilders;
+  if (isStore(type)) return BUILD.storeMaxBuilders;
   if (type === CAMPFIRE) return BUILD.campfireMaxBuilders;
   if (type === CIRCLE) return BUILD.lodgeMaxBuilders;
   return isLodge(type) ? BUILD.lodgeMaxBuilders : type === TOWER ? BUILD.towerMaxBuilders : BUILD.hutMaxBuilders[Math.max(0, Math.min(2, size))];
@@ -220,16 +227,10 @@ export interface Building {
   levelPts: number[];
   /** Trees standing on the plot or its walkway (indexes in the tree list): the builders fell them first. */
   readonly trees: number[];
-  /** Step 247: what a home's next size costs it (BUILD.growWood; 0: not settled yet), the logs it has taken for it, and the birth bar (0..BUILD.birthFull). */
-  growNeed: number;
-  growT: number;
+  /** Step 247: the birth bar (0..BUILD.birthFull). */
   birthT: number;
-  /** Step 247: baskets given for the child it raises now; whether food has opened a small home's other places; and the
-   *  ticks of its last basket, of its last log, and when it last had food in reach. */
-  meals: number;
+  /** Step 247: whether Food has opened a small home's other places; and the tick it was last fed. */
   opened: boolean;
-  mealAt: number;
-  logAt: number;
   fedAt: number;
   /** Logs on their way to the site (counted each tick). */
   incoming: number;
@@ -268,7 +269,7 @@ export type BuildingCommand =
   | { readonly kind: 'remove'; readonly id: number };
 
 /** Why a plot can't go somewhere ('ok' if it can). */
-export type PlaceResult = 'ok' | 'circle' | 'area' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing' | 'shore' | 'shallow' | 'cliff';
+export type PlaceResult = 'ok' | 'source' | 'taken' | 'circle' | 'area' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing' | 'shore' | 'shallow' | 'cliff';
 
 const N = GRID_N;
 /** Diagonal footprint for facing +i +j: cells (x, y) relative to the point, rows of two stepping up the diagonal. */
@@ -545,7 +546,7 @@ export class Buildings {
     b.village = village;
     b.kin = 1;
     b.woodNeed = woodNeedOf(type, 0);
-    b.levelNeed = isLodge(type) ? BUILD.lodgeLevelWork[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerLevelWork : isYard(type) ? BUILD.yardLevelWork : type === STOREHOUSE ? BUILD.storeLevelWork : type === CAMPFIRE ? BUILD.campfireLevelWork : type === CIRCLE ? BUILD.circleLevelWork : BUILD.levelWork;
+    b.levelNeed = isLodge(type) ? BUILD.lodgeLevelWork[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerLevelWork : isYard(type) ? BUILD.yardLevelWork : isStore(type) ? BUILD.storeLevelWork : type === CAMPFIRE ? BUILD.campfireLevelWork : type === CIRCLE ? BUILD.circleLevelWork : BUILD.levelWork;
     // Step 242: a slope takes longer, and its ground moves in smaller steps.
     let lo = Infinity, hi = -Infinity, far = 0;
     const pts = b.levelPts;
@@ -813,7 +814,7 @@ export class Buildings {
     if (b.progress >= PROGRESS_FULL || b.state === DESTROYED || crew <= 0) return false;
     let s = Math.max(1, stageOf(b.progress));
     if (!this.stageReady(b, s)) return false;
-    const total = (isLodge(b.type) ? BUILD.lodgeWorkTicks[b.type - LODGE_SHIELD] : b.type === TOWER ? BUILD.towerWorkTicks : isYard(b.type) ? BUILD.yardWorkTicks : b.type === STOREHOUSE ? BUILD.storeWorkTicks : b.type === CAMPFIRE ? BUILD.campfireWorkTicks : b.type === CIRCLE ? BUILD.circleWorkTicks : BUILD.workTicks[b.size]) * 100;
+    const total = (isLodge(b.type) ? BUILD.lodgeWorkTicks[b.type - LODGE_SHIELD] : b.type === TOWER ? BUILD.towerWorkTicks : isYard(b.type) ? BUILD.yardWorkTicks : isStore(b.type) ? BUILD.storeWorkTicks : b.type === CAMPFIRE ? BUILD.campfireWorkTicks : b.type === CIRCLE ? BUILD.circleWorkTicks : BUILD.workTicks[b.size]) * 100;
     b.work += BUILD.crewRate[Math.min(crew, BUILD.crewRate.length - 1)];
     let p = Math.min(PROGRESS_FULL, Math.max(1, Math.trunc((b.work * PROGRESS_FULL) / total)));
     while (s < 4 && p >= STAGE_STARTS[s + 1]) {
@@ -885,7 +886,7 @@ export class Buildings {
     const count = c.cells.length / 2;
     const levelPts = deferLevel ? this.levelPlan(face, c.cells, c.levelCm, type, facing) : [];
     if (!deferLevel) this.level(face, c.cells, c.levelCm, type, facing);
-    const size = isLodge(type) || type === TOWER || isYard(type) || type === STOREHOUSE ? 0 : clampInt(cmd.size ?? SIZE_SMALL, 0, 2);
+    const size = isLodge(type) || type === TOWER || isYard(type) || isStore(type) ? 0 : clampInt(cmd.size ?? SIZE_SMALL, 0, 2);
     const progress = clampInt(cmd.progress ?? 0, 0, PROGRESS_FULL);
     const health = clampInt(cmd.health ?? HEALTH_FULL, 1, HEALTH_FULL);
     const b: Building = {
@@ -902,7 +903,7 @@ export class Buildings {
       fire: 0,
       destroyedTick: -1,
       village: -1, kin: 0, siteWood: 0, woodUsed: 0, woodNeed: 0, levelWork: 0, levelNeed: 0, levelStep: 0, levelSteps: BUILD.levelSteps, work: 0,
-      levelPts, trees: [], growNeed: 0, growT: 0, birthT: 0, meals: 0, opened: false, mealAt: 0, logAt: 0, fedAt: 0, incoming: 0, mend: 0,
+      levelPts, trees: [], birthT: 0, opened: false, fedAt: 0, incoming: 0, mend: 0,
     };
     this.list.push(b);
     this.version++;
@@ -1140,7 +1141,7 @@ export class Buildings {
       mix(b.id); mix(b.type); mix(b.face); mix(b.i); mix(b.j); mix(b.facing); mix(b.levelCm);
       mix(b.size); mix(b.fromSize); mix(b.state); mix(b.progress); mix(b.health); mix(b.fire); mix(b.destroyedTick);
       mix(b.village); mix(b.kin); mix(b.mend); mix(b.siteWood); mix(b.woodUsed); mix(b.woodNeed); mix(b.levelWork); mix(b.levelStep);
-      mix(b.work); mix(b.trees.length); mix(b.growNeed); mix(b.growT); mix(b.birthT); mix(b.meals); mix(b.opened ? 1 : 0); mix(b.mealAt); mix(b.logAt); mix(b.fedAt);
+      mix(b.work); mix(b.trees.length); mix(b.birthT); mix(b.opened ? 1 : 0); mix(b.fedAt);
     }
     return h >>> 0;
   }

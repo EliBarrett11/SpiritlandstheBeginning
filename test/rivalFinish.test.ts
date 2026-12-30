@@ -53,7 +53,8 @@ describe('rivals: the end of a won match', () => {
     // (Step 234: map 18, at 34 minutes; map 16 ends too, at 41. Of 18 maps two end within 43 minutes.)
     // (Step 238: map 16, at 41 minutes. Of maps 1, 2, 7 to 10 and 18 none ends within 43.)
     // (Step 247: map 7, at 31 minutes; map 9 at 41. Of maps 1, 2, 5, 7 to 9, 16 and 18 these two end.)
-    const r = runDuel(7, 26000, [HARD, HARD]);
+    // (Step 254: map 6, at 42 minutes. Of maps 1 to 8 it alone ends within 43.)
+    const r = runDuel(6, 26000, [HARD, HARD]);
     expect(r.winner).toBeGreaterThanOrEqual(0);
   }, 240000);
 });

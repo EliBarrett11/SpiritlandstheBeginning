@@ -4,6 +4,115 @@ Newest entry at the top.
 
 ---
 
+## Step 260: idle people pray to their Shaman (2026-12-30)
+
+Elliott, after playing step 225: "Units are currently using the kneel animation but it should be the pray animation with both arms down and up."
+
+- Everyone idle near their Shaman, Kin and warriors alike, now plays the pray animation without stopping: down on both knees, arms raised, down to the ground, up again. The rests on one knee and the warriors' bowed heads are gone (`src/render/worship.ts`).
+- Village Kin about to walk off again within about 13 s don't start, so nobody is cut off half-way through; they get up as the last bow ends.
+- Who worships, when, and what breaks it off are as in step 225. Only drawn: no rules, saves or online play touched.
+
+**Tests:** `test/worship225.test.ts` rewritten for the new order (10 of 10). The full tests, before joining step 255: 1,532 of 1,534; the two others passed when run again (a timing test, 3.2 ms against 2 while everything ran at once; and the rowing clips, missing from this machine's older copy of the people). 10a, 10b and 12a were run with the 16 ms the publish uses. Not seen in the running game: the software GPU was too slow to reach the prayer. No speed run on the graphics card.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 2 | 19 | 6 | 1 | about 29 |
+
+Wasted: 6 minutes on a look in the game that never got as far as the prayer.
+
+---
+
+## Step 259: the controls page put right, and three missing spell icons (2026-12-30)
+
+The first small faults from the polish list. Words and icons only: the rules are the same.
+
+- **Controls page** (`controlsPage.ts`): the line about setting how many Kin pray is gone (the setting went in step 250). P now says that some
+  Kin pray by themselves, and a spell's charging may also be switched by the flame on its stone. The keys were compared with the code that reads them.
+- **After 255:** its own new lines on Food, Outposts and Huts were checked against the code; one is added, on where a Storehouse or an Outpost from the
+  Build stones goes.
+- **Icons** (`GLYPHS` in `spellBar.ts`): Level Ground, Rising Path and Earthshake had only the plain circle, on their stones and over the
+  Watcher Heads. `test/icons259.test.ts` fails if a spell of a match has no icon of its own.
+
+Beside the others: `docs/shots/step-259/icons.jpg` (drawn from the game's own styles, not taken in a match). Elliott is happy with them. Speed not measured (cloud; nothing drawn per frame changed).
+
+**Tests:** 1,516 pass in the main run. The three tick-time tests miss the 4 ms limit on this cloud machine; under the 16 ms limit GitHub uses they pass (one missed once and passed when repeated, as main does here). Joined with 255 afterwards: types and the interface tests pass; the full run on the joined code is left to the publish with 257 and 260.
+
+---
+
+## Step 257: the dead lie down, and a Shaman knocked over is not reported dead (2026-12-30)
+
+Two faults from Elliott's first online match. Drawing and interface only: the rules are as they were, so saved matches still open.
+
+- **Dying standing up.** Someone killed while getting up from a knock-down finished getting up and stood there, dead, until they faded.
+  In three test battles of 60 that was 16 of 168 deaths. Now they are thrown down again from the pose they are in (`fallsAgain` in
+  `src/render/fall.ts`; Kin, warriors and Spiritcallers).
+- **Looking selected when dead.** The ring stayed round your own dead until the body was gone, and a click could pick an enemy's body.
+  The dead are let go at once and cannot be picked.
+- **"Your Spiritcaller has fallen".** The news came whenever she was not on her feet: thrown, knocked over, or a likeness of her going out.
+  Her banner said "gone" too, and a click on it flew to the Spirit Circle. Now only her death counts (`src/ui/ownCaller.ts`); knocked over,
+  her banner says "knocked down" and still chooses her.
+- Tested: `test/deaths257.test.ts`.
+
+**Tests:** 1,518 pass, 20 skipped as always. The three tick-time tests (10a, 10b, 12a) miss their 4 ms on this shared cloud machine, as before; the rules did not change.
+
+**Not looked at in a real picture:** no graphics card here; the falls are checked by their numbers.
+
+| Time | min |
+|---|---|
+| Reading, finding the causes | 3 |
+| Coding, new tests | 2 |
+| Full tests | 19 |
+| Online check, log | 8 |
+| **Total** | **32** |
+
+Wasted: nothing much; the full tests take most of the time on this machine.
+
+## Step 255: Food sources feed homes; Outposts bring Food home (2026-12-30)
+
+(The code calls it step 254.) Elliott's play-test of version 250: circles round Storehouses were frustrating, Food numbers fell to 0, homes were wordy, and it was
+unclear what to build next. He approved the new design before it was built: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B
+
+**What changed**
+- **Every Food source feeds 6 homes.** No circles, no pile of Food. A home belongs to its nearest Storehouse. A source takes one building until that is destroyed.
+- **Select a Food source to build on it.** The first offers a Storehouse (8 Wood). Later ones offer a Storehouse (settle there) or an Outpost (10 Wood, feeds homes
+  at a Storehouse you link it to). An Outpost needs 1 trader for each 60 m of path, up to 4, and also keeps watch.
+- **First steps:** the berries by the start glow, then the Hut in the build bar. After that the hints stop, unless the last Storehouse is lost.
+- **Placing a Hut** draws a thread of light to the Storehouse that will feed it, or says that it won't grow.
+- **Homes** show 12 places: 4 always, 2 with Food, 3 and 3 more for Wood. The player clicks to make one bigger; the price starts again at 6 Wood for each row of 6 homes.
+- **Wood is the only stockpile**, one number for the tribe. Trade between Storehouses is gone.
+- **Campfires** light every home of their nearest Storehouse: 5 % for each person there, up to 20.
+- Computer tribes play by the same rules. They fill a row of six homes before they make homes bigger.
+- Fixed on the way: a Kin that could not get round an obstacle to one plant gave up the whole Food source for a minute; now it tries another plant.
+
+Saved matches from before do not open.
+
+**Pace** (scripted player, 40 % warriors, no enemy): 100 people at 16 to 18.5 minutes with three Food sources, as fast as before (17 to 21). On the first source alone
+about 70 at 30 minutes, as its six homes hold 72.
+
+**Computer tribes** (Normal against Normal, 12.5 minutes): 37 to 40 people, before 41 to 44. A matter for the balance step.
+
+**Tests:** 1,526 of 1,538 tests passed in the full run. Of the 12 others, 4 only measure how fast this shared machine runs the rules (the wood test takes 9.0 ms a
+tick here, step 253 beside it 10.2 ms). 3 followed the old rules, or stood on a limit of centimetres (Wanderers round their camp, now 0.9 m), and are changed. 5 are matches
+between computer tribes set on a map: they now use maps that suit the new rules. All 8 passed when run again. Of maps 1 to 8 a Hard tribe is ahead of an Easy one on all 8
+at 40 minutes and wins outright on 5. Tried in Chrome on the software GPU, from the first hint to a linked Outpost (`tools/look-254.mjs`). Not run: `check:online` and
+`check:shaders` (no ground, water, plant or unit shader changed).
+
+**Notes for Elliott:** spear-fishing, the setting for more or less Food and the balance come after your play-test.
+
+| Time | min |
+|---|---|
+| Reading, planning | 25 |
+| Coding the rules and the interface | 110 |
+| Tests and pace runs | 70 |
+| Trying it in Chrome | 90 |
+| **Total** | **295** |
+
+What wasted time: the software GPU draws a picture every 10 to 20 seconds.
+
+---
+
 ## Step 254: Night Drake's new look (2026-12-30)
 
 (Built as step 252, joined with 253.)

@@ -201,11 +201,16 @@ describe('Step 9b: housing, births and growth', () => {
     expect(mine(w2).length).toBe(BUILD.popCap);
   });
 
-  it('as the Huts grow, children fill the new places', () => {
-    const w = matchWorld(1, 12, 30);
-    for (let t = 0; t < 12000; t++) w.step();
+  it('as the player makes the Huts bigger, children fill the new places', () => {
+    const w = matchWorld(1, 12, 60);
+    // (Step 254: only fed homes, so Kin gather; each is made bigger by an order once it is fed.)
+    w.issue({ kind: 'setBusy', village: 0, on: true });
+    for (let t = 0; t < 12000; t++) {
+      if (t % 100 === 0) for (const b of huts(w)) if (b.size < SIZE_MEDIUM && !w.units.growBar(b)) w.issue({ kind: 'growHome', home: b.id });
+      w.step();
+    }
     expect(huts(w).every((b) => b.size >= SIZE_MEDIUM)).toBe(true);
-    expect(mine(w).length).toBeGreaterThanOrEqual(27);
+    expect(mine(w).length).toBeGreaterThanOrEqual(24);
   });
 
   it('a birth: the new Kin steps out of its home\'s door, in its time', () => {
