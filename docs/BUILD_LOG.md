@@ -4,6 +4,26 @@ Newest entry at the top.
 
 ---
 
+## Step 264: the number on a banner is its own button (2026-12-30)
+
+Elliott, after playing: "The unit banner selections are not clear, remove the tiles with the text on them for Idle and Idle or Busy. Selection is always made with a left-click". No rule changes.
+
+- The two stones of step 224 are gone, and so is the right-click.
+- **Click the number** (bottom left of the banner, now on a carved stone that lights up under the mouse): the nearest one of that kind, busy or idle.
+- **Click anywhere else on the banner:** the nearest idle one, as always.
+- Each click still adds one more, and Shift still takes all of them. Whole planet and On screen stay.
+- The controls page (F9) and the message for "nobody is idle" say the same.
+
+**Tests:** @@ The banners were clicked and looked at on a page of their own, not in a running match (it does not load on the cloud machine). No speed run.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 1 | 15 | 1 | 0 | about 18 |
+
+---
+
 ## Step 262: Last Gathering's new look (2026-12-30)
 
 The nineteenth and last spell of Elliott's round through all the effects; they asked for the film without a plan first, saw it and said
