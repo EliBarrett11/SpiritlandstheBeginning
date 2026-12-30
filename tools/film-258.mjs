@@ -98,12 +98,12 @@ try {
         // (She may be knocked about: the camera stays with her until she falls.)
         const g = window.__game, c = g.caller.list().find((x) => x.id === window.__dies), n = c && Math.hypot(...c.p);
         if (c && k0(c)) g.setView({ dir: c.p.map((x) => x / n), altitude: alt });
-        function k0(c) { const w = window.__seen; if (w && Math.hypot(...c.p.map((x, i) => x - w[i])) < 6 * n / 200) return false; window.__seen = c.p; return true; }
+        function k0(c) { const w = window.__seen; if (w && Math.hypot(...c.p.map((x, i) => x - w[i])) < 2.5 * n / 200) return false; window.__seen = c.p; return true; }
       }, { alt: ALT });
       if (E.SHOTS) await page.evaluate(() => window.__step(33, 3, 0)); else await film(3);
       const s = await st();
       if (k % 20 === 0) say(JSON.stringify(s));
-      if (s.state >= 3 || s.state < 0) { say(`dead after ${shot} pictures: ${JSON.stringify(s)}`); break; }
+      if (s.state >= 3 || s.state < 0) { await page.evaluate(({ alt }) => { const g = window.__game, c = g.caller.list().find((x) => x.id === window.__dies); if (c) { const n = Math.hypot(...c.p); g.setView({ dir: c.p.map((x) => x / n), altitude: alt }); } }, { alt: ALT }); say(`dead after ${shot} pictures: ${JSON.stringify(s)}`); break; }
     }
     from = Math.max(0, shot - 2 * FPS);
   }
@@ -112,7 +112,7 @@ try {
   if (who === 'mine') {
     // Her return: the clock runs on unseen, the camera waits at her Circle.
     const home = await page.evaluate(() => window.__home);
-    await page.evaluate(({ p, alt }) => { const n = Math.hypot(...p); window.__game.setView({ dir: p.map((x) => x / n), altitude: alt }); }, { p: home, alt: ALT + 8 });
+    await page.evaluate(({ p, alt }) => { const n = Math.hypot(...p); window.__game.setView({ dir: p.map((x) => x / n), altitude: alt }); }, { p: home, alt: ALT + 14 });
     const back = () => page.evaluate(() => window.__game.caller.list().some((c) => c.tribe === 0 && c.state === 0));
     for (let k = 0; k < 400 && !(await back()); k++) await page.evaluate(() => window.__step(33, 3, 0));
     say(`back, from picture ${shot}`);
