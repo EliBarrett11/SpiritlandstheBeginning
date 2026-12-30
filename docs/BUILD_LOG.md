@@ -4,6 +4,42 @@ Newest entry at the top.
 
 ---
 
+## Step 251: Ember Rain's new look (2026-12-30)
+
+The sixteenth spell of Elliott's round through all the effects. He agreed the plan first and approved the film ("It's perfect"). Looks and sounds only: the rules and the
+mana are as they were.
+
+- **The sky** (`emberLid.ts`): a black lid of smoke 10 m over the place, one body marched through, with cracks of burning coal that
+  breathe. It is thin where the player looks down through it at the place, and burns through from its middle at the end.
+- **What falls** (`emberDrops.ts`, `emberCoals.ts`): embers that drift, then streaks (all moved in the shader), ash like snow after it.
+  The rules' stones are burning coals that burst into pieces that bounce, roll and cool.
+- **The ground** (`emberGround.ts`): when the fire reaches each place is kept in one small picture for each storm (`Burn` in
+  `emberRun.ts`), set only when a coal lands. The ground sheet draws the bright line, the black, the coals and the ash from it, and the
+  plants burn down by it (`plantBurnt`, its numbers in `swell.ts` `burnRows`). Green again after about 40 seconds.
+- **The light**: `eclipse.ts` takes other spells' dusks too (`otherDusks`), and copper besides its cold. The coals light the land, most at night.
+- **The cast**: sparks stream from her staff's head up into the lid.
+- **Sounds**: `hearthbreath` (cast), `embers` (new), `coalburst` (four takes, in place of the shared blast), `ashfall`.
+- Timing is pure and tested (`emberRun.ts`, `test/emberLook.test.ts`).
+
+**Tests:** 1,529 of 1,532 pass. The three that miss are the tick-time tests (10a, 10b, 12a; 4.7 to 7.2 ms), as before. **Shaders:** all accepted.
+
+**Speed** (RTX 4070 Ti Super, 2560 x 1440, Ultra, storm after storm for 24 s): 60 fps, 1,439 frames, 99th 16.8 ms, one frame of 33 ms.
+**Fog of war:** a rival's storm in the fog shows nothing.
+
+| Time | min |
+|---|---|
+| Reading, planning | 10 |
+| Coding | 15 |
+| Looking and tuning | 30 |
+| Sounds | 3 |
+| Film | 12 |
+| Tests, shaders, log | 10 |
+| **Total** | **80** |
+
+Wasted: one film taken while the game was still loading (panels in the picture), and a refilm for a finer lid.
+
+**Left:** Night Drake, Fire Mountain, Last Gathering; then the mana overhaul.
+
 ## Step 250: homes, Food, Wood, jobs, light and mana, made anew (2026-12-30)
 
 Built as step 247 (the code and tests call it that); numbered 250 because 248 and 249 went live first.

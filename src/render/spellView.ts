@@ -175,7 +175,7 @@ export class SpellView {
     this.bolts = new BoltFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.spear = new SpearFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.spear.group);
-    this.embers = new EmberFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.embers = new EmberFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p));
     this.bolts.group.add(this.embers.group);
     this.wind = new WindWorld(d.ground, (p) => this.dayAt(p));
     this.bolts.group.add(this.wind.group);
@@ -226,6 +226,7 @@ export class SpellView {
     this.first.push(...this.drake.prepare(this.d.camera), ...this.gather.prepare());
     this.host.prepare(true);
     this.quake.prepare(true, this.d.camera);
+    this.embers.prepare(true);
     this.ward.prepare(true);
     this.trance.prepare(true);
     this.fever.prepare(true);
@@ -241,6 +242,7 @@ export class SpellView {
     this.trance.prepare(false);
     this.host.prepare(false);
     this.quake.prepare(false);
+    this.embers.prepare(false);
     this.fever.prepare(false);
     this.step.prepare(false);
     this.wind.prepare(false);
@@ -669,8 +671,7 @@ export class SpellView {
     const burning: THREE.Vector3[] = [];
     for (const u of U.list) {
       if (u.order === ORDER_CAST && u.spell === SPELL_EMBERS && u.castTick >= 0) {
-        const k = Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_EMBERS].castTicks));
-        eCasts.push({ key: u.id * 100000 + u.castTick, at: this.dirAt(u.castAt, new THREE.Vector3()), k });
+        eCasts.push({ key: u.id * 100000 + u.castTick, at: this.dirAt(u.castAt, new THREE.Vector3()), t: (tick + alpha - u.castTick) / 10, staff: this.d.callers.crystalOf(u.id) });
       }
       if (u.burnT > tick && (u.state === ALIVE || u.state === DOWN) && !u.inside) {
         const p = this.dirAt(u.p, new THREE.Vector3());

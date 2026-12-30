@@ -16,6 +16,7 @@ import { grassBlast, grassBlight } from './blast';
 import { swellGrass, swellLift } from './swell';
 import { biteBare } from './hungerGround';
 import { quakePlant } from './quakeGround';
+import { plantBurnt } from './emberGround';
 import { pathBare } from './pathGround';
 import { fixedArray, uniform } from './sharedUniforms';
 import { BIG_GROWS, BIG_PLACES, BIG_THIN, BLOCK, BLOCKS, bigPlantAt } from './bigPlants';
@@ -526,8 +527,10 @@ function instancePosition(end: number, windScale: number, big = false): { pos: N
   // Level Ground's swells carry it up, bend it over their crests and leave it pressed for a while (swell.ts).
   const swell: N = swellGrass(ip);
   // Wasting Fever's withered ground: it dries, shrinks and hangs its head.
-  const dead: N = grassBlight(ip);
-  const height = ia.y.mul(shrink).mul(blast.w.oneMinus()).mul(swell.w.oneMinus()).mul(dead.mul(-0.5).add(1));
+  const dried: N = grassBlight(ip);
+  // Ember Rain's fire: black and shrunk to a stub where it has passed.
+  const burnt: N = plantBurnt(ip).toVar(), dead: N = max(dried, burnt.mul(2));
+  const height = ia.y.mul(shrink).mul(blast.w.oneMinus()).mul(swell.w.oneMinus()).mul(dried.mul(-0.5).add(1)).mul(burnt.mul(-0.86).add(1));
   const width = ia.z.mul(big ? shrink : shrink.mul(0.5).add(0.5));
   const plate: N = quakePlant(ip).toVar(); // (on an Earthshake's plates they go up and down with them)
   const bare: N = max(max(pathBare(ip), biteBare(ip)), plate.y); // (none through a Rising Path's fresh stone)
@@ -562,7 +565,7 @@ function translucency(albedo: N, tip: N): N {
 }
 
 /** Wasting Fever's withered grass: its green gone to a dead, ashen straw. */
-const withered = (col: N, dead: N): N => mix(col, vec3(0.3, 0.25, 0.17).mul(dot(col, vec3(0.3, 0.59, 0.11)).mul(1.35).add(0.03)), dead.mul(0.92));
+const withered = (col: N, dead: N): N => mix(mix(col, vec3(0.3, 0.25, 0.17).mul(dot(col, vec3(0.3, 0.59, 0.11)).mul(1.35).add(0.03)), dead.min(1).mul(0.92)), vec3(0.014, 0.012, 0.011), smoothstep(1, 1.5, dead)); // (past 1: charred)
 
 /** Card material (grass clumps and plants): photographed cards, alpha-tested with alpha to coverage. */
 function cardMaterial(tex: PlantTextures, end: number, windScale: number, groundAvg: number[], layerMatch: THREE.Vector3[], name: string, big = false): THREE.MeshStandardNodeMaterial {
