@@ -850,7 +850,7 @@ export class BuildInput {
       // Step 254: a Food source, clicked or under the mouse.
       const source = (id: number, pinned: boolean): void => {
         const g = U.food.grove(id);
-        if (g) add(`g${id}`, p(g.p), 4.4, 7, pinned, () => sourceMark(w, v, this.nameOf(g), id, pinned));
+        if (g) add(`g${id}`, p(g.p), 4.4, 7, pinned, () => sourceMark(w, this.nameOf(g), id, pinned));
       };
       if (this.site) site(this.site, true);
       if (this.source) source(this.source, true);

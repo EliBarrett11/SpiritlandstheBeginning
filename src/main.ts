@@ -179,6 +179,8 @@ import { BUILD, EASE, START } from './sim/economy';
 import { SecretCards } from './ui/secrets';
 import { ALIVE, DEAD, DOWN, inFight, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, onSphere, type Unit } from './sim/units';
 import { TrailGround } from './render/trails';
+import { FoodWorkers, TradeBoats } from './render/foodWork';
+import { RouteMarkView } from './render/routeMarks';
 import { WILD_NORMAL } from './sim/wild';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, setHutClock, spawnHuts, toNextStage } from './render/hutGame';
@@ -564,6 +566,10 @@ async function boot(): Promise<void> {
   let editsSeen = 0, groundAt = 0, birthSeen = 0, groundBooted = false;
   /** Step 203: trade trails worn into the ground: when last looked at, and whether they have to be drawn anew. */
   const trails = new TrailGround();
+  /** The Food web: what stands along the trade routes, the people at work in the Storehouses' courts, the traders' canoes. */
+  const routeMarks = new RouteMarkView((x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(routeMarks.group);
+  const foodWorkers = new FoodWorkers(), tradeBoats = new TradeBoats();
   let trailsAt = 0, trailsNew = false;
   const birthAt = new THREE.Vector3();
   const spotById = new Map<number, { x: number; y: number; z: number; r: number }>();
@@ -3847,6 +3853,15 @@ async function boot(): Promise<void> {
           const f = vesselView.frame.get(u.vessel);
           if (st && f) kin.perched.set(u.id, { dir: st.dir, groundM: st.groundM, row: vesselView.row(u.vessel, u.vSeat, world.tick + alpha), face: st.dir.clone().add(new THREE.Vector3(f.fwd[0], f.fwd[1], f.fwd[2]).multiplyScalar(4 / R)).normalize().multiplyScalar(R) });
         }
+      // The Food web: those who work a Storehouse are seen at it; a trader carries a pole with two baskets, and paddles over water.
+      foodWorkers.update(world, kinUnits, sunV);
+      foodWorkers.jetties(world, kinUnits, alpha);
+      kin.spears = foodWorkers.spears;
+      for (const [id, at] of foodWorkers.onJetty) kin.perched.set(id, at);
+      tradeBoats.update(kinUnits, world.tick, alpha, (u) => !kin.hidden.has(u.id));
+      kin.yokes.clear();
+      for (const u of kinUnits) if (u.way) kin.yokes.add(u.id);
+      for (const [id, at] of tradeBoats.seats) kin.perched.set(id, at);
       kin.extraRings = callers.rings(kin.selected);
       kin.sunDir.copy(sunV);
       kin.struck = world.units.struck;
@@ -4057,6 +4072,7 @@ async function boot(): Promise<void> {
           return world.vision.sees(playerTribe, G.nearest(p, G.locate(p)));
         };
         trailsNew = trails.update(world.units.food.trails, (village, d) => !fogMap || village === PLAYER_VILLAGE || inSight(d)) || trailsNew;
+        routeMarks.update(trails.drawn(), `${world.terrain.version}.${B.edits.length}`);
       }
       if (layoutNew || trailsNew || (groundNew && now - groundAt > 1500)) {
         const all = hutSpots(shown);
@@ -4140,6 +4156,7 @@ async function boot(): Promise<void> {
         const v = fogMap ? world.units.vessels.byId(-1000000 - t.key) : undefined;
         if (!v || v.village === PLAYER_VILLAGE || world.vision.sees(playerTribe, v.point)) shownHuts.push(t);
       }
+      shownHuts.push(...tradeBoats.targets);
       huts.sync(shownHuts);
       // Step 9b: a newborn steps out of the door: people standing near sometimes wave.
       const bl = world.units.births;

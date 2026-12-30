@@ -1,5 +1,5 @@
 /**
- * Tribe identities proof: how a tribe dresses its other buildings (the lodges, Watch Tower, Dock, Balloon Hut, Spirit
+ * Tribe identities proof: how a tribe dresses its other buildings (the lodges, Watch Tower, Dock, Balloon Hut, Storehouse, Spirit
  * Circle and campfire) to match its Huts. The builders in lodgeKit.ts, vesselKit.ts and hutKit.ts take a Dress and call
  * it in place of their plain thatch, doors, cloths and banners; without one they build what they always did. Pure geometry.
  */
@@ -9,8 +9,7 @@ import {
 } from './hutKit';
 import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTower, buildTruthLodge } from './lodgeKit';
 import { buildBalloonHut, buildDock } from './vesselKit';
-import { buildOutpost } from './outpostKit';
-import { buildStorehouse } from './storeKit';
+import { buildFishhouse, buildStorehouse, homeOf } from './storeKit';
 import { BISON, buildBisonHuts } from './bisonHut';
 import { buildLionHuts, LION } from './lionHut';
 import { buildOwlHuts, OWL } from './owlHut';
@@ -21,6 +20,8 @@ import { art, banner, CORD, dye, evenPath, locks, paintedBand, TRIBE_HUTS, type 
 export type GableAt = (side: number, s: number, z: number, out: number) => V3;
 
 export interface Dress extends Pick<LodgeLook, 'front' | 'emblem' | 'foot' | 'cap' | 'rock' | 'hide'> {
+  /** Its small Hut, which a Storehouse is built round. */
+  home?: (lod: number) => HutModel;
   /** Recolours the thatch added since o0 and c0. */
   thatch: (O: Builder, C: Builder, o0: number, c0: number, seed: number) => void;
   /** Shaggy locks over a round roof, rows of them from height `from` over `reach` of it. */
@@ -139,24 +140,28 @@ function dress(K: LodgeLook): Dress {
 }
 
 /** The other buildings a tribe dresses, in this order (buildings.ts finds them by hutKit's MODEL numbers). */
-const BUILDERS = [buildCampfire, buildCircle, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower, buildDock, buildBalloonHut, buildStorehouse, buildOutpost] as const;
+const BUILDERS = [buildCampfire, buildCircle, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower, buildDock, buildBalloonHut, buildStorehouse, buildFishhouse] as const;
 /** hutKit's MODEL number of each of BUILDERS. */
 export const DRESSED_MODELS = [3, 4, 7, 8, 9, 10, 11, 12, 13, 16, 19] as const;
 /** The tribes, in the tribes' order. */
 const LOOKS = [BISON, LION, SERPENT, OWL] as const;
 export const DRESSED_TRIBES = LOOKS.length;
 
-/** Every dressed building at every detail level: the first tribe's in BUILDERS' order, then the next one's. */
-export function buildTribeBuildings(seed = 6, looks: readonly LodgeLook[] = LOOKS): HutModel[][] {
+const HUTS = [buildBisonHuts, buildLionHuts, buildSerpentHuts, buildOwlHuts] as const;
+
+/** Every dressed building at every detail level: the first tribe's in BUILDERS' order, then the next one's. `huts`: every tribe's, when built already. */
+export function buildTribeBuildings(seed = 6, looks: readonly LodgeLook[] = LOOKS, huts?: readonly HutModel[][][]): HutModel[][] {
   return looks.flatMap((K) => {
-    const T = dress(K);
+    const T = dress(K), t = (LOOKS as readonly LodgeLook[]).indexOf(K);
+    T.home = homeOf((huts?.[t] ?? HUTS[Math.max(0, t)]())[0]);
     return BUILDERS.map((build, k) => Array.from({ length: LODS }, (_, lod) => build(lodOpts(lod), seed + DRESSED_MODELS[k], T)));
   });
 }
 
 /** Every tribe's own Huts, then their other buildings, as BuildingView keeps them after hutKit's models. */
 export function buildTribeModels(): HutModel[][] {
-  return [...buildBisonHuts(), ...buildLionHuts(), ...buildSerpentHuts(), ...buildOwlHuts(), ...buildTribeBuildings()];
+  const huts = HUTS.map((build) => build());
+  return [...huts.flat(), ...buildTribeBuildings(undefined, undefined, huts)];
 }
 /** Where the other buildings start. */
 export const TRIBE_BUILDINGS = TRIBE_HUTS + 3 * DRESSED_TRIBES;

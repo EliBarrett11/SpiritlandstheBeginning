@@ -210,7 +210,7 @@ export function gablePoint(G: GableSpec, s: number, t: number, z: number, out = 
 function gableNormal(G: GableSpec, s: number): V3 {
   return norm([s * (G.top - G.ye), G.hw, 0]);
 }
-export function gableThatch(O: Builder, C: Builder, G: GableSpec, L: LodOpts, o: { t0: number; t1: number; igniteZ: number }): { p: V3; spread: number }[] {
+export function gableThatch(O: Builder, C: Builder, G: GableSpec, L: LodOpts, o: { t0: number; t1: number; igniteZ: number; ridge?: number }): { p: V3; spread: number }[] {
   const nz = L.seg(36);
   const slope = len([G.hw, G.top - G.ye, 0]);
   const tOf = (t: number): number => o.t0 + (o.t1 - o.t0) * Math.min(1, Math.max(0, t));
@@ -271,9 +271,11 @@ export function gableThatch(O: Builder, C: Builder, G: GableSpec, L: LodOpts, o:
       tube(O, pts, pts.map((_, k) => 0.12 - 0.03 * (k / vn)), Math.max(4, L.sides), pts[0], false, 1, 0.25, G.seed + z);
     }
   O.begin('ridge roll', { layer: KL.thatch, kind: KIND.shell, tIn: 0.965, tint: [0.85, 0.8, 0.72], extraC: 0.5 });
-  tube(O, [[G.cx, G.top + 0.02, G.z0 - 0.08], [G.cx, G.top + 0.05, (G.z0 + G.z1) / 2], [G.cx, G.top + 0.02, G.z1 + 0.08]], [0.16, 0.17, 0.16], Math.max(5, L.sides + 1), [G.cx, G.top, 0], true, 1, 0.2, G.seed);
+  // (ridge: in so many pieces, for a roof that is bent afterwards.)
+  const nr = o.ridge ?? 2;
+  tube(O, Array.from({ length: nr + 1 }, (_, k): V3 => [G.cx, G.top + 0.02 + 0.03 * Math.sin((Math.PI * k) / nr), G.z0 - 0.08 + ((G.z1 - G.z0 + 0.16) * k) / nr]), Array.from({ length: nr + 1 }, (_, k) => 0.16 + 0.01 * Math.sin((Math.PI * k) / nr)), Math.max(5, L.sides + 1), [G.cx, G.top, 0], true, 1, 0.2, G.seed);
   if (L.lod <= 1) {
-    const nb = 7;
+    const nb = Math.max(7, nr);
     for (let k = 0; k <= nb; k++) {
       O.begin('ridge binding', { layer: KL.rope, kind: KIND.solid, tIn: 0.975 + (0.02 * k) / nb });
       lashing(O, [G.cx, G.top + 0.04, G.z0 + 0.2 + ((G.z1 - G.z0 - 0.4) * k) / nb], [0, 0, 1], 0.17, 0.08, L.sides + 1);
@@ -1016,9 +1018,9 @@ export function buildTower(L: LodOpts, seed: number, T?: Dress, post?: { plot: n
   const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
   const r = rng(seed);
   const { deck, half, foot, top, rail } = TW;
-  // (Step 251: an Outpost is one too, with more on its larger plot, and its banner elsewhere.)
+  // (A Storehouse's lookout is one too: no plot and no banner of its own.)
   const e = post?.plot ?? 2.8;
-  plotStakes(O, L, seed, [[-e, 0, -e], [-e, 0, e], [e, 0, e], [e, 0, -e]]);
+  if (e) plotStakes(O, L, seed, [[-e, 0, -e], [-e, 0, e], [e, 0, e], [e, 0, -e]]);
   const corners: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   // Footings (0 - 20 %): a ring of stones round each leg's foot.
   corners.forEach(([sx, sz], k) => {
@@ -1134,7 +1136,7 @@ export function buildTower(L: LodOpts, seed: number, T?: Dress, post?: { plot: n
   }
   post?.more(O, C, D);
   // Ground: a trampled ring round the foot of the tower.
-  trample(D, L, seed, 0, 0.6, 2.6, 2.9, 0.8);
+  if (e) trample(D, L, seed, 0, 0.6, 2.6, 2.9, 0.8);
   // Flames when it burns: on the hides and the deck.
   const flames: { p: V3; spread: number }[] = [];
   for (let k = 0; k < 24; k++) {

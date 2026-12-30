@@ -104,7 +104,7 @@ export class LastSeen {
   private readonly builtBox = new Remembered<Building>();
   private layout = 0;
   private layoutLive = -1;
-  private readonly goods = new Map<number, { wood: number; food: number }>();
+  private readonly goods = new Map<number, { wood: number }>();
   private readonly heights: Int32Array[];
   private readonly plots: Uint8Array[];
   private readonly rampOf: Uint16Array;

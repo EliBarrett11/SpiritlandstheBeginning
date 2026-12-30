@@ -993,6 +993,9 @@ export class KinView {
   private readonly strokes = new Map<string, number[]>();
   readonly selected = new Set<number>();
   /** Step 14d: people standing on a Watch Tower's platform: drawn there (the tower's middle, at the deck's height). */
+  /** The Food web: traders with their shoulder poles, and who spears fish (main sets them each frame). */
+  readonly yokes = new Set<number>();
+  spears: ReadonlySet<number> = new Set();
   readonly perched = new Map<number, { dir: THREE.Vector3; groundM: number; face?: THREE.Vector3; row?: Row }>();
   /** Step 14c: people in the fog of war (enemies the player cannot see): not drawn, not clickable. */
   readonly hidden = new Set<number>();
@@ -1943,7 +1946,7 @@ export class KinView {
     // Step 238 (Elliott): in a canoe they kneel and row (rowing.ts); in a balloon they stand still.
     // Step 53 (Elliott): an Emberthrower fighting from a vessel stands in it, faces its target and throws.
     const vFight = p.ust === ALIVE && !!u.vessel && u.role === ROLE_EMBER && !!(u.foeU || u.foeB) && u.acting && (u.face[0] !== 0 || u.face[1] !== 0 || u.face[2] !== 0);
-    const eveSt = p.ust !== ALIVE ? null : u.vessel ? (vFight || !this.perched.get(p.id)?.row ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : u.wildSit ? 'kneel' : eve === EVE_SEAT || (u.order === ORDER_ACT && u.act === DO_SIT && u.acting) ? 'kneel' : null;
+    const eveSt = p.ust !== ALIVE ? null : u.vessel || u.wayWet ? (vFight || !this.perched.get(p.id)?.row ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : u.wildSit ? 'kneel' : eve === EVE_SEAT || (u.order === ORDER_ACT && u.act === DO_SIT && u.acting) ? 'kneel' : null;
     // The Wanderers sit down at their fire each in their own time, and get up again; one being called kneels.
     const camps = u.wildSit && !u.callT && !u.walking && !u.vessel && !u.listen && p.ust === ALIVE;
     if (camps) p.sitT ??= -2.5 * Math.random();
@@ -3434,7 +3437,7 @@ export class KinView {
       this.fx.burst('chip', p.feet.clone().addScaledVector(p.head, Math.max(0.2, pl.dist - 0.17)).addScaledVector(p.dir, pl.height), 8, null, 1);
     }
     // Step 198: the hammer's blow and the levelling jump's landing are heard as they are seen.
-    if (this.heard && d < KinView.HEARD_M && p.evName === lead.clip && p.acting) {
+    if (this.heard && d < KinView.HEARD_M && p.evName === lead.clip && p.acting && !this.spears.has(p.id)) {
       const dig = C?.prop?.kind === 'dust', at = dig ? C.prop.land * C.frames : lead.clip.startsWith('hammer') ? this.contactS(F, lead.clip) * C.fps : -1;
       if (at >= 0 && (leadF >= p.evF ? p.evF < at && leadF >= at : p.evF < at || leadF >= at)) this.heard(dig ? 'dig' : 'hammer', p.feet, p.id);
     }
@@ -3453,7 +3456,7 @@ export class KinView {
       seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), (body ? (p.windFly && p.ust === FLYING ? 9 : 3.5) : 1.4) * scale)),
       near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: this.zapped.has(p.id) ? -1.02 - this.zapped.get(p.id)! : this.called.has(p.id) ? this.called.get(p.id)! : (this.stepping.get(p.id)?.light ?? 0) > 0 ? steppingVeil(this.stepping.get(p.id)!) : (this.shades.get(p.id)?.veil ?? 0) > 0 && p.veilW <= 0 ? this.shades.get(p.id)!.veil : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : p.sickW > 0.01 ? 5 + p.sickW : 0,
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w, frame1: a1, frac: fa, frameB1: b1, fracB: fb, drop: p.slope.drop,
-      body, carry: p.carryVis && !body, basket: p.basket, workProp: p.act !== DO_GATHER && !body, dust, blade: p.blade && (p.ust !== ALIVE || !!p.gu || !!p.tumble), flame: p.drawRole === ROLE_EMBER && !this.shades.get(p.id)?.y ? p.fire * (this.stepping.get(p.id)?.there ?? 1) : 0, distance: d,
+      body, carry: p.carryVis && !body, basket: p.basket, yoke: this.yokes.has(p.id), spear: this.spears.has(p.id), workProp: p.act !== DO_GATHER && !body, dust, blade: p.blade && (p.ust !== ALIVE || !!p.gu || !!p.tumble), flame: p.drawRole === ROLE_EMBER && !this.shades.get(p.id)?.y ? p.fire * (this.stepping.get(p.id)?.there ?? 1) : 0, distance: d,
       torch: this.torchOf(p),
       hl: p.id === this.hoverId && p.id >= 0 ? 1 : 0,
     };

@@ -334,7 +334,7 @@ export function personMark(u: Unit): MarkSpec {
 }
 
 /** A Food Source nobody holds: what may be built on it (`chosen`), or whose it is. */
-export function sourceMark(w: World, v: number, name: string, source: number, chosen: boolean): MarkSpec {
+export function sourceMark(w: World, name: string, source: number, chosen: boolean): MarkSpec {
   const U = w.units, by = U.holder(source);
   if (U.food.grove(source)?.bare) return { title: name, foot: 'Under water: nothing can be built here now', tone: 'warn' };
   if (by) return { title: name, foot: `${TRIBE_NAMES[U.villageOfSite(by) % 4]} tribe holds it`, tone: 'bad' };

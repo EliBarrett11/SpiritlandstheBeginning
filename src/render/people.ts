@@ -80,6 +80,9 @@ export const FADE_M = 2;
 /** Step 21: hip lanterns whose flames go to the light list, at most. */
 const TORCH_CAP = 256;
 const IDENT_Q = new THREE.Quaternion();
+const UP_Y = new THREE.Vector3(0, 1, 0);
+/** How a fishing spear slants: its point forward and down. */
+const SPEAR_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.42);
 /** Props drawn within this (m). */
 const PROP_M = 140;
 
@@ -1877,6 +1880,10 @@ export interface PeopleItem {
   carry: boolean;
   /** Step 144: what it carries, picks up or puts down is a basket of food, not a log. */
   basket?: boolean;
+  /** The Food web: a trader's load: a pole over the shoulder, a basket hanging from each end. */
+  yoke?: boolean;
+  /** A spear for fish in place of the clip's hammer. */
+  spear?: boolean;
   /** Prop overrides: show the clip's own prop (work), the cord's far end (world). */
   workProp: boolean;
   dust: number;
@@ -2553,6 +2560,31 @@ export class PeopleView {
   }
   /** Step 144: a prop of a clip; a log is a basket in its place, upright, for someone carrying food. */
   private load(name: string, it: PeopleItem, local: THREE.Matrix4): void {
+    if (name === 'maul' && it.spear) {
+      // It is held slanting, its point down before them, and goes up and down with the hands.
+      const at = this.tv.setFromMatrixPosition(local);
+      at.y += 0.42; at.z -= 0.16;
+      return this.put('pole', it, local.compose(at, SPEAR_Q, this.sc2.set(0.42, 1, 0.42)));
+    }
+    if (name === 'log' && it.yoke) {
+      const e = local.elements, at = new THREE.Vector3().setFromMatrixPosition(local), along = new THREE.Vector3(e[4], e[5] * 0.25, e[6]).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(UP_Y, along);
+      this.put('pole', it, new THREE.Matrix4().compose(at, q, new THREE.Vector3(0.62, 0.86, 0.62)));
+      for (const s of [-1, 1]) {
+        const end = at.clone().addScaledVector(along, 0.86 * s), drop = Math.min(0.62, Math.max(0, end.y - 0.36));
+        const foot = end.clone();
+        foot.y -= drop + 0.34;
+        this.put('basket', it, new THREE.Matrix4().compose(foot, IDENT_Q, new THREE.Vector3(1.15, 1.15, 1.15)));
+        for (const dx of [-0.19, 0.19]) {
+          const rim = foot.clone();
+          rim.x += dx;
+          rim.y += 0.23;
+          const v = end.clone().sub(rim), l = v.length();
+          this.put('cord', it, new THREE.Matrix4().compose(rim, new THREE.Quaternion().setFromUnitVectors(UP_Y, v.divideScalar(Math.max(1e-6, l))), new THREE.Vector3(1.6, l, 1.6)));
+        }
+      }
+      return;
+    }
     if (name !== 'log' || !it.basket) return this.put(name, it, local);
     const at = this.tv.setFromMatrixPosition(local);
     at.y -= 0.085;

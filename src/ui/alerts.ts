@@ -304,8 +304,8 @@ export class AlertFeed {
       if (!r.cut) this.routesTold.delete(r.id);
       else if (!this.routesTold.has(r.id)) {
         this.routesTold.add(r.id);
-        const g = F.grove(r.from);
-        if (this.primed && g) this.add('A trade route is cut: its traders cannot walk it', g.p, 'caller', now, 'bowl');
+        const b = this.world.buildings.list.find((o) => o.id === r.from);
+        if (this.primed && b) this.add('A trade route is cut: its traders cannot walk it', this.pos(b), 'caller', now, 'bowl');
       }
     }
   }

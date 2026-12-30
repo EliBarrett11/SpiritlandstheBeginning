@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { WOODPILE } from '../sim/buildings';
 import { ECONOMY } from '../sim/economy';
 import { SITEPILE_LOGS, woodpileProgress } from './hutKit';
-import { foodpileProgress } from './storeKit';
+import { marketProgress } from './storeKit';
 import type { World } from '../sim';
 import {
   CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, HEALTH_FULL, PROGRESS_FULL, SIZE_LARGE, STAGE_STARTS, type Building, type PlaceResult,
@@ -101,12 +101,13 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       t.finished = false;
       t.use = 0;
     }
-    // Step 144: a Storehouse's logs and baskets.
+    // A Storehouse's logs, the Food at its heart and a market stall for each trade route (another tribe's as last seen).
     if (isStore(b.type)) {
       const t = out[out.length - 1];
       t.logs = woodpileProgress(Math.min(ECONOMY.pileShown, world.woods.pile.get(b.id) ?? 0));
-      // (Full baskets as long as its people work the Food: it is no stock.)
-      t.food = foodpileProgress(world.units.food.on && b.progress >= PROGRESS_FULL ? 60 : 0);
+      t.heart = heartOf(world, b, dir);
+      if (isNow(b.id)) routesSeen.set(b.id, world.units.food.routesAt(b.id).length);
+      t.stalls = marketProgress(routesSeen.get(b.id) ?? 0);
     }
     // Step 9b: a Hut site's logs lie in a heap beside the plot (the rules' drop point), as many as are on site.
     if (isKinMade(b) && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
@@ -119,6 +120,23 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
     }
   }
   return out;
+}
+
+const routesSeen = new Map<number, number>(), hearts = new Map<number, number>();
+/** The kind of the Food Source a Storehouse stands on (web.ts), also when it is a ruin. */
+function heartOf(world: World, b: Building, dir: readonly number[]): number {
+  let k = hearts.get(b.id);
+  if (k === undefined) {
+    let best = 0;
+    k = 0;
+    for (const g of world.units.food.groves) {
+      const d = (g.p[0] * dir[0] + g.p[1] * dir[1] + g.p[2] * dir[2]) / Math.hypot(g.p[0], g.p[1], g.p[2]);
+      if (d > best) { best = d; k = g.kind; }
+    }
+    if (hearts.size > 4096) hearts.clear();
+    hearts.set(b.id, k);
+  }
+  return k;
 }
 
 const pileDirs = new Map<number, number[]>();

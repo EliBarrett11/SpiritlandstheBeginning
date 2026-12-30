@@ -780,8 +780,8 @@ export class OrderInput {
       this.world.issue({ kind: 'pray', ids: kinIds, queue });
       if (given(kinIds)) return true;
     }
-    // Step 247 (Elliott): anyone sits or dances at a Campfire of yours, for the homes it lights.
-    const folk = want ? [] : ids.filter((id) => !aboard.includes(id) && this.world.units.byId(id)?.type !== CALLER), fire = folk.length ? this.hooks.fireAt(x, y) : 0;
+    // The Food web (Elliott): warriors rest at a Campfire of yours. (Kin sent there walk up to it.)
+    const folk = want ? [] : ids.filter((id) => { const u = this.world.units.byId(id); return !aboard.includes(id) && !!u && isWarrior(u); }), fire = folk.length ? this.hooks.fireAt(x, y) : 0;
     if (fire) {
       this.world.issue({ kind: 'fireside', ids: folk, fire });
       if (given(folk)) return true;

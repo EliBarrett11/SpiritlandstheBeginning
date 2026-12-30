@@ -1,5 +1,5 @@
 /**
- * Step 203: the trails trade wears into the ground. The rules say where traders walk from an Outpost to its Storehouse and how worn
+ * Step 203: the trails trade wears into the ground. The rules say where traders walk from one Storehouse to the next and how worn
  * the way is (Food.trails); here it becomes trampled earth, in the same mask as the ground round the buildings
  * (groundRules.ts), so the ground, the grass and the plants all follow it. It is drawn in a few steps of depth, so the
  * ground is only redone when one of them is passed. Another tribe's trail is drawn as it was when last seen.
@@ -63,6 +63,11 @@ export class TrailGround {
       if (!t && l.depth.every((d) => !d)) this.lines.delete(key);
     }
     return changed;
+  }
+
+  /** Each trail as far as it is drawn, for what stands along it (routeMarks.ts). */
+  drawn(): { line: readonly P3[]; depth: Uint8Array; village: number; seed: number }[] {
+    return [...this.lines].map(([key, l]) => ({ line: l.line, depth: l.depth, village: Number(key.split('.')[0]), seed: l.seed }));
   }
 
   /** The buildings' sites with the trails' pieces after them, for setBuildingSites. */
