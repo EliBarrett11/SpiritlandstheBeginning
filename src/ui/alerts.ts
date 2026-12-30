@@ -24,7 +24,7 @@ import { homesLacking, homesState, lackingAt } from './markInfo';
 import { TradeWatch } from './tradeWatch';
 import { bigCast, spellWarning } from './spellWarn';
 import type { EffectName } from './effects';
-import { BUILDING_TYPE_NAMES, DESTROYED, PROGRESS_FULL, STOREHOUSE } from '../sim/buildings';
+import { BUILDING_TYPE_NAMES, DESTROYED, isStore, PROGRESS_FULL } from '../sim/buildings';
 
 type V3 = [number, number, number];
 type Kind = 'attack' | 'good' | 'caller' | 'spell';
@@ -293,6 +293,23 @@ export class AlertFeed {
     }
   }
 
+  /** Step 251: an Outpost whose Storehouse is gone, or whose path is cut; told once each time. */
+  private readonly routesTold = new Set<number>();
+  private watchRoutes(me: number, now: number): void {
+    const w = this.world;
+    for (const r of w.units.food.routes.values()) {
+      if (r.village !== me) continue;
+      if (r.to && !r.cut) {
+        this.routesTold.delete(r.from);
+        continue;
+      }
+      const b = w.buildings.byId(r.from);
+      if (!b || this.routesTold.has(r.from)) continue;
+      this.routesTold.add(r.from);
+      if (this.primed) this.add(r.to ? 'The path from your Outpost is cut: its goods wait there' : 'Your Outpost has no Storehouse to send to: click it, then right-click one', this.pos(b), 'caller', now, 'bowl');
+    }
+  }
+
   /** Step 157: night falls on your village: everyone sees less far. */
   private watchNight(me: number, now: number): void {
     const N = this.world.night;
@@ -337,17 +354,18 @@ export class AlertFeed {
       if (!b || b.state === DESTROYED || units.villageOfSite(b) !== me) continue;
       attacked(this.pos(b), `Your ${BUILDING_TYPE_NAMES[b.type] ?? 'building'} is under attack`, true);
     }
-    // Step 148: a Storehouse of yours that fell.
+    // Step 148: a Storehouse of yours that fell (step 251: or an Outpost).
     for (const b of w.buildings.list) {
-      if (b.type !== STOREHOUSE || b.state !== DESTROYED || !this.finished.delete(b.id)) continue;
+      if (!isStore(b.type) || b.state !== DESTROYED || !this.finished.delete(b.id)) continue;
       const left = units.food.heaps.length ? ': half its goods lie on the ground, fetch them before the enemy does' : '';
-      if (this.primed) this.add(`Your Storehouse has fallen${left}`, this.pos(b), 'attack', now);
+      if (this.primed) this.add(`Your ${BUILDING_TYPE_NAMES[b.type]} has fallen${left}`, this.pos(b), 'attack', now);
     }
     this.watchSky(me, now);
     this.watchFood(me, now);
     this.watchNight(me, now);
     this.watchHomes(me, now);
     this.watchNeeds(me, now);
+    this.watchRoutes(me, now);
     this.watchVessels(me, now);
     this.watchScouts(me, now);
     // Finished buildings.

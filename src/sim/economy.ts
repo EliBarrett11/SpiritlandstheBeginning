@@ -138,6 +138,9 @@ export const BUILD = {
   storeWorkTicks: 500,
   storeLevelWork: 200,
   storeMaxBuilders: 6,
+  /** Step 251: the Outpost (type 12, 3 x 3 cells): its wood; the rest as a Storehouse. */
+  outpostWood: 10,
+  outpostStageWood: [2, 3, 3, 2] as const,
   yardWorkTicks: 500,
   yardLevelWork: 200,
   yardMaxBuilders: 6,
@@ -204,6 +207,16 @@ export const BUILD = {
    *  store it works for by this much. */
   farScore: 250,
   staysScore: 260,
+  /** Step 251 (Elliott: Kin first work where they were born, and help elsewhere when they can be spared): how much less a job
+   *  of another settlement counts; a settlement with fewer Kin of its own than ownKin gets up to `helpers` for its food and
+   *  as many for its wood; and a way counts as safe when nobody saw an enemy within dangerCm of it for dangerTicks. */
+  awayScore: 300,
+  ownKin: 8,
+  helpers: 2,
+  nearCm: 4500,
+  dangerCm: 3000,
+  dangerTicks: 600,
+  dangers: 40,
   /** Step 12b: Kin chop for a site the nearest tree: first looked for within this of it (cm), then anywhere. */
   chopForSiteCm: 8000,
   /** Step 12b: a site's tree to chop for is looked up again this often (ticks) or once it has no room. Loose logs within looseLogCm are fetched. */
@@ -333,25 +346,28 @@ export const FOOD = {
   heapPick: 15,
   /** Baskets one Kin takes at a time from a heap or a Storehouse. */
   load: 3,
-  /** Step 148: carriers on a route at most. */
-  carriers: 4,
-  /** Step 201: trade by itself: a Storehouse sends food to another whose homes are short of at least this many baskets of
-   *  their fair share, until fewer than the second number; looked at this often (ticks). */
-  tradeFrom: 5,
-  tradeUntil: 2,
-  tradeEvery: 50,
-  /** Step 203: the same for wood, in logs. A pair of Storehouses with no way between them is tried again after noWayTicks. */
-  woodFrom: 8,
-  woodUntil: 3,
-  noWayTicks: 1200,
   /** Idle Kin fill a store up to this many logs (food: storeMax). */
   woodFull: 100,
-  /** Step 203: the trail a trade route wears: what a load adds, the most, and what it loses a second. A point of it every
-   *  so many ticks of the carrier's walk; at most so many trails a tribe. */
+} as const;
+
+/** Step 251 (Elliott: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B): an Outpost's route to its Storehouse. */
+export const TRADE = {
+  /** Traders on a route at most, and what one takes a trip (baskets or logs). */
+  carriers: 4,
+  load: 4,
+  /** Kin go on filling an Outpost up to this much; they cut wood for it only while its Storehouse has under woodLow. */
+  keep: 40,
+  woodLow: 30,
+  /** An Outpost and its Storehouse lie at least this far apart (cm). */
+  leastCm: 1500,
+  /** The most grid points looked at for the way between them; how often the ways are looked over once the land or the buildings change (ticks). */
+  wayPoints: 60000,
+  lookEvery: 50,
+  /** Its trail: how worn it is at the start and at least while the route lives, what a load adds, the most, and what it loses a second. */
+  trailLeast: 200,
   trailLoad: 60,
   trailMax: 600,
   trailFade: 1,
-  trailStep: 15,
 } as const;
 
 /** Step 146: herds to hunt (src/sim/herds.ts). Lengths in cm, times in ticks. */

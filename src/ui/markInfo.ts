@@ -4,9 +4,9 @@
  * is damaged or burning (Elliott 2026-12-27). Reads the rules, changes nothing.
  */
 import type { World } from '../sim';
-import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, DESTROYED, HUT, isKinBuilt, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
+import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, DESTROYED, HUT, isKinBuilt, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, OUTPOST, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { secretOf } from '../sim/scouting';
-import { BUILD, FOOD, HERD, WAR } from '../sim/economy';
+import { BUILD, FOOD, HERD, TRADE, WAR } from '../sim/economy';
 import { CARRY_FOOD, CARRY_WOOD, HERD_ID, type Grove, type Heap } from '../sim/food';
 import { Herds, type Herd } from '../sim/herds';
 import { HALL_RULES, isBlessed, type Hall } from '../sim/hall';
@@ -14,11 +14,12 @@ import { HEAD_RULES, prayerNeed, prayerSeconds, type WatcherHead } from '../sim/
 import { isGreat, MANA, Spells, SPELLS } from '../sim/spells';
 import { ALIVE, CALLER, DEAD, DO_PRAY, DROWNED, EVE_INSIDE, KIN, ORDER_ACT, ORDER_CHOP, unitsFromCm, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
-import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CALLER, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_HUT, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
+import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CALLER, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_HERD, ICON_HUT, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_TIME, ICON_TRADE, ICON_TRAIN, ICON_WOOD } from './icons';
 import { buildingInfo, unitInfo } from './inspect';
 import { spellGlyph } from './spellBar';
 import type { MarkAction, MarkSpec } from './marks';
 import { tradeText, type TradeWatch } from './tradeWatch';
+import { routeRate, wayMetres } from './outpostPlan';
 import { yardInfo } from './yardInfo';
 import { boarding } from '../input/vesselPick';
 import { BALLOON, VESSEL, VESSEL_NAMES, type Vessel } from '../sim/vessels';
@@ -166,38 +167,69 @@ function lodgeMark(w: World, b: Building): MarkSpec {
   };
 }
 
+/** Step 251: how many of a tribe's Kin gather food at the sources round a store. */
+function gatherersAt(U: World['units'], b: Building, v: number): { sources: number; hands: number } {
+  const herds = U.herdsNear(b), ids = new Set([...U.grovesNear(b).map((g) => g.id), ...herds.map((h) => HERD_ID + h.id)]);
+  const at = U.list.filter((u) => u.village === v && u.grove > 0 && ids.has(u.grove)).length, fetch = U.list.filter((u) => u.village === v && U.worksFor(u.id, b.id, CARRY_FOOD)).length;
+  return { sources: ids.size, hands: Math.max(at, fetch) };
+}
+
+/** Step 251: an Outpost: what lies there, what its traders carry off, who keeps watch. */
+function outpostMark(w: World, b: Building, trade?: TradeWatch): MarkSpec {
+  const U = w.units, v = U.villageOfSite(b), F = U.food, food = F.stored(b.id), wood = w.woods.pile.get(b.id) ?? 0, work = workLine(w, b);
+  const r = F.routes.get(b.id), to = r?.to ? w.buildings.byId(r.to) : undefined, t = r && trade?.trade(w, r), n = r ? U.carriersOn(r) : 0, { sources, hands } = gatherersAt(U, b, v);
+  const cut = U.list.filter((u) => u.village === v && U.worksFor(u.id, b.id, CARRY_WOOD)).length;
+  const full = !!to && F.stored(to.id) >= FOOD.storeMax && (w.woods.pile.get(to.id) ?? 0) >= TRADE.woodLow;
+  const bad = work.text ? work.short : !!t?.raided || !r?.to || r.cut;
+  const foot = work.text || (t?.raided ? 'Its traders are under attack' : !r?.to ? 'It sends nowhere: click it, then right-click one of your Storehouses' : r.cut ? 'Its path is cut: goods wait until there is a way again'
+    : to && U.siteOpen(to) ? 'Its Storehouse is still being built' : !sources && !food ? 'No fruit or herd in reach' : full ? 'Its Storehouse is full: gathering rests' : t && (t.food || t.wood) ? `Sent ${tradeText(t)}` : n ? 'Its first goods are on the way' : 'Its goods wait for Kin who have nothing better to do');
+  const folk = U.towerFolk(b.id), up = folk.find((u) => u.onTower), coming = folk.find((u) => !u.onTower), metres = r ? Math.round(wayMetres(r.pts)) : 0;
+  return {
+    title: 'Outpost',
+    left: { icon: ICON_KIN, v: `${n} of ${TRADE.carriers}`, l: 'traders' },
+    ring: { icon: ICON_FOOD, v: String(food), part: Math.min(100, (food * 100) / TRADE.keep), tint: 'food' },
+    right: { icon: ICON_WOOD, v: String(wood), l: 'wood' },
+    needs: [
+      { icon: ICON_FOOD, on: hands > 0, l: `${hands} gather`, tip: `${some(sources, 'food source')} in reach. Kin gather while its Storehouse has room` },
+      { icon: ICON_CHOP, on: cut > 0, l: `${cut} cut wood`, tip: `Kin cut wood here only while its Storehouse has fewer than ${TRADE.woodLow} logs` },
+      { icon: ICON_LOOKOUT, on: !!up, l: up ? 'watched' : coming ? 'on the way' : 'no watch', tip: 'One person can keep watch on top and sees 45 m round' },
+      ...(r?.to ? [{ icon: ICON_TRADE, on: !r.cut, l: `${metres} m`, tip: `At this length four traders carry about ${routeRate(metres, sources || Infinity)} baskets a minute` }] : []),
+    ],
+    sub: r?.to ? 'Right-click another Storehouse to send its goods there' : undefined,
+    foot, tone: bad ? 'bad' : work.text || (!sources && !food) ? 'warn' : undefined,
+    actions: U.towerReady(b) ? towerActions(U, b, up, coming) : [],
+  };
+}
+
 function storeMark(w: World, b: Building, trade?: TradeWatch): MarkSpec {
-  const U = w.units, v = U.villageOfSite(b), food = U.food.stored(b.id), wood = w.woods.pile.get(b.id) ?? 0, work = workLine(w, b);
-  const herds = U.herdsNear(b), near = [...U.grovesNear(b), ...herds], ids = new Set([...U.grovesNear(b).map((g) => g.id), ...herds.map((h) => HERD_ID + h.id)]);
-  const hands = U.list.filter((u) => u.village === v && u.grove > 0 && ids.has(u.grove)).length;
-  const r = U.food.routes.get(b.id), stores = U.stores[v] ?? [], to = r && stores.find((s) => s.id === r.to);
+  const U = w.units, v = U.villageOfSite(b), food = U.food.stored(b.id), wood = w.woods.pile.get(b.id) ?? 0, work = workLine(w, b), { sources, hands } = gatherersAt(U, b, v);
   let foot = work.text;
-  // Step 216: what goes out, or else what comes in.
-  const comes = [...U.food.routes.values()].find((q) => q.to === b.id && q.village === v), way = r ?? comes, t = way && trade?.trade(w, way);
-  if (!foot && way && t) foot = t.raided ? 'Its carriers are under attack' : `${r ? 'Sends' : 'Receives'} ${tradeText(way, t)}, by ${some(t.carriers, 'carrier')}`;
-  if (!foot && r) foot = `${U.carriersOn(r)} ${r.auto ? 'Kin carry' : 'carry'} ${r.what === (CARRY_FOOD | CARRY_WOOD) ? 'food and wood' : r.what === CARRY_FOOD ? 'food' : 'wood'} to ${r.auto ? 'where it is needed' : 'another Storehouse'}`;
-  const st = stores.find((s) => s.id === b.id), served = w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v && U.homeStoreNear(h, v)?.id === b.id).length;
-  const cut = U.list.filter((u) => u.village === v && U.worksFor(u.id, b.id, CARRY_WOOD)).length, fetch = U.list.filter((u) => u.village === v && U.worksFor(u.id, b.id, CARRY_FOOD)).length;
+  // Step 216: what comes in (step 251: from any number of Outposts).
+  const ways = [...U.food.routes.values()].filter((q) => q.to === b.id && q.village === v && U.stores[v]?.some((s) => s.id === q.from)), sum = { food: 0, wood: 0 };
+  let raided = false;
+  for (const q of ways) {
+    const t = trade?.trade(w, q);
+    sum.food += t?.food ?? 0;
+    sum.wood += t?.wood ?? 0;
+    raided ||= !!t?.raided;
+  }
+  const from = ways.length === 1 ? 'its Outpost' : `${ways.length} Outposts`;
+  if (!foot && ways.length) foot = raided ? 'Traders on the way here are under attack' : sum.food || sum.wood ? `Got ${tradeText(sum)} from ${from}` : `${ways.length === 1 ? 'Its Outpost sends' : `${ways.length} Outposts send`} goods here`;
+  const stores = U.stores[v] ?? [], st = stores.find((s) => s.id === b.id), served = w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v && U.homeStoreNear(h, v)?.id === b.id).length;
+  const cut = U.list.filter((u) => u.village === v && U.worksFor(u.id, b.id, CARRY_WOOD)).length;
   const ok = !U.food.on || (!!st && U.supplied(st));
-  if (!foot && U.food.on) foot = !ok ? 'No fruit or herd in reach: homes here have no food' : !food ? 'No food left: no children come until there is' : near.length ? `${some(near.length, 'food source')} in reach` : 'Its food comes from your other Storehouses';
-  const route: MarkAction[] = r ? [
-    { id: `route${CARRY_FOOD | CARRY_WOOD}`, label: 'Send both', face: ICON_GOODS, on: r.what === (CARRY_FOOD | CARRY_WOOD), off: !to?.food },
-    { id: `route${CARRY_FOOD}`, label: 'Only food', face: ICON_FOOD, on: r.what === CARRY_FOOD, off: !to?.food },
-    { id: `route${CARRY_WOOD}`, label: 'Only wood', face: ICON_WOOD, on: r.what === CARRY_WOOD },
-    { id: 'route0', label: 'Stop', face: ICON_STOP },
-  ] : [];
+  if (!foot && U.food.on) foot = !ok ? 'No fruit or herd in reach: homes here have no food' : !food ? 'No food left: no children come until there is' : sources ? `${some(sources, 'food source')} in reach` : 'No food source in reach: what it has will run out';
   return {
     title: 'Storehouse',
     left: { icon: ICON_HUT, v: String(served), l: served === 1 ? 'home shares it' : 'homes share it' },
     ring: { icon: ICON_FOOD, v: String(food), part: (food * 100) / FOOD.storeMax, tint: 'food' },
     right: { icon: ICON_WOOD, v: `${wood} of ${FOOD.woodFull}`, l: 'wood' },
     needs: [
-      { icon: ICON_FOOD, on: hands > 0, l: `${Math.max(hands, fetch)} gather`, tip: `Up to ${BUILD.foodHands} Kin at each food source, while there is room` },
+      { icon: ICON_FOOD, on: hands > 0, l: `${hands} gather`, tip: `Up to ${BUILD.foodHands} Kin at each food source, while there is room` },
       { icon: ICON_CHOP, on: cut > 0, l: `${cut} of ${BUILD.woodHands} cut wood`, tip: 'Kin do this by themselves until the store is full' },
       ...(served ? [{ icon: ICON_BUILD, on: true, l: `${U.growCost(b.id, v)} wood`, tip: 'What the next bigger home here costs. Each one makes the next dearer' }] : []),
     ],
-    sub: stores.length > 1 && !r ? 'Click it, then right-click another Storehouse to send goods there' : undefined,
-    foot, tone: work.text ? (work.short ? 'bad' : 'warn') : t?.raided ? 'bad' : !ok || (U.food.on && !food) ? 'warn' : undefined, actions: route,
+    foot, tone: work.text ? (work.short ? 'bad' : 'warn') : raided ? 'bad' : !ok || (U.food.on && !food) ? 'warn' : undefined,
   };
 }
 
@@ -275,6 +307,7 @@ export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWa
   if (b.type === HUT && U.capOf(b)) return hutMark(w, b);
   if (isLodge(b.type)) return lodgeMark(w, b);
   if (b.type === STOREHOUSE) return storeMark(w, b, trade);
+  if (b.type === OUTPOST) return outpostMark(w, b, trade);
   if (isYard(b.type)) return yardMark(w, b, dye);
   const work = workLine(w, b);
   const spec: MarkSpec = { title: BUILDING_TYPE_NAMES[b.type] ?? 'Building', foot: work.text, tone: work.text ? (work.short ? 'bad' : 'warn') : undefined };

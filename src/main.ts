@@ -121,7 +121,7 @@ import { MID_END } from './render/trees';
 import { DummyView } from './render/dummies';
 import { T_FALLEN, T_FULL } from './sim/wood';
 import { CAMPFIRE, DOCK, BALLOON_HUT, DESTROYED, STOREHOUSE } from './sim/buildings';
-import { HUT, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
+import { isLookout, isStore, HUT, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setAshAt, setEmberAt, setStoneAt, setSaltAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
@@ -1011,7 +1011,7 @@ async function boot(): Promise<void> {
   /** Step 216: herds the player has ever found: their grazing places are known from then on. */
   const herdsFound = new Set<number>();
   const lookForFood = (): void => {
-    if (!build.placing || build.placeType !== STOREHOUSE || !world.units.food.on) {
+    if (!build.placing || !isStore(build.laying) || !world.units.food.on) {
       sources = null;
       return;
     }
@@ -1037,9 +1037,10 @@ async function boot(): Promise<void> {
     const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, to = [G.pos[k], G.pos[k + 1], G.pos[k + 2]], by = servesAt(world, PLAYER_VILLAGE, to);
     return [...(by.store ? [{ from: by.store, to, food: true }] : []), ...(by.fire ? [{ from: by.fire, to, food: false }] : [])];
   };
+  build.foodHere = () => new Set((sources ?? []).filter((q) => q.near).map((q) => q.of ?? q.id)).size;
   build.tipMore = () => {
     // Step 201: the homes a fire or a Storehouse here would serve.
-    const t = build.placeType, g = ghost.last;
+    const t = build.laying, g = ghost.last;
     let homes = '';
     if (build.placing && g && (t === STOREHOUSE || t === CAMPFIRE)) {
       const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, n = homesInReach(world, PLAYER_VILLAGE, [G.pos[k], G.pos[k + 1], G.pos[k + 2]]);
@@ -1051,7 +1052,9 @@ async function boot(): Promise<void> {
       homes = no ? ` · ${no}` : '';
     }
     if (!sources) return homes;
-    const n = new Set(sources.filter((q) => q.near).map((q) => q.of ?? q.id)).size;
+    const n = build.foodHere();
+    // (Step 251: a Storehouse an Outpost will send to needs none of its own.)
+    if (!n && build.plan.from) return homes;
     return ` · ${n ? `${n} food ${n === 1 ? 'source' : 'sources'} in reach` : 'no food in reach'}${homes}`;
   };
   const secretCards = new SecretCards(world, TRIBE_MARK);
@@ -1400,7 +1403,7 @@ async function boot(): Promise<void> {
         const v = world.units.villageOfSite(b);
         const d = hutFrame(b).dir;
         markerTop.set(d[0], d[1], d[2]).normalize();
-        markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + (b.type === HUT ? 4.6 : b.type === TOWER ? 9 : 6));
+        markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + (b.type === HUT ? 4.6 : isLookout(b.type) ? 9 : 6));
         each(markerTop, v < 0 ? -1 : v % 4, b.type, b.progress >= PROGRESS_FULL, v === PLAYER_VILLAGE);
       }
       // Step 144: the groves found (the mark after the buildings').
@@ -1924,7 +1927,7 @@ async function boot(): Promise<void> {
       if (b.destroyedTick >= 0) continue;
       // (Step 182: a Spirit Circle too is its village's.)
       const home = world.units.villageOfSite(b), t = home >= 0 ? home % 4 : -1;
-      out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building', mine: home === PLAYER_VILLAGE, type: b.type, done: b.progress >= PROGRESS_FULL, store: b.type === STOREHOUSE, hit: home === PLAYER_VILLAGE && (b.fire > 0 || world.tick - (world.units.buildingHurt.get(b.id) ?? -1e9) < HIT_TICKS) });
+      out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building', mine: home === PLAYER_VILLAGE, type: b.type, done: b.progress >= PROGRESS_FULL, store: isStore(b.type), hit: home === PLAYER_VILLAGE && (b.fire > 0 || world.tick - (world.units.buildingHurt.get(b.id) ?? -1e9) < HIT_TICKS) });
     }
     for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) out.push({ p: o.p, tribe: -1, kind: 'food', type: MARK_FOOD });
     for (const h of shown.units.food.heaps) out.push({ p: h.p, tribe: -1, kind: 'goods', type: MARK_GOODS, lost: !!fogMap && !world.vision.sees(playerTribe, h.point) });
@@ -2565,6 +2568,8 @@ async function boot(): Promise<void> {
       },
     },
     /** Step 247, tools: the player's buildings (where, who lives there, what is in store), days passed by at once, warriors sent to a fire. */
+    /** Step 251, tools: as the build bar's Outpost. */
+    placeOutpost: () => build.startHut(12),
     homes: {
       list: () => world.buildings.list.filter((b) => world.units.villageOfSite(b) === PLAYER_VILLAGE).map((b) => ({ id: b.id, type: b.type, size: b.size, done: b.progress >= PROGRESS_FULL, dir: hutFrame(b).dir, folk: world.units.residents.get(b.id) ?? 0, light: world.units.homeLight.get(b.id) ?? 0, food: world.units.food.stored(b.id), wood: world.woods.pile.get(b.id) ?? 0 })),
       groves: () => world.units.food.groves.map((g) => { const l = Math.hypot(...g.p); return g.p.map((x) => x / l); }),

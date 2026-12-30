@@ -3,7 +3,7 @@
  * the carriers from outside the rules: a load is counted as its carrier sets out with it. Reads the rules, changes nothing.
  */
 import type { World } from '../sim';
-import { CARRY_FOOD, CARRY_WOOD, type Route } from '../sim/food';
+import type { Route } from '../sim/food';
 import { ALIVE, JOB_STORE, type Unit } from '../sim/units';
 
 /** What is counted: the loads of the last minute (ticks). A route counts as attacked this long after a carrier was last hit. */
@@ -43,7 +43,7 @@ export class TradeWatch {
       if (!on) this.laden.delete(u.id);
       else if (this.laden.get(u.id) !== on.from) {
         this.laden.set(u.id, on.from);
-        this.of(on.from).loads.push({ t: w.tick, food: u.basket ? Math.max(1, u.load) : 0, wood: u.log ? 1 : 0 });
+        this.of(on.from).loads.push({ t: w.tick, food: u.basket ? Math.max(1, u.load) : 0, wood: u.log ? 1 + u.bundle : 0 });
       }
     }
   }
@@ -66,9 +66,9 @@ export class TradeWatch {
 }
 
 const some = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
-/** A route's goods in words: "9 baskets and 2 logs a minute", or what it is there to carry while nothing has gone yet. */
-export function tradeText(r: Route, t: Pick<Trade, 'food' | 'wood'>): string {
+/** A route's goods in words: "9 baskets and 2 logs in the last minute". */
+export function tradeText(t: Pick<Trade, 'food' | 'wood'>): string {
   const got = [t.food ? some(t.food, 'basket') : '', t.wood ? some(t.wood, 'log') : ''].filter(Boolean);
   if (got.length) return `${got.join(' and ')} in the last minute`;
-  return `${r.what === (CARRY_FOOD | CARRY_WOOD) ? 'food and wood' : r.what === CARRY_FOOD ? 'food' : 'wood'}, none in the last minute`;
+  return 'nothing in the last minute';
 }

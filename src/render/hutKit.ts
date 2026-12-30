@@ -14,6 +14,7 @@ import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, circleStones } from '../sim/gathering';
 import type { Dress } from './tribeDress';
 import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTower, buildTruthLodge } from './lodgeKit';
 import { buildBalloon, buildBalloonHut, buildCanoe, buildDock } from './vesselKit';
+import { buildOutpost, buildOutpostFood } from './outpostKit';
 import { buildFoodPile, buildStorehouse, buildStoreLogs } from './storeKit';
 
 /** Texture layers of public/textures/kit-*.bc* (tools/textures.mjs kit writes them in this order). */
@@ -948,8 +949,8 @@ export function groundDecals(D: Builder, W: WallSpec, eave: number, L: LodOpts, 
 
 // ---------------------------------------------------------------- the Hut
 
-export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4, woodpile: 5, sitepile: 6, shield: 7, ember: 8, truth: 9, shade: 10, tower: 11, dock: 12, balloonHut: 13, canoe: 14, balloon: 15, storehouse: 16, storelogs: 17, foodpile: 18 } as const;
-export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle', 'woodpile', 'sitepile', 'shieldbearer', 'emberthrower', 'truthsinger', 'shade', 'tower', 'dock', 'balloonHut', 'canoe', 'balloon', 'storehouse', 'storelogs', 'foodpile'] as const;
+export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4, woodpile: 5, sitepile: 6, shield: 7, ember: 8, truth: 9, shade: 10, tower: 11, dock: 12, balloonHut: 13, canoe: 14, balloon: 15, storehouse: 16, storelogs: 17, foodpile: 18, outpost: 19, outpostfood: 20 } as const;
+export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle', 'woodpile', 'sitepile', 'shieldbearer', 'emberthrower', 'truthsinger', 'shade', 'tower', 'dock', 'balloonHut', 'canoe', 'balloon', 'storehouse', 'storelogs', 'foodpile', 'outpost', 'outpostfood'] as const;
 /** Detail levels: 0 close, 1 near, 2 mid, 3 far (planet zoom). */
 export const LODS = 4;
 
@@ -1933,7 +1934,7 @@ export function buildHutModels(seed = 6): HutModel[][] {
     const row: HutModel[] = [];
     for (let lod = 0; lod < LODS; lod++) {
       const L = lodOpts(lod);
-      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle, buildWoodpile, buildSitePile, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower, buildDock, buildBalloonHut, buildCanoe, buildBalloon, buildStorehouse, buildStoreLogs, buildFoodPile];
+      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle, buildWoodpile, buildSitePile, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower, buildDock, buildBalloonHut, buildCanoe, buildBalloon, buildStorehouse, buildStoreLogs, buildFoodPile, buildOutpost, buildOutpostFood];
       row.push(builders[m](L, seed + m));
     }
     out.push(row);

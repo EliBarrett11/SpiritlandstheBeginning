@@ -44,6 +44,10 @@ export interface Tune {
   outnumbered: number;
   train: number;
   storesAt: readonly number[];
+  /** Step 251: it builds an Outpost instead of a settlement while the Storehouse that would get the goods has fewer baskets than this. */
+  readonly carryBelow: number;
+  /** Step 251: how far its traders go (cm of the way). */
+  readonly carryCm: number;
   spells: readonly number[];
 }
 

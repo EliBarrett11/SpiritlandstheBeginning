@@ -17,7 +17,7 @@ const TO_BUILDING: Readonly<Record<string, string>> = {
   cancelSite: 'id', leaveHut: 'hut', trainCall: 'lodge', repeatTrain: 'lodge', lodgeMana: 'lodge', cancelTrain: 'lodge', rally: 'lodge', towerCall: 'tower', towerOut: 'tower', yardCall: 'building', yardCancel: 'building',
 };
 /** Orders that name the village they are for. */
-const FOR_VILLAGE: ReadonlySet<string> = new Set(['placeHut', 'setBusy', 'link', 'spellCharge', 'sail', 'land']);
+const FOR_VILLAGE: ReadonlySet<string> = new Set(['placeHut', 'placeOutpost', 'setBusy', 'link', 'spellCharge', 'sail', 'land']);
 
 /** Is it an order the interface gives in a match (whoever it is for)? */
 export function isOrder(kind: string): boolean {
@@ -33,9 +33,9 @@ export function allowed(world: World, village: number, cmd: Command): Command | 
     if (!Array.isArray(c.ids)) return null;
     const ids = (c.ids as unknown[]).filter(own);
     // (A new building may be placed with nobody picked: the nearest idle Kin go.)
-    if (!ids.length && c.kind !== 'placeHut') return null;
+    if (!ids.length && c.kind !== 'placeHut' && c.kind !== 'placeOutpost') return null;
     if (ids.length !== c.ids.length) return allowed(world, village, { ...c, ids } as unknown as Command);
-  } else if (TO_PEOPLE.has(c.kind) || c.kind === 'placeHut') return null;
+  } else if (TO_PEOPLE.has(c.kind) || c.kind === 'placeHut' || c.kind === 'placeOutpost') return null;
   if (TO_ONE.has(c.kind) && !own(c.id)) return null;
   if (FOR_VILLAGE.has(c.kind) && c.village !== village) return null;
   if (c.kind in TO_BUILDING) {

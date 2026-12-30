@@ -108,8 +108,6 @@ describe('step 144: the Storehouse', () => {
     w.issue({ kind: 'setBusy', village: 0, on: false });
     const U = w.units, W = U.woods, g = own(w);
     const b = storeBy(w, g);
-    // (Step 203: neither sends the other wood by itself here.)
-    for (const q of U.stores[0]) w.issue({ kind: 'link', village: 0, from: q.id, to: q.id, what: 0 });
     const pileId = U.piles[0]!.id;
     const before = W.pile.get(pileId)!;
     const us = kin(w).slice(0, 4);

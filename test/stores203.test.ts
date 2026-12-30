@@ -1,11 +1,11 @@
 /**
- * Step 203 (Elliott): the Storehouses' work. Kin gather food and chop wood for each by themselves. Trade carries wood too, and wears a trail into the ground that fades when nobody walks it.
+ * Step 203 (Elliott): the Storehouses' work. Kin gather food and chop wood for each by themselves. (Trade: outposts251.)
  */
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { STOREHOUSE, type Building } from '../src/sim/buildings';
 import { FOOD } from '../src/sim/economy';
-import { CARRY_FOOD, CARRY_WOOD, HEAP_ID } from '../src/sim/food';
+import { HEAP_ID } from '../src/sim/food';
 import { ORDER_CHOP, ORDER_GATHER, ORDER_HAUL, unitsFromCm } from '../src/sim/units';
 
 const run = (w: World, n: number): void => { for (let t = 0; t < n; t++) w.step(); };
@@ -64,40 +64,5 @@ describe('step 203: Kin at the Storehouses', () => {
     w.issue({ kind: 'setBusy', village: 0, on: false });
     run(w, 300);
     expect(doing(w)).toEqual({ food: 0, wood: 0 });
-  }, 60000);
-});
-
-describe('step 203: wood trade and trails', () => {
-  it('wood goes where the homes are, wears a trail, and the trail fades once the trade is over', () => {
-    const w = match(20), U = w.units, F = U.food, a = stores(w)[0];
-    const b = build(w, U.info(a).c, 6000, 7500);
-    w.woods.pile.set(b.id, 40);
-    w.woods.wood[0] += 40;
-    run(w, FOOD.tradeEvery + 10);
-    expect(F.routes.get(b.id)).toMatchObject({ to: a.id, what: CARRY_WOOD, auto: true });
-    for (let t = 0; t < 4000 && !(F.trails[0]?.wear > FOOD.trailLoad); t++) w.step();
-    const t = F.trails[0];
-    expect(t).toMatchObject({ village: 0, a: Math.min(a.id, b.id), b: Math.max(a.id, b.id) });
-    expect(t.pts.length).toBeGreaterThan(5);
-    const worn = t.wear;
-    w.issue({ kind: 'setBusy', village: 0, on: false });
-    w.issue({ kind: 'link', village: 0, from: b.id, to: b.id, what: 0 });
-    run(w, 400);
-    const left = F.trails[0]?.wear ?? 0;
-    run(w, 200);
-    expect(F.trails[0]?.wear ?? 0).toBeLessThan(Math.max(1, left));
-    expect(worn).toBeLessThanOrEqual(FOOD.trailMax);
-    run(w, (FOOD.trailMax / FOOD.trailFade) * 10);
-    expect(F.trails.length).toBe(0);
-  }, 90000);
-
-  it('one route takes both kinds to the same place', () => {
-    const w = match(38), U = w.units, F = U.food, a = stores(w)[0];
-    const b = build(w, U.info(a).c, 6000, 7500);
-    F.stock.set(b.id, 60);
-    w.woods.pile.set(b.id, 40);
-    w.woods.wood[0] += 40;
-    run(w, FOOD.tradeEvery * 2 + 10);
-    expect(F.routes.get(b.id)).toMatchObject({ to: a.id, what: CARRY_FOOD | CARRY_WOOD, auto: true });
   }, 60000);
 });

@@ -1,6 +1,6 @@
 // Population over time for one careful player with no enemy (step 247): new Huts go down while fewer places are free than ROOM or
 // ROOMPCT of the people, at most SITES at a time, a Campfire where homes have none, and Storehouses by a computer tribe's plan
-// (STORES: how many people for each; "0" is the starting food only). MODE=settle puts every other Hut beside the newer ones.
+// (STORES: how many people for each; "0" is the starting food only). MODE=settle puts every other Hut beside the newer ones, else Outposts carry their food home.
 // SEEDS=1-3 MINUTES=40 CAP=150 WAR=pct (share trained) HUTS=0 WOOD=23 (the default start) FIRES=0 LINES=1 (why) TUNE='{"childTicks":800}'.
 import { createServer } from 'vite';
 const E = process.env, num = (k, d) => Number(E[k] ?? d);
@@ -18,7 +18,7 @@ try {
     w.issue({ kind: 'setupVillage', village: 0, huts: num('HUTS', 0), kin: 16, wood: num('WOOD', 23) });
     w.issue({ kind: 'setBusy', village: 0, on: true });
     const plan = new Rival(w, 0, 1, 1); // (only for its choice of plots)
-    plan.tune = { ...plan.tune, storesAt: stores };
+    plan.tune = { ...plan.tune, storesAt: stores, carryBelow: settle ? 0 : 1000, carryCm: 40000 };
     let row = '', full = -1, ms = 0, worst = 0;
     const hit = {};
     for (let t = 0; t < minutes * 600; t++) {
@@ -51,7 +51,7 @@ try {
       if (took > worst) worst = took;
       if (t % 3000 === 2999) {
         const hs = w.buildings.list.filter((b) => U.capOf(b)), us = U.list.filter((u) => u.village === 0 && u.state === 0);
-        row += E.LINES ? `\n   ${(t + 1) / 600}m: ${U.population[0]} people, places ${U.housing[0]}, homes ${[0, 1, 2].map((z) => hs.filter((b) => b.size === z).length).join('/')} (${hs.filter((b) => b.opened).length} fed), stores ${U.stores[0].filter((q) => q.food).map((q) => `${U.food.stored(q.id)}f+${w.woods.stored?.(q.id) ?? U.storeFree(q)}w`).join(' ')}, light ${[...U.homeLight.values()].join(',')}, pray ${U.prayersOf(0).length}, free ${us.filter((u) => U.isFree(u)).length}; ${U.stores[0].map((q) => `${q.id}:${hs.filter((b) => U.homeStoreNear(b, 0)?.id === q.id).length}h ${us.filter((u) => U.worksFor(u.id, q.id, 1)).length}F${us.filter((u) => U.worksFor(u.id, q.id, 2)).length}W`).join(' ')}, routes ${[...U.food.routes.values()].map((r) => `${r.from}>${r.to}:${r.what}`).join(' ')}, sites ${hs.length ? w.buildings.list.filter((b) => U.siteOpen(b)).length : 0}, orders ${JSON.stringify(us.filter((u) => u.role === 0).reduce((a, u) => ((a[u.order] = (a[u.order] ?? 0) + 1), a), {}))}` : ` ${(t + 1) / 600}m:${U.population[0]}`;
+        row += E.LINES ? `\n   ${(t + 1) / 600}m: ${U.population[0]} people, places ${U.housing[0]}, homes ${[0, 1, 2].map((z) => hs.filter((b) => b.size === z).length).join('/')} (${hs.filter((b) => b.opened).length} fed), stores ${U.stores[0].filter((q) => q.food).map((q) => `${U.food.stored(q.id)}f+${w.woods.stored?.(q.id) ?? U.storeFree(q)}w`).join(' ')}, light ${[...U.homeLight.values()].join(',')}, pray ${U.prayersOf(0).length}, free ${us.filter((u) => U.isFree(u)).length}; ${U.stores[0].map((q) => `${q.id}:${hs.filter((b) => U.homeStoreNear(b, 0)?.id === q.id).length}h ${us.filter((u) => U.worksFor(u.id, q.id, 1)).length}F${us.filter((u) => U.worksFor(u.id, q.id, 2)).length}W`).join(' ')}, routes ${[...U.food.routes.values()].map((r) => `${r.from}>${r.to}:${U.food.stored(r.from)}f${U.carriersOn(r)}t${r.cut ? "cut" : ""}`).join(' ')}, sites ${hs.length ? w.buildings.list.filter((b) => U.siteOpen(b)).length : 0}, orders ${JSON.stringify(us.filter((u) => u.role === 0).reduce((a, u) => ((a[u.order] = (a[u.order] ?? 0) + 1), a), {}))}` : ` ${(t + 1) / 600}m:${U.population[0]}`;
       }
       for (const n of [50, 100, 150]) if (!hit[n] && U.population[0] >= n) hit[n] = (t / 600).toFixed(1);
       if (U.population[0] >= cap) { full = t; break; }

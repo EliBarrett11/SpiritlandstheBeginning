@@ -69,11 +69,11 @@ export interface GroveGround {
 
 /** Step 146: a herd's number where a grove's is asked for: this and its id. */
 export const HERD_ID = 100;
-/** Step 148: and a heap's of goods on the ground, and a carriers' route's (by the building id it starts from). */
+/** Step 148: and a heap's of goods on the ground, and a route's (by the id of the Outpost it starts from). */
 export const HEAP_ID = 1000;
 export const ROUTE_ID = 1000000;
 
-/** What a route carries (bits). */
+/** The two kinds of goods. */
 export const CARRY_FOOD = 1;
 export const CARRY_WOOD = 2;
 
@@ -88,39 +88,41 @@ export interface Heap {
   until: number;
 }
 
-/** Step 148: idle Kin of `village` carry goods from one of its stores to another (building ids). */
+/** Step 251: an Outpost's route (building ids): traders of `village` carry its goods to its Storehouse. */
 export interface Route {
   readonly village: number;
   readonly from: number;
-  readonly to: number;
-  readonly what: number;
-  /** Step 201: the tribe set it up by itself (trade()); it ends when the stores are even. */
-  readonly auto?: boolean;
+  /** 0: its Storehouse is gone; the Outpost keeps what it holds until it is given another. */
+  to: number;
+  /** The way between them (sphere positions), and whether the land has cut it. */
+  pts: readonly V[];
+  cut: boolean;
+  /** The state of the land and the buildings that way was found on. */
+  seen: string;
 }
 
-/** Step 203: the way carriers walk between two stores (building ids, the lower first), worn into the ground by their loads. */
+/** Step 203: the trail along a route, worn deeper by the loads that come by it. */
 export interface Trail {
+  readonly id: number;
   readonly village: number;
   readonly a: number;
   readonly b: number;
-  /** Where the first carrier walked, from one store to the other (sphere positions). */
   readonly pts: readonly V[];
-  /** How worn it is, 0 .. FOOD.trailMax. */
+  /** How worn it is, 0 .. TRADE.trailMax. */
   wear: number;
 }
 
 export class Food {
   /** Step 203: trade trails. */
   readonly trails: Trail[] = [];
+  nextTrail = 1;
   /** Step 146: the herds. */
   readonly herds = new Herds();
   readonly groves: Grove[] = [];
   readonly heaps: Heap[] = [];
   private nextHeap = 1;
-  /** Carriers' routes, by the store they start from. */
+  /** Step 251: the routes, by the Outpost they start from. */
   readonly routes = new Map<number, Route>();
-  /** Step 201: Storehouses the player told to send nothing by themselves. */
-  readonly keeps = new Set<number>();
   /** Baskets by Storehouse (building id). */
   readonly stock = new Map<number, number>();
   /** Baskets ever picked, per village (the interface, the tools). */
@@ -357,8 +359,7 @@ export class Food {
     }
     for (const [k, n] of this.stock) { mix(k); mix(n); }
     for (const h of this.heaps) { mix(h.id); mix(h.point); mix(h.food); mix(h.until); mix(h.logs.length); }
-    for (const r of this.routes.values()) { mix(r.from); mix(r.to); mix(r.what); }
-    for (const id of this.keeps) mix(id);
+    for (const r of this.routes.values()) { mix(r.from); mix(r.to); mix(r.cut ? 1 : 0); mix(r.pts.length); }
     for (const t of this.trails) { mix(t.a); mix(t.b); mix(t.wear); mix(t.pts.length); }
     this.herds.checksum(mix);
   }

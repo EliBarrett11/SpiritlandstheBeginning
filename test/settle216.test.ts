@@ -1,9 +1,8 @@
 /** Step 216 (Elliott): what homes lack is said and shown, and what each trade route carries. */
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
-import { CAMPFIRE, HUT, STOREHOUSE, type Building } from '../src/sim/buildings';
-import { FOOD } from '../src/sim/economy';
-import { CARRY_FOOD } from '../src/sim/food';
+import { CAMPFIRE, HUT, OUTPOST, STOREHOUSE, type Building } from '../src/sim/buildings';
+import { TRADE } from '../src/sim/economy';
 import { unitsFromCm, type Unit } from '../src/sim/units';
 import { buildingMark, homesLacking, lackingAt, servesAt } from '../src/ui/markInfo';
 import { TradeWatch, tradeText } from '../src/ui/tradeWatch';
@@ -29,9 +28,11 @@ export function build(w: World, type: number, p: readonly number[], lo: number, 
     const s = { face: g.face[k], i: g.idx[k] % side, j: Math.trunc(g.idx[k] / side) };
     const facing = [0, 2, 4, 6].find((f) => U.canPlaceHut(0, s.face, s.i, s.j, f, type) === 'ok');
     if (facing === undefined) continue;
-    w.issue({ kind: 'placeHut', village: 0, ...s, facing, ids: [], type });
+    if (type === OUTPOST) w.issue({ kind: 'placeOutpost', village: 0, ...s, facing, ids: [], store: mine(w, STOREHOUSE)[0].id });
+    else w.issue({ kind: 'placeHut', village: 0, ...s, facing, ids: [], type });
     w.step();
     const b = w.buildings.list[w.buildings.list.length - 1];
+    if (b.type !== type) continue;
     w.issue({ kind: 'advance', id: b.id, amount: 1000 });
     w.step();
     return b;
@@ -59,12 +60,11 @@ describe('step 216: what homes lack', () => {
 describe('step 216: what a trade route carries', () => {
   it('counts the loads that set out in the last minute, tells of an attack, and says so at both ends', () => {
     const w = match(12), U = w.units, home = mine(w, STOREHOUSE)[0], own = U.food.groves.find((g) => g.owner === 0)!, T = new TradeWatch();
-    const out = build(w, STOREHOUSE, own.p, 1700, 3000);
+    const out = build(w, OUTPOST, own.p, 1700, 3000);
     U.food.stock.set(out.id, 90);
     U.food.stock.set(home.id, 0);
-    U.food.routes.set(out.id, { village: 0, from: out.id, to: home.id, what: CARRY_FOOD });
     const route = U.food.routes.get(out.id)!;
-    expect(tradeText(route, T.trade(w, route))).toBe('food, none in the last minute');
+    expect(tradeText(T.trade(w, route))).toBe('nothing in the last minute');
     // (Nobody else brings or takes any: no plants, no herds, no homes.)
     for (const h of mine(w, HUT)) w.issue({ kind: 'hurt', id: h.id, amount: 1e9 });
     U.food.groves.length = 0;
@@ -78,10 +78,10 @@ describe('step 216: what a trade route carries', () => {
     const left = U.food.stored(out.id), got = U.food.stored(home.id);
     expect(left + got).toBeLessThanOrEqual(90);
     expect(t.food).toBeGreaterThanOrEqual(got);
-    expect(90 - left - t.food).toBeLessThanOrEqual(FOOD.load); // (one is loading)
+    expect(90 - left - t.food).toBeLessThanOrEqual(TRADE.carriers * TRADE.load); // (some are loading)
     expect(t.raided).toBe(false);
-    expect(buildingMark(w, out, '', T).foot).toContain('Sends');
-    expect(buildingMark(w, home, '', T).foot).toContain('Receives');
+    expect(buildingMark(w, out, '', T).foot).toContain('Sent');
+    expect(buildingMark(w, home, '', T).foot).toContain('from its Outpost');
     let u: Unit | undefined;
     for (let k = 0; k < 600 && !(u = U.list.find((x) => TradeWatch.ladenOn(w, x))); k++) { U.food.stock.set(home.id, 0); w.step(); }
     if (!u) throw new Error('no carrier');

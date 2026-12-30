@@ -3,7 +3,7 @@ import { World } from '../src/sim/world';
 import { Rival } from '../src/ai/rival';
 import { BUILD, FOOD } from '../src/sim/economy';
 import { DESTROYED, PROGRESS_FULL, STOREHOUSE, type Building } from '../src/sim/buildings';
-import { CARRY_FOOD, CARRY_WOOD, HEAP_ID, ROUTE_ID, type Grove } from '../src/sim/food';
+import { HEAP_ID, type Grove } from '../src/sim/food';
 import { ALIVE, KIN, ORDER_GATHER, unitsFromCm, type Unit } from '../src/sim/units';
 import { pointIndex } from '../src/sim/cube';
 
@@ -100,71 +100,6 @@ describe('step 148: goods on the ground', () => {
     run(w, FOOD.heapTicks + 2);
     expect(F.heaps).toHaveLength(0);
   }, 60000);
-});
-
-describe('step 148: carriers', () => {
-  /** Two Storehouses of village 0, the first full of food and with wood. */
-  function pair(seed: number): { w: World; a: Building; b: Building } {
-    const w = match(seed, [0, 1], 16);
-    const a = mine(w);
-    const at = storeOf(w, a);
-    const s = spotBy(w, { p: at.drop }, 0, 1500, 6000);
-    w.issue({ kind: 'placeHut', village: 0, ...s, facing: 0, ids: [], type: STOREHOUSE });
-    w.step();
-    const b = w.buildings.list[w.buildings.list.length - 1];
-    w.issue({ kind: 'advance', id: b.id, amount: PROGRESS_FULL });
-    run(w, 2);
-    return { w, a, b };
-  }
-
-  it('idle Kin carry food until the other store is full, at most four of them', () => {
-    const { w, a, b } = pair(1), F = w.units.food;
-    F.stock.set(a.id, 90);
-    F.stock.set(b.id, 60);
-    w.issue({ kind: 'link', village: 0, from: a.id, to: b.id, what: CARRY_FOOD });
-    w.step();
-    expect(F.routes.get(a.id)?.to).toBe(b.id);
-    let most = 0;
-    for (let k = 0; k < 6000 && F.stored(b.id) < 75; k++) {
-      w.step();
-      most = Math.max(most, w.units.carriersOn(F.routes.get(a.id)!));
-    }
-    // (They stop when the baskets on their way fill it; people eat meanwhile, so it is seldom brimful.)
-    expect(F.stored(b.id)).toBeGreaterThanOrEqual(75);
-    expect(most).toBeGreaterThan(1);
-    expect(most).toBeLessThanOrEqual(FOOD.carriers);
-  }, 90000);
-
-  it('wood goes too; turned round it takes the old one\'s place; it ends with either store', () => {
-    const { w, a, b } = pair(1), F = w.units.food;
-    for (let k = 0; k < 20; k++) w.units.woods.deliver(a.id, 0);
-    w.issue({ kind: 'link', village: 0, from: a.id, to: b.id, what: CARRY_FOOD | CARRY_WOOD });
-    w.step();
-    w.issue({ kind: 'link', village: 0, from: b.id, to: a.id, what: CARRY_WOOD });
-    w.step();
-    expect([...F.routes.keys()]).toEqual([b.id]);
-    // Not another village's, nor to itself.
-    w.issue({ kind: 'link', village: 1, from: b.id, to: a.id, what: 0 });
-    w.step();
-    expect(F.routes.size).toBe(1);
-    raze(w, a);
-    run(w, 2);
-    expect(F.routes.size).toBe(0);
-    expect(kin(w).some((u) => u.order === ORDER_GATHER && u.grove >= ROUTE_ID)).toBe(false);
-  }, 90000);
-
-  it('plays out the same twice', () => {
-    const go = (): number => {
-      const { w, a, b } = pair(3);
-      w.units.food.stock.set(a.id, 90);
-      w.issue({ kind: 'link', village: 0, from: a.id, to: b.id, what: CARRY_FOOD | CARRY_WOOD });
-      run(w, 600);
-      raze(w, a);
-      run(w, 600);
-      return w.checksum();
-    };
-    expect(go()).toBe(go());
-  }, 120000);
 });
 
 describe('step 148: rivals', () => {

@@ -6,7 +6,7 @@
  * Before, a click picked the building whose middle (at sea level) was within 6 m of the ground point under the cursor:
  * with the villages 7-13 m above the sea nothing was ever within reach, and a click on a roof found the ground behind it.
  */
-import { BALLOON_HUT, CAMPFIRE, CIRCLE, DOCK, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE } from '../sim/buildings';
+import { BALLOON_HUT, CAMPFIRE, CIRCLE, DOCK, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, OUTPOST, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE } from '../sim/buildings';
 
 /** A building's pick box (m, in its frame): centre across (cx) and along (cz), half-widths, and from y0 up to y1 over its ground. */
 export interface PickBox { cx: number; cz: number; hx: number; hz: number; y0: number; y1: number }
@@ -34,6 +34,8 @@ export const PICK_BOXES: Readonly<Record<number, PickBox>> = {
   [TOWER]: { cx: 0, cz: 0.4, hx: 2.0 + M, hz: 2.2 + M, y0: -0.5, y1: 7.0 + M },
   // Step 144: the Storehouse: the barn at the back (to 4.1 m), its racks and shelf round it.
   [STOREHOUSE]: { cx: 0, cz: -0.3, hx: 4.0 + M, hz: 4.1 + M, y0: -0.5, y1: 4.1 + M },
+  // Step 251: the Outpost: a tower in the middle, its goods round it.
+  [OUTPOST]: { cx: 0, cz: 0, hx: 4.0 + M, hz: 4.1 + M, y0: -0.5, y1: 7.0 + M },
   // Step 187: the Dock (its shed at the back, the pier out over the water in front) and the Balloon Hut with its tall
   // frame. They were missing here since step 16a: a click on either went through it to the ground behind.
   [DOCK]: { cx: 0, cz: -0.3, hx: 3.2 + M, hz: 6.2 + M, y0: -1.2, y1: 4.6 + M },

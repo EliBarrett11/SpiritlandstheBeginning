@@ -4,7 +4,7 @@
  * chosen with the banners (banners.ts), orders are given with the mouse and the keys, and buildings speak for
  * themselves in the world (marks.ts). The DOM is only touched when a shown value changes.
  */
-import { ic, ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_FIRE, ICON_HUT, ICON_LOOKOUT, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STORE, ICON_WOOD } from './icons';
+import { ic, ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_FIRE, ICON_HUT, ICON_LOOKOUT, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_TRADE, ICON_STORE, ICON_WOOD } from './icons';
 import { sideCard } from './sideCard';
 
 export interface HudInfo {
@@ -27,7 +27,8 @@ type TrayTab = 'spells' | 'build';
 /** What can be built: rules type, name, wood, what it is for, its icon. */
 const BUILDS: [number, string, number, string, string][] = [
   [0, 'Hut', 5, 'Hut: a home for 4 people of any kind. With a Storehouse that has food within 45 m, two more places open and children are born in it; once full it takes wood from there and grows by itself to hold 9, then 12. The more people sit at a Campfire within 45 m, the faster children come. Click a plot; R or the wheel turns it, Shift places more. 5 wood.', ICON_HUT],
-  [11, 'Storehouse', 8, 'Storehouse: the heart of a settlement. It shares its food and wood out equally among the homes within 45 m. Build it with fruit or a herd in reach (40 m): Kin fill it by themselves, up to 100 baskets and 100 logs, and it never runs dry. Each home that grows bigger here makes the next one dearer, so a new settlement grows cheaper. Your Storehouses share goods by themselves, carried by Kin. Destroyed, half its goods lie on the ground for anyone. 8 wood, 3 x 3 plot.', ICON_STORE],
+  [11, 'Storehouse', 8, 'Storehouse: the heart of a settlement. It shares its food and wood out equally among the homes within 45 m. Build it with fruit or a herd in reach (40 m): Kin fill it by themselves, up to 100 baskets and 100 logs, and it never runs dry. Each home that grows bigger here makes the next one dearer, so a new settlement grows cheaper. An Outpost can send it more from further off. Destroyed, half its goods lie on the ground for anyone. 8 wood, 3 x 3 plot.', ICON_STORE],
+  [12, 'Outpost', 10, 'Outpost: works fruit and herds far from home and sends the goods along a path to one Storehouse. First choose where it stands (food within 40 m lights up), then where its goods go: a plot for a new Storehouse, or one you have. Up to four Kin of that settlement carry them; a longer path brings less. One person can keep watch on top. It feeds no homes itself. 10 wood, 3 x 3 plot.', ICON_TRADE],
   [4, 'Shieldbearer', 8, 'Shieldbearer lodge: a tall gabled hall; trains Shieldbearers, the front line. 8 wood, 3 x 3 plot.', ICON_SHIELD],
   [5, 'Emberthrower', 10, 'Emberthrower lodge: a stone round house with a chimney; trains Emberthrowers, who hurl fire. 10 wood, 3 x 3 plot.', ICON_EMBER],
   [6, 'Truthsinger', 10, 'Truthsinger lodge: a painted drum-house; trains Truthsingers, whose chant makes enemies sit. 10 wood, 3 x 3 plot.', ICON_SINGER],

@@ -14,7 +14,7 @@ import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
 import { DayClock } from './dayClock';
 import { Vision, VISION, type Eye, type Glow } from './vision';
 import { Night, NIGHT, nightSight } from './night';
-import { CAMPFIRE, CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
+import { CAMPFIRE, CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, isLookout } from './buildings';
 import { ALIVE, CALLER, ROLE_KIN, ROLE_SHADE, ROLE_WANDERER, type Unit } from './units';
 import { HOME_WAR } from './economy';
 import { SCOUT } from './scouting';
@@ -164,6 +164,7 @@ export class World {
       this.units.geysers = hot.geysers;
     }
     this.vision = new Vision(this.units.graph);
+    this.units.sees = (tribe, point) => this.vision.sees(tribe, point);
     this.units.explored = (tribe) => this.vision.explored[tribe % VISION.tribes];
     this.torches = new Torches(this.terrain);
     // Step 234: a Shade on a Watch Tower unmasks as far as the tower sees.
@@ -306,7 +307,7 @@ export class World {
       if (v < 0) continue;
       const point = g.idOf[b.face][pointIndex(b.i, b.j)];
       const p: [number, number, number] = [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], dark = N.at(p, T);
-      const tower = b.type === TOWER;
+      const tower = isLookout(b.type);
       const byDay = tower ? VISION.towerM : b.type === CIRCLE ? VISION.circleM : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? VISION.lodgeM : b.type === HUT ? VISION.hutM : VISION.hutM;
       let sightM: number = nightSight(byDay, tower ? NIGHT.towerPct : b.type === CIRCLE ? NIGHT.circlePct : NIGHT.buildingPct, dark);
       // Step 157: a Campfire's light shows the ground round it.
