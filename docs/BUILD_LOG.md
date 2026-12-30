@@ -4,6 +4,18 @@ Newest entry at the top.
 
 ---
 
+## Step 260: idle people pray to their Shaman (2026-12-30)
+
+Elliott, after playing step 225: "Units are currently using the kneel animation but it should be the pray animation with both arms down and up."
+
+- Everyone idle near their Shaman, Kin and warriors alike, now plays the pray animation without stopping: down on both knees, arms raised, down to the ground, up again. The rests on one knee and the warriors' bowed heads are gone (`src/render/worship.ts`).
+- Village Kin about to walk off again within about 13 s don't start, so nobody is cut off half-way through; they get up as the last bow ends.
+- Who worships, when, and what breaks it off are as in step 225. Only drawn: no rules, saves or online play touched.
+
+@@T@@
+
+---
+
 ## Step 254: Night Drake's new look (2026-12-30)
 
 (Built as step 252, joined with 253.)

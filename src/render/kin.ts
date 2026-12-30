@@ -16,7 +16,7 @@ import { ERRAND_FIRE } from '../sim/scouting';
 import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import { footShift, gaitOf, hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stride';
 import { poseCut } from './deadBlend';
-import { bowedHead, bowsLow, breakWorship, facesHer, followsTribe, KNEEL_S, kneels, leavesIn, mayWorship, newWorship, PRAY_S, stepWorship, WORSHIP_ALARM_M, WORSHIP_END_M, WORSHIP_M, worshipPose, type Worship } from './worship';
+import { breakWorship, facesHer, followsTribe, kneels, leavesIn, mayWorship, newWorship, PRAY_S, stepWorship, WORSHIP_ALARM_M, WORSHIP_END_M, WORSHIP_M, worshipPose, type Worship } from './worship';
 import { sway } from './tranceRun';
 import type { HeadPose } from './tranceFx';
 import { LAND } from '../sim/spells';
@@ -3243,9 +3243,9 @@ export class KinView {
     if (clip === 'kneel' && !ovSide) {
       const row = this.perched.get(p.id)?.row;
       if (row && file.clips['paddle-l']) return rowClip(row, p.loopOff);
-      if (kneels(p.wor)) return worshipPose(p.wor, p.idleT * p.rate + p.loopOff);
+      if (kneels(p.wor)) return worshipPose(p.wor);
       // (Just risen: the end of it, while the way they stand fades in.)
-      if (p.worUp && p.standName !== 'kneel') return { clip: p.wor.low ? 'pray-up' : 'rise', t: p.wor.low ? PRAY_S : KNEEL_S, hold: true };
+      if (p.worUp && p.standName !== 'kneel') return { clip: 'pray-up', t: PRAY_S, hold: true };
     }
     if (!clip) return null;
     // Step 117: everyone has their own walk and run, each kind of warrior its own.
@@ -3530,10 +3530,8 @@ export class KinView {
       if (e) p.guardTo = this.lookClock + GUARD_HOLD_S;
     }
     if (alive && p.swayed) to = [p.swayed * 1.6, 0.3 - clipPitch]; // (a dreaming head, tipped to the sway)
-    else if (alive && kneels(p.wor)) {
-      // Step 225: a warrior's head bowed; a Kin's eyes on her.
-      if (d < 45 && p.wor.phase === 'hold') to = [-clipYaw, bowedHead(p.wor, bowsLow(p.drawRole)) - (bowsLow(p.drawRole) ? clipPitch : 0)];
-    } else if (alive && d < 45 && looksAbout(clip)) {
+    // (Step 225: at worship the clip alone moves the head.)
+    else if (alive && d < 45 && !kneels(p.wor) && looksAbout(clip)) {
       p.eyeT -= dt;
       if (p.eyeT <= 0) this.pickLook(p);
       const o = p.eyeOn >= 0 ? this.people.get(p.eyeOn) : undefined;
@@ -3580,7 +3578,7 @@ export class KinView {
     if (s.phase === 'off' && (p.speed > 0.15 || p.ov)) return;
     const f = this.worshipV.copy(p.worAt).addScaledVector(p.dir, -p.worAt.dot(p.dir)).normalize();
     stepWorship(s, {
-      want: see.want, still: see.still, alarm: see.alarm, bows: bowsLow(p.drawRole), down: p.stance === 'kneel',
+      want: see.want, still: see.still, alarm: see.alarm, down: p.stance === 'kneel',
       off: Math.acos(Math.max(-1, Math.min(1, f.dot(p.head)))), leaves: leavesIn(u),
     }, dt * p.rate, Math.random);
     if (was && s.phase === 'off') {
