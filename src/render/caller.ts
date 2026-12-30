@@ -1380,8 +1380,9 @@ export class CallerView implements Fighters {
           // flares as she sends the dragon (its own look: drakeFx.ts).
           const L = SPELL_LOOKS[SPELL_DRAKE];
           const on = smooth(0.2, 1.2, a.t), pale = lookColour(L.beadColour);
-          glow = 0.35 + lookNum(L, 'beadGlow') * on * (tc < 0 ? 1 : Math.exp(-tc / 0.6));
-          light = 1 + 4 * on * (tc < 0 ? 1 : Math.exp(-tc / 0.4)) + 6 * Math.exp(-((tc / 0.12) ** 2));
+          // (The light runs into it and is gone: the stone goes black, drakeCall.ts.)
+          glow = (0.35 + lookNum(L, 'beadGlow') * smooth(0, 0.35, a.t)) * (1 - smooth(0.35, 0.7, a.t)) + 0.35 * smooth(0.2, 1, tc);
+          light = (1 + 4 * on) * (1 - smooth(0.35, 0.7, a.t)) + smooth(0.2, 1, tc) + 6 * Math.exp(-((tc / 0.12) ** 2));
           dist = 7;
           if (near && tc < -0.3 && Math.random() < dt * 34 * on)
             fx.spawn(c.crystal.clone().add(new THREE.Vector3(rnd(0.12), rnd(0.12), rnd(0.12))), up.clone().multiplyScalar(4.5 + rnd(1)).add(new THREE.Vector3(rnd(0.5), rnd(0.5), rnd(0.5))), 0.9, 0.03, 0, pale.clone().multiplyScalar(1.3), 0.4, 0);

@@ -719,8 +719,9 @@ export const DRAKE_LOOK: LookValues = {
   trail: 0.55, // seconds the dark hangs behind its wingtips
   sky: 25, // m across the torn night it comes out of
   stars: 1.6,
+  stone: 1, // the black stone of her staff
   lip: 0.9, // the light along the tear
-  drain: 0.85, // how much of the day is drained away round her as she calls
+  drain: 0.78, // how much of the day is drained away round her as she calls
 };
 
 /** War Fever (step 164): src/render/warFx.ts (the beats, the cry, the fire up each one, the arcs), the glow of the

@@ -14,6 +14,7 @@ import * as tsl from 'three/tsl';
 import { otherWhirls } from './blast';
 import { Debris } from './debris';
 import { DrakeNight } from './drakeNight';
+import { DrakeCall } from './drakeCall';
 import { otherDusks } from './eclipse';
 import type { FireFx } from './fire';
 import { gradeSun } from './mistLight';
@@ -30,7 +31,7 @@ type N = any;
 const { abs, attribute, cameraPosition, cross, exp, floor, dFdx, dFdy, dot, faceDirection, float, fract, fwidth, length, max, min, mix, mx_noise_float, normalView, normalWorld, normalize, positionView, positionWorld, pow, sin, smoothstep, step, uniform, uv, varying, vec2, vec3 } = tsl as any;
 
 /** Her call under way: key, whose, her feet, the target, seconds into it, and the flight to the target 0..1 (0: still gathering). */
-export interface DrakeCast { key: number; village: number; feet: THREE.Vector3; to: THREE.Vector3; t: number; k: number }
+export interface DrakeCast { key: number; village: number; feet: THREE.Vector3; staff?: THREE.Vector3 | null; to: THREE.Vector3; t: number; k: number }
 /** One hunting: id, whose, the ground under its jaws, the way it heads, its prey's feet (or null) and what it means to
  *  do (0 eat, 1 burn), seconds since it came, seconds left, seconds since it last bit (-1: never) and whom, seconds
  *  into its breath (-1: not breathing), how much of its life is left 0..1 and seconds since it was hurt (-1: never). */
@@ -52,6 +53,7 @@ const AHEAD = 4.4;
 const GULP = 1.25, TOSS = 0.62;
 const PUFFS = 460;
 /** Cut nowhere. */
+const WARM = new THREE.Color(1, 0.72, 0.36);
 const WHOLE = new THREE.Vector4(0, 0, 0, -99);
 
 interface Drake {
@@ -85,6 +87,9 @@ export class DrakeFx {
   private readonly drakes: Drake[] = [];
   private readonly smoke: Wisps;
   private readonly tears: DrakeNight[] = [];
+  private readonly called: DrakeCall;
+  /** The streams of night from her staff into the sky this frame: from, to, seconds of her call. */
+  private readonly streams: { a: THREE.Vector3; b: THREE.Vector3; t: number; key: number }[] = [];
   private gusts: Gust[] = [];
   private readonly debris: Debris;
   private readonly puffs: Puff[] = [];
@@ -107,11 +112,13 @@ export class DrakeFx {
     private readonly scorch: (key: number, mid: THREE.Vector3, p: THREE.Vector3, wide: number) => void,
   ) {
     this.group.name = 'night-drake';
-    this.smoke = new Wisps('night-drake-smoke', lookColour(DRAKE_LOOK.darkColour), new THREE.Color(0.02, 0.018, 0.02), 90);
+    this.smoke = new Wisps('night-drake-smoke', lookColour(DRAKE_LOOK.darkColour), new THREE.Color(0.02, 0.018, 0.02), 170);
     this.group.add(this.smoke.mesh);
     this.debris = new Debris('night-drake', new THREE.Color(0.06, 0.045, 0.032), new THREE.Color(0.17, 0.14, 0.105), new THREE.Color(0.1, 0.13, 0.04), lookColour(DRAKE_LOOK.fireColour), ground);
     this.debris.ownLight = 0;
     this.group.add(this.debris.group);
+    this.called = new DrakeCall(ground);
+    this.group.add(this.called.group);
   }
 
   /**
@@ -127,7 +134,7 @@ export class DrakeFx {
     if (!this.fireMesh) this.group.add((this.fireMesh = this.makeFire()));
     this.trails(camera);
     // (Its fire, jet, tear, dust and smoke are kept drawn, empty, till prepared().)
-    this.warm = [b.jet, this.tears[0].mesh, this.fireMesh, this.smoke.mesh];
+    this.warm = [b.jet, this.tears[0].mesh, this.fireMesh, this.smoke.mesh, ...this.called.parts];
     this.debris.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) this.warm.push(o); });
     this.keepWarm();
     return [b.root];
@@ -294,6 +301,8 @@ export class DrakeFx {
     this.uT.value = this.t;
     if (dt <= 0) return this.keepWarm();
     this.held.clear();
+    this.called.begin();
+    this.streams.length = 0;
     const light = lookColour(DRAKE_LOOK.lightColour);
 
     // ---- her call: it gathers in the air behind her, then passes over her to the target
@@ -304,14 +313,33 @@ export class DrakeFx {
       let b = this.drakes.find((x) => !x.free && x.key === c.key);
       const day = this.dayAt(c.feet);
       // The day drains away round her, and the dark is torn open behind her.
-      otherDusks.push({ at: c.feet.clone().addScaledVector(e1, -5), r: 30, deep: smooth(0.05, 1.1, c.t) * (1 - smooth(0.5, 1, c.k)) * this.num('drain') * (0.25 + 0.75 * day) });
+      otherDusks.push({ at: c.feet.clone().addScaledVector(e1, -4), r: 21, deep: smooth(0.05, 1.1, c.t) * (1 - smooth(0.5, 1, c.k)) * this.num('drain') * (0.25 + 0.75 * day) });
       const y = this.tears.find((x) => x.mesh.visible && x.key === c.key) ?? this.open(c.key, start, e1, camera, this.num('sky') / 2);
-      if (c.t > 0.2 && c.k <= 0 && Math.random() < dt * 90) {
-        // Motes of light from all about are drawn into it.
-        const g = Math.random() * 6.28, out = e2.clone().multiplyScalar(Math.cos(g)).addScaledVector(up, Math.sin(g) * 0.8), far = 9 + Math.random() * 5;
-        this.spawn(start.clone().addScaledVector(out, far).addScaledVector(e1, 2 + rnd(3)), out.clone().multiplyScalar(-far * 0.45).addScaledVector(e1.clone().cross(out), 3), 1.1, 0.055, -0.03, light.clone().multiplyScalar(1.5), -1.1, 0);
+      y.seen = this.frame;
+      // The light about her runs into the stone of her staff, which goes black; from it night streams up into the sky.
+      const stone = c.staff ?? c.feet.clone().addScaledVector(up, 2.6);
+      if (c.t < 0.85) for (let i = Math.random() < (dt * 150) % 1 ? 1 : 0; i < Math.floor(dt * 150) + 1; i++) {
+        const g = Math.random() * 6.28, out = e2.clone().multiplyScalar(Math.cos(g)).addScaledVector(e1, Math.sin(g)).addScaledVector(up, rnd(0.5) + 0.1).normalize(), far = 2.5 + Math.random() * 4;
+        this.spawn(stone.clone().addScaledVector(out, far), out.clone().multiplyScalar(-far * 1.9).addScaledVector(up.clone().cross(out), 2.6), 0.5, 0.045, -0.04, light.clone().lerp(WARM, 0.55 * day).multiplyScalar(1.4), 0, 0);
       }
-      const dark = smooth(0.35, 1.0, c.t), eyes = smooth(0.7, 0.95, c.t) * (1 - 0.95 * Math.exp(-(((c.t - 1.18) / 0.05) ** 2)));
+      this.called.black(stone, smooth(0.35, 0.75, c.t) * (1 - smooth(0.25, 0.8, c.k)) * (1 + 0.06 * Math.sin(c.t * 30)));
+      if (c.t > 0.35 && c.t < 1.5 && Math.random() < dt * 55) {
+        const k = Math.random() * smooth(0.3, 0.8, c.t), way = start.clone().sub(stone);
+        this.smoke.add(stone.clone().addScaledVector(way, k).addScaledVector(up, 3.2 * k * (1 - k)), way.clone().multiplyScalar(0.5), 0.35 + 1.1 * k, 0.7, 0.7, 0.75);
+      }
+      if (c.t > 0.3 && c.t < 2.1) this.streams.push({ a: stone, b: start, t: c.t, key: c.key });
+      // Her shadow stretches out behind her and grows wings; it goes as the drake comes.
+      this.called.shade(c.feet, e1.clone().negate(), smooth(0.05, 1.05, c.t), 1 - smooth(1.45, 2.1, c.t), this.t, day);
+      if (c.t > 1.0 && c.t < 2.7) {
+        // Black smoke pours from the wound and rolls out over the ground.
+        for (let i = Math.random() < dt * 60 ? 1 : 0; i > 0; i--) {
+          const g = Math.random() * 6.28, out = e2.clone().multiplyScalar(Math.cos(g)).addScaledVector(e1, Math.sin(g)), low = Math.random() < 0.7;
+          if (low) this.smoke.add(this.lift(start.clone().addScaledVector(out, 1.5 + Math.random() * 2.5), 0.5), out.clone().multiplyScalar(6 + Math.random() * 5), 2.4, 2.2, 1.9 + Math.random(), 0.42);
+          else this.smoke.add(start.clone().addScaledVector(e2, rnd(5)).addScaledVector(up, -4 + rnd(3)).addScaledVector(e1, 0.8), up.clone().multiplyScalar(-8 - Math.random() * 4).addScaledVector(e1, 1.5), 1.3, 1.6, 1.3, 0.7);
+        }
+      }
+      const cuts = clamp((c.t - 0.55) / 0.5, 0, 1), torn = smooth(1.02, 1.5, c.t), blaze = smooth(0.6, 1.5, c.t) * (1 - 0.85 * smooth(0.2, 0.8, c.k));
+      const dark = smooth(0.6, 1.0, c.t), eyes = smooth(0.75, 1.0, c.t);
       let push = 0, z = -9;
       V3.set(0, -0.08, 0);
       if (c.t >= 0.75) {
@@ -319,7 +347,7 @@ export class DrakeFx {
         b.seen = y.seen = this.frame;
         b.tear = y;
         b.whole.value = 1;
-        const k = smooth(0, 1, c.k) * 0.5 + c.k * 0.5, come = smooth(1.0, 1.85, c.t), roar = smooth(1.45, 1.62, c.t) * (1 - smooth(2.15, 2.4, c.t));
+        const k = smooth(0, 1, c.k) * 0.5 + c.k * 0.5, come = smooth(1.12, 1.92, c.t), roar = smooth(1.45, 1.62, c.t) * (1 - smooth(2.15, 2.4, c.t));
         // Out of the dark, up on its beating wings with a roar; then down over her head and on.
         const goal = this.lift(start.clone().addScaledVector(e1, (come - 1) * 10.5 * (1 - k)).lerp(c.to, k).addScaledVector(e1, -AHEAD * k), this.num('sky') * 0.44 * (1 - k) + 1.2 * roar - 4 * Math.sin(Math.min(1, k * 1.6) * 3.14) + this.num('height') * k);
         this.fly(b, dt, { goal, speed: 26, keen: 5, face: e1, look: null, gape: Math.max(roar, 0.12), beat: c.k > 0.05 && c.k < 0.5 ? 0.35 : 1, brake: 0.85 * roar, low: 0, fire: -1 });
@@ -330,11 +358,12 @@ export class DrakeFx {
         push = 3.2 * smooth(-4.5, 0.4, z) * (1 - smooth(0.4, 2.2, z));
         if (!b.roared && c.t > 1.5) {
           b.roared = true;
+          this.called.burst(start, e1, this.num('sky') / 2 * 0.62, 46);
           this.gust(start.clone().addScaledVector(e1, 5), 1.6, 26);
           this.gust(c.feet, 0.8, 0);
         }
       }
-      y.put(smooth(0.05, 1.15, c.t) * (1 - smooth(0, 1, y.shut)), dark, z < -1 ? eyes : 0, push, clamp(V3.x, -0.4, 0.4), clamp(V3.y, -0.4, 0.4), day);
+      y.put(cuts, torn * (1 - smooth(0, 0.7, y.shut)), 1 - smooth(0.6, 1, y.shut), blaze, z < 0 ? dark : dark * (1 - smooth(0, 2, z)), z < -1 ? eyes : 0, push, clamp(V3.x, -0.4, 0.4), clamp(V3.y, -0.4, 0.4), day, camera.position);
     }
 
     // ---- hunting
@@ -421,7 +450,7 @@ export class DrakeFx {
             y.on(b.pos, V3);
             y.seen = this.frame;
             b.cut.value.copy(y.plane(-1, V4));
-            y.put(smooth(0, 0.75, y.age), smooth(-3, 4, past) * 0.9, 0, -2.6 * smooth(-7, -3, past) * (1 - smooth(0, 4, past)), clamp(V3.x, -0.5, 0.5), clamp(V3.y, -0.5, 0.5), b.day.value);
+            y.put(clamp(y.age / 0.3, 0, 1), smooth(0.22, 0.7, y.age), 1, 0.3 * smooth(-3, 4, past), smooth(-3, 4, past) * 0.6, 0, -2.6 * smooth(-7, -3, past) * (1 - smooth(0, 4, past)), clamp(V3.x, -0.5, 0.5), clamp(V3.y, -0.5, 0.5), b.day.value, camera.position);
             if (past > 8.5 || b.h > 5) b.whole.value = 0;
           }
         }
@@ -451,7 +480,7 @@ export class DrakeFx {
       if (!y.mesh.visible) continue;
       if (y.shut > 0 || y.seen !== this.frame) {
         y.shut += dt / 1.1;
-        y.put(1 - smooth(0, 1, y.shut), 0, 0, 0, 0, 0, this.dayAt(y.at));
+        y.put(1, 1 - smooth(0, 0.7, y.shut), 1 - smooth(0.6, 1, y.shut), y.blaze * Math.max(0, 1 - dt * 3), 0, 0, 0, 0, 0, this.dayAt(y.at), camera.position);
         if (y.shut >= 1) y.mesh.visible = false;
       }
     }
@@ -462,6 +491,7 @@ export class DrakeFx {
     this.gusts = this.gusts.filter((g) => g.t < 1.1);
     this.debris.day = 0.06 + 0.94 * this.dayAt(camera.position);
     this.debris.update(dt, camera);
+    this.called.update(dt);
     this.counts.drakes = live;
     this.burn(dt, camera);
     this.trails(camera);
@@ -784,7 +814,7 @@ export class DrakeFx {
 
   /** Dark air drawn off the wingtips. */
   private trails(camera: THREE.Camera): void {
-    if (!this.drakes.length) return;
+    if (!this.drakes.length && !this.streams.length) return;
     if (!this.strands) {
       const light = lookColour(DRAKE_LOOK.lightColour), dark = lookColour(DRAKE_LOOK.darkColour);
       this.strands = new Strands('night-drake-trails', { core: light, glow: dark.clone().lerp(light, 0.01), deep: dark, coreK: 0.05, glowK: 1, pace: 0.5 }, 1600);
@@ -808,12 +838,26 @@ export class DrakeFx {
         S.ribbon(T.length, b.key * 0.37 + side * 0.5);
       }
     }
+    for (const o of this.streams) {
+      // Three cords wound round each other, that climb, then are drawn up after it.
+      const head = smooth(0.3, 0.8, o.t), tail = smooth(1.3, 2.1, o.t), up = o.a.clone().normalize(), way = o.b.clone().sub(o.a), s1 = up.clone().cross(way).normalize(), s2 = s1.clone().cross(way).normalize();
+      for (let c = 0; c < 4; c++) {
+        for (let i = 0; i < 34; i++) {
+          const k = tail + (head - tail) * (i / 33), a = k * 3.6 - this.t * 3 + c * 2.09, r = (0.06 + 1.5 * k) * (c === 3 ? 0.1 : 1);
+          S.pts[i].copy(o.a).addScaledVector(way, k).addScaledVector(up, 3.2 * k * (1 - k)).addScaledVector(s1, Math.cos(a) * r).addScaledVector(s2, Math.sin(a) * r);
+          S.wid[i] = 0.12 + (c === 3 ? 2.2 : 1.2) * k;
+          S.str[i] = Math.min(1, i / 9) * Math.min(1, (33 - i) / 14);
+        }
+        S.ribbon(34, o.key * 0.13 + c * 0.27);
+      }
+    }
     S.end();
   }
 
   /** Lights for the fire light pool: the ember in its chest, and the blaze where its breath strikes. */
   lights(out: { x: number; y: number; z: number; r: number; g: number; b: number; range: number; flicker: number; seed: number }[]): void {
     const c = lookColour(DRAKE_LOOK.fireColour), cold = lookColour(DRAKE_LOOK.lightColour);
+    for (const y of this.tears) if (y.mesh.visible && y.blaze > 0.05) { const k = 46 * y.blaze * (1 - y.shut) * (1.2 - 0.8 * this.dayAt(y.at)), e = lookColour(DRAKE_LOOK.emberColour), x = y.at.clone().addScaledVector(y.n, 3); out.push({ x: x.x, y: x.y, z: x.z, r: e.r * k, g: e.g * k, b: e.b * k, range: 24, flicker: 0.25, seed: y.seed + 3 }); }
     for (const y of this.tears) if (y.mesh.visible) { const k = 14 * (1 - y.shut) * smooth(0, 0.8, y.age) * (1.15 - this.dayAt(y.at)); out.push({ x: y.at.x, y: y.at.y, z: y.at.z, r: cold.r * k, g: cold.g * k, b: cold.b * k, range: 20, flicker: 0.08, seed: 8600 }); }
     for (const b of this.drakes) {
       if (b.free) continue;

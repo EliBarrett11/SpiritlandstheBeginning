@@ -23,7 +23,11 @@ const nobody = (): never[] => [];
 describe('Night Drake', () => {
   it('comes through a tear that draws shut behind it, and goes back through another', () => {
     const { fx, run, tears } = stage();
-    run(1.2, cast, nobody);
+    // (It is not open before the claws have cut.)
+    run(0.4, cast, nobody);
+    expect(tears().length).toBe(1);
+    expect((fx as unknown as { tears: { shut: number }[] }).tears.every((y) => y.shut === 0)).toBe(true);
+    run(0.8, (t) => cast(t + 0.4), nobody);
     expect(tears().length).toBe(1);
     expect(otherDusks.length).toBe(1);
     run(3, (t) => cast(Math.min(3, t + 1.2)).filter(() => t < 1.8), (t) => (t < 1.8 ? [] : flying(t - 1.8)));

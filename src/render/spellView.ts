@@ -787,7 +787,7 @@ export class SpellView {
       const rCasts: DrakeCast[] = [], out: DrakeNow[] = [];
       for (const u of U.list) if (u.order === ORDER_CAST && u.spell === SPELL_DRAKE && u.castTick >= 0) {
         const s = (now - u.castTick) / 10;
-        rCasts.push({ key: u.id * 100000 + u.castTick, village: u.village, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - DRAKE_SEND) / Math.max(0.1, ct - DRAKE_SEND))) });
+        rCasts.push({ key: u.id * 100000 + u.castTick, village: u.village, feet: this.dirAt(u.p, new THREE.Vector3()), staff: this.d.callers.crystalOf(u.id), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - DRAKE_SEND) / Math.max(0.1, ct - DRAKE_SEND))) });
       }
       for (const b of U.drakes) {
         const foe = b.foe ? U.byId(b.foe) : undefined;
