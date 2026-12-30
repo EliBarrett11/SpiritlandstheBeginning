@@ -114,8 +114,8 @@ describe('Step 10b: training at the lodges', () => {
   });
 
   it('a trained warrior keeps its home (step 196); warriors count toward the cap of 100', () => {
-    // 3 small Huts, 15 places, all taken: no children, before or after two of them train.
-    const w = matchWorld(3, 15, 0, 3);
+    // 3 small Huts, 18 places, all taken: no children, before or after two of them train.
+    const w = matchWorld(3, 18, 0, 3);
     const b = finishedLodge(w, LODGE_SHIELD);
     run(w, 600);
     const housed = mine(w).slice(0, 2), homes = housed.map((u) => u.homeId);
@@ -123,8 +123,8 @@ describe('Step 10b: training at the lodges', () => {
     expect(housed.every(isWarrior)).toBe(true);
     expect(housed.map((u) => u.homeId)).toEqual(homes);
     run(w, 1800);
-    expect(w.units.kinPop[0]).toBe(13);
-    expect(w.units.population[0]).toBe(15);
+    expect(w.units.kinPop[0]).toBe(16);
+    expect(w.units.population[0]).toBe(18);
     expect(w.units.warPop[0][ROLE_SHIELD]).toBe(2);
     // The cap: 100 counts Kin and warriors. The Huts that find room, all medium (120 places), 60 Kin + 40 warriors: no births though the Huts have room.
     const c = matchWorld(4, 100, 0, 22);

@@ -209,6 +209,9 @@ export const WOOD_RULES = {
 /** Step 145: a Storehouse goes up this near a grove (cm), and it looks for one again after this long (ticks). */
 const STORE_NEAR_CM = [900, 2800] as const;
 const STORE_EVERY = 300;
+/** Step 247: it builds new homes rather than bigger ones once those cost this many logs; the Kin it keeps from training: so
+ *  many, and so many for each Storehouse. */
+const RIPE_WOOD = 14, KIN_FREE = 6, KIN_A_STORE = 6;
 /** Trees within this of a plot's middle are in the way (cm). */
 const STORE_PLOT_CM = 650;
 /** So many people before that it sends a Kin to look at the place. */
@@ -1034,7 +1037,8 @@ export class Rival {
     if (this.savesWood(m.warriors.length)) return;
     const own = this.ownBuildings();
     const sites = own.filter((b) => b.progress < PROGRESS_FULL && (b.type === HUT || b.type === STOREHOUSE || b.type === CAMPFIRE || (b.type >= LODGE_SHIELD && b.type <= TOWER))).length;
-    const most = this.tune.sites + (m.kin.length >= 30 ? 1 : 0);
+    // (Step 247: no more at once than its Kin can build beside the food and the wood.)
+    const most = Math.min(this.tune.sites, 1 + Math.trunc(m.kin.length / 10)) + (m.kin.length >= 30 ? 1 : 0);
     if (m.kin.length < 2 || this.storehouse(m, own, sites < most) || sites >= most) return;
     const count = (t: number): number => own.filter((b) => b.type === t).length;
     const huts = count(HUT);
@@ -1045,8 +1049,8 @@ export class Rival {
     const called = this.world.tick < WILD_EARLY_MIN * 600 && this.wildMem.size ? WILD.homeSize : 0;
     const free = U.housing[v] - U.population[v] + coming - called, capped = U.housing[v] + coming >= U.popCap;
     const full = free < (this.tune.freeHomes + 1) >> 1 && !capped;
-    // Step 130: homes that take wood to grow want it before another small one (a grown home brings more people).
-    const ripe = own.filter((b) => U.wantsWood(b)).length >= 3 && U.spareWood(v) < 10;
+    // Homes that take wood to grow want it before another small one, while that is cheap (step 247: each next one costs more).
+    const ripe = own.filter((b) => U.wantsWood(b)).length >= 3 && U.spareWood(v) < 10 && U.stores[v].some((s) => U.growCost(s.id, v) < RIPE_WOOD);
     let type = -1;
     let anchor: Building | null = null;
     // Step 201: homes with no spirit fire in reach get a Campfire, and a group of them with no Storehouse one of those.
@@ -1322,8 +1326,11 @@ export class Rival {
     }
     // Its share of its people, and more when it has lately seen a big enemy army (as many again, and a few).
     const share = Math.trunc((people * this.tune.armyPct) / 100);
-    const answer = w.tick - this.seenAt < MEMORY_TICKS ? this.seenArmy + 4 : 0;
+    const answer = this.seenArmy && w.tick - this.seenAt < MEMORY_TICKS ? this.seenArmy + 4 : 0;
     const want = Math.min(this.tune.armyMax, Math.max(share, answer));
+    // Step 247: food and wood need hands: until an enemy army is about, enough Kin for every Storehouse stay Kin.
+    const hands = answer ? KEEP_KIN : KIN_FREE + KIN_A_STORE * own.filter((b) => b.type === STOREHOUSE && b.progress >= PROGRESS_FULL).length;
+    if (m.kin.length - training <= hands) return;
     if (m.warriors.length + training >= want || m.kin.length - training <= KEEP_KIN || training >= this.tune.train) return;
     // The role furthest below its share of the mix, that has a finished lodge (the forward base's first).
     const mix = this.answerMix();
@@ -1528,9 +1535,8 @@ export class Rival {
     const hut = kind === BOAT ? this.dock() : this.ownBuildings().find((b) => b.type === BALLOON_HUT && b.progress >= PROGRESS_FULL);
     if (!hut || w.tick < this.nextWave - CRAFT_AHEAD || m.warriors.length < this.waveSize) return;
     const making = w.units.list.filter((u) => u.craft === hut.id).length;
-    const want = this.vesselsWanted(kind), have = this.fleet(kind).length + making;
-    // They fall apart when left empty: none is begun before there is wood for the first.
-    if (!have && w.units.pileFree(this.village) < VESSEL.wood[kind]) return;
+    const want = this.vesselsWanted(kind);
+    // (Step 247: its homes take what wood there is, so it does not wait for a full pile: the yard's logs come first.)
     if (making >= 4 || this.fleet(kind).length + making >= want || m.kin.length <= KEEP_KIN + 2) return;
     // (Step 130: with nobody idle, one on a job it took by itself.)
     const idle = (k: Unit): number => (k.order === ORDER_WANDER || k.order === ORDER_NONE ? 0 : 1);

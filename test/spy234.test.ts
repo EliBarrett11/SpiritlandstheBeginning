@@ -68,8 +68,9 @@ describe('Step 234: the disguise', () => {
         const s = spyAt(w, from(door, 5, 5));
         w.issue({ kind: 'setFire', id: s.id, building: hut.id });
         let where: number[] | null = null;
-        run(w, 600, () => { if (!where && s.work > 5) where = [...s.p]; });
-        expect(hut.health < 1000 || hut.fire > 0, `seed ${seed}`).toBe(true);
+        let lit = false; // (Its people may have put it out and mended it by the end.)
+        run(w, 600, () => { lit ||= hut.fire > 0; if (!where && s.work > 5) where = [...s.p]; });
+        expect(lit, `seed ${seed}`).toBe(true);
         expect(where && behind(w, hut, where), `seed ${seed}`).toBe(true);
         expect(s.disguisedAs).toBe(1);
         expect([s.state, s.order, s.hurt]).toEqual([ALIVE, ORDER_NONE, -1]);

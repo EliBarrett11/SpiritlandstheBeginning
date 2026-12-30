@@ -85,6 +85,8 @@ describe('Step 205: guarding a home', () => {
 
   it('Truthsingers come out to win attackers over, then go back in', () => {
     const { w, b, us } = guarded(ROLE_SINGER);
+    // (Its Kin are elsewhere: they would kill the foe before the song has won it over.)
+    for (const k of live(w, 0, ROLE_KIN)) k.state = DEAD;
     const foe = army(w, 1, ROLE_SHIELD, 1, outFrom(w, b, 8))[0];
     run(w, 250);
     expect(foe.village).toBe(0);

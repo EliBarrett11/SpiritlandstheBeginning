@@ -54,6 +54,7 @@ describe('step 65: the Sky Stone', () => {
   it('cracks in about 2 minutes with 8 Kin, then a Starwyrm hatches for them and hunts', () => {
     const w = world();
     const S = w.units.sky!;
+    w.units.popCap = 1; // (no children: the people are counted)
     hammer(w, 0, 8);
     for (let k = 0; k < 1100; k++) w.step();
     expect(S.hatchedAt).toBe(-1);

@@ -5507,6 +5507,9 @@ export class Units {
   spareWood(v: number): number {
     let need = 0;
     for (const b of this.workSites(v)) if (b.fromSize < 0) need += Math.max(0, this.needOf(b));
+    // (Boats and balloons being made come first too.)
+    for (const u of this.list) if (u.craft && u.village === v && u.order === ORDER_NONE) need += VESSEL.wood[this.building(u.craft)?.type === DOCK ? BOAT : BALLOON];
+    for (const [id, n] of this.yardWood) { const b = this.building(id); if (b && this.villageOfSite(b) === v) need -= n; }
     return this.pileFree(v) - need;
   }
 
@@ -9504,7 +9507,7 @@ export class Units {
         u.act = spot < FIRE_SEATS ? DO_NONE : DO_DANCE;
         u.acting = false;
         u.walking = true;
-        u.running = bd > unitsFromCm(1500) ** 2;
+        u.running = false; // (Village life: nobody hurries.)
         this.toSpotAt(u, h, spot);
       }
   }
