@@ -35,7 +35,7 @@ export const SPELL_WORDS: Readonly<Record<number, Word>> = {
   [SPELL_TRANCE]: 'trance', [SPELL_FEVER]: 'fever', [SPELL_DRAKE]: 'drake', [SPELL_HOST]: 'host', [SPELL_STEP]: 'step', [SPELL_GATHER]: 'gather',
 };
 /** What a spell sounds like as she begins it (the others have her word alone). */
-export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_QUAKE]: 'deepgroan', [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow', [SPELL_HUNGER]: 'deepcall', [SPELL_TRANCE]: 'mothsong', [SPELL_HOST]: 'darkbreath' };
+export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_EMBERS]: 'hearthbreath', [SPELL_QUAKE]: 'deepgroan', [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow', [SPELL_HUNGER]: 'deepcall', [SPELL_TRANCE]: 'mothsong', [SPELL_HOST]: 'darkbreath' };
 /** What goes on for a while is sounded again this often (ticks; its files are a little longer). */
 const AGAIN = { earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
 /** Step 215: the same for what people, herds and vessels go on doing (ticks). */
@@ -323,9 +323,9 @@ export class Happenings {
     for (const d of U.drakes) goesOn('roar', d.id, 0, T + 100, d.p);
     for (const s of S.stars) { once('star', s.id, s.t0, s.at); once('blast', `s${s.id}`, s.lands - 1, s.at); }
     for (const s of S.spears) once('spear', s.id, s.tick, s.at);
-    for (const s of S.stones) once('blast', `r${s.id}`, s.lands - 1, s.at);
+    for (const s of S.stones) once('coalburst', `r${s.id}`, s.lands - 1, s.at);
     for (const s of S.bombs) once('blast', `m${s.id}`, s.lands - 1, s.at);
-    for (const s of S.rains) goesOn('embers', s.id, s.t0, s.until, s.at);
+    for (const s of S.rains) { goesOn('embers', s.id, s.t0, s.until, s.at); once('ashfall', s.id, s.until - 2, s.at); }
     for (const m of S.morphs) if (m.spell === SPELL_LEVEL) once('bedded', m.id, m.t0 + LAND.level.ticks - 1, m.at); // (all its earth drops at once)
     for (const m of S.morphs) if (m.spell === SPELL_HUNGER) once('seaswirl', m.id, m.t0 + LAND.hunger.ticks - 2, m.at);
     for (const m of S.morphs) if (m.spell === SPELL_BRIDGE) {

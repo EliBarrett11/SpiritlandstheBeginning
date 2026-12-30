@@ -55,13 +55,16 @@ describe('step 146: herds', () => {
       const w = match(seed), H = w.units.food.herds;
       const c = [0, 1].map((v) => w.units.villagePos(v));
       expect(H.list.length, `seed ${seed}`).toBe(HERD.herds[0]);
+      // (Step 251: by the way on foot.)
+      const G = w.units.graph, foot = c.map((q) => w.units.paths.walkFrom(G.nearest(q, G.locate(q))));
       for (const h of H.list) {
         expect(HERD_KINDS[h.terrain]).toBeDefined();
         expect(h.beasts.length).toBe(HERD.max);
         expect(new Set(h.places).size).toBe(HERD.places);
-        const d = c.map((x) => dist(x, h.p)), far = Math.max(...d), near = Math.min(...d);
-        expect(near).toBeGreaterThan(unitsFromCm(HERD.minCm) * 0.95);
-        expect((far - near) / far, `seed ${seed}`).toBeLessThan(0.3);
+        const d = foot.map((f) => f[h.places[0]]), far = Math.max(...d), near = Math.min(...d);
+        expect(near).toBeGreaterThan(HERD.minCm * 0.95);
+        // (Chosen within 0.28; easing the slopes there shifts the way a little.)
+        expect((far - near) / far, `seed ${seed}`).toBeLessThan(0.35);
       }
     }
   });
