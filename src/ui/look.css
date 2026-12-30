@@ -381,6 +381,11 @@ body:has(.left-panel) .version-label { right: auto; left: calc(var(--col-w) + 10
 .lk .dg-f.worn { box-shadow: 0 0 0 1.5px #1a0f08, 0 0 0 4.5px var(--dye), 0 0 0 7px #ffd27a, 0 0 16px 3px rgba(255, 190, 90, 0.8); }
 .dg-on { position: absolute; right: -9px; top: -9px; display: none; width: 27px; height: 27px; place-items: center; border-radius: 50%; color: #2b1608; background: linear-gradient(180deg, #f6d693, #c48a34); box-shadow: 0 0 0 1.5px #1a0f08; text-shadow: none; }
 .dg-f.worn .dg-on { display: grid; }
+.dg-parts { position: relative; display: flex; gap: 16px; align-items: stretch; }
+.dg-part { display: flex; flex-direction: column; align-items: center; min-width: 88px; }
+.dg-bar { width: 2px; margin: 4px 0 -18px; background: linear-gradient(180deg, transparent, rgba(246, 223, 174, 0.7) 25%, rgba(246, 223, 174, 0.7) 75%, transparent); }
+.lk .dg-f.dg-scout { --dye: #7a5a2c; display: grid; place-items: center; color: #ffe9bd; }
+.lk .dg-f.dg-scout.worn { color: #fff6d8; background: radial-gradient(circle at 50% 32%, #ffe2a0, #c98a2e 58%, #5a3510); }
 .dg-t { position: absolute; left: 50%; top: 68px; transform: translateX(-50%); font-size: 16px; font-weight: 700; line-height: 1; white-space: nowrap; color: #f8ebcd; }
 .dg-tail { position: relative; width: 2px; height: 26px; margin-top: 30px; background: linear-gradient(180deg, rgba(255, 228, 170, 0.95), rgba(255, 228, 170, 0)); box-shadow: 0 0 6px rgba(255, 205, 120, 0.8); }
 .dg-mask { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; color: #ffd98c; filter: drop-shadow(0 0 1px rgba(16, 8, 3, 1)) drop-shadow(0 0 5px rgba(255, 190, 90, 0.8)) drop-shadow(0 1px 3px rgba(16, 8, 3, 0.9)); }

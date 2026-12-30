@@ -64,6 +64,8 @@ export class AlertFeed {
   private readonly secretTold = new Map<number, number>();
   /** Step 234: the tick of the last unmasking told. */
   private unmaskT = -1;
+  /** Step 246: the tick of the last scout told to be done. */
+  private scoutT = -1;
   private callerDown = false;
   private enemySeen = -1e9;
   private primed = false;
@@ -157,6 +159,22 @@ export class AlertFeed {
     this.last = n;
     while (this.notes.length > 5) this.notes.pop()?.el.remove();
     this.ping(n.at, kind === 'attack' || kind === 'spell' ? '#ff5a3c' : kind === 'caller' ? '#ffd36a' : '#bff3e6');
+  }
+
+  /** Step 246: something a scouting Shade came across. */
+  tell(text: string, at: readonly number[], now: number): void {
+    this.add(text, at, 'good', now);
+  }
+
+  /** Step 246: a scout with nothing left to explore. */
+  private watchScouts(me: number, now: number): void {
+    let latest = this.scoutT;
+    for (const u of this.world.units.list) {
+      if (u.scouted <= this.scoutT) continue;
+      latest = Math.max(latest, u.scouted);
+      if (this.primed && u.village === me && u.state === ALIVE) this.add('Your Shade has seen all the land it can reach: it goes back to the Spirit Circle', u.p, 'good', now);
+    }
+    this.scoutT = latest;
   }
 
   /** Step 133: every frame (a cast can be short): an enemy Spiritcaller beginning a big spell. */
@@ -336,6 +354,7 @@ export class AlertFeed {
     this.watchHomes(me, now);
     this.watchNeeds(me, now);
     this.watchVessels(me, now);
+    this.watchScouts(me, now);
     // Finished buildings.
     for (const b of w.buildings.list) {
       if (b.state === DESTROYED || b.progress < PROGRESS_FULL || this.finished.has(b.id) || units.villageOfSite(b) !== me) continue;

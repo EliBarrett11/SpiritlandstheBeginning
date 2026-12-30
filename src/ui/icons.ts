@@ -92,6 +92,8 @@ export const ICON_HOLD = svg(`<path d="M3.5 19.5h17"/><path d="M8 19.5v-6.5M16 1
 export const ICON_DISGUISE = svg(`<path d="M4 7c3-1.6 6-1.6 9 0 0 5-2 9-4.5 9S4 12 4 7z"/><path d="M6.5 9.5h1.5M9.5 9.5H11"/><path d="M14 9c2.2-.8 4.2-.6 6 .4 0 4.4-1.6 7.6-4 8.1"/>`);
 /** Step 154: an open eye: Lookout. */
 export const ICON_EYE = svg(`<path d="M2.5 12c5-7.5 14-7.5 19 0-5 7.5-14 7.5-19 0z"/><circle cx="12" cy="12" r="3"/>`);
+/** Step 246: an eye over a trail that winds away: Auto-Scout. */
+export const ICON_SCOUT = svg(`<path d="M4 8c4.5-5.5 11.5-5.5 16 0-4.5 5.5-11.5 5.5-16 0z"/><circle cx="12" cy="8" r="2.2"/><path d="M5 20.5c3.5 0 3-3.5 6.5-3.5s3 3.5 6.5 3.5" stroke-dasharray="2.4 2.2"/><path d="M17.5 17.8l2.6 2.7-2.6 1.8"/>`);
 /** Step 154: a target in a ring: Mark. */
 export const ICON_MARK = svg(`<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>`);
 /** A crouched figure: Sneak. */
