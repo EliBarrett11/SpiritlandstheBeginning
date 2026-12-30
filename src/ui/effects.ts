@@ -59,6 +59,8 @@ export const EFFECTS = {
   // Shadow Host: the breath and the rumble, the climb out of the pool, and one struck.
   darkbreath: e(2, 0, 190, 0.4, 2), hostclimb: e(2, 0, 190, 0.5, 2), emptycloak: e(3, -4, 100, 0.12, 3),
   hearthbreath: e(2, 1, 220, 0.4, 2), coalburst: e(4, 0, 220, 0.12, 3), ashfall: e(1, -5, 150, 0.5, 2),
+  // Night Drake: the dark torn open, its voice, wings, breath and bite, its fall, and the dark drawn shut.
+  nighttear: e(2, 3, 260, 0.6, 2), drakeroar: e(2, 1, 240, 1, 2), drakewings: e(2, -3, 140, 0.5, 2), drakefire: e(2, 3, 230, 0.3, 2), drakebite: e(2, 2, 200, 0.3, 2), drakefall: e(1, 4, 280, 0.6, 2), nightshut: e(1, 0, 220, 0.6, 2),
   deepgroan: e(2, 1, 220, 0.4, 2), landbreak: e(2, 3, 260, 0.5, 2), riftopen: e(2, 4, 280, 0.6, 2),
   curse: e(2, -2, 150, 0.3, 2), leap: e(1, -3, 140, 0.3, 2), roar: e(2, 0, 220, 1, 2), great: e(1, 2, 0, 4, 1), swayed: e(1, -2, 90, 0.4, 2), swoop: e(1, 1, 220, 0.6, 2),
   // The player's own hand, and news.

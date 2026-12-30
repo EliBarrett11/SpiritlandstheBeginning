@@ -200,7 +200,7 @@ export class SpellView {
     this.bolts.group.add(this.veil.group);
     this.trance = new TranceFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p));
     this.bolts.group.add(this.trance.group);
-    this.drake = new DrakeFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.drake = new DrakeFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, d.fire, (p) => this.dayAt(p), (key, mid, p, wide) => this.embers.scorch(key, mid, p, wide));
     this.bolts.group.add(this.drake.group);
     this.war = new WarFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.fever.radiusCm / 100, d.weapons);
     this.bolts.group.add(this.war.group);
@@ -238,6 +238,7 @@ export class SpellView {
   prepared(): void {
     for (const o of this.first) o.visible = false;
     this.first.length = 0;
+    this.drake.prepared();
     this.ward.prepare(false);
     this.trance.prepare(false);
     this.host.prepare(false);
@@ -786,7 +787,7 @@ export class SpellView {
       const rCasts: DrakeCast[] = [], out: DrakeNow[] = [];
       for (const u of U.list) if (u.order === ORDER_CAST && u.spell === SPELL_DRAKE && u.castTick >= 0) {
         const s = (now - u.castTick) / 10;
-        rCasts.push({ key: u.id * 100000 + u.castTick, village: u.village, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - DRAKE_SEND) / Math.max(0.1, ct - DRAKE_SEND))) });
+        rCasts.push({ key: u.id * 100000 + u.castTick, village: u.village, feet: this.dirAt(u.p, new THREE.Vector3()), staff: this.d.callers.crystalOf(u.id), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - DRAKE_SEND) / Math.max(0.1, ct - DRAKE_SEND))) });
       }
       for (const b of U.drakes) {
         const foe = b.foe ? U.byId(b.foe) : undefined;

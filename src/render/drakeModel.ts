@@ -31,7 +31,7 @@ export interface DrakePose {
   wave: number;
 }
 
-const SIDES = 18, TAIL = 24, BODY = 11, NECK = 16, RINGS = TAIL + BODY + NECK - 2, PLATES = 30;
+const SIDES = 28, TAIL = 24, BODY = 11, NECK = 16, RINGS = TAIL + BODY + NECK - 2, PLATES = 30;
 /** Half widths across and up along the spine: s from the tail's tip (0) through the hips (1), the chest (2), to the head (3). */
 const GIRTH: readonly (readonly [number, number, number])[] = [
   [0, 0.025, 0.025], [0.35, 0.1, 0.11], [0.7, 0.2, 0.22], [1, 0.36, 0.38], [1.3, 0.47, 0.5], [1.6, 0.6, 0.68], [1.85, 0.6, 0.72], [2, 0.5, 0.58], [2.25, 0.34, 0.4], [2.6, 0.25, 0.29], [3, 0.22, 0.24],
@@ -42,6 +42,11 @@ function girth(s: number): [number, number] {
   const a = GIRTH[i], b = GIRTH[i + 1], t = smooth(0, 1, (s - a[0]) / (b[0] - a[0]));
   return [mix(a[1], b[1], t), mix(a[2], b[2], t)];
 }
+/** Muscle: how much further out the body stands at s along it and a round it (0 the back): shoulders, haunches, breast. */
+const muscle = (s: number, a: number): number => {
+  const bell = (x: number, m: number, w: number): number => Math.exp(-(((x - m) / w) ** 2)), r = Math.abs(a > Math.PI ? a - Math.PI * 2 : a);
+  return 1 + 0.17 * bell(s, 1.78, 0.17) * bell(r, 0.95, 0.42) + 0.2 * bell(s, 1.06, 0.16) * bell(r, 1.75, 0.6) + 0.12 * bell(s, 1.8, 0.2) * bell(r, 2.75, 0.5) - 0.13 * bell(s, 1.36, 0.14) * bell(r, 1.9, 0.7);
+};
 const HIPS = V(0, 0, -1.35), CHEST = V(0, 0.2, 1.25);
 const TAIL_M = 5.6;
 
@@ -72,7 +77,7 @@ export class DrakeHide {
   private readonly bend = new Float32Array(3 * 49);
 
   constructor() {
-    this.P = new Float32Array(3 * 6000);
+    this.P = new Float32Array(3 * 8000);
     this.pose({ head: V(0, 0.8, 4.1), face: V(0, -0.1, 1), arm: [0.1, 0.1], hand: [0, 0], fold: 0, belly: 0.2, swing: 0, lift: 0, wave: 0 });
     this.laid = true;
     this.pos = new THREE.BufferAttribute(this.P.slice(0, this.n * 3), 3);
@@ -162,7 +167,7 @@ export class DrakeHide {
       const s = i < TAIL ? i / (TAIL - 1) : i <= k0 ? 1 + (i - TAIL + 1) / (BODY - 1) : 2 + (i - k0) / (NECK - 1);
       const [rx, ry] = girth(s);
       for (let k = 0; k < SIDES; k++) {
-        const a = (k / SIDES) * Math.PI * 2, sn = Math.sin(a), cs = Math.cos(a);
+        const a = (k / SIDES) * Math.PI * 2, big = muscle(s, a), sn = Math.sin(a) * big, cs = Math.cos(a) * big;
         // (A little sharp along the back, broad beneath.)
         const y = cs > 0 ? cs * (1 + 0.1 * cs ** 6) : cs * 0.92;
         this.put(c[i].x + r[i].x * sn * rx + u[i].x * y * ry, c[i].y + r[i].y * sn * rx + u[i].y * y * ry, c[i].z + r[i].z * sn * rx + u[i].z * y * ry, Math.abs(a > Math.PI ? a - Math.PI * 2 : a) / Math.PI, along, s / 3, HIDE);

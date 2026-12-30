@@ -4,6 +4,58 @@ Newest entry at the top.
 
 ---
 
+## Step 254: Night Drake's new look (2026-12-30)
+
+(Built as step 252, joined with 253.)
+
+The seventeenth spell of Elliott's round through all the effects; he agreed the plan first. Looks and sounds only: the rules and the mana
+are as they were, and so is the way it hunts.
+
+- **The call** (`drakeCall.ts`; made anew after Elliott's first look: the portal was a flat blue disc and she was not seen): the light round her
+  runs into her staff, whose stone goes black; night streams from it into the sky; her shadow stretches out behind her and grows wings;
+  shreds fly and black smoke rolls over the ground as the drake bursts through.
+- **The tear** (`drakeNight.ts`): four claw cuts burn across the sky and rip into one wound, whose threads snap and whose edges curl out.
+  Behind it are banks of cloud at three depths, lit by the furnace that comes, and stars; two eyes open in it and it bulges as the drake leans on it.
+  (Before this, a tear was drawn open and closing for the first 0.75 s of the call: it was not marked as in use.) The body is drawn only as far
+  as it has come through (`cut`, a plane in the hide's shader). It leaves through another. While cut it is on layer 1: the depth prepass
+  knows no masks and would show the hidden part as a ghost.
+- **The daylight** drains away round her as she calls, and a little under the drake as it hunts (`otherDusks`, which `emberFx.ts` clears each frame).
+- **The body** (`drakeModel.ts`, `drakeFx.ts`): muscles, overlapping scales, ribs; wings with veins, scars, holes and a torn hem that let the
+  sun through; a furnace between the scales of its chest, whose light climbs the throat before it breathes.
+- **The hunt**: each downstroke lays the grass down (`otherWhirls`) and rolls dust out. It climbs, folds its wings and falls on its prey, and beats up again.
+- **The fire**: a jet, and tongues that roll out over the ground; the grass burns as under Ember Rain (`EmberFx.scorch`; `BURNS` is 5 now, the
+  drake's places give way to a storm's).
+- **Shot down** it ploughs a furrow, light breaks out between all its scales, and it burns through.
+- **Sounds:** `nighttear` (cast), `drakewings`, `drakeroar`, `drakefire`, `drakebite`, `drakefall`, `nightshut`. `roar` is the Howl's alone now.
+- Its parts are drawn once behind the loading screen (`prepare`, `prepared`): the first breath stopped the game for a third of a second before that.
+- Tested: `test/drakeLook.test.ts` (in and out through a tear, the burnt grass, the crash, a call broken off).
+
+**Tests:** 1,533 of 1,534 pass, joined with step 253. The one that missed is a tick-time test (9a, 6.5 ms with the PC busy); it passes when run alone. **Shaders:** all accepted.
+
+**Speed** (RTX 4070 Ti Super, 2560 x 1440, Ultra): cast and flight 20 s, a hunt with fire 20 s: 60 fps, 99th 16.8 ms, no slow frame from the drake.
+**Fog of war:** a rival's drake in the fog shows nothing.
+
+| Time | min |
+|---|---|
+| Reading, planning | 10 |
+| Coding | 14 |
+| Looking and tuning | 22 |
+| Sounds | 3 |
+| Film (three takes) | 25 |
+| The opening made anew | 45 |
+| Its film (two takes), fog, tests, shaders | 25 |
+| Tests, shaders, log | 10 |
+| **Total** | **154** |
+
+Wasted: a first film after a load that had failed (panels in the picture), a second framed too tight, a command of mine that waited for input (2 min), and editing files while the game was loading, which starts the load again.
+
+**Known:** seen from low down against the sky, plants show faint dark boxes round them while a spell dims the day (Shadow Host, Ember Rain and this):
+the picture's depth counts their clear corners. Not from this step.
+
+**Left:** Fire Mountain, Last Gathering; then the mana overhaul.
+
+---
+
 ## Step 253: more Food near every start (2026-12-30)
 
 (The code calls it step 251; 252 is a spell being built on its own branch.) Elliott scouted and found no second Food source near the start.

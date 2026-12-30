@@ -35,9 +35,9 @@ export const SPELL_WORDS: Readonly<Record<number, Word>> = {
   [SPELL_TRANCE]: 'trance', [SPELL_FEVER]: 'fever', [SPELL_DRAKE]: 'drake', [SPELL_HOST]: 'host', [SPELL_STEP]: 'step', [SPELL_GATHER]: 'gather',
 };
 /** What a spell sounds like as she begins it (the others have her word alone). */
-export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_EMBERS]: 'hearthbreath', [SPELL_QUAKE]: 'deepgroan', [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow', [SPELL_HUNGER]: 'deepcall', [SPELL_TRANCE]: 'mothsong', [SPELL_HOST]: 'darkbreath' };
+export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_EMBERS]: 'hearthbreath', [SPELL_QUAKE]: 'deepgroan', [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow', [SPELL_HUNGER]: 'deepcall', [SPELL_TRANCE]: 'mothsong', [SPELL_HOST]: 'darkbreath', [SPELL_DRAKE]: 'nighttear' };
 /** What goes on for a while is sounded again this often (ticks; its files are a little longer). */
-const AGAIN = { earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
+const AGAIN = { drakeroar: 170, drakewings: 36, earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
 /** Step 215: the same for what people, herds and vessels go on doing (ticks). */
 const EVERY = { pluck: 24, make: 17, paddle: 11, burner: 75, chant: 46, spar: 23, prayer: 50, dance: 32, camp: 95, hooves: 32 } as const;
 /** Step 233: how often one about to fall creaks (ticks). */
@@ -320,7 +320,15 @@ export class Happenings {
       if (s.until - T <= 1) once('windfall', s.id, T, s.p);
     }
     if (U.winds.length) for (const h of U.struckB) if (h.how === 'spell') { const b = this.world.buildings.byId(h.b); if (b) once('windtear', `${h.b}.${Math.floor(h.at / 12)}`, h.at, U.info(b).c); }
-    for (const d of U.drakes) goesOn('roar', d.id, 0, T + 100, d.p);
+    // Night Drake: its wings and now and then its voice, each breath and bite; how it ends.
+    for (const d of U.drakes) {
+      goesOn('drakewings', d.id, d.t0 + 8, d.until, d.p);
+      goesOn('drakeroar', d.id, d.t0 + 90, d.until, d.p);
+      if (d.fireT >= 0) once('drakefire', `${d.id}.${d.fireT}`, d.fireT, d.p);
+      if (d.struck >= 0) once('drakebite', `${d.id}.${d.struck}`, d.struck, d.p);
+      if (d.until - T <= 1) once('nightshut', d.id, T, d.p);
+    }
+    for (const x of U.drakesDown) once('drakefall', x.id, x.at, x.p);
     for (const s of S.stars) { once('star', s.id, s.t0, s.at); once('blast', `s${s.id}`, s.lands - 1, s.at); }
     for (const s of S.spears) once('spear', s.id, s.tick, s.at);
     for (const s of S.stones) once('coalburst', `r${s.id}`, s.lands - 1, s.at);
