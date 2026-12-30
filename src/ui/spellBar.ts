@@ -46,16 +46,17 @@ function manaTip(T: TribeMagic): string {
     if (m) out.push(`${m} from ${what}`);
   };
   if (f.caller) out.push(`${MANA.callerMilli / 1000} from your Spiritcaller`);
-  part(MANA.pray * (f.praying + f.prayBonus / 100), `${f.praying} Kin at prayer`);
-  part(MANA.busy * (f.working + f.resting + f.homeBonus / 100) + (MANA.busy / 2) * f.homeless + MANA.idle * f.idle, `the daily life of ${f.working + f.resting + f.homeless + f.idle} Kin`);
+  part(MANA.pray * f.praying, `${f.praying} Kin at prayer`);
+  part(MANA.busy * (f.working + f.resting) + (MANA.busy / 2) * f.homeless + MANA.idle * f.idle, `the daily life of ${f.working + f.resting + f.homeless + f.idle} Kin`);
+  part(f.light, 'the light of your homes');
   part(MANA.warMove * f.warMoving + MANA.idle * f.warIdle, `${f.warMoving + f.warIdle} warriors`);
-  return `Mana a minute: ${out.join(', ') || 'none'}. The fires that light your homes take a twentieth. ${prayTip(T)}`;
+  return `Mana a minute: ${out.join(', ') || 'none'}. ${prayTip(T)}`;
 }
 
 /** Step 208: what one more Kin at prayer (from daily life) would add a minute, in words. */
 export function prayTip(T: TribeMagic): string {
   const f = T.from, more = Math.round((Spells.income({ ...f, praying: f.praying + 1, working: Math.max(0, f.working - 1) }) - Spells.income(f)) / 1000);
-  return `Kin at prayer make most of your mana, but do no other work. One more would add about ${more} a minute.`;
+  return `Kin pray at your Spirit Circle by themselves. Right-click it with more and they stay: one more would add about ${more} a minute.`;
 }
 
 /** Each live spell's glyph (40 x 40, stroked) and its paint. */
@@ -104,8 +105,6 @@ export interface SpellBarHandlers {
   pick(spell: number): void;
   /** Charging on or off. */
   toggle(spell: number): void;
-  /** Step 208: more or fewer Kin kept at prayer. */
-  pray(by: number): void;
 }
 
 interface Slab { readonly s: number; readonly k: number; readonly el: HTMLElement; readonly light: SVGElement; readonly beads: HTMLElement[]; readonly pace: HTMLElement; readonly time: HTMLElement; charges: number; last: string }
@@ -133,7 +132,7 @@ export class SpellBar {
   private readonly useEl: HTMLElement;
   private readonly glowHot = glowSprite('230,255,252', 24);
   private lastWell = '';
-  /** Step 208: how many Kin are at prayer, with a button either side. */
+  /** Step 208: how many Kin are at prayer. */
   private readonly prayEl: HTMLElement;
   private readonly prayRow: HTMLElement;
   private lastPray = '';
@@ -155,19 +154,7 @@ export class SpellBar {
     this.incomeEl = el('div', 'num mana-in', words);
     this.useEl = el('div', 'mana-use', words);
     this.prayRow = el('div', 'mana-pray', words);
-    const button = (face: string, by: number, tip: string): void => {
-      const b = el('button', 'pray-by num', this.prayRow);
-      b.textContent = face;
-      b.title = tip;
-      b.setAttribute('aria-label', tip);
-      b.addEventListener('click', (e) => {
-        b.blur();
-        this.h.pray(e.shiftKey ? by * 5 : by);
-      });
-    };
-    button('−', -1, 'One Kin fewer at prayer (Shift: five)');
     this.prayEl = el('span', 'pray-n', this.prayRow);
-    button('+', 1, 'One Kin more at prayer (Shift: five)');
     SPELL_ORDER.forEach((s, k) => this.slabs.push(this.slab(s, k)));
     this.el.addEventListener('pointerleave', () => this.showCard(-1));
   }
@@ -215,11 +202,11 @@ export class SpellBar {
   open(_page: number): void {}
 
   /** Per frame: the tribe's magic, and the spell being aimed (-1 none). */
-  update(T: TribeMagic, aiming: number, praying = 0, wanted = 0): void {
-    const pk = `${praying}|${wanted}`;
+  update(T: TribeMagic, aiming: number, praying = 0): void {
+    const pk = String(praying);
     if (pk !== this.lastPray) {
       this.lastPray = pk;
-      this.prayEl.innerHTML = `${ic(ICON_PRAY, 18)}<b class="num">${praying}</b>${wanted > praying ? ` of ${wanted}` : ''} pray`;
+      this.prayEl.innerHTML = `${ic(ICON_PRAY, 18)}<b class="num">${praying}</b> pray`;
     }
     if (T.rate !== this.rate) {
       this.rate = T.rate;

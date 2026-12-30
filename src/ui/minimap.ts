@@ -1,7 +1,7 @@
 import type { FrontNow } from '../render/weatherLook';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { ARMY_LEAST, ArmyGroups } from './armyGroups';
-import { drawLost, type MapMarkers } from './mapMarkers';
+import { drawLost, drawSighting, type MapMarkers } from './mapMarkers';
 import { BIG_CAP_RAD, CAP_RAD, dirToMap, groundColour, unknownColour, MAP_FILTERS, mapFrame, mapToDir, passes, type MapFilter, type MapFrame, type V3 } from './minimapMath';
 
 /** A dot on the minimap: a direction (any length), its tribe (-1 none), and its kind. */
@@ -22,6 +22,8 @@ export interface MapDot {
   lost?: boolean;
   /** Step 233: a building of yours under attack or on fire. */
   hit?: boolean;
+  /** Step 246: enemies a scout saw, no longer in sight (`lost`): everyone in this mark. */
+  ids?: number[];
 }
 
 type Place = (p: readonly number[]) => { x: number; y: number; inside: boolean };
@@ -329,7 +331,15 @@ export class Minimap {
           g.fill();
           g.stroke();
         } else if (dt.kind === 'village') this.villageRing(q, col, h);
-        else if (dt.kind === 'caller') {
+        else if (dt.lost) {
+          // Step 246: enemies a scout saw here: only their outline.
+          g.strokeStyle = 'rgba(0,0,0,0.75)';
+          g.lineWidth = 3.4;
+          g.strokeRect(q.x - 3, q.y - 3, 6, 6);
+          g.strokeStyle = col;
+          g.lineWidth = 1.6;
+          g.strokeRect(q.x - 3, q.y - 3, 6, 6);
+        } else if (dt.kind === 'caller') {
           g.strokeStyle = '#9ff3ea';
           g.lineWidth = 2;
           g.beginPath();
@@ -384,8 +394,10 @@ export class Minimap {
       if (d.lost) drawLost(g, q.x, q.y, size, 1);
       g.globalAlpha = 1;
     }
+    // Step 246: enemies where a scout last saw them.
+    for (const { d, q } of at) if (d.ids) drawSighting(g, art, q.x, q.y, 20, { ids: d.ids, tribe: d.tribe, role: d.role ?? 0, caller: d.kind === 'caller' }, 0.6);
     for (const { d, q } of at) {
-      if (d.kind !== 'unit') continue;
+      if (d.kind !== 'unit' || d.ids) continue;
       g.fillStyle = d.tribe >= 0 ? this.dyes[d.tribe % this.dyes.length] : '#c8c0a8';
       g.strokeStyle = 'rgba(0,0,0,0.7)';
       g.lineWidth = 1;
@@ -403,7 +415,7 @@ export class Minimap {
       const b = bands[k];
       if (b.ids.length >= ARMY_LEAST) art.drawArmy(g, b, 20 + Math.min(8, Math.sqrt(b.ids.length) * 1.5), b.side >> 1, (b.side & 1) === 1, 0);
     }
-    for (const { d, q } of at) if (d.kind === 'caller') stamp(art.shield(0, d.tribe, !!d.mine, true), q, 24);
+    for (const { d, q } of at) if (d.kind === 'caller' && !d.ids) stamp(art.shield(0, d.tribe, !!d.mine, true), q, 24);
     for (const { d, q } of at) if (d.marked) this.markRing(q, 9);
   }
 

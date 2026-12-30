@@ -136,7 +136,7 @@ function play(p: Player): void {
   const w = p.world, v = p.net.village, t = w.tick + p.baseMs;
   if (t % 90 === 5) w.issue({ kind: 'moveUnits', ids: own(p).slice(0, 4), target: [...w.units.villagePos(1 - v)] as [number, number, number] });
   if (t % 130 === 7) w.issue({ kind: 'pray', ids: own(p).slice(4, 7) });
-  if (t % 200 === 9) w.issue({ kind: 'workPlan', village: v, woodPct: 40, keepFree: 2 });
+  if (t % 200 === 9) w.issue({ kind: 'setBusy', village: v, on: false });
   if (t % 170 === 11) w.issue({ kind: 'spellCharge', village: v, spell: 1, on: true });
   // A debug key, and the other tribe's people.
   if (t % 110 === 3) w.issue({ kind: 'fillSpells', village: v });
@@ -166,9 +166,9 @@ describe('step 160: online', () => {
     same(a, b);
     // The orders arrived, from both; the debug one was never sent.
     const kinds = a.net.turns.flat().map((e) => ('c' in e ? `${e.v} ${e.c.kind}` : ''));
-    for (const k of ['moveUnits', 'pray', 'workPlan', 'spellCharge']) for (const v of [0, 1]) expect(kinds).toContain(`${v} ${k}`);
+    for (const k of ['moveUnits', 'pray', 'setBusy', 'spellCharge']) for (const v of [0, 1]) expect(kinds).toContain(`${v} ${k}`);
     expect(kinds.filter((k) => k.includes('fillSpells'))).toEqual([]);
-    expect(a.world.units.woodPct[1]).toBe(40);
+    expect(a.world.units.busy[1]).toBeFalsy();
 
     // A short break: the connection is made again and the same match goes on.
     b.cut!();
@@ -217,35 +217,34 @@ describe('step 160: online', () => {
     t.visit(a);
     t.visit(b);
     t.start(a, b);
-    const plan = (p: Player, woodPct: number): void => { p.world.issue({ kind: 'workPlan', village: p.net.village, woodPct, keepFree: 2 }); };
-    /** Ann's wood plans, as they came in the turns. */
-    const plans = (p: Player): number[] => p.net.turns.flat().flatMap((e) => ('c' in e && e.v === 0 && e.c.kind === 'workPlan' ? [e.c.woodPct as number] : []));
+    const plan = (p: Player, spell: number): void => { p.world.issue({ kind: 'spellCharge', village: p.net.village, spell, on: true }); };
+    /** Ann's orders, as they came in the turns (known by the spell they name). */
+    const plans = (p: Player): number[] => p.net.turns.flat().flatMap((e) => ('c' in e && e.v === 0 && e.c.kind === 'spellCharge' ? [e.c.spell as number] : []));
     // The first frames took so long that the match is seconds ahead: an order given right then (it used to vanish).
     const game = a.game!;
     a.game = null;
     t.until(() => false, 8000);
     a.game = game;
     a.net.replaying = true;
-    plan(a, 31);
+    plan(a, 1);
     expect(t.until(() => plans(b).length === 1, 3000)).toBe(true);
     // On its way when the connection breaks, and two more before it is back.
-    plan(a, 32);
+    plan(a, 2);
     a.cut!();
-    plan(a, 33);
+    plan(a, 3);
     t.until(() => false, 200);
-    plan(a, 34);
+    plan(a, 4);
     expect(t.until(() => plans(b).length === 4 && plans(a).length === 4, 10_000)).toBe(true);
     // During a pause: after it.
     b.net.pause(true);
     expect(t.until(() => !!a.net.paused, 1000)).toBe(true);
-    plan(a, 35);
+    plan(a, 5);
     t.until(() => false, 1000);
     b.net.pause(false);
     expect(t.until(() => plans(a).length === 5, 2000)).toBe(true);
     t.until(() => false, 30_000);
-    expect(plans(a)).toEqual([31, 32, 33, 34, 35]);
-    expect(plans(b)).toEqual([31, 32, 33, 34, 35]);
-    expect(a.world.units.woodPct[0]).toBe(35);
+    expect(plans(a)).toEqual([1, 2, 3, 4, 5]);
+    expect(plans(b)).toEqual([1, 2, 3, 4, 5]);
     same(a, b);
   }, 180_000);
 

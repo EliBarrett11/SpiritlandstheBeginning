@@ -20,11 +20,11 @@ import { bowedHead, bowsLow, breakWorship, facesHer, followsTribe, KNEEL_S, knee
 import { sway } from './tranceRun';
 import type { HeadPose } from './tranceFx';
 import { LAND } from '../sim/spells';
-import { BREATHLESS_S, GUARD_HOLD_S, GUARD_M, lookTurn, looksAbout, HUNGRY_KIN, newRest, restBlend, stepRest, type RestState } from './rest';
-import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
+import { BREATHLESS_S, GUARD_HOLD_S, GUARD_M, lookTurn, looksAbout, newRest, restBlend, stepRest, type RestState } from './rest';
+import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT } from '../sim/units';
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
 import { SKY_RULES } from '../sim/skystone';
-import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_GATHER, DO_HUNT, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, REACT_BLOCK, type Unit } from '../sim/units';
+import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_GATHER, DO_HUNT, DO_LEVEL, DO_PRAY, DO_SIT, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, REACT_BLOCK, type Unit } from '../sim/units';
 import { drawFall, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
@@ -744,8 +744,6 @@ interface Person {
   carryVis: boolean;
   /** Step 144: the load is a basket of food (kept through putting it down). */
   basket: boolean;
-  /** Step 145: its tribe is hungry. */
-  hungry: boolean;
   /** The rules' body state (ALIVE..DROWNED), seconds left in it, seconds since the fall began; how it fell. */
   ust: number;
   secLeft: number;
@@ -1659,7 +1657,7 @@ export class KinView {
       standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, wor: newWorship(), worSee: { want: false, still: false, alarm: false }, worT: Math.random() * 0.5, worAt: d.clone(), worUp: false, worHead: null, worWas: h.clone(), guardTo: 0, foughtTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, ranS: 0, slope: { x: 0, z: 0, drop: 0 },
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
-      prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, hungry: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
+      prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, braceT: 9, braceAt: d.clone(), joltDir: new THREE.Vector3(), inFight: false, heed: -1, blade: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
       wading: false, sick: false, tranced: false, swayed: 0, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, whirl: new THREE.Vector3(), gu: null, holdRow: 0,
@@ -1932,7 +1930,7 @@ export class KinView {
     // Step 238 (Elliott): in a canoe they kneel and row (rowing.ts); in a balloon they stand still.
     // Step 53 (Elliott): an Emberthrower fighting from a vessel stands in it, faces its target and throws.
     const vFight = p.ust === ALIVE && !!u.vessel && u.role === ROLE_EMBER && !!(u.foeU || u.foeB) && u.acting && (u.face[0] !== 0 || u.face[1] !== 0 || u.face[2] !== 0);
-    const eveSt = p.ust !== ALIVE ? null : u.vessel ? (vFight || !this.perched.get(p.id)?.row ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : u.wildSit ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    const eveSt = p.ust !== ALIVE ? null : u.vessel ? (vFight || !this.perched.get(p.id)?.row ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : u.wildSit ? 'kneel' : eve === EVE_SEAT || (u.order === ORDER_ACT && u.act === DO_SIT && u.acting) ? 'kneel' : null;
     // The Wanderers sit down at their fire each in their own time, and get up again; one being called kneels.
     const camps = u.wildSit && !u.callT && !u.walking && !u.vessel && !u.listen && p.ust === ALIVE;
     if (camps) p.sitT ??= -2.5 * Math.random();
@@ -1975,13 +1973,12 @@ export class KinView {
     }
     // Step 9a: a Chop order chops like the 7c action (and bucks a fallen trunk with downward blows).
     // Step 9b: builders dig (levelling), hammer, lift and tie (building), and chop a plot's trees, like the 7c actions.
-    const act = u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_GATHER ? u.act : eve === EVE_DANCE && u.acting ? DO_DANCE : 0;
+    const act = u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_GATHER ? (u.act === DO_SIT ? 0 : u.act) : eve === EVE_DANCE && u.acting ? DO_DANCE : 0;
     p.buck = ((u.order === ORDER_CHOP || u.order === ORDER_BUILD) && u.tree >= 0 && u.act === DO_CHOP && this.treeFallen(u.tree)) ||
       // Step 65: Kin at the Sky Stone strike it with downward hammer blows.
       (u.order === ORDER_ACT && u.act === DO_CHOP && u.actId === SKY_RULES.actId);
     p.logKind = u.log;
     if (u.carrying) p.basket = u.basket > 0;
-    p.hungry = !!this.hungry[u.village];
     p.work = u.work;
     if (act !== p.act) {
       // Leaving prayer: rise (unless walking off at once); starting it: kneel first.
@@ -3178,8 +3175,6 @@ export class KinView {
   private alpha = 0;
   private lastDt = 1 / 60;
   private palmLights = 0;
-  /** Step 145: villages that are hungry (their idle Kin stand bent, arms over the belly). */
-  readonly hungry: boolean[] = [];
   /** Step 13b: lights already taken this frame (the Spiritcallers' stones get theirs first); the limit is 6. */
   reservedLights = 0;
   /** Step 13b: more people for the new view this frame (the Spiritcallers), after the Kin and before the batches close. */
@@ -3297,7 +3292,7 @@ export class KinView {
   private standing(p: Person, clips: Record<string, any>): RestState {
     const s = p.rest;
     const guard = p.inFight || p.foughtTo > this.lookClock ? FIGHT_STAND[p.drawRole] ?? '' : p.guardTo > this.lookClock ? STAND_OF[p.drawRole] ?? '' : '';
-    stepRest(s, p.id, p.drawRole === ROLE_KIN && p.hungry ? HUNGRY_KIN : p.drawRole, guard, p.restSeen < this.frameNo - 1, this.lastDt * p.rate, (c) => clipSeconds(clips[c]), Math.random, p.drawRole === ROLE_KIN && p.ranS > BREATHLESS_S && Math.random() < 0.45 ? 'rest-breath' : undefined);
+    stepRest(s, p.id, p.drawRole, guard, p.restSeen < this.frameNo - 1, this.lastDt * p.rate, (c) => clipSeconds(clips[c]), Math.random, p.drawRole === ROLE_KIN && p.ranS > BREATHLESS_S && Math.random() < 0.45 ? 'rest-breath' : undefined);
     p.ranS = 0;
     p.restSeen = this.frameNo;
     return s;

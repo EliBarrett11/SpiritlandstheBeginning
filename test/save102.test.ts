@@ -21,7 +21,7 @@ function play(w: World): void {
   const own = w.units.list.filter((u) => u.village === 0 && u.type === KIN && u.state === ALIVE).map((u) => u.id);
   if (w.tick % 97 === 5) w.issue({ kind: 'moveUnits', ids: own.slice(0, 3), target: [...w.units.villagePos(1)] as [number, number, number] });
   if (w.tick % 97 === 6) w.issue({ kind: 'patrol', ids: own.slice(0, 2), target: [...w.units.villagePos(0)] as [number, number, number], queue: true });
-  if (w.tick === 300) w.issue({ kind: 'workPlan', village: 0, woodPct: 50, keepFree: 3 });
+  if (w.tick === 300) w.issue({ kind: 'setBusy', village: 0, on: false });
 }
 
 describe('step 102: save and resume', () => {

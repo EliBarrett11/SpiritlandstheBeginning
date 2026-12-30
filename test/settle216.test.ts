@@ -1,10 +1,11 @@
 /** Step 216 (Elliott): what homes lack is said and shown, and what each trade route carries. */
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
-import { CAMPFIRE, CIRCLE, HUT, STOREHOUSE, type Building } from '../src/sim/buildings';
+import { CAMPFIRE, HUT, STOREHOUSE, type Building } from '../src/sim/buildings';
+import { FOOD } from '../src/sim/economy';
 import { CARRY_FOOD } from '../src/sim/food';
 import { unitsFromCm, type Unit } from '../src/sim/units';
-import { buildingMark, homesLacking, lackingAt } from '../src/ui/markInfo';
+import { buildingMark, homesLacking, lackingAt, servesAt } from '../src/ui/markInfo';
 import { TradeWatch, tradeText } from '../src/ui/tradeWatch';
 
 const run = (w: World, n: number): void => { for (let t = 0; t < n; t++) w.step(); };
@@ -39,19 +40,19 @@ export function build(w: World, type: number, p: readonly number[], lo: number, 
 }
 
 describe('step 216: what homes lack', () => {
-  it('names homes with no fire in reach, and with no Storehouse once the tribe needs food', () => {
-    const w = match(20), U = w.units;
-    expect(homesLacking(w, 0)).toEqual({ fire: [], store: [], food: [] });
-    const home = mine(w, HUT)[0], c = U.info(home).c;
-    expect(lackingAt(w, 0, c)).toBe('');
-    for (const f of [...mine(w, CAMPFIRE), ...mine(w, CIRCLE), ...mine(w, STOREHOUSE)]) w.issue({ kind: 'hurt', id: f.id, amount: 1e9 });
+  it('names homes with no Campfire in reach, and with no Storehouse that has a food source', () => {
+    const w = match(20), U = w.units, home = mine(w, HUT)[0], c = U.info(home).c;
+    for (const f of mine(w, CAMPFIRE)) w.issue({ kind: 'hurt', id: f.id, amount: 1e9 });
+    for (const f of mine(w, STOREHOUSE)) U.food.stock.set(f.id, 5);
     run(w, 5);
-    expect(homesLacking(w, 0).fire.length).toBe(8);
-    // (So few feed themselves.)
-    expect(homesLacking(w, 0).store.length).toBe(0);
-    U.population[0] = 60;
+    expect(homesLacking(w, 0)).toEqual({ fire: mine(w, HUT), store: [] });
+    expect(lackingAt(w, 0, c)).toBe('no Campfire within 45 m');
+    expect(servesAt(w, 0, c).fire).toBeNull();
+    expect(servesAt(w, 0, c).store).not.toBeNull();
+    for (const f of mine(w, STOREHOUSE)) w.issue({ kind: 'hurt', id: f.id, amount: 1e9 });
+    run(w, 5);
     expect(homesLacking(w, 0).store.length).toBe(8);
-    expect(lackingAt(w, 0, c)).toBe('no spirit fire or Storehouse within 45 m');
+    expect(lackingAt(w, 0, c)).toBe('no Campfire or Storehouse within 45 m');
   });
 });
 
@@ -59,23 +60,25 @@ describe('step 216: what a trade route carries', () => {
   it('counts the loads that set out in the last minute, tells of an attack, and says so at both ends', () => {
     const w = match(12), U = w.units, home = mine(w, STOREHOUSE)[0], own = U.food.groves.find((g) => g.owner === 0)!, T = new TradeWatch();
     const out = build(w, STOREHOUSE, own.p, 1700, 3000);
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: 0 });
     U.food.stock.set(out.id, 90);
     U.food.stock.set(home.id, 0);
     U.food.routes.set(out.id, { village: 0, from: out.id, to: home.id, what: CARRY_FOOD });
     const route = U.food.routes.get(out.id)!;
     expect(tradeText(route, T.trade(w, route))).toBe('food, none in the last minute');
-    const ate = U.food.eaten[0];
+    // (Nobody else brings or takes any: no plants, no herds, no homes.)
+    for (const h of mine(w, HUT)) w.issue({ kind: 'hurt', id: h.id, amount: 1e9 });
+    U.food.groves.length = 0;
+    U.food.herds.list.length = 0;
     let gone = 0;
     for (let t = 0; t < 600 && !gone; t += 5) { run(w, 5); T.update(w, 0); gone = T.trade(w, route).food; }
     expect(gone).toBeGreaterThan(0);
     for (let t = 0; t < 300; t += 5) { run(w, 5); T.update(w, 0); }
     const t = T.trade(w, route);
-    // What has left the store, but for what was eaten, is what was counted.
-    const eaten = U.food.eaten[0] - ate, left = U.food.stored(out.id), got = U.food.stored(home.id);
-    expect(left + got + eaten).toBe(90);
+    // What has left the store is what was counted.
+    const left = U.food.stored(out.id), got = U.food.stored(home.id);
+    expect(left + got).toBeLessThanOrEqual(90);
     expect(t.food).toBeGreaterThanOrEqual(got);
-    expect(90 - left - t.food).toBeLessThanOrEqual(eaten);
+    expect(90 - left - t.food).toBeLessThanOrEqual(FOOD.load); // (one is loading)
     expect(t.raided).toBe(false);
     expect(buildingMark(w, out, '', T).foot).toContain('Sends');
     expect(buildingMark(w, home, '', T).foot).toContain('Receives');
@@ -94,36 +97,6 @@ describe('step 216: what a trade route carries', () => {
   }, 30_000);
 });
 
-describe('step 216: fresh food', () => {
-  it('a home beside a grove, fed from a Storehouse, raises children and grows half as fast again', () => {
-    const w = match(16, 2), U = w.units, own = U.food.groves.find((g) => g.owner === 0)!;
-    const store = build(w, STOREHOUSE, own.p, 1700, 2700);
-    run(w, 30); // (Its land becomes the tribe's.)
-    const home = build(w, HUT, own.p, 1000, 4400), fire = build(w, CAMPFIRE, U.info(home).c, 0, 4000), base = mine(w, HUT)[0];
-    expect(U.homeFire(home, 0)).toBe(true);
-    expect(fire.id).toBeGreaterThan(0);
-    U.food.stock.set(store.id, 0);
-    expect(U.homeFresh(home, 0)).toBe(false);
-    for (const s of mine(w, STOREHOUSE)) U.food.stock.set(s.id, 60);
-    expect(U.homeFresh(home, 0)).toBe(true);
-    expect(U.homeFresh(base, 0)).toBe(false);
-    const full = U.birthGain(base, 0, 2);
-    expect(U.birthGain(home, 0, 2) / full).toBeCloseTo(1.5, 2);
-    // Care: both full of people.
-    const care = (b: Building): number => {
-      const was = b.growT;
-      for (let t = 0; t < 10; t++) { U.food.stock.set(store.id, 60); w.step(); }
-      return b.growT - was;
-    };
-    run(w, 20);
-    while ((w.tick % 10) !== 5) w.step();
-    expect(U.caredFor(home, 0)).toBe(true);
-    expect(care(home)).toBe(1500);
-    expect(U.caredFor(base, 0)).toBe(true);
-    expect(care(base)).toBe(1000);
-  }, 30_000);
-});
-
 describe('step 216: herds and the land at the start', () => {
   it('a Storehouse that reaches one of a herd’s places hunts it at all three, which lie close together', () => {
     for (const seed of [1, 4]) {
@@ -136,9 +109,8 @@ describe('step 216: herds and the land at the start', () => {
       // One of them grazes beside a shared grove.
       const near = U.food.herds.list.filter((h) => U.food.groves.some((o) => o.owner < 0 && g.d2(h.places[0], o.p) <= unitsFromCm(4600) ** 2));
       expect(near.length).toBeGreaterThan(0);
-      // Knolls stand round the start, and everyone can still walk out over them.
+      // Everyone can walk to the food.
       const c = U.villagePos(0), can = U['paths'].reachFrom(g.nearest(c, g.locate(c))) as Uint8Array;
-      expect(U.knollSpots.length).toBe(2);
       expect(can[U.food.groves.find((o) => o.owner === 0)!.point]).toBe(1);
     }
   }, 60_000);

@@ -120,8 +120,9 @@ export interface TreeList {
   readonly old: number;
 }
 
-/** Spell book: spare tree places for Wildwood (the most young trees the spell can have grown over a match). */
-export const WILD_SPARES = 800;
+/** Spell book: spare tree places for Wildwood (the most young trees the spell can have grown over a match). Step 247: and
+ *  for the woods beside the starts and the food. */
+export const WILD_SPARES = 1100;
 
 const UNITS_PER_M = SPHERE_UNITS / PLANET_RADIUS_M;
 const units = (metres: number): number => Math.round(metres * UNITS_PER_M);

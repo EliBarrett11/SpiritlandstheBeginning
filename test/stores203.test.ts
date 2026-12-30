@@ -1,12 +1,11 @@
 /**
- * Step 203 (Elliott): the Storehouses' work. At each the first free Kin gathers food and the second chops; the others fill
- * whichever store is lower. Trade carries wood too, and wears a trail into the ground that fades when nobody walks it.
+ * Step 203 (Elliott): the Storehouses' work. Kin gather food and chop wood for each by themselves. Trade carries wood too, and wears a trail into the ground that fades when nobody walks it.
  */
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { STOREHOUSE, type Building } from '../src/sim/buildings';
 import { FOOD } from '../src/sim/economy';
-import { CARRY_FOOD, CARRY_WOOD, GATHER_NONE, HEAP_ID, STOCK_BOTH } from '../src/sim/food';
+import { CARRY_FOOD, CARRY_WOOD, HEAP_ID } from '../src/sim/food';
 import { ORDER_CHOP, ORDER_GATHER, ORDER_HAUL, unitsFromCm } from '../src/sim/units';
 
 const run = (w: World, n: number): void => { for (let t = 0; t < n; t++) w.step(); };
@@ -44,37 +43,25 @@ const doing = (w: World): { food: number; wood: number } => {
 };
 
 describe('step 203: Kin at the Storehouses', () => {
-  it('the first free Kin gathers, the second chops, and the rest fill the lower store until both are full', () => {
-    const w = match(10), U = w.units;
-    expect(U.woodPct[0]).toBe(STOCK_BOTH);
-    const own = U.food.groves.find((g) => g.owner === 0)!;
+  it('Kin gather and chop by themselves until both stores are full', () => {
+    const w = match(10), U = w.units, own = U.food.groves.find((g) => g.owner === 0)!;
     build(w, own.p, 1700, 3000);
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: 1 });
-    run(w, 400);
-    // Building first: one of each at a Storehouse, and those the tribe's own aim for food asks for.
-    const few = doing(w);
-    expect(few.food).toBeGreaterThan(0);
-    expect(few.wood).toBeGreaterThan(0);
-    w.issue({ kind: 'workPlan', village: 0, woodPct: STOCK_BOTH, keepFree: 0, food: 1 });
-    run(w, 300);
+    run(w, 700);
     const all = doing(w);
-    expect(all.food + all.wood).toBeGreaterThan(few.food + few.wood);
-    // Full: nobody goes on.
-    for (let k = 0; k < 3; k++) {
-      for (const b of stores(w)) { U.food.stock.set(b.id, FOOD.storeMax); w.woods.pile.set(b.id, 60); }
-      run(w, 500);
-    }
-    // (Kept full: what the homes eat would send someone out again.)
-    for (let k = 0; k < 20; k++) {
-      for (const b of stores(w)) U.food.stock.set(b.id, FOOD.storeMax);
+    expect(all.food).toBeGreaterThan(0);
+    expect(all.wood).toBeGreaterThan(0);
+    // Full, and no child to feed or home to build: nobody goes on.
+    U.popCap = U.population[0];
+    for (let k = 0; k < 60; k++) {
+      for (const b of stores(w)) { U.food.stock.set(b.id, FOOD.storeMax); w.woods.pile.set(b.id, FOOD.woodFull); }
       run(w, 10);
     }
     expect(doing(w)).toEqual({ food: 0, wood: 0 });
   }, 60000);
 
-  it('told to gather none and build first, they leave the stores alone', () => {
+  it('told not to work on their own, they leave the stores alone', () => {
     const w = match(10);
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_NONE });
+    w.issue({ kind: 'setBusy', village: 0, on: false });
     run(w, 300);
     expect(doing(w)).toEqual({ food: 0, wood: 0 });
   }, 60000);
@@ -83,7 +70,6 @@ describe('step 203: Kin at the Storehouses', () => {
 describe('step 203: wood trade and trails', () => {
   it('wood goes where the homes are, wears a trail, and the trail fades once the trade is over', () => {
     const w = match(20), U = w.units, F = U.food, a = stores(w)[0];
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_NONE });
     const b = build(w, U.info(a).c, 6000, 7500);
     w.woods.pile.set(b.id, 40);
     w.woods.wood[0] += 40;
@@ -94,6 +80,7 @@ describe('step 203: wood trade and trails', () => {
     expect(t).toMatchObject({ village: 0, a: Math.min(a.id, b.id), b: Math.max(a.id, b.id) });
     expect(t.pts.length).toBeGreaterThan(5);
     const worn = t.wear;
+    w.issue({ kind: 'setBusy', village: 0, on: false });
     w.issue({ kind: 'link', village: 0, from: b.id, to: b.id, what: 0 });
     run(w, 400);
     const left = F.trails[0]?.wear ?? 0;
@@ -106,7 +93,6 @@ describe('step 203: wood trade and trails', () => {
 
   it('one route takes both kinds to the same place', () => {
     const w = match(38), U = w.units, F = U.food, a = stores(w)[0];
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 38, food: GATHER_NONE });
     const b = build(w, U.info(a).c, 6000, 7500);
     F.stock.set(b.id, 60);
     w.woods.pile.set(b.id, 40);

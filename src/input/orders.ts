@@ -306,6 +306,13 @@ export class OrderInput {
     this.mode = null;
   }
 
+  /** Step 246: Auto-Scout (O, or the eye over them): these Shades explore by themselves, or stop if they all do. */
+  autoScout(us: readonly Unit[] = this.ofRole(ROLE_SHADE).map((id) => this.world.units.byId(id)!), on = !us.every((u) => u.scout)): void {
+    if (!us.length) return;
+    this.world.issue({ kind: 'autoScout', ids: us.map((u) => u.id), on });
+    this.mode = null;
+  }
+
   /** Step 10b: a kind's icon in the selection panel: keep only that kind selected (role 0 = the Kin). */
   narrow(role: number): void {
     for (const u of this.world.units.list) if (this.kin.selected.has(u.id) && (!this.isOwn(u) || u.role !== role)) this.kin.selected.delete(u.id);
@@ -781,11 +788,11 @@ export class OrderInput {
       this.world.issue({ kind: 'pray', ids: kinIds, queue });
       if (given(kinIds)) return true;
     }
-    // Step 208: or at a Campfire of yours.
-    const fire = !want && kinIds.length ? this.hooks.fireAt(x, y) : 0;
+    // Step 247 (Elliott): anyone sits or dances at a Campfire of yours, for the homes it lights.
+    const folk = want ? [] : ids.filter((id) => !aboard.includes(id) && this.world.units.byId(id)?.type !== CALLER), fire = folk.length ? this.hooks.fireAt(x, y) : 0;
     if (fire) {
-      this.world.issue({ kind: 'pray', ids: kinIds, at: fire, queue });
-      if (given(kinIds)) return true;
+      this.world.issue({ kind: 'fireside', ids: folk, fire });
+      if (given(folk)) return true;
     }
     // A finished lodge of yours: the Kin go and train there (the warriors walk to it).
     if (!want && kinIds.length) {
@@ -1275,6 +1282,7 @@ export class OrderInput {
     else if (e.code === 'KeyK' && this.ofRole(ROLE_SINGER).length) this.chant();
     else if (e.code === 'KeyB' && this.shadeOnly()) this.setMode('fire');
     else if (e.code === 'KeyU' && this.ofRole(ROLE_SHADE).length) this.lookout(e.shiftKey);
+    else if (e.code === 'KeyO' && this.ofRole(ROLE_SHADE).length) this.autoScout();
     else if (e.code === 'KeyY' && this.ofRole(ROLE_SHADE).length) this.setMode('mark');
     // Step 10b: the warriors' orders.
     else if (this.warriors().length) {

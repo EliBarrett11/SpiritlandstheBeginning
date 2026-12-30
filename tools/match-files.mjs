@@ -17,7 +17,12 @@ try {
   for (const q of [...PAIRS.map(([a, b]) => `seed=1&tribe=${a}&rival=${b}`), 'land=2220-2222211111&seed=3']) {
     const page = await (await browser.newContext({ viewport: { width: 320, height: 180 } })).newPage();
     const files = [];
-    page.on('request', (r) => { if (r.resourceType() === 'fetch') files.push(decodeURI(new URL(r.url()).pathname).slice(new URL(BASE_URL).pathname.length)); });
+    // (Step 249: the site has the big ones packed, some in two pieces; the list has their plain names and sizes.)
+    page.on('request', (r) => {
+      if (r.resourceType() !== 'fetch') return;
+      const f = decodeURI(new URL(r.url()).pathname).slice(new URL(BASE_URL).pathname.length).replace(/(\.[01])?\.packed$/, '');
+      if (!files.includes(f)) files.push(f);
+    });
     // (?preload=0: the game asks for each file itself, in the order it needs them.)
     const loaded = page.waitForEvent('console', { predicate: (m) => m.text().startsWith('[loading] callers'), timeout: 180000 });
     await page.goto(`${BASE_URL}?gfx=ultra&start=match&village=small&preload=0&${q}`);
@@ -25,7 +30,7 @@ try {
     if (seen.length < PAIRS.length) seen.push(new Set(files));
     for (const f of files) {
       if (f in out.base) continue;
-      const size = statSync(`dist/${f}`).size;
+      const size = statSync(`public/${f}`).size;
       const m = /^textures\/(?:trees-)?(\w+?)(?:-|\.)/.exec(f);
       const set = SETS.includes(m?.[1]) ? m[1] : /^textures\/trees-(\w+)\.json/.exec(f)?.[1];
       const into = !set ? out.base : /trees-|-bark-|-foliage-/.test(f) ? (out.trees[set] ??= {}) : (out.ground[set] ??= {});

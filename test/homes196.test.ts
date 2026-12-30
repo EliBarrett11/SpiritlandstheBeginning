@@ -1,11 +1,10 @@
 /**
- * Step 196 (Elliott): homes for everyone. Every Kin and warrior has a place in a home; homeless people take free places
+ * Step 196 (Elliott): homes for everyone (food: homes247.test.ts). Every Kin and warrior has a place in a home; homeless people take free places
  * first; a home with a family and a free place raises a child; a full, cared for home grows bigger by itself.
  */
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
-import { FINISHED, HUT, SIZE_MEDIUM, type Building } from '../src/sim/buildings';
-import { FED_WELL } from '../src/sim/food';
+import { HUT, type Building } from '../src/sim/buildings';
 import { ALIVE, CALLER, isWarrior, KIN, ORDER_STAY, ORDER_WANDER, ROLE_SHIELD } from '../src/sim/units';
 import { BUILD } from '../src/sim/economy';
 
@@ -39,15 +38,15 @@ describe('step 196: who lives where', () => {
   });
 
   it('warriors take places too, and keep their home when trained', () => {
-    const w = village(15);
+    const w = village(18);
     const us = mine(w).slice(0, 5), homes = us.map((u) => u.homeId);
     w.issue({ kind: 'train', ids: us.map((u) => u.id), role: ROLE_SHIELD });
     run(w, 20);
     expect(us.every(isWarrior)).toBe(true);
     expect(us.map((u) => u.homeId)).toEqual(homes);
-    expect(w.units.housed[0]).toBe(15);
-    run(w, BUILD.childTicks[0] * 3);
-    expect(mine(w).length).toBe(15); // every place taken: no children
+    expect(w.units.housed[0]).toBe(18);
+    run(w, BUILD.childTicks * 3);
+    expect(mine(w).length).toBe(18); // every place taken: no children
   });
 
   it('the homeless take the free places before any child, warriors without leaving their spot', () => {
@@ -60,11 +59,10 @@ describe('step 196: who lives where', () => {
     expect(shield.homeId).toBeGreaterThan(0);
     run(w, 100);
     expect(Math.hypot(shield.p[0] - at[0], shield.p[1] - at[1], shield.p[2] - at[2])).toBeLessThan(1722 * 2);
-    const more = village(18); // 15 places
-    expect(more.units.housed[0]).toBe(15);
-    expect(more.units.birthRoom(0)).toBe(false);
-    run(more, BUILD.childTicks[0] * 2);
-    expect(mine(more).length).toBe(18);
+    const more = village(21); // 18 places
+    expect(more.units.housed[0]).toBe(18);
+    run(more, BUILD.childTicks * 2);
+    expect(mine(more).length).toBe(21);
   });
 
   it('a new home gets a family of two from the fullest home', () => {
@@ -80,50 +78,40 @@ describe('step 196: who lives where', () => {
   });
 
   it('a home lost leaves its people homeless until there is room', () => {
-    const w = village(15);
+    const w = village(18);
     const b = huts(w)[0], us = mine(w).filter((u) => u.homeId === b.id);
     w.buildings.apply({ kind: 'remove', id: b.id });
     run(w, 20);
     expect(us.every((u) => u.homeId === 0)).toBe(true);
-    expect(w.units.housed[0]).toBe(10);
-    expect(w.units.manaCounts(0).resting).toBeLessThanOrEqual(10);
+    expect(w.units.housed[0]).toBe(12);
+    expect(w.units.manaCounts(0).resting).toBeLessThanOrEqual(12);
   });
 });
 
 describe('step 196: children', () => {
-  it('a home with a family and a free place raises one in its size\'s time, whether its people are in or out', () => {
-    const w = village(12);
+  it('a home with a family and a free place raises one in its time, whether its people are in or out', () => {
+    const w = village(15);
     const c = w.units.villagePos(0);
     w.issue({ kind: 'moveUnits', ids: mine(w).map((u) => u.id), target: [c[0], c[1], c[2]] });
-    run(w, BUILD.childTicks[0] - 60);
-    expect(mine(w).length).toBe(12);
-    run(w, 80);
+    run(w, BUILD.childTicks - 60);
     expect(mine(w).length).toBe(15);
-    expect(huts(w).every((b) => living(w, b) === 5)).toBe(true);
+    run(w, BUILD.childTicks); // (The home with four has two to raise, one after the other.)
+    expect(mine(w).length).toBe(18);
+    expect(huts(w).every((b) => living(w, b) === 6)).toBe(true);
     // Full: nobody more, and the bar stands still.
     const kept = huts(w).map((b) => b.birthT);
-    run(w, BUILD.childTicks[0]);
-    expect(mine(w).length).toBe(15);
+    run(w, BUILD.childTicks);
+    expect(mine(w).length).toBe(18);
     expect(huts(w).map((b) => b.birthT)).toEqual(kept);
   });
 
   it('one person alone raises nobody, nor does an empty village', () => {
     const w = village(1);
-    run(w, BUILD.childTicks[0] * 3);
+    run(w, BUILD.childTicks * 3);
     expect(mine(w).length).toBe(1);
     const e = village(0);
-    run(e, BUILD.childTicks[0] * 3);
+    run(e, BUILD.childTicks * 3);
     expect(mine(e).length).toBe(0);
-  });
-
-  it('a larger home is faster, and plenty speeds it (what hunger does: homes201)', () => {
-    const w = village(), b = huts(w)[0], g = () => w.units.birthGain(b, 0);
-    const small = g();
-    expect(small).toBe(Math.trunc((BUILD.birthFull * 10) / BUILD.childTicks[0]));
-    w.units.food.fed[0] = FED_WELL;
-    expect(g() / small).toBeCloseTo(1.3, 2);
-    b.size = 2;
-    expect(g() / small).toBeCloseTo((1.3 * BUILD.childTicks[0]) / BUILD.childTicks[2], 2);
   });
 
   it('at the tribe\'s limit the bar is kept, and goes on when there is room', () => {
@@ -137,32 +125,6 @@ describe('step 196: children', () => {
     w.units.popCap = 100;
     run(w, 20);
     expect(b.birthT).toBeGreaterThan(kept);
-  });
-});
-
-describe('step 196: homes grow by themselves', () => {
-  it('care builds up only in a full, whole home that has what it needs; then it takes wood and grows', () => {
-    const w = village(14, 0);
-    const full = huts(w).find((b) => living(w, b) === 5)!, part = huts(w).find((b) => living(w, b) < 5)!;
-    run(w, 100);
-    expect(full.growT).toBeGreaterThan(0);
-    expect(part.growT).toBe(0);
-    // No Spiritcaller, no light.
-    w.units['callerBack'].push({ village: 0, at: 1e9 });
-    const at = full.growT;
-    run(w, 50);
-    expect(full.growT).toBe(at);
-    w.units['callerBack'].length = 0;
-    run(w, BUILD.growTicks[0]);
-    expect(full.growT).toBe(BUILD.growTicks[0] * 100);
-    expect(full.fromSize).toBe(-1); // no wood
-    w.woods.addStart(w.units.piles[0]!.id, 0, BUILD.hutWood[1]);
-    for (let t = 0; t < 3000 && !(full.size === SIZE_MEDIUM && full.fromSize < 0); t++) w.step();
-    // (The first one full of care takes the wood.)
-    const grown = huts(w).filter((b) => b.size === SIZE_MEDIUM);
-    expect(grown.length).toBe(1);
-    expect(grown[0].state).toBe(FINISHED);
-    expect(w.units.capOf(grown[0])).toBe(8);
   });
 });
 
@@ -191,7 +153,7 @@ describe('sheltering in a home', () => {
 
 describe('step 196: homes away from the village', () => {
   it('a family settles in a far home, lives there day and night, and comes back to it from work', () => {
-    const w = village(15, 0, 3);
+    const w = village(18, 0, 3);
     w.issue({ kind: 'openLand', village: 0 } as never);
     const U = w.units, c = U.villagePos(0), g = U.graph;
     const reach = U.paths.reachFrom(g.nearest(c, g.locate(c)));

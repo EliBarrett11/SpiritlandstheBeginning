@@ -90,6 +90,6 @@ export const ORDER_SOUNDS = ['fight', 'work', 'go'] as const;
 export type OrderSound = (typeof ORDER_SOUNDS)[number];
 const BY_ORDER: Readonly<Record<string, OrderSound>> = Object.fromEntries([
   ['fight', 'attack attackMove setFire mark steal'], ['work', 'chop gather build repair craft crack pray worship hallPray trainAt link'],
-  ['go', 'moveUnits guard patrol postTower towerOut enterHut leaveHut board land sail holdGround stop wander rally'],
+  ['go', 'moveUnits guard patrol postTower towerOut enterHut leaveHut board land sail holdGround stop wander rally autoScout'],
 ].flatMap(([s, kinds]) => kinds.split(' ').map((k) => [k, s as OrderSound])));
 export const orderSound = (kind: string): OrderSound | undefined => BY_ORDER[kind];

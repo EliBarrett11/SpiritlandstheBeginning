@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { Rival } from '../src/ai/rival';
-import { FOOD } from '../src/sim/economy';
+import { BUILD, FOOD } from '../src/sim/economy';
 import { DESTROYED, PROGRESS_FULL, STOREHOUSE, type Building } from '../src/sim/buildings';
-import { CARRY_FOOD, CARRY_WOOD, GATHER_NONE, HEAP_ID, ROUTE_ID, type Grove } from '../src/sim/food';
+import { CARRY_FOOD, CARRY_WOOD, HEAP_ID, ROUTE_ID, type Grove } from '../src/sim/food';
 import { ALIVE, KIN, ORDER_GATHER, unitsFromCm, type Unit } from '../src/sim/units';
 import { pointIndex } from '../src/sim/cube';
 
@@ -59,7 +59,7 @@ const put = (w: World, u: Unit, p: readonly number[]): void => {
 describe('step 148: goods on the ground', () => {
   it('a destroyed Storehouse spills half its food and part of its wood, and its owner fetches them', () => {
     const w = match(1);
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_NONE });
+    w.issue({ kind: 'setBusy', village: 0, on: false });
     const a = mine(w), F = w.units.food;
     F.stock.set(a.id, 60);
     raze(w, a);
@@ -84,7 +84,7 @@ describe('step 148: goods on the ground', () => {
     expect(most).toBe(FOOD.load);
     expect(F.heaps).toHaveLength(0);
     // (They have eaten a basket or two since, and step 201: some went on to the homes that need it.)
-    expect(w.units.foodOf(1) + F.eaten[1]).toBeGreaterThanOrEqual(12);
+    expect(w.units.foodOf(1) + w.buildings.list.reduce((n, x) => n + x.meals, 0)).toBeGreaterThanOrEqual(12 - BUILD.childFood); // (step 247: a child may have been born of it)
   }, 60000);
 
   it('one killed or called away with baskets drops them; what nobody fetches is gone in the end', () => {
@@ -113,7 +113,6 @@ describe('step 148: carriers', () => {
     w.step();
     const b = w.buildings.list[w.buildings.list.length - 1];
     w.issue({ kind: 'advance', id: b.id, amount: PROGRESS_FULL });
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_NONE });
     run(w, 2);
     return { w, a, b };
   }

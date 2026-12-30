@@ -69,6 +69,8 @@ const SEA_MS = 1000;
  */
 const SEA_DURING = false;
 const SPIRIT = new THREE.Color(0.2, 1.0, 0.86);
+/** Step 247: food's thread to a home being placed. */
+const THREAD_FOOD = new THREE.Color(1.0, 0.66, 0.22);
 const DUST0 = new THREE.Color(0.2, 0.15, 0.1);
 const DUST1 = new THREE.Color(0.34, 0.29, 0.23);
 const GRIT0 = new THREE.Color(0.08, 0.065, 0.05);
@@ -1176,6 +1178,26 @@ export class SpellView {
       const vel = top.sub(from).divideScalar(life).addScaledVector(up, 0.25);
       fx.spawn(from, vel, life, 0.05, 0.01, SPIRIT.clone().multiplyScalar(0.7), 0, 0);
     }
+    // Step 247 (Elliott): spirit drifts from a Campfire with people at it to the homes it lights, more the fuller it is.
+    for (const h of W.units.hearths.values()) {
+      if (!h.folk || !h.homes.length || Math.random() > 0.12 + h.folk * 0.04) continue;
+      const home = W.units.building(h.homes[Math.floor(Math.random() * h.homes.length)]);
+      if (home) this.drift(h.centre, W.units.info(home).c, SPIRIT, 1.2, 2.6);
+    }
+    for (const t of this.threads) if (Math.random() < 0.8) this.drift(t.from, t.to, t.food ? THREAD_FOOD : SPIRIT, 1.4, 1.6);
+  }
+  /** Step 247: while a home is placed: from the Storehouse and the Campfire it would use to its plot (sphere points). */
+  threads: { from: readonly number[]; to: readonly number[]; food: boolean }[] = [];
+
+  /** A mote that rises and glides over the ground from one place to another. */
+  private drift(a: readonly number[], b: readonly number[], colour: THREE.Color, h0: number, h1: number): void {
+    const from = this.dirAt(a, new THREE.Vector3()), to = this.dirAt(b, new THREE.Vector3()), up = from.clone().normalize();
+    from.addScaledVector(up, h0 + Math.random() * 0.5);
+    to.addScaledVector(to.clone().normalize(), h1);
+    const far = from.distanceTo(to), life = Math.max(1.6, far / 7), g = 0.3 + far / 30;
+    // (Thrown up and falling back: it clears the ground's curve on the way.)
+    const vel = to.sub(from).divideScalar(life).addScaledVector(up, (g * life) / 2 / Math.max(1, life / 3));
+    this.d.callers.fx.spawn(from, vel, life, 0.06, 0.012, colour.clone().multiplyScalar(0.75), 0, -g / Math.max(1, life / 3));
   }
 
   private lavaFx(dt: number, fireSrc: FireSource[]): void {

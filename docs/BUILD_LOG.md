@@ -4,6 +4,81 @@ Newest entry at the top.
 
 ---
 
+## Step 250: homes, Food, Wood, jobs, light and mana, made anew (2026-12-30)
+
+Built as step 247 (the code and tests call it that); numbered 250 because 248 and 249 went live first.
+
+The first part of Elliott's overhaul of settlements (the approved design: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B). It replaces
+the tribe-wide meals, hungry and well-fed tribes, homes growing with time, the bonus beside food, and the settings for wood, food, free
+Kin and prayer. Outposts and trade routes, spear-fishing and the food setting are the next steps; until then the Storehouses trade as before.
+
+- **Homes:** 4 places in any home, 6 with a Storehouse near (within 45 m) that has food, 9 as a medium and 12 as a large home. A child
+  takes 4 baskets. With no food growth stops; nobody starves or leaves.
+- **Bigger homes:** each costs logs from its Storehouse: the first there 6, each one after it dearer, up to 60.
+- **Food and Wood:** a Storehouse holds 100 of each and its homes take turns. Food sources never run out; 4 Kin work at each.
+- **Jobs:** Kin share out building, repairs, Food and Wood by themselves; there are no numbers to set. Those with nothing to do sit and
+  dance at the Campfires, and still show as idle.
+- **Light:** up to 20 people at a fire make the homes within 45 m grow up to twice as fast, with trails of light to those homes. A
+  right-click on a fire sends any people but the Spiritcaller there.
+- **Mana:** about 15 % of the Kin pray by themselves, only at the Spirit Circle; people in lit homes add some. The total stays near step 246's.
+- **The start:** the hills of step 227 are gone, slopes are eased, berries stand about 30 m from the Circle and a wood near by; 23 logs.
+- **Displays:** what a home's locked places need, its next child and its wood; what a Storehouse holds and feeds; who is at a fire.
+- **Computer tribes** live by the same rules. They keep enough Kin for the food and the wood before they train an army, build new homes
+  once bigger ones get dear, and get their boats' wood first. Hard was ahead of Easy or Normal in all 8 matches tried from the default start.
+- **Pace:** a scripted player has 100 people at 17.4 to 21 minutes (18.5 before). A child takes 80 s in the dark and 40 s at a full
+  fire; the design said 90 and 45, which was slower than before.
+- **Old saves** do not open any more.
+- **Quicker rules:** once a Storehouse stood, every building area was worked out again each second (since step 216). Now only when a
+  building is new or lost: the slowest tick of each second takes half as long.
+- Files: `economy.ts` (`BUILD`, `FOOD`, `START`), `units.ts`, `food.ts`, `herds.ts`, `spells.ts`, `markInfo.ts`, `rival.ts`.
+
+**Tests:** 1,522 of 1,525 passed in the full run on the joined game; the three that missed counted on old rules and pass now. The three tick-time
+tests (10a, 10b, 12a) miss on this cloud machine, as `main` does, but by less. New: `test/homes247.test.ts`. A match loads and runs in the
+browser on the software GPU, and an online match through the relay stays in step (`check:online`).
+**Speed:** not measured on a real graphics card.
+**Pictures:** none (Elliott checks on the live site).
+
+| Time | Minutes |
+|---|---|
+| Reading, measuring and design | about 40 |
+| Coding | about 50 |
+| Tests rewritten and fixed | about 25 |
+| Pace, computer tribes and speed | about 30 |
+| Browser look and full tests | about 110 |
+
+Wasted time: the cloud machine takes minutes to open the game's page, and
+whole matches had to be replayed on many maps to find why computer tribes stopped growing.
+## Step 249: room on the site (2026-12-30)
+
+GitHub Pages takes 1,000 MB for the whole site and it was at 972. It is 660 MB now. Nothing looks, sounds or plays any different.
+
+- **What filled it:** ground, building, tree and unit textures 506 MB, people 390 MB (164 MB of it shapes and movements), old figures
+  39 MB, sound 9 MB. Nothing was published twice. The last spells added only 0.1 to 0.5 MB each; the Wanderers (209) added 25 MB.
+- **Packing:** the 710 MB of data files (`.bc1/3/5`, `.json`, `.bin`, `.txt` in `people`, `textures`, `units`) are packed with gzip when
+  the site is built and unpacked by the game as they arrive: 400 MB. The build unpacks each one again and stops if a byte differs.
+  Pictures and sounds are left as they are. `src/render/packed.ts` (the rule and the unpacking), `pack()` in `vite.config.ts`.
+- **Lowest** reads only the smaller sizes of the ground, building and unit textures. Those files are packed in two pieces, cut there,
+  so it still downloads no more than that.
+- **Files kept on the player's computer** stay valid: they are kept unpacked, under the same marks as before.
+- **Left out too:** eight single feathers nobody wears and a list only the tools read (under 1 MB). They stay in the repositories.
+- **New check:** `npm run check:packed` loads four matches and compares every file the game got with the original.
+
+**Tests:** joined with 245, 246 and 248: 1,538 of 1,538 pass; two (the 30-minute duel in `rival15a`, the tick time in `wood`) missed
+their time limits while other checks ran beside them and passed alone. The three tick-time tests (10a, 10b, 12a) miss on the cloud
+machine, as in step 246. All shaders accepted, the online check passes, and all files are the same as before in four matches
+(Ultra with every tribe, ten terrains on Ultra and on Lowest). New: `test/packed249.test.ts`.
+**Loading time:** no difference seen on the cloud machine (first match, no graphics card).
+**Pictures:** none: nothing to see.
+
+| Time | Minutes |
+|---|---|
+| Reading, measuring | about 5 |
+| Coding | about 5 |
+| Checks in Chrome and tests | about 70 |
+| **Total** | **about 80** |
+
+Wasted: about 12 minutes on the new check, which first ran four matches at once and used up the memory, then would not end.
+
 ## Step 248: Earthshake's new look (2026-12-30)
 
 The fifteenth spell of Elliott's round through all the effects. He agreed the plan first. Looks and sounds only: the rules and the
@@ -35,6 +110,38 @@ All shaders accepted.
 | **Total** | **about 90** |
 
 Wasted time: a fourth quake pushed out the oldest, which began again on the next frame, over and over; found from the first film.
+
+## Step 246: Auto-Scout for Shades (2026-12-29)
+
+Elliott: "an Auto-Scout button ... explore logically starting with areas closest to the Stone Circle and working outwards", mark what
+they find, go home when there is no more, end with any other order, and "prioritise completing their search over fighting". Joined with
+step 245.
+
+- **The button:** an eye beside the disguise faces over a chosen idle Shade (or **O**). It shows over a scouting Shade too: lit, and a
+  click stops it. Several chosen Shades spread out.
+- **The search:** on foot, to the nearest land nobody of the tribe has seen that can be walked to, the Spirit Circle's surroundings
+  first. With none left they go back to the Circle and stand idle, and a note says so.
+- **Trouble:** hit, knocked down, unmasked or held up by a Truthsinger, they go on with the search and never fight back.
+- **On the map:** fruit, herds, camps, buildings and the Sky Stone keep the marks they had once found. New: enemies a scout saw stay
+  marked faint with a question mark where they were last seen, up to 3 minutes. Each sort of find gets a note and a flash on the map.
+  Only what the player sees: a disguise is believed.
+- **How long:** in tests with nobody in the way, three Shades saw a whole planet's land in 18 to 30 minutes; one sees about half in 20.
+- **Cost:** the search for a place about 0.15 ms every few seconds a Shade; learning the land under 1 ms a tick for 6 s after the button.
+- Files: `src/sim/explore.ts`, `exploreTick` in `units.ts`, `src/ui/scoutFinds.ts`, `disguise.ts`. Knobs: `EXPLORE`, `ScoutFinds`' constants.
+
+**Tests:** on the joined game 1,528 of 1,529 in the main run; the miss, `wood.test.ts`'s time limit, passed when run by itself. The three
+tick-time tests (10a, 10b, 12a) miss, by the same amount as `main` on the same machine. New: `test/scout246.test.ts`. All shaders accepted
+(checked without drawing); the online check passes. The built site is 972 MB of the 1000 GitHub Pages takes.
+**Speed:** not measured on a real graphics card.
+**Pictures:** none (Elliott checks on the live site).
+
+| Time | Minutes |
+|---|---|
+| Reading and planning | about 3 |
+| Coding and tuning the search | about 8 |
+| Joining with 245, tests and checks | about 65 |
+
+Wasted time: the full tests take very long on this cloud machine.
 
 ## Step 245: Shadow Host's new look (2026-12-29)
 

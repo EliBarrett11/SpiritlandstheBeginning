@@ -51,8 +51,8 @@ describe('The evening routine (step 8)', () => {
       }
     // Every village's Campfire stands about 6 m (2-3 cells) from its centre.
     w.terrain.villages.forEach((_v, k) => {
-      const fire = w.units.fires[k];
-      expect(fire).not.toBeNull();
+      const fire = [...w.units.hearths.values()].find((h) => h.village === k);
+      expect(fire).toBeDefined();
       const m = (dist(fire!.centre, w.units.villagePos(k)) * 100) / unitsFromCm(100) / 100;
       expect(m).toBeGreaterThan(3);
       expect(m).toBeLessThan(11);
@@ -71,7 +71,7 @@ describe('The evening routine (step 8)', () => {
     expect(sums[1]).toEqual(sums[0]);
   });
 
-  it('at 21:00 about 40-60 % of each village is near its Campfire (sitting, standing in rings, dancing)', () => {
+  it('at 21:00 each Campfire is full of idle Kin (step 247: 20 places), sitting and dancing', () => {
     const w = eveningWorld();
     let danced = 0;
     runTo(w, hm(21), () => {
@@ -79,12 +79,13 @@ describe('The evening routine (step 8)', () => {
     });
     let seated = 0;
     for (let v = 0; v < 4; v++) {
-      const fire = w.units.fires[v]!;
+      const fire = [...w.units.hearths.values()].find((h) => h.village === v)!;
       const kin = w.units.list.filter((u) => u.village === v && u.type !== CALLER);
       const near = kin.filter((u) => dist(u.p, fire.centre) < unitsFromCm(1200)).length;
       seated += kin.filter((u) => u.eve === EVE_SEAT && !u.walking).length;
-      expect(near / kin.length).toBeGreaterThanOrEqual(0.4);
-      expect(near / kin.length).toBeLessThanOrEqual(0.6);
+      // (One or two are on their way there.)
+      expect(near).toBeGreaterThanOrEqual(16);
+      expect(fire.folk).toBeGreaterThanOrEqual(16);
     }
     expect(seated).toBeGreaterThan(30);
     expect(danced).toBeGreaterThan(0);
@@ -99,7 +100,7 @@ describe('The evening routine (step 8)', () => {
     for (let k = 0; k < 300; k++) w.step();
     const kin = w.units.list.filter((u) => u.type !== CALLER);
     const inside = kin.filter((u) => u.eve === EVE_INSIDE).length;
-    expect(inside / kin.length).toBeGreaterThan(0.8);
+    expect(inside / kin.length).toBeGreaterThan(0.75); // (Step 247: some are still at the Spirit Circle, praying.)
     const outside = kin.filter((u) => u.eve !== EVE_INSIDE && u.order === ORDER_WANDER && w.units.safe[u.point] !== u.village).length;
     expect(outside).toBe(0);
     // Hut lights: about a third of the Huts still burn.

@@ -58,10 +58,11 @@ describe('step 215: the sounds that were missing', () => {
     two.vessel.speed = 0; expect(two.next(40)).toEqual([]);
     two.vessel.gone = 90; expect(two.next(5)).toEqual(['wreckcanoe']);
   });
+  // (Step 247: idle warriors sit and dance at the fires; those who find no place there practise, seldom in so short a match.)
   it('is heard in a real match between two rivals', () => {
     const told = new Set<string>();
     let h: Happenings | null = null;
     runDuel(1, 2500, [2, 2], [0, 1], (w: World) => { h ??= new Happenings(w, (what) => told.add(what), () => true, () => true); h.update(); }, 0, 1, 1);
-    for (const what of ['pluck', 'logdown', 'basket', 'born', 'prayer', 'spar']) expect([...told]).toContain(what);
+    for (const what of ['pluck', 'logdown', 'basket', 'born', 'prayer']) expect([...told]).toContain(what);
   }, 120000);
 });

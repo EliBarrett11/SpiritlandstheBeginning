@@ -36,6 +36,8 @@ export interface MarkSpec {
   /** Step 196: who lives in a home, one painted face each, as on the unit banners (bright: inside, dim: out), then its free places. */
   folk?: { id: number; role: number; tribe: number; name: string; inside: boolean }[];
   free?: number;
+  /** Step 247: its places still locked, each with the sign of what opens it. */
+  locked?: { icon: string; tip: string }[];
   /** Step 201: what a home needs, each with its light on or out. */
   needs?: { icon: string; on: boolean; l: string; tip: string }[];
   foot?: string;
@@ -71,7 +73,7 @@ function vehicle(boat: boolean, dye: string): string {
 }
 
 /** The parts a mark has: it is built again only when these change, so its light can run on while the figures do. */
-const shapeOf = (s: MarkSpec): string => [s.sub !== undefined, s.ring && `${s.ring.icon}${s.ring.tint}`, s.left?.icon, s.right?.icon, s.pips && `${s.pips.icon}${s.pips.of}`, s.folk?.map((f) => `${f.id}.${f.role}`).join(), s.free, s.needs?.length, s.art && `${s.art.boat}${s.art.dye}`, s.actions?.map((a) => `${a.id}${a.face}`).join()].join('|');
+const shapeOf = (s: MarkSpec): string => [s.sub !== undefined, s.ring && `${s.ring.icon}${s.ring.tint}`, s.left?.icon, s.right?.icon, s.pips && `${s.pips.icon}${s.pips.of}`, s.folk?.map((f) => `${f.id}.${f.role}`).join(), s.free, s.locked?.map((l) => l.icon).join(), s.needs?.length, s.art && `${s.art.boat}${s.art.dye}`, s.actions?.map((a) => `${a.id}${a.face}`).join()].join('|');
 
 /** The face on each unit banner's picture (352 x 374): its middle, and how much round it shows. By role. */
 const FACES = [['kin', 176, 112, 150], ['shield', 194, 100, 180], ['ember', 180, 130, 215], ['singer', 176, 115, 180], ['shade', 188, 125, 180]] as const;
@@ -174,7 +176,7 @@ class Mark {
     const ring = s.ring ? `<div class="ring" style="--c: ${TINT[s.ring.tint]}"><svg viewBox="0 0 96 96" width="96" height="96"><circle class="rk" cx="48" cy="48" r="41"/><circle class="tr" cx="48" cy="48" r="41" pathLength="100"/><circle class="pr" data-k="arc" cx="48" cy="48" r="41" pathLength="100"/></svg><span class="rc">${ic(s.ring.icon, 27)}<span class="num" data-k="ring"></span></span></div>` : '';
     const row = s.left || s.right || s.ring ? `<div class="mk-row">${stat('l', s.left)}${ring}${stat('r', s.right)}</div>` : '';
     const pips = s.pips ? `<div class="ds">${ic(s.pips.icon, 20)}${'<span class="dt"></span>'.repeat(s.pips.of)}<span class="lb" data-k="pl"></span></div>` : '';
-    const folk = s.folk ? `<div class="folk of${s.folk.length + (s.free ?? 0)}">${s.folk.map((f) => `<button class="fk" data-k="p-${f.id}" data-act="person${f.id}"><i style="${faceStyle(f.tribe, f.role)}"></i></button>`).join('')}${'<span class="fk none" title="A free place"></span>'.repeat(s.free ?? 0)}</div>` : '';
+    const folk = s.folk ? `<div class="folk of${s.folk.length + (s.free ?? 0) + (s.locked?.length ?? 0)}">${s.folk.map((f) => `<button class="fk" data-k="p-${f.id}" data-act="person${f.id}"><i style="${faceStyle(f.tribe, f.role)}"></i></button>`).join('')}${'<span class="fk none" title="A free place"></span>'.repeat(s.free ?? 0)}${(s.locked ?? []).map((l) => `<span class="fk lock" title="${l.tip}">${ic(l.icon, 24)}</span>`).join('')}</div>` : '';
     const needs = s.needs ? `<div class="needs">${s.needs.map((n, k) => `<span class="nd" data-k="n${k}">${ic(n.icon, 20)}<span data-k="nl${k}"></span></span>`).join('')}</div>` : '';
     const acts = s.actions?.length ? `<div class="mk-acts">${s.actions.map((a) => `<button class="wb" data-k="a-${a.id}" data-act="${a.id}"><span class="plus">${a.face && a.face !== '+' ? ic(a.face, 25) : '+'}</span><span class="wl"><span data-k="al-${a.id}"></span><small class="num"><i>${ic(ICON_WOOD, 18)}</i><span data-k="aw-${a.id}"></span><span data-k="at-${a.id}"></span></small></span></button>`).join('')}</div>` : '';
     this.el.innerHTML = `<span class="veil"></span><div class="mk-in">${s.art ? vehicle(s.art.boat, s.art.dye) : ''}${row}<div class="nm"><i></i><span class="sc" data-k="title"></span><i class="b"></i></div>${s.sub !== undefined ? '<div class="lb mk-sub" data-k="sub"></div>' : ''}${folk}${needs}${pips}<div class="ft" data-k="foot"></div>${acts}</div><span class="thread"><i></i><i></i><i></i></span>`;

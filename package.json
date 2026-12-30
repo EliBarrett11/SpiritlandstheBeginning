@@ -24,6 +24,7 @@
     "planet-globes": "node tools/planet-globes.mjs",
     "match-files": "npm run build && node tools/match-files.mjs",
     "check:sound": "npm run build && node tools/check-sound.mjs",
+    "check:packed": "npm run build && node tools/check-packed.mjs",
     "check:shaders": "npm run build && node tools/check-shaders.mjs",
     "shots:viewer": "npm run build && node tools/shots-viewer.mjs",
     "perf:night": "npm run build && node tools/perf-night.mjs",

@@ -4,8 +4,6 @@
  * chosen with the banners (banners.ts), orders are given with the mouse and the keys, and buildings speak for
  * themselves in the world (marks.ts). The DOM is only touched when a shown value changes.
  */
-import { FOOD } from '../sim/economy';
-import { FED_HUNGRY, FED_WELL } from '../sim/food';
 import { ic, ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_FIRE, ICON_HUT, ICON_LOOKOUT, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STORE, ICON_WOOD } from './icons';
 import { sideCard } from './sideCard';
 
@@ -28,8 +26,8 @@ type TrayTab = 'spells' | 'build';
 
 /** What can be built: rules type, name, wood, what it is for, its icon. */
 const BUILDS: [number, string, number, string, string][] = [
-  [0, 'Hut', 5, 'Hut: a home for 5 people of any kind, and children are born in it. It needs a spirit fire (Spirit Circle or Campfire) and a Storehouse with food, each within 45 m: with both, children come at full speed and it grows by itself to hold 8 and then 12; with one, at half speed. Within 45 m of a grove or herd it has fresh food: children and growth come half as fast again. Click a plot; R or the wheel turns it, Shift places more. 5 wood.', ICON_HUT],
-  [11, 'Storehouse', 8, 'Storehouse: feeds the homes within 45 m of it, so every group of homes needs one. Keeps wood and up to 100 baskets of food. Kin carry logs and food to the nearest one, builders fetch wood from it, and idle Kin gather food from fruit and herds within 40 m of it. Build it by a grove, by a herd or in an outpost: anywhere you have explored outside enemy land. Your Storehouses share their goods by themselves, carried by idle Kin; with one selected, right-click another to choose what it sends. Destroyed, half its goods lie on the ground for anyone. 8 wood, 3 x 3 plot.', ICON_STORE],
+  [0, 'Hut', 5, 'Hut: a home for 4 people of any kind. With a Storehouse that has food within 45 m, two more places open and children are born in it; once full it takes wood from there and grows by itself to hold 9, then 12. The more people sit at a Campfire within 45 m, the faster children come. Click a plot; R or the wheel turns it, Shift places more. 5 wood.', ICON_HUT],
+  [11, 'Storehouse', 8, 'Storehouse: the heart of a settlement. It shares its food and wood out equally among the homes within 45 m. Build it with fruit or a herd in reach (40 m): Kin fill it by themselves, up to 100 baskets and 100 logs, and it never runs dry. Each home that grows bigger here makes the next one dearer, so a new settlement grows cheaper. Your Storehouses share goods by themselves, carried by Kin. Destroyed, half its goods lie on the ground for anyone. 8 wood, 3 x 3 plot.', ICON_STORE],
   [4, 'Shieldbearer', 8, 'Shieldbearer lodge: a tall gabled hall; trains Shieldbearers, the front line. 8 wood, 3 x 3 plot.', ICON_SHIELD],
   [5, 'Emberthrower', 10, 'Emberthrower lodge: a stone round house with a chimney; trains Emberthrowers, who hurl fire. 10 wood, 3 x 3 plot.', ICON_EMBER],
   [6, 'Truthsinger', 10, 'Truthsinger lodge: a painted drum-house; trains Truthsingers, whose chant makes enemies sit. 10 wood, 3 x 3 plot.', ICON_SINGER],
@@ -37,30 +35,9 @@ const BUILDS: [number, string, number, string, string][] = [
   [8, 'Watch Tower', 6, 'Watch Tower: sees 45 m round; click it to call someone up to keep watch, or right-click it with warriors and one goes up, or with your Spiritcaller and she climbs in (her spells reach half as far again; it soaks the first 3 fireballs; an enemy at the door can pull her out). 6 wood, 2 x 2 plot.', ICON_LOOKOUT],
   [9, 'Dock', 6, 'Dock: a boat shed and pier, half on the shore and half over the water (the plot snaps to the nearest place that fits). Click it once built to make canoes for five (4 wood each). 6 wood, 2 x 4 plot.', ICON_CANOE],
   [10, 'Balloon Hut', 8, 'Balloon Hut: click it once built to make hide balloons for two (3 wood each), which fly over land and water. 8 wood, 3 x 3 plot.', ICON_BALLOON],
-  [1, 'Campfire', 2, 'Campfire: brings spirit to the homes within 45 m of it. A home with no fire or Spirit Circle in reach raises children at half speed and never grows. It also lights the night, adds a little land, and Kin can pray at it. Build as many as you like. 2 wood, 2 x 2 plot.', ICON_FIRE],
-  [2, 'Spirit Circle', 10, 'Spirit Circle: one at a time (build a new one if yours is lost). Kin pray there, your Spiritcaller comes back there, and it brings a large area of land round where it stands. 10 wood, 3 x 3 plot.', ICON_PRAY],
+  [1, 'Campfire', 2, 'Campfire: Kin with nothing to do come and sit or dance here by themselves, and anyone can be sent with a right-click. Each person makes the homes within 45 m raise children 5% faster, up to 20 people: twice as fast. Homes with light also make mana. It lights the night. 2 wood, 2 x 2 plot.', ICON_FIRE],
+  [2, 'Spirit Circle', 10, 'Spirit Circle: one at a time (build a new one if yours is lost). Kin pray there by themselves and make your mana, your Spiritcaller comes back there, and it brings a large area of land round where it stands. 10 wood, 3 x 3 plot.', ICON_PRAY],
 ];
-
-/** How the tribe is fed: baskets in store, Storehouses, FED_*, how many eat, how many feed themselves, minutes it lasts. */
-export interface HudFood { stored: number; stores: number; fed: number; mouths: number; free: number; lasts: number }
-/** Step 145: the food runs out within FOOD_LOW_MIN minutes. */
-export const FOOD_LOW_MIN = 2;
-export const foodLow = (f: HudFood): boolean => f.fed !== FED_HUNGRY && f.mouths > 0 && f.lasts < FOOD_LOW_MIN;
-/** Step 145: the food in the map panel: baskets, then how the tribe is fed or how long it lasts. */
-export function foodText(f: HudFood): string {
-  const more = f.fed === FED_HUNGRY ? 'hungry' : foodLow(f) ? (f.stored ? `${f.lasts || '&lt; 1'} min left` : 'none left') : f.fed === FED_WELL ? 'well fed' : '';
-  return `${f.stored}${more ? `<em> ${more}</em>` : ''}`;
-}
-/** Step 145: what food does, how things stand, and what to do about it. */
-export function foodTip(f: HudFood): string {
-  const how = f.fed === FED_HUNGRY ? `Your tribe is hungry: homes raise children slowly and stop growing, mana ${100 - FOOD.manaPct[0]}% lower, until there is food again.`
-    : f.fed === FED_WELL ? `Well fed: births ${FOOD.birthPct[2] - 100}% faster, and everyone eats.`
-    : f.mouths ? 'Content.' : `Content: your first ${f.free} people feed themselves.`;
-  const eat = f.mouths ? ` ${f.mouths} eat ${Math.max(1, Math.round((f.mouths * 600) / FOOD.basketTicks))} baskets a minute${f.stored ? `; it lasts ${f.lasts || 'less than 1'} min` : ''}.` : '';
-  const next = !f.stores ? ' Build a Storehouse by fruit you have found (the baskets on the map), and Kin fill it.'
-    : f.fed === FED_WELL ? '' : ` Store 1 basket for every 2 people to be well fed (births ${FOOD.birthPct[2] - 100}% faster).`;
-  return `Food: ${f.stored}${f.stores ? ` of ${f.stores * FOOD.storeMax}` : ''} baskets. ${how}${eat}${next}`;
-}
 
 export class Hud {
   readonly root = document.createElement('div');

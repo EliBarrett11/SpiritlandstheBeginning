@@ -55,6 +55,7 @@ import { TerritoryBorder } from './render/territoryBorder';
 import { CombatOverlay } from './ui/combatOverlay';
 import { MapMarkers, MARK_CAMP, MARK_FOOD, MARK_GOODS, MARK_HERD, MARK_SKY, TRIBE_MARK } from './ui/mapMarkers';
 import { campsSeen, HerdMemory } from './ui/herdMemory';
+import { findText, ScoutFinds, type Foe, type Thing } from './ui/scoutFinds';
 import { HoverShape, logsTarget, treeTarget, type HoverTarget } from './render/hoverShape';
 import { AlertFeed } from './ui/alerts';
 import { sound } from './ui/sound';
@@ -87,9 +88,8 @@ import { characterOf } from './ai/nature';
 import { FoodSigns, type FoodSource } from './render/foodSigns';
 import { wearTribe } from './ui/banners';
 import { applyFit } from './ui/fit';
-import { foodLow } from './ui/hud';
 import { dayText, MapPanel } from './ui/mapPanel';
-import { homesInReach, homesLacking, homesState, lackingAt, personMark } from './ui/markInfo';
+import { homesInReach, homesLacking, homesState, lackingAt, personMark, servesAt } from './ui/markInfo';
 import { TradeWatch } from './ui/tradeWatch';
 import { ICON_NO_FIRE, ICON_NO_FOOD } from './ui/icons';
 import { DisguiseUi } from './ui/disguise';
@@ -120,7 +120,7 @@ import { MAX_CLOSE, KIN_LOD_DIST } from './render/kin';
 import { MID_END } from './render/trees';
 import { DummyView } from './render/dummies';
 import { T_FALLEN, T_FULL } from './sim/wood';
-import { CAMPFIRE, CIRCLE, DOCK, BALLOON_HUT, DESTROYED, STOREHOUSE } from './sim/buildings';
+import { CAMPFIRE, DOCK, BALLOON_HUT, DESTROYED, STOREHOUSE } from './sim/buildings';
 import { HUT, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setAshAt, setEmberAt, setStoneAt, setSaltAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
@@ -171,8 +171,7 @@ import { VesselView } from './render/vesselView';
 import { VesselRings } from './render/vesselRings';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
-import { BUILD, EASE, FOOD, KNOLLS } from './sim/economy';
-import { FED_HUNGRY } from './sim/food';
+import { BUILD, EASE, FOOD, START } from './sim/economy';
 import { SecretCards } from './ui/secrets';
 import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, onSphere, type Unit } from './sim/units';
 import { TrailGround } from './render/trails';
@@ -948,7 +947,6 @@ async function boot(): Promise<void> {
   scene.add(hoverRing.mesh);
   const settingsMenu = new SettingsMenu({
     busy: (on) => world.issue({ kind: 'setBusy', village: PLAYER_VILLAGE, on }),
-    plan: (woodPct, keepFree, food) => world.issue({ kind: 'workPlan', village: PLAYER_VILLAGE, woodPct, keepFree, food }),
     edge: (on) => (cam.edgeScroll = on),
     seeThrough: (on) => (seeThrough.enabled = on),
     tribeRings: (on) => (tribeRings.enabled = on),
@@ -1022,7 +1020,7 @@ async function boot(): Promise<void> {
     const at = k >= 0 ? [G.pos[k], G.pos[k + 1], G.pos[k + 2]] : null;
     const near = (p: readonly number[]): boolean => !!at && Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) <= reach;
     sources = [];
-    for (const o of shown.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) sources.push({ id: `g${o.id}`, p: o.p, food: o.food, herd: false, near: near(o.p) });
+    for (const o of shown.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) sources.push({ id: `g${o.id}`, p: o.p, food: -1, herd: false, near: near(o.p) });
     // Step 216: a herd's grazing places, all lit when one of them is in reach: Kin then hunt it at every one.
     for (const id of herdMemory.sights.keys()) herdsFound.add(id);
     for (const h of world.units.food.herds.list) {
@@ -1032,28 +1030,25 @@ async function boot(): Promise<void> {
       places.forEach((p, n) => sources!.push({ id: `h${h.id}.${n}`, p, food: -1, herd: true, near: lit, of: `h${h.id}` }));
     }
   };
-  /** Step 219: whether the tribe has found food within a home's reach of a place (a plot says nothing of food it has not). */
-  const freshKnown = (at: readonly number[]): boolean => {
-    if (!fogMap) return true;
-    lookForHerds();
-    for (const id of herdMemory.sights.keys()) herdsFound.add(id);
-    const F = world.units.food, G = world.units.graph, r = unitsFromCm(BUILD.homeReachCm);
-    const near = (p: readonly number[]): boolean => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) <= r;
-    return shown.units.food.groves.some((o) => world.vision.knows(playerTribe, o.point) && near(o.p)) ||
-      F.herds.list.some((h) => herdsFound.has(h.id) && h.places.some((p) => world.vision.knows(playerTribe, p) && near([G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]])));
+  /** Step 247: threads of light from a home being placed to the Storehouse and the Campfire it would use. */
+  const homeThreads = (): { from: readonly number[]; to: readonly number[]; food: boolean }[] => {
+    const g = ghost.last;
+    if (!build.placing || build.placeType !== HUT || !g || g.result !== 'ok') return [];
+    const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, to = [G.pos[k], G.pos[k + 1], G.pos[k + 2]], by = servesAt(world, PLAYER_VILLAGE, to);
+    return [...(by.store ? [{ from: by.store, to, food: true }] : []), ...(by.fire ? [{ from: by.fire, to, food: false }] : [])];
   };
   build.tipMore = () => {
     // Step 201: the homes a fire or a Storehouse here would serve.
     const t = build.placeType, g = ghost.last;
     let homes = '';
-    if (build.placing && g && (t === STOREHOUSE || t === CAMPFIRE || t === CIRCLE)) {
+    if (build.placing && g && (t === STOREHOUSE || t === CAMPFIRE)) {
       const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, n = homesInReach(world, PLAYER_VILLAGE, [G.pos[k], G.pos[k + 1], G.pos[k + 2]]);
       homes = ` · ${n || 'no'} ${n === 1 ? 'home' : 'homes'} in reach`;
     }
     // Step 216: what a home here would lack.
     if (build.placing && g && g.result === 'ok' && t === HUT) {
       const G = world.units.graph, k = G.idOf[g.face][pointIndex(g.i, g.j)] * 3, at = [G.pos[k], G.pos[k + 1], G.pos[k + 2]], no = lackingAt(world, PLAYER_VILLAGE, at);
-      homes = `${world.units.food.on && world.units.freshAt(at) && freshKnown(at) ? ' · beside food: grows faster' : ''}${no ? ` · ${no}` : ''}`;
+      homes = no ? ` · ${no}` : '';
     }
     if (!sources) return homes;
     const n = new Set(sources.filter((q) => q.near).map((q) => q.of ?? q.id)).size;
@@ -1171,7 +1166,7 @@ async function boot(): Promise<void> {
   };
   const disguiseUi = new DisguiseUi({
     units: () => world.units.list, chosen: () => kin.selected, get me() { return PLAYER_VILLAGE; }, may: (u) => world.units.mayDisguise(u),
-    rivals: () => orders.rivalTribes(), headOf: (id, out) => kin.headOf(id, out), wear: (us, tribe) => orders.wear(us, tribe),
+    rivals: () => orders.rivalTribes(), headOf: (id, out) => kin.headOf(id, out), wear: (us, tribe) => orders.wear(us, tribe), scout: (us, on) => orders.autoScout(us, on),
   }, TRIBE_DYES);
   const updateMarks = (dt: number): void => {
     marks.update(build.wants, dt, cam.camera);
@@ -1195,13 +1190,13 @@ async function boot(): Promise<void> {
     if (nowS - needsAt > 0.5) {
       needsAt = nowS;
       const lack = homesLacking(world, PLAYER_VILLAGE);
-      needs = [...new Set([...lack.fire, ...lack.food])].map((b) => {
-        const f = lack.fire.includes(b), s = lack.food.includes(b);
+      needs = [...new Set([...lack.fire, ...lack.store])].map((b) => {
+        const f = lack.fire.includes(b), s = lack.store.includes(b);
         return { id: `b${b.id}`, dir: hutFrame(b).dir, icons: [...(f ? [ICON_NO_FIRE] : []), ...(s ? [ICON_NO_FOOD] : [])] };
       });
     }
     for (const q of needs) signs.push({ id: `n${q.id}`, at: signPos(`n${q.id}`, q.dir, 5), food: null, wood: null, off: marks.shows(q.id), kind: 'need', icons: q.icons });
-    for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: q.herd ? null : q.food, wood: null, off: false, kind: q.near ? 'near' : 'far', note: q.herd ? 'Herd grazes here' : undefined });
+    for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: null, wood: null, off: false, kind: q.near ? 'near' : 'far', note: q.herd ? 'Herd grazes here' : 'Fruit grows here' });
     stock.update(signs, cam.camera);
   };
   // Step 11a: the under-attack ping at the screen's edge.
@@ -1318,6 +1313,45 @@ async function boot(): Promise<void> {
     const S = world.units.sky;
     return S && S.hatchedAt < 0 && (!fogMap || world.vision.knows(playerTribe, S.point)) ? S.p : null;
   };
+  // Step 246: what the player's scouting Shades come across: enemies stay marked where they were last seen, and finds are told.
+  const scoutFinds = new ScoutFinds();
+  const lookForFinds = (now: number): void => {
+    const t = PLAYER_VILLAGE % 4, U = world.units, sees = (p: number): boolean => !fogMap || world.vision.sees(t, p), knows = (p: number): boolean => !fogMap || world.vision.knows(t, p);
+    const foes: Foe[] = [], scouts: (readonly number[])[] = [];
+    for (const u of U.list) {
+      if (u.state !== ALIVE) continue;
+      if (u.village === PLAYER_VILLAGE) {
+        if (u.scout) scouts.push(u.p);
+        continue;
+      }
+      // (A Shade disguised as one of the player's own is taken for one, any other for the Kin it plays.)
+      if (u.role === ROLE_WANDERER || u.inside || u.disguisedAs === t || !sees(u.point) || U.hiddenFrom(u, t)) continue;
+      const masked = u.disguisedAs >= 0;
+      foes.push({ id: u.id, p: u.p, point: u.point, tribe: masked ? u.disguisedAs : u.tribe, role: masked || u.type === CALLER ? 0 : u.role, caller: u.type === CALLER });
+    }
+    const things: Thing[] = [];
+    for (const o of U.food.groves) if (knows(o.point)) things.push({ key: `g${o.id}`, p: o.p, what: 'food' });
+    lookForHerds();
+    for (const [id, h] of herdMemory.sights) things.push({ key: `h${id}`, p: h.p, what: 'herd' });
+    lookForCamps();
+    for (const [id, c] of campMemory.sights) things.push({ key: `c${id}`, p: c.p, what: 'camp' });
+    const stone = skyFound();
+    if (stone) things.push({ key: 'sky', p: stone, what: 'sky' });
+    const met = new Set<number>();
+    for (const b of shown.buildings.list) {
+      const v = U.villageOfSite(b);
+      if (v < 0 || v === PLAYER_VILLAGE || b.destroyedTick >= 0) continue;
+      const g = U.graph, k = g.idOf[b.face][pointIndex(b.i, b.j)] * 3, p = [g.pos[k], g.pos[k + 1], g.pos[k + 2]];
+      met.add(v);
+      things.push({ key: `b${b.id}`, p, what: rivalsMet.has(v) ? 'building' : `village:${v % 4}` });
+    }
+    const far = (a: readonly number[], b: readonly number[]): number => (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / unitsFromCm(10000)) * 100;
+    for (const n of scoutFinds.update(world.tick, scouts, foes, things, sees, far)) alerts.tell(findText(n.what, TRIBE_NAMES), n.p, now);
+    for (const v of met) rivalsMet.add(v);
+  };
+  /** Rival villages of which some building is known. */
+  const rivalsMet = new Set<number>();
+  let findsTick = -1;
   const markedIds = (): Set<number> => new Set(world.units.marks.flatMap((m) => (m.tribe === PLAYER_VILLAGE % 4 ? m.ids : [])));
   // (Everyone by id, made once a tick: the markers ask for each person every frame, and byId walks the whole list.)
   const unitOf = new Map<number, (typeof world.units.list)[number]>();
@@ -1350,6 +1384,13 @@ async function boot(): Promise<void> {
         markerTop.set(u.p[0], u.p[1], u.p[2]).normalize();
         markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + 0.9);
         each(id, markerTop, !kin.hidden.has(id) && !callers.hidden.has(id));
+      }
+    },
+    sightings: (each) => {
+      for (const s of scoutFinds.sightings) {
+        markerTop.set(s.p[0], s.p[1], s.p[2]).normalize();
+        markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + 0.9);
+        each(markerTop, s);
       }
     },
     buildings: (each) => {
@@ -1385,7 +1426,6 @@ async function boot(): Promise<void> {
   scene.add(spellGhost.mesh);
   scene.add(spellGhost.land.group);
   const spellInput = new SpellInput(world, cam, kin.selected, spellGhost, orders.hud, () => orders.debug, (x, y) => orders.enemyAt(x, y));
-  build.onPray = (by) => spellInput.pray(by);
   if (viewMode || unitView) for (const e of [orders.hud.column, orders.banners.el, marks.el, stock.el]) e.style.display = 'none';
   // Spell book, batch 0: the Spell Test Range panel and its setup (?spelltest=1).
   const spellTest = spellTestOn
@@ -1651,11 +1691,11 @@ async function boot(): Promise<void> {
   // Step 204: at the start of a match the rules ease the slopes round the food and take loose boulders away there.
   let easedShown = false;
   const showEasedGround = (): void => {
-    if (easedShown || !world.units.easedSpots.length) return;
+    if (easedShown || !(world.units.easedSpots.length + world.units.startSpots.length)) return;
     easedShown = true;
     lastSeen?.takeGround();
     const r = EASE.outerCm / 100 + 6;
-    const spots = [...world.units.easedSpots.map((p) => [p, r] as const), ...world.units.knollSpots.map((p) => [p, KNOLLS.ringCm[3] / 100 + 6] as const)].map(([p, r]) => {
+    const spots = [...world.units.easedSpots.map((p) => [p, r] as const), ...world.units.startSpots.map((p) => [p, START.outerCm / 100 + 6] as const)].map(([p, r]) => {
       const l = Math.hypot(p[0], p[1], p[2]), h = R + heightField.groundDir(p[0] / l, p[1] / l, p[2] / l);
       return { x: (p[0] / l) * h, y: (p[1] / l) * h, z: (p[2] / l) * h, r };
     });
@@ -1719,6 +1759,7 @@ async function boot(): Promise<void> {
   budget.register('Spirit console', 0.15);
   // Step 14b: the minimap (bottom left); click or drag on it to fly there at the same height.
   budget.register('Minimap', 0.5);
+  budget.register('Scout finds', 0.1);
   const minimap = new Minimap((x, y, z) => heightField.groundDir(x, y, z), TRIBE_DYES, (d) => cam.rig.flyTo(new THREE.Vector3(...d), cam.rig.targetAltitude), mapMarkers);
   budget.register('Big map', 1);
   // Step 182: Enter, or M with nobody selected (else it is Move), opens and closes the big map; Esc closes it.
@@ -1748,11 +1789,11 @@ async function boot(): Promise<void> {
     if (t - homesAt < 0.5) return;
     homesAt = t;
     const U = world.units, v = PLAYER_VILLAGE;
-    const food = { stored: U.foodOf(v), stores: U.storehouses(v), fed: U.food.fed[v], mouths: U.mouths(v), free: U.selfFed(), lasts: Math.trunc(U.foodLasts(v) / 600) };
-    const hungry = U.food.on && food.fed === FED_HUNGRY;
+    // Step 247: short of food where homes could raise children.
+    const short = U.food.on && world.buildings.list.some((b) => U.capOf(b) > 0 && U.villageOfSite(b) === v && U.raises(b, v) && !U.homeFed(b, v));
     mapPanel.update({
       tribe: v % 4, people: U.population[v] ?? 0, most: U.popCap, homes: U.housing[v] ?? 0, state: homesState(world, v),
-      food: hungry ? 'Hungry: fewer births, less mana' : U.food.on && foodLow(food) ? (food.stored ? `Food for ${food.lasts || 'less than a'} more ${food.lasts > 1 ? 'minutes' : 'minute'}` : 'No food left') : '', hungry,
+      food: short ? 'Some homes wait for food' : '', hungry: short,
     });
   };
   const sunArr = [0, 0, 0], focusArr = [0, 0, 0];
@@ -1891,6 +1932,8 @@ async function boot(): Promise<void> {
     for (const h of herdMemory.sights.values()) out.push({ p: h.p, tribe: -1, kind: 'herd', type: MARK_HERD, lost: !h.now });
     lookForCamps();
     for (const c of campMemory.sights.values()) out.push({ p: c.p, tribe: -1, kind: 'camp', type: MARK_CAMP, lost: !c.now });
+    // Step 246: enemies where a scout last saw them (marked ones show where they are).
+    for (const s of scoutFinds.sightings) if (!s.ids.some((id) => markedNow.has(id))) out.push({ p: s.p, tribe: s.tribe, kind: s.caller ? 'caller' : s.role > 0 ? 'warrior' : 'unit', role: s.role, mine: false, lost: true, ids: s.ids });
     const stone = skyFound();
     if (stone) out.push({ p: stone, tribe: -1, kind: 'sky', type: MARK_SKY });
     for (const u of world.units.list) {
@@ -2521,6 +2564,20 @@ async function boot(): Promise<void> {
         spellView.seaWorst = spellView.lavaWorst = 0;
       },
     },
+    /** Step 247, tools: the player's buildings (where, who lives there, what is in store), days passed by at once, warriors sent to a fire. */
+    homes: {
+      list: () => world.buildings.list.filter((b) => world.units.villageOfSite(b) === PLAYER_VILLAGE).map((b) => ({ id: b.id, type: b.type, size: b.size, done: b.progress >= PROGRESS_FULL, dir: hutFrame(b).dir, folk: world.units.residents.get(b.id) ?? 0, light: world.units.homeLight.get(b.id) ?? 0, food: world.units.food.stored(b.id), wood: world.woods.pile.get(b.id) ?? 0 })),
+      groves: () => world.units.food.groves.map((g) => { const l = Math.hypot(...g.p); return g.p.map((x) => x / l); }),
+      place: (type: number) => { const sp = findHutSpot(world, PLAYER_VILLAGE, [type]); world.issue({ kind: 'place', ...sp, facing: 0, progress: 1000, type }); return sp; },
+      kinds: { store: STOREHOUSE, fire: CAMPFIRE },
+      stock: (id: number, food: number) => world.units.food.stock.set(id, food),
+      skip: (ticks: number) => { for (let k = 0; k < ticks; k++) world.step(); },
+      fireside: (fire: number, n: number) => {
+        const ids = world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type !== CALLER).slice(0, n).map((u) => u.id);
+        world.issue({ kind: 'train', ids, role: 1 });
+        world.issue({ kind: 'fireside', ids, fire });
+      },
+    },
     setView: (v: ViewSpec) => cam.setView(v),
     setEdgeScroll: (on: boolean) => {
       settings.edgeScroll = cam.edgeScroll = on;
@@ -2805,7 +2862,7 @@ async function boot(): Promise<void> {
     /** Step 9b: Huts, sites, housing and births (tools). */
     /** Step 144, tools: the food groves, a finished Storehouse beside one, every grove drawn as one terrain's. */
     food: {
-      groves: () => world.units.food.groves.map((g) => ({ id: g.id, owner: g.owner, terrain: g.terrain, food: g.food, dir: [...g.p], point: g.point })),
+      groves: () => world.units.food.groves.map((g) => ({ id: g.id, owner: g.owner, terrain: g.terrain, dir: [...g.p], point: g.point })),
       store: (id: number, v = PLAYER_VILLAGE, food = 60, wood = 40) => {
         const g = world.units.food.grove(id)!, G = world.units.graph;
         const d = (p: number): number => Math.hypot(G.pos[p * 3] - g.p[0], G.pos[p * 3 + 1] - g.p[1], G.pos[p * 3 + 2] - g.p[2]) * (R / SPHERE_UNITS);
@@ -3640,7 +3697,6 @@ async function boot(): Promise<void> {
     }
     savedGame.groups.forEach((g, k) => (orders.groups[k] = g));
     if (savedGame.view) cam.setView({ dir: savedGame.view.dir as [number, number, number], altitude: savedGame.view.altitude });
-    settingsMenu.setPlan(world.units.woodPct[me], world.units.keepFree[me], world.units.foodPlan[me]);
     settingsMenu.setBusy(!!world.units.busy[me]);
     screens.setSpeed(savedGame.speed);
     screens.setPaused(true);
@@ -3799,7 +3855,6 @@ async function boot(): Promise<void> {
         }
       kin.extraRings = callers.rings(kin.selected);
       kin.sunDir.copy(sunV);
-      for (const v of world.units.food.eaters) kin.hungry[v] = world.units.food.fed[v] === FED_HUNGRY;
       kin.struck = world.units.struck;
       kin.leaders = callers.leaders(callerUnits);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
@@ -4217,6 +4272,7 @@ async function boot(): Promise<void> {
             spellView.rebake([...d], Math.hypot(e.i1 - e.i0, e.j1 - e.j0) * 0.5 * ((Math.PI / 2) * R / GRID_N) + 10);
           }
         }
+        spellView.threads = homeThreads();
         spellView.fxRate = simSpeed * matchRate();
         spellView.update(now, dts, world.tick, fireSrc, Math.min(1, accumulator / TICK_MS));
         tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));
@@ -4225,7 +4281,7 @@ async function boot(): Promise<void> {
         // Spell book: trees Wildwood grew (spare places in the tree list), growing to full size.
         const grown = shown.woods.grown;
         if (grown.length) {
-          for (const k of grown) trees.wild(k, world.trees, now / 1000);
+          for (const k of grown) trees.wild(k, world.trees, world.woods.since[k] < 50 ? -1e6 : now / 1000); // (step 247: a start's own wood stands full grown)
           grown.length = 0;
         }
         trees.growWild(now / 1000);
@@ -4391,7 +4447,13 @@ async function boot(): Promise<void> {
       }
       budget.report('Fog', performance.now() - t0);
     }
-    if (!viewMode && !unitView) alerts.update(now / 1000);
+    if (!viewMode && !unitView) {
+      alerts.update(now / 1000);
+      if (world.tick >= findsTick + 5 || world.tick < findsTick) {
+        findsTick = world.tick;
+        budget.measure('Scout finds', () => lookForFinds(now / 1000));
+      }
+    }
     if (matchMode && !viewMode && !unitView) budget.measure('Sound', () => { tellSound(now); tellEffects(); });
     updateInspect();
     if (minimap.el.isConnected) {

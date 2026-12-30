@@ -197,7 +197,8 @@ export const MAGIC = {
 
 /**
  * Step 208 (Elliott: "the most destructive spells ... feel properly earned"): a tribe's spirit is the sum of what its people
- * give (hundredths; a Kin living an ordinary day gives 100, one at prayer many times that), and its mana a minute is
+ * give (hundredths; a Kin living an ordinary day gives 100, one at prayer many times that; step 247: whoever lives in a home
+ * a Campfire lights gives up to 100 more, by how full the fire is), and its mana a minute is
  * the Spiritcaller's own plus rootMilli times the spirit's square root. So prayer makes most of it, and four times the
  * people make twice the mana.
  */
@@ -205,8 +206,8 @@ export const MANA = {
   /** The Spiritcaller's own (milli-mana a minute), while she lives. */
   callerMilli: 80_000,
   /** Milli-mana a minute for each whole step of the root of spirit (100 Kin living an ordinary day: ten steps). */
-  rootMilli: 54_000,
-  /** A Kin at prayer at a Spirit Circle or a Campfire. */
+  rootMilli: 48_000,
+  /** A Kin at prayer at a Spirit Circle. */
   pray: 2000,
   /** A Kin with a home, at work or resting; one with no home gives half (at prayer too). */
   busy: 100,
@@ -216,8 +217,9 @@ export const MANA = {
   idle: 25,
   /** What a tribe starts with, once: it goes to the first spells or lodges that ask for mana, as fast as they can take it. */
   startMilli: 300_000,
-  /** How many Kin each tribe keeps at prayer when a match begins (Units.prayers: the player sets it). */
-  startPrayers: 2,
+  /** Step 247 (Elliott: Kin pray by themselves): of every 100 people so many, and at least this many. */
+  prayPct: 15,
+  leastPrayers: 2,
   /** With no more Kin than this nobody is called to prayer. */
   leaveKin: 6,
 } as const;
@@ -232,17 +234,16 @@ export const giftMana = (s: number): number => (isGreat(s) ? Math.trunc((SPELLS[
 /** Step 135: who makes a tribe's mana (counted once a second). */
 export interface ManaCounts {
   caller: number;
-  /** Step 208: Kin kneeling at a Spirit Circle or Campfire, and per cent more (or, homeless, less) they give for their homes, summed. */
+  /** Step 208: Kin kneeling at the Spirit Circle. */
   praying: number;
-  prayBonus: number;
   /** Kin at work, resting in Huts, and neither. */
   working: number;
   resting: number;
   idle: number;
   /** Step 196: Kin at work who have no home (half as much). */
   homeless: number;
-  /** Step 201: per cent more that working and resting Kin make for the homes they live in, summed over them. */
-  homeBonus: number;
+  /** Step 247: what people give for the light of the homes they live in, summed (100 each at a full fire). */
+  light: number;
   /** Warriors on the move, and standing. */
   warMoving: number;
   warIdle: number;
@@ -523,8 +524,6 @@ export interface SpellHost {
   lavaCooled(pts: readonly number[]): void;
   /** Step 135: who makes a tribe's mana, and its lodges training now (those switched off left out). */
   manaCounts(v: number): ManaCounts;
-  /** Step 145: per cent of that mana it makes now (less when hungry). */
-  manaPct(v: number): number;
   /** Step 158: the sky over the tribe's Spiritcaller (SKY_ bits, weather.ts skyAt; 0 with none alive). */
   skyOver(v: number): number;
   /** Step 158: how strong a spell is on the ground at a place (per cent, spellNature.ts). */
@@ -703,14 +702,14 @@ export class Spells {
     this.floodTop = new Int32Array(n);
     const zeros = (): number[] => Array.from({ length: SPELL_COUNT }, () => 0);
     for (let v = 0; v < villages; v++)
-      this.tribes.push({ start: MANA.startMilli, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, from: { caller: 0, praying: 0, prayBonus: 0, working: 0, resting: 0, idle: 0, homeless: 0, homeBonus: 0, warMoving: 0, warIdle: 0 }, rate: chargeRates(0), sky: 0, charging: 0, training: 0, gain: zeros(), lodgeGain: 0, lost: 0, unlimited: false });
+      this.tribes.push({ start: MANA.startMilli, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, from: { caller: 0, praying: 0, working: 0, resting: 0, idle: 0, homeless: 0, light: 0, warMoving: 0, warIdle: 0 }, rate: chargeRates(0), sky: 0, charging: 0, training: 0, gain: zeros(), lodgeGain: 0, lost: 0, unlimited: false });
   }
 
   // ---------------------------------------------------------------- mana and charging
   /** Step 208: a tribe's spirit (hundredths): what its people give, by what they are doing. */
   static spirit(c: ManaCounts): number {
-    return MANA.pray * c.praying + Math.trunc((MANA.pray * c.prayBonus) / 100) + MANA.busy * (c.working + c.resting) + (MANA.busy >> 1) * c.homeless
-      + Math.trunc((MANA.busy * c.homeBonus) / 100) + MANA.warMove * c.warMoving + MANA.idle * (c.idle + c.warIdle);
+    return MANA.pray * c.praying + MANA.busy * (c.working + c.resting) + (MANA.busy >> 1) * c.homeless
+      + c.light + MANA.warMove * c.warMoving + MANA.idle * (c.idle + c.warIdle);
   }
 
   /** What a tribe makes (milli-mana a minute): the Spiritcaller's own and the root of its spirit. */
@@ -733,8 +732,7 @@ export class Spells {
       if (this.tick % 10 === 0) {
         T.from = this.host.manaCounts(v);
         const full = Spells.income(T.from);
-        const fed = Math.trunc((full * this.host.manaPct(v)) / 100);
-        const inc = this.darkFor(v) ? Math.trunc((fed * LAND.sun.incomePct) / 100) : fed;
+        const inc = this.darkFor(v) ? Math.trunc((full * LAND.sun.incomePct) / 100) : full;
         if (inc !== T.income) this.version++;
         T.income = inc;
         // Step 158: the sky over her.

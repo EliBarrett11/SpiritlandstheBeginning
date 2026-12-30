@@ -54,13 +54,16 @@ describe('step 89: the rival on the new terrains', () => {
     expect(found).toBeGreaterThanOrEqual(2);
   }, 240000);
 
-  it('on a desert planet, short of trees, it sends Kin to chop in a far grove', () => {
+  it('on a desert planet, short of trees, it has wood to build with', () => {
     const { w, r } = rivalWorld(1, DUNES);
+    const had = w.buildings.list.length;
     for (let t = 0; t < 4000; t++) {
       r.step();
       w.step();
     }
-    expect(r.log.woodTrips ?? 0).toBeGreaterThanOrEqual(1);
+    // (Step 247: a wood stands by every start now; before, it had to send Kin to a far grove.)
+    const mine = w.buildings.list.filter((b) => w.units.villageOfSite(b) === 1 && b.progress >= 1000 && b.id > had);
+    expect(r.log.woodTrips ?? 0 ? 9 : mine.length).toBeGreaterThanOrEqual(2);
   }, 240000);
 
   it('on Classic it never does (the old rival exactly)', () => {

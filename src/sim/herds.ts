@@ -61,6 +61,8 @@ export interface Herd {
   struck: number;
   /** Unit ids of those hunting it or carrying from it. */
   readonly hunters: number[];
+  /** Step 247: and each one's village. */
+  readonly sides: number[];
   /** Ticks towards the next young one, or while there is none left, towards a new herd. */
   breed: number;
 }
@@ -199,7 +201,7 @@ export class Herds {
     if (!places) return false;
     const h: Herd = {
       id: this.list.length + 1, terrain: w.terrainAt(at), places, at: 0, p: this.pos(at), mode: HERD_GRAZE, until: HERD.grazeTicks + this.list.length * 170,
-      route: [], trail: [], beasts: [], prey: 0, hurt: 0, struck: -1, hunters: [], breed: 0,
+      route: [], trail: [], beasts: [], prey: 0, hurt: 0, struck: -1, hunters: [], sides: [], breed: 0,
     };
     for (let k = 0; k < HERD.max; k++) this.born(h);
     this.list.push(h);
@@ -426,16 +428,25 @@ export class Herds {
   }
 
   // ---------------------------------------------------------------- what the hunters ask
-  /** Joins a unit to the hunt; false if the party is full. */
-  join(h: Herd, id: number): boolean {
+  /** Whether a herd takes one more hunter of village v. */
+  room(h: Herd, v: number): boolean {
+    let n = 0;
+    for (const s of h.sides) if (s === v) n++;
+    return n < HERD.hunters;
+  }
+  /** Joins a unit to the hunt; false if its side's party is full. */
+  join(h: Herd, id: number, v: number): boolean {
     if (h.hunters.includes(id)) return true;
-    if (h.hunters.length >= HERD.hunters) return false;
+    if (!this.room(h, v)) return false;
     h.hunters.push(id);
+    h.sides.push(v);
     return true;
   }
   leaveHunt(h: Herd | undefined, id: number): void {
     const k = h ? h.hunters.indexOf(id) : -1;
-    if (k >= 0) h!.hunters.splice(k, 1);
+    if (k < 0) return;
+    h!.hunters.splice(k, 1);
+    h!.sides.splice(k, 1);
   }
   /** The fallen animal nearest to p with a basket on it, or undefined. */
   fallen(h: Herd, p: readonly number[]): Beast | undefined {

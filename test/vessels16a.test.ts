@@ -289,7 +289,8 @@ describe('Step 16a: fighting from vessels', () => {
     expect([kin, caller].every((u) => u.vessel === b.id)).toBe(true);
     w.issue({ kind: 'sail', village: 0, vessel: b.id, target: w.units.villagePos(0) });
     run(w, 200);
-    // An enemy Emberthrower right under it.
+    // Two enemy Emberthrowers right under it (and nobody about to fight them).
+    for (const u of w.units.list) if (u.village === 0 && !u.vessel) u.state = DEAD;
     w.issue({ kind: 'spawnArmy', village: 1, role: ROLE_EMBER, count: 2, at: b.p });
     for (let t = 0; t < 600 && kin.vessel; t++) w.step();
     expect(kin.vessel).toBe(0);

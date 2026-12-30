@@ -83,8 +83,8 @@ export const PATHING = {
  */
 export const BUILD = {
   /** Wood a Hut size needs, and how it splits over the four stages (footings, frame, walls, roof). */
-  hutWood: [5, 4, 6] as const,
-  stageWood: [[1, 1, 2, 1], [1, 1, 1, 1], [1, 2, 2, 1]] as const,
+  hutWood: [5, 10, 20] as const,
+  stageWood: [[1, 1, 2, 1], [2, 3, 3, 2], [4, 6, 6, 4]] as const,
   /** One Kin's work (ticks) to build each size from its stage start (small ~40 s; growing a little longer). */
   workTicks: [400, 450, 500] as const,
   /**
@@ -148,34 +148,33 @@ export const BUILD = {
   /** Levelling work (builder-ticks): about 8 s each for three builders. The ground moves in levelSteps steps. */
   levelWork: 240,
   levelSteps: 4,
-  /** Step 196 (Elliott): how many people live in a home, by size: everyone but the Spiritcaller needs a place, warriors too. */
-  houses: [5, 8, 12] as const,
-  /** A home raises a child while at least this many people live there (inside or out) and a place is free: this many ticks a child, by size. */
+  /**
+   * Step 247 (Elliott: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B): how many people live in a home. Any home has
+   * places for the first number; food opens the rest of a small one's; the others are a medium and a large home's.
+   * Everyone but the Spiritcaller needs a place, warriors too.
+   */
+  basePlaces: 4,
+  houses: [6, 9, 12] as const,
+  /** A home raises a child while at least this many people live there (inside or out) and a place is free. */
   family: 2,
-  childTicks: [600, 500, 400] as readonly number[],
+  /** A child takes this long (ticks) with nobody at the fire, and so many baskets, one as each part of it begins. */
+  childTicks: 800,
+  childFood: 4,
   /** A Hut's birth bar when full (Building.birthT). It stands still, and is kept, while the home raises no child. */
   birthFull: 1000000,
   popCap: 100,
-  /** A home grows bigger after this many ticks of good care (small to medium, medium to large): full, whole and thriving
-   *  (below). Then it takes the wood, and its residents build it. */
-  growTicks: [3600, 12000] as readonly number[],
-  /**
-   * Step 201 (Elliott): what a home needs: food (a Storehouse of its tribe with food in it) and spirit (a Spirit Circle or
-   * a Campfire of its tribe, while the Spiritcaller lives), both within reachCm. With neither, one of them or both it is
-   * struggling, getting by or thriving (HOME_*): per cent of the speed its children come at, and care gained a tick
-   * (hundredths; only a full, whole home gains any). A home goes without food only this many ticks after its last.
-   */
+  /** How far a home reaches for its Storehouse and its Campfire (cm). */
   homeReachCm: 4500,
-  homePct: [25, 50, 100] as const,
-  homeCare: [-25, 0, 100] as const,
-  homeHungryTicks: 300,
-  /** Step 216 (Elliott: a reason to settle): a home fed from a Storehouse, with a grove or a herd's grazing place within
-   *  homeReachCm of it, has fresh food: per cent of the speed its children come at, and of the care it gains. */
-  freshPct: 150,
-  /** Step 201: per cent more mana from people who live in a small, medium and large home; per cent of a tribe's mana its
-   *  fires take while they light a home; and how many times as fast people heal inside, by the home's size. */
-  homeManaPct: [0, 10, 25] as const,
-  lightPct: 5,
+  /** Places food opened close again this long (ticks) after the last of it, if nobody lives in them. */
+  openTicks: 300,
+  /** Wood a home takes for its next size (medium or large), by how many such steps the homes of its Storehouse have already
+   *  had: the first ones are cheap, each makes the next dearer (Elliott), up to the last number. */
+  growWood: [6, 7, 8, 9, 10, 12, 14, 16, 18, 21, 24, 28, 32, 37, 42, 49, 56, 60] as const,
+  /** A full home takes at most one log this often (ticks) from its Storehouse, until it has them. */
+  logEvery: 150,
+  /** Light: people at a Campfire at most; that many make the homes round it raise children twice as fast. */
+  fireFolk: 20,
+  /** How many times as fast people heal inside, by the home's size. */
   homeHeal: [1, 1, 2] as const,
   /** Residents who come out to build a growing Hut. */
   growBuilders: 3,
@@ -198,6 +197,13 @@ export const BUILD = {
   /** Step 12b: repair: health a log mends (a building's health is out of 1000), and health per tick per builder rate unit (x100). */
   repairPerLog: 100,
   repairRate: 2,
+  /** Step 247: Kin at each food source, for each Storehouse in reach of it, and Kin at wood for each Storehouse. */
+  foodHands: 4,
+  woodHands: 4,
+  /** Which job a Kin takes: 1000 is a job with all its hands; each 100 m further off count this much, and it stays with the
+   *  store it works for by this much. */
+  farScore: 250,
+  staysScore: 260,
   /** Step 12b: Kin chop for a site the nearest tree: first looked for within this of it (cm), then anywhere. */
   chopForSiteCm: 8000,
   /** Step 12b: a site's tree to chop for is looked up again this often (ticks) or once it has no room. Loose logs within looseLogCm are fetched. */
@@ -240,20 +246,26 @@ export const EASE = {
 } as const;
 
 /**
- * Step 216 (Elliott: the start stays the main base, but a somewhat smaller one): as a match with food begins, low knolls
- * rise round each start, so less of the land there is flat enough for homes. One can still walk over them.
+ * Step 247 (Elliott: a start fairly smooth and roomy enough for one big settlement): as a match with food begins, the
+ * slopes round each start are eased (as EASE), and where there is little wood a small wood stands near by; beside the
+ * other food places too, so nobody who settles there is without wood. Lengths in cm.
  */
-export const KNOLLS = {
-  /** Where they stand: from the first distance of a Spirit Circle rising to full height at the second, and sinking from
-   *  the third to nothing at the fourth. */
-  ringCm: [2600, 3200, 5200, 6400] as readonly number[],
-  /** How far apart they lie, and how high they would get if no slope came out too steep (most are 1 to 4 m). */
-  cellCm: 1300,
-  highCm: 1000,
-  /** Nothing moves within this of a building. */
-  buildingCm: 700,
-  /** No slope is made steeper than this (per mille; one can walk up 700). */
-  maxGrade: 650,
+export const START = {
+  innerCm: 4500,
+  outerCm: 7000,
+  /** At least this many trees within reachCm of a start: a wood as big as what is missing, this far out (nearest, furthest). */
+  trees: 30,
+  reachCm: 5500,
+  woodCm: [3900, 4600] as const,
+  /** The same beside a grove no side owns. */
+  foodTrees: 14,
+  foodReachCm: 4000,
+  foodWoodCm: [1500, 3200] as const,
+  /** A wood this wide each way from its middle at most, its trees at least gapCm apart (trunk to trunk), on ground no
+   *  steeper than this. */
+  radiusCm: 1000,
+  gapCm: 170,
+  steepCmPerM: 60,
 } as const;
 
 /**
@@ -261,19 +273,12 @@ export const KNOLLS = {
  * ticks, lengths in cm.
  */
 export const FOOD = {
-  /** A side's own grove: baskets it holds, ticks to grow one (8 a minute), and its plants (one picker each). */
-  groveMax: 40,
-  growTicks: 75,
+  /** Step 247 (Elliott: food never runs out): a side's own grove's plants (one picker each), and a shared one's. */
   plants: 6,
-  /** A shared grove is richer: 60 baskets, 12 a minute, 8 plants. */
-  sharedMax: 60,
-  sharedGrowTicks: 50,
   sharedPlants: 8,
-  /** Picked bare, a grove grows at half speed until this full again (per cent). */
-  bareUntilPct: 25,
   /** A side's own grove: this far from its Spirit Circle, and further from every other side by the third number (the
    *  first row that finds a place counts). */
-  ownCm: [[7000, 9000, 4000], [6000, 10500, 2500], [5000, 12000, 0], [4000, 15000, 0]] as readonly (readonly [number, number, number])[],
+  ownCm: [[2600, 3500, 0], [2200, 4200, 0], [2000, 5500, 0], [2000, 9000, 0]] as readonly (readonly [number, number, number])[],
   /** Shared groves in a match of 2, 3, 4 sides; at least so far from every Spirit Circle; the distances to the sides within
    *  spreadPct of each other; so far apart. */
   shared: [3, 3, 4] as readonly number[],
@@ -287,7 +292,7 @@ export const FOOD = {
   sharedApartCm: 5000,
   /** Any two groves at least this far apart; from buildings; and at least this far above the sea. */
   apartCm: 3000,
-  buildingCm: 2000,
+  buildingCm: 1400,
   minHeightCm: 60,
   /** Step 204 (Elliott: natural open ground near food, for outposts): food lies where at least this share of the Hut plots
    *  round it can be built on (per cent; EASE); the first that finds a place counts. */
@@ -306,39 +311,17 @@ export const FOOD = {
   plantCm: 40,
   /** Nothing is built within this many cells of a grove's middle. */
   blockCells: 3,
-  /** Ticks to pick a basket. */
-  pickTicks: 40,
+  /** Ticks to pick a load, and the baskets in it (from a plant or an animal). */
+  pickTicks: 120,
+  picked: 2,
   /** Baskets a Storehouse holds. */
   storeMax: 100,
   /** Logs lying this near a Storehouse as it is finished go into it (cm). */
   logsRoundCm: 900,
   /** Kin gather on their own from groves within this of one of their Storehouses. */
   autoCm: 4000,
-  /** One gatherer's baskets a minute (what the number of hands is worked out from). */
-  perHand: 3,
-  /** What the Kin keep in store on their own while nobody needs more (baskets): at least this many, in 'enough' this many per 100
-   *  who eat, in 'plenty' this many per 100 people. */
-  keepMin: 10,
-  enoughPct: 40,
-  plentyPct: 60,
-  /** One more Kin gathers for every so many people while the store is below that. */
-  handsPer: 30,
   /** With nothing to pick, a Kin you sent waits this long (ticks) before it goes back to the village. */
   waitTicks: 600,
-  /** Step 145: eating. The first freePct of the match's population limit feed themselves; a basket feeds everyone beyond
-   *  that for basketTicks. A tribe that eats and has had no food for hungryTicks is hungry. */
-  freePct: 30,
-  basketTicks: 3000,
-  hungryTicks: 600,
-  /** Well fed from this many baskets per 100 people, until there are fewer than the second number. */
-  wellPct: 50,
-  wellEndPct: 25,
-  /** How fast children come (per cent), and the mana made, hungry, content and well fed. (Step 201: each home's own food
-   *  decides how much hunger slows its children: BUILD.homePct.) */
-  birthPct: [100, 100, 130] as const,
-  manaPct: [90, 100, 100] as const,
-  /** Before anyone eats: the interface tells a tribe this many short of its first mouth that it will need food. */
-  soonPeople: 5,
   /** A destroyed Storehouse: per cent of its wood that lies about as logs (at most spillMax), the rest is lost. */
   spillPct: 50,
   spillMax: 24,
@@ -348,7 +331,7 @@ export const FOOD = {
   heapCm: 250,
   heaps: 60,
   heapPick: 15,
-  /** Baskets one Kin takes at a time from a heap or a Storehouse (from a plant or an animal: one). */
+  /** Baskets one Kin takes at a time from a heap or a Storehouse. */
   load: 3,
   /** Step 148: carriers on a route at most. */
   carriers: 4,
@@ -361,8 +344,8 @@ export const FOOD = {
   woodFrom: 8,
   woodUntil: 3,
   noWayTicks: 1200,
-  /** Step 203: idle Kin fill a store up to this many logs (food: storeMax). */
-  woodFull: 50,
+  /** Idle Kin fill a store up to this many logs (food: storeMax). */
+  woodFull: 100,
   /** Step 203: the trail a trade route wears: what a load adds, the most, and what it loses a second. A point of it every
    *  so many ticks of the carrier's walk; at most so many trails a tribe. */
   trailLoad: 60,
@@ -404,7 +387,7 @@ export const HERD = {
   /** Animals in a full herd and in a new one; ticks to a young one (two or more left) and to a new herd once hunted out. */
   max: 8,
   newSize: 4,
-  breedTicks: 800,
+  breedTicks: 300,
   newTicks: 3000,
   /** It grazes at least this long at a place, up to twice that; within roamCm of its middle, a few steps every strayTicks. */
   grazeTicks: 700,
