@@ -12,7 +12,15 @@ Elliott, after playing step 225: "Units are currently using the kneel animation 
 - Village Kin about to walk off again within about 13 s don't start, so nobody is cut off half-way through; they get up as the last bow ends.
 - Who worships, when, and what breaks it off are as in step 225. Only drawn: no rules, saves or online play touched.
 
-@@T@@
+**Tests:** `test/worship225.test.ts` rewritten for the new order (10 of 10). The full tests, before joining step 255: 1,532 of 1,534; the two others passed when run again (a timing test, 3.2 ms against 2 while everything ran at once; and the rowing clips, missing from this machine's older copy of the people). 10a, 10b and 12a were run with the 16 ms the publish uses. Not seen in the running game: the software GPU was too slow to reach the prayer. No speed run on the graphics card.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 2 | 19 | 6 | 1 | about 29 |
+
+Wasted: 6 minutes on a look in the game that never got as far as the prayer.
 
 ---
 
