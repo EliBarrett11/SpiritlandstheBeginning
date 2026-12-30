@@ -18,6 +18,8 @@ export const LEFT_OUT = [
   /^people\/(man|woman)_(ember|shade|shield3|truth)(_lo)?\.json$/, /^people\/(man|woman)_(body|head)_c_ember\.jpg$/,
   /^people\/u3_(harness|necklace|pouch|sash|skirt)(_n)?\./, /^people\/u5_(boot|cuff|feathers|poncho|robe|sleeve|yoke)(_n)?\./, /^people\/u(6|9)_/,
   /^textures\/kit-decals\.png$/,
+  // Step 249: single feathers nobody wears (the staffs carry u10S_f0, f1, f4 and u10O_f2, f5, f8), a list only the tools read.
+  /^people\/u10S_f[3567](_n)?\./, /^people\/u10O_f[1367](_n)?\./, /^textures\/kit-decals\.json$/,
   // Detail levels and bump maps that are not drawn.
   /^people\/Hair_\w+_LOD0\./, /^people\/(Hair_S_LowPonytail_Group0_LOD3|Beard_S_Full_Group0_LOD2)\./,
   /^textures\/(plants|unitcards)-normal\.bc5$/,

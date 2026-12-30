@@ -4,6 +4,32 @@ Newest entry at the top.
 
 ---
 
+## Step 249: room on the site (2026-12-30)
+
+GitHub Pages takes 1,000 MB for the whole site and it was at 972. It is 660 MB now. Nothing looks, sounds or plays any different.
+
+- **What filled it:** ground, building, tree and unit textures 506 MB, people 390 MB (164 MB of it shapes and movements), old figures
+  39 MB, sound 9 MB. Nothing was published twice. The last spells added only 0.1 to 0.5 MB each; the Wanderers (209) added 25 MB.
+- **Packing:** the 710 MB of data files (`.bc1/3/5`, `.json`, `.bin`, `.txt` in `people`, `textures`, `units`) are packed with gzip when
+  the site is built and unpacked by the game as they arrive: 400 MB. The build unpacks each one again and stops if a byte differs.
+  Pictures and sounds are left as they are. `src/render/packed.ts` (the rule and the unpacking), `pack()` in `vite.config.ts`.
+- **Lowest** reads only the smaller sizes of the ground, building and unit textures. Those files are packed in two pieces, cut there,
+  so it still downloads no more than that.
+- **Files kept on the player's computer** stay valid: they are kept unpacked, under the same marks as before.
+- **Left out too:** eight single feathers nobody wears and a list only the tools read (under 1 MB). They stay in the repositories.
+- **New check:** `npm run check:packed` loads four matches and compares every file the game got with the original.
+
+TESTS_HERE
+**Pictures:** none: nothing to see.
+
+| Time | Minutes |
+|---|---|
+| Reading, measuring | about 5 |
+| Coding | about 5 |
+| Checks in Chrome and tests | TIME_HERE |
+
+Wasted: about 12 minutes on the new check, which first ran four matches at once and used up the memory, then would not end.
+
 ## Step 244: Trance Song's new look (2026-12-29)
 
 The thirteenth spell of Elliott's round through all the effects. He agreed the plan first and approved the film ("Love the Trance
