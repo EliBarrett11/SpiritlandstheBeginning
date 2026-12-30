@@ -18,7 +18,11 @@ Elliott, after the online match: unit deaths should be clear, and a Shaman's dea
 
 How: `passing.ts` (who fell and who is back, and every timing: pure, tested), `passingFx.ts` (the light: one draw), `farewell.ts` (the sound, the dark edges and when the news comes). In the budget as 'The dead' (0.3 ms). Seven new sounds, calculated like the rest.
 
-Seen in the running game on the software graphics card, in single pictures: a rival's death, your own, the return, the cheering and ordinary deaths. Speed not measured (cloud). `tools/film-258.mjs` films them. One warning was seen once in a crowded test fight (three.js: a shape with a NaN position); it did not come back in later runs that looked for it, and it is not known whether it is new.
+Seen in the running game on the software graphics card, in single pictures: a rival's death, your own, the return, the cheering and ordinary deaths. `tools/film-258.mjs` films them; Elliott saw the film made on their PC and said to put it live. The site calls this version 261.
+
+**Speed** on Elliott's PC (2560 x 1440, Ultra, not recording, round a rival Shaman's fall): mean 17.5 ms, p99 33.4, worst 50. There were as many 33 ms frames before the fall as after it.
+
+**Two warnings looked into, neither from this step:** three.js reports 48 corners with NaN positions in the shape of Call of Kin's effect (attributes aK, aG, aU, aF; it shows when that spell is first cast), still to be put right. "Length of parameters exceeds maximum length of function vec3()" was seen four times on the PC, not in the cloud on Ultra; no shader code of this step can cause it, and where it comes from is not known.
 
 **Tests:** 1,549 of 1,552 in the full run; the three others were speed measurements missed while everything ran at once on the cloud machine. Repeated by themselves with the 16 ms limit the publish uses, they and tick10a pass. New: `test/deaths258.test.ts`.
 
