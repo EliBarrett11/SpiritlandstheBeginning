@@ -428,13 +428,13 @@ export class Herds {
   }
 
   // ---------------------------------------------------------------- what the hunters ask
-  /** Joins a unit to the hunt; false if the party is full. */
   /** Whether a herd takes one more hunter of village v. */
   room(h: Herd, v: number): boolean {
     let n = 0;
     for (const s of h.sides) if (s === v) n++;
     return n < HERD.hunters;
   }
+  /** Joins a unit to the hunt; false if its side's party is full. */
   join(h: Herd, id: number, v: number): boolean {
     if (h.hunters.includes(id)) return true;
     if (!this.room(h, v)) return false;

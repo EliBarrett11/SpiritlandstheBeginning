@@ -86,6 +86,8 @@
 .lk .nd.on { color:#ffe3ab }
 .lk .nd.on .ic { opacity:1;filter:drop-shadow(0 0 5px rgba(255,190,90,.9)) }
 .lk .fk.none { cursor:default;background:none;border-style:dashed }
+.lk .fk.lock { cursor:default;display:flex;align-items:center;justify-content:center;background:rgba(20,14,9,.62);border-color:rgba(200,170,120,.3);color:#d8b98a }
+.lk .fk.lock .ic { opacity:.72 }
 .lk .dt.on { background:#ffd27a;box-shadow:0 0 0 1px #fff0c8,0 0 9px 1px rgba(255,190,90,.85) }
 .lk .dt.log { transform:none;width:20px;height:8px;border-radius:3px }
 .lk .mk .ft { margin-top:6px;font-size:17px;line-height:1.15;color:#d9f2ba;font-weight:500;text-align:center }

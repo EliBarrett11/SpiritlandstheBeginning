@@ -2861,7 +2861,7 @@ export class Units {
   }
 
   /** A full tree in a spare place of the list, at a spot in cell (f, i, j); false if there is no place left. */
-  private growTree(f: number, i: number, j: number, u: number, v: number, spot: { readonly pos: ArrayLike<number>; readonly hCm: number }, species: number, variant: number, size: number): boolean {
+  private growTree(f: number, i: number, j: number, u: number, v: number, spot: { readonly pos: readonly number[]; readonly hCm: number }, species: number, variant: number, size: number): boolean {
     const W = this.woods, T = W.trees, t = W.spare(this.wildNext);
     if (t < 0) return false;
     this.wildNext = t + 1;
@@ -5423,17 +5423,35 @@ export class Units {
   /** Step 247: per home (building id): the light it has (hundredths of a full fire's), as last looked at (once a second). */
   readonly homeLight = new Map<number, number>();
 
-  /** Step 247: the Storehouse a home uses: the nearest of its tribe's in reach with something in it (of `what`, CARRY_*), or null. */
-  homeStore(b: Building, v: number, what = CARRY_FOOD): Store | null {
+  /** Step 247: whether a Storehouse is supplied: a grove or herd in its reach, or food in it. Only these serve homes. */
+  supplied(q: Store): boolean {
+    if (!q.food) return !this.food.on;
+    if (this.food.stored(q.id) > 0) return true;
+    const b = this.building(q.id);
+    return !!b && this.grovesNear(b).length + this.herdsNear(b).length > 0;
+  }
+
+  /** Step 247: the Storehouse a home uses: the nearest of its tribe's in reach that is supplied, or null. */
+  homeStoreNear(b: Building, v: number): Store | null {
     const c = this.info(b).c, r = unitsFromCm(BUILD.homeReachCm);
-    const st = this.nearStore(v, c, what === CARRY_FOOD ? (q) => q.food && this.food.stored(q.id) > 0 : (q) => this.storeFree(q) > 0);
+    const st = this.nearStore(v, c, (q) => dist2(q.drop, c) <= r * r && this.supplied(q));
     return st && dist2(st.drop, c) <= r * r ? st : null;
   }
 
-  /** Step 201: the nearest Storehouse within reach of a home, with food or without. */
-  homeStoreNear(b: Building, v: number): Store | null {
-    const st = this.nearStore(v, this.info(b).c, (q) => q.food), r = unitsFromCm(BUILD.homeReachCm);
-    return st && dist2(st.drop, this.info(b).c) <= r * r ? st : null;
+  /** Step 247: the Storehouse a home uses, while there is any of `what` (CARRY_*) in it for homes, or null. */
+  homeStore(b: Building, v: number, what = CARRY_FOOD): Store | null {
+    const st = this.homeStoreNear(b, v);
+    return st && (what === CARRY_FOOD ? this.food.stored(st.id) : this.storeFree(st)) > 0 ? st : null;
+  }
+
+  /** Step 247 (Elliott: the first bigger homes at a Storehouse are cheap, and each makes the next dearer): what the next one costs. */
+  growCost(store: number, v: number): number {
+    let steps = 0;
+    for (const b of this.buildings.list) {
+      if (b.type !== HUT || b.state === DESTROYED || (!b.size && !b.growNeed) || this.villageOfSite(b) !== v) continue;
+      if (this.homeStoreNear(b, v)?.id === store) steps += b.size + (b.growNeed ? 1 : 0);
+    }
+    return BUILD.growWood[Math.min(steps, BUILD.growWood.length - 1)];
   }
 
   /** Step 247: whether a home has food: a Storehouse in reach has some, or the child it raises was given its share. */
@@ -5479,10 +5497,13 @@ export class Units {
 
   /** A home that has all the wood for its next size (counted as built in when it was taken): its people start building. */
   private startGrowing(b: Building): void {
-    this.woods.builtIn += b.woodUsed - b.growT;
+    this.woods.builtIn += b.woodUsed;
     b.woodUsed = 0;
-    b.growT = 0;
-    if (this.buildings.startGrowth(b)) b.siteWood = b.woodNeed;
+    b.growT = b.growNeed = 0;
+    if (!this.buildings.startGrowth(b)) return;
+    // It is built with the same wood whatever it cost; what it cost less or more stays counted as built in.
+    b.siteWood = b.woodNeed;
+    this.woods.builtIn -= b.woodNeed;
   }
 
   /**
@@ -6310,7 +6331,8 @@ export class Units {
     if (this.food.on && this.tickNo % FOOD.tradeEvery < 10) {
       const serves = new Map<number, number>();
       for (const b of homes) {
-        const by = this.homeStoreNear(b, this.villageOfSite(b) % nv);
+        // (Here with one still empty too: trade is what supplies it.)
+        const c = this.info(b).c, by = this.nearStore(this.villageOfSite(b) % nv, c, (q) => q.food && dist2(q.drop, c) <= unitsFromCm(BUILD.homeReachCm) ** 2);
         if (by) serves.set(by.id, (serves.get(by.id) ?? 0) + 1);
       }
       for (const v of this.food.sides) this.trade(v, serves);
@@ -6368,16 +6390,20 @@ export class Units {
     grows.sort((x, y) => x.logAt - y.logAt || x.id - y.id);
     const spare = Array.from({ length: grows.length ? nv : 0 }, (_, v) => this.spareWood(v));
     for (const b of grows) {
-      const v = this.villageOfSite(b) % nv, need = BUILD.hutWood[b.size + 1];
-      if (b.growT < need) {
+      const v = this.villageOfSite(b) % nv;
+      if (!b.growNeed || b.growT < b.growNeed) {
         const st = spare[v] > 0 ? this.homeStore(b, v, CARRY_WOOD) : null;
-        if (!st || !this.woods.take(st.id, v)) continue;
+        if (!st) continue;
+        // What it costs is settled as it takes its first log.
+        const cost = b.growNeed || this.growCost(st.id, v);
+        if (!this.woods.take(st.id, v)) continue;
+        b.growNeed = cost;
         spare[v]--;
         this.woods.builtIn++;
         b.growT++;
         b.logAt = T;
       }
-      if (b.growT >= need) this.startGrowing(b);
+      if (b.growT >= b.growNeed) this.startGrowing(b);
     }
     // A growing home: those who live there and have nothing else to do build it.
     for (const b of homes) {
@@ -6625,6 +6651,11 @@ export class Units {
     this.posts.set(id, { store, what });
     const k = handKey(store, what);
     this.hands.set(k, (this.hands.get(k) ?? 0) + 1);
+  }
+  /** Whether a Kin works for this store of its own accord, at this (CARRY_*). */
+  worksFor(id: number, store: number, what: number): boolean {
+    const p = this.posts.get(id);
+    return !!p && p.store === store && p.what === what;
   }
   private leavePost(id: number): void {
     const p = this.posts.get(id);

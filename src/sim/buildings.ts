@@ -220,7 +220,8 @@ export interface Building {
   levelPts: number[];
   /** Trees standing on the plot or its walkway (indexes in the tree list): the builders fell them first. */
   readonly trees: number[];
-  /** Step 247: logs a home has taken for its next size (BUILD.hutWood), and the birth bar (0..BUILD.birthFull). */
+  /** Step 247: what a home's next size costs it (BUILD.growWood; 0: not settled yet), the logs it has taken for it, and the birth bar (0..BUILD.birthFull). */
+  growNeed: number;
   growT: number;
   birthT: number;
   /** Step 247: baskets given for the child it raises now; whether food has opened a small home's other places; and the
@@ -901,7 +902,7 @@ export class Buildings {
       fire: 0,
       destroyedTick: -1,
       village: -1, kin: 0, siteWood: 0, woodUsed: 0, woodNeed: 0, levelWork: 0, levelNeed: 0, levelStep: 0, levelSteps: BUILD.levelSteps, work: 0,
-      levelPts, trees: [], growT: 0, birthT: 0, meals: 0, opened: false, mealAt: 0, logAt: 0, fedAt: 0, incoming: 0, mend: 0,
+      levelPts, trees: [], growNeed: 0, growT: 0, birthT: 0, meals: 0, opened: false, mealAt: 0, logAt: 0, fedAt: 0, incoming: 0, mend: 0,
     };
     this.list.push(b);
     this.version++;
@@ -1139,7 +1140,7 @@ export class Buildings {
       mix(b.id); mix(b.type); mix(b.face); mix(b.i); mix(b.j); mix(b.facing); mix(b.levelCm);
       mix(b.size); mix(b.fromSize); mix(b.state); mix(b.progress); mix(b.health); mix(b.fire); mix(b.destroyedTick);
       mix(b.village); mix(b.kin); mix(b.mend); mix(b.siteWood); mix(b.woodUsed); mix(b.woodNeed); mix(b.levelWork); mix(b.levelStep);
-      mix(b.work); mix(b.trees.length); mix(b.growT); mix(b.birthT); mix(b.meals); mix(b.opened ? 1 : 0); mix(b.mealAt); mix(b.logAt); mix(b.fedAt);
+      mix(b.work); mix(b.trees.length); mix(b.growNeed); mix(b.growT); mix(b.birthT); mix(b.meals); mix(b.opened ? 1 : 0); mix(b.mealAt); mix(b.logAt); mix(b.fedAt);
     }
     return h >>> 0;
   }

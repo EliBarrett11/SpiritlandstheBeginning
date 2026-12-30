@@ -27,7 +27,7 @@ import { emberCover } from './ember';
 import { shoreCover } from './shoreMarks';
 import { jungleCover, JUNGLE_RULES } from './jungle';
 import { cubePos, pointIndex, spherifyInt } from './cube';
-import { LAND, MANA, SPELL_CALL } from './spells';
+import { LAND, SPELL_CALL } from './spells';
 import { PATH_BRAZIER, Torches } from './torches';
 import { Wild } from './wild';
 import { Weather } from './weather';

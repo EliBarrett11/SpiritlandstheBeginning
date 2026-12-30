@@ -167,8 +167,11 @@ export const BUILD = {
   homeReachCm: 4500,
   /** Places food opened close again this long (ticks) after the last of it, if nobody lives in them. */
   openTicks: 300,
-  /** A full home takes at most one log this often (ticks) from its Storehouse, until it has what the next size takes (hutWood). */
-  logEvery: 300,
+  /** Wood a home takes for its next size (medium or large), by how many such steps the homes of its Storehouse have already
+   *  had: the first ones are cheap, each makes the next dearer (Elliott), up to the last number. */
+  growWood: [6, 7, 8, 9, 10, 12, 14, 16, 18, 21, 24, 28, 32, 37, 42, 49, 56, 60] as const,
+  /** A full home takes at most one log this often (ticks) from its Storehouse, until it has them. */
+  logEvery: 150,
   /** Light: people at a Campfire at most; that many make the homes round it raise children twice as fast. */
   fireFolk: 20,
   /** How many times as fast people heal inside, by the home's size. */

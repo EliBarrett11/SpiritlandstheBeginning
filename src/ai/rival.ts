@@ -182,8 +182,6 @@ const NOTICE = [70, 25, 0];
 const KNOWN_TICKS = 6000;
 /** Its army counts as far the stronger from this many per cent of what it last saw of its foe's: it then waits for nothing. */
 const STRONG_PCT = 200;
-/** Step 208: with fewer people than this it keeps only half its share of them at prayer. */
-const PRAY_FULL = 26;
 /** Kin always kept working (not sent to train). */
 const KEEP_KIN = 6;
 /** Step 62: Watcher Heads further than this from home (cm) are left alone. */
