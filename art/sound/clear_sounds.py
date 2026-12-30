@@ -557,7 +557,50 @@ def sounds(m):
         beat = [(drumhit(r, 62), at, v) for at, v in ((0, 1), (0.4, 0.7), (0.6, 0.8), (1.0, 1), (1.4, 0.7), (1.6, 0.8), (2.0, 1.2), (3.4, 1.2))]
         return far(add(*beat, (m.horn(r, [(50, 0.6), (57, 0.4), (62, 2.4)]), 0.4, 1), (m.horn(r, [(45, 2.4)]), 1.4, 0.6)), r, 3, 2500, 0.4)
 
-    return dict(pluck=(pluck, 3), carve=(carve, 2), logdown=(logdown, 3), basket=(basket, 2), hollow=(hollow, 3), hide=(hide, 2), paddle=(paddle, 3), beach=(beach, 1), burner=(burner, 2), settle=(settle, 1),
+    # ---- step 258: a Spiritcaller's end and her return
+
+    def staffbreak(r, i):
+        # A staff of hard old wood snapped across, and its stone burst: the crack, the tear, the bits coming down.
+        return far(add((snap(r, 900, 9500, 0.012), 0, 1.6), (thock(r, 150, 5200, 0.05, 0.4), 0, 1.7), (m.rending(r, 0.35, 150), 0.02, 0.8), (push(44, 0.12, 0.6, 1.4), 0.02, 1.3),
+                       (splinters(r, 1.1, 90, 1400, 7000), 0.05, 0.8), (crumble(r, 1.3, 26, 700, 2600), 0.25, 0.7)), r, 2.4, 4500, 0.35)
+
+    def spiritout(r, i):
+        # What was in her goes up: a breath drawn out of the ground, rising through itself, voices in it; then only air.
+        d = 3.6
+        t = secs(d)
+        u = t / d
+        env = np.minimum(1, t / 0.05) * (1 - u) ** 1.3
+        air, n = np.zeros(len(t)), white(r, len(t))
+        for k in range(9):
+            lo = 140 * 1.62 ** k
+            at = 0.02 + 0.075 * k
+            air += band(n, lo, lo * 1.7) / np.sqrt(lo / 900) * np.exp(-((u - at) / 0.13) ** 2)
+        low = band(pink(r, len(t)), 30, 120) * np.exp(-t / 0.7) * 2.2
+        up = throats(r, (50, 57, 62) if i else (48, 55, 62), 3.0, lambda v: 9 * np.clip(v * 1.5, 0, 1) ** 0.7, 1300)
+        return far(add((air * env, 0, 1.1), (low, 0, 1.2), (up, 0.05, 0.75)), r, 3.6, 5000, 0.5)
+
+    def triumph(r, i):
+        # A great drum and a deep horn: you have felled one.
+        beat = [(drumhit(r, 46), at, v) for at, v in ((0, 1.5), (0.32, 1.0), (0.64, 1.5), (1.6, 1.1), (1.92, 1.6))]
+        return far(add(*beat, (m.horn(r, [(38, 0.55), (45, 1.9)]), 0.62, 1.1), (m.horn(r, [(50, 1.5)]), 1.3, 0.45)), r, 3, 2300, 0.42)
+
+    def farhorn(r, i):
+        # A horn a long way off, over hills: only the low of it gets here, and the valley's answer.
+        call = m.horn(r, [(43, 0.5), (50, 1.1), (43, 1.7)])
+        return far(band(add((call, 0, 1), (call, 0.55, 0.3)), 90, 620), r, 4.5, 700, 0.85)
+
+    def descend(r, i):
+        # The same breath coming home: down out of the air, and it touches the ground.
+        d = 1.5
+        t = secs(d)
+        u = t / d
+        n, air = white(r, len(t)), np.zeros(len(t))
+        for k in range(8):
+            lo = 5200 / 1.6 ** k
+            air += band(n, lo, lo * 1.7) / np.sqrt(lo / 900) * np.exp(-((u - 0.03 - 0.085 * k) / 0.12) ** 2)
+        return far(add((air * np.minimum(1, t / 0.06), 0, 0.9), (push(48, 0.14, 0.6, 1.2), 0.62, 1.3), (throats(r, (57, 62, 69), 2.4, lambda v: -5 * np.clip(1 - v * 2.2, 0, 1)), 0.45, 0.8)), r, 3, 4800, 0.5)
+
+    return dict(staffbreak=(staffbreak, 2), spiritout=(spiritout, 2), triumph=(triumph, 1), farhorn=(farhorn, 1), descend=(descend, 1), pluck=(pluck, 3), carve=(carve, 2), logdown=(logdown, 3), basket=(basket, 2), hollow=(hollow, 3), hide=(hide, 2), paddle=(paddle, 3), beach=(beach, 1), burner=(burner, 2), settle=(settle, 1),
                 aboard=(aboard, 2), wreckcanoe=(wreckcanoe, 1), wreckballoon=(wreckballoon, 1), chant=(chant, 2), spar=(spar, 4), born=(born, 1), grown=(grown, 1), hidein=(hidein, 1), hideout=(hideout, 1),
                 prayer=(prayer, 2), dance=(dance, 2), camp=(camp, 2), greet=(greet, 1), hooves=(hooves, 1), charged=(lambda r, i: power(r, 0), 1), greatready=(lambda r, i: power(r, 1), 1), nope=(nope, 1),
                 thump=(thump, 4), shield=(shield, 3), collapse=(collapse, 2), timber=(timber, 2), click=(click, 2), good=(good, 1), note=(note, 1), warn=(warn, 2), won=(won, 1),

@@ -379,3 +379,5 @@ canvas { display: block; touch-action: none; }
 .minimap.big .map-filters { display: flex; justify-content: center; gap: 0.4em; position: absolute; left: 50%; top: calc(100% + 0.9em); transform: translateX(-50%); }
 .map-filters .hud-btn { white-space: nowrap; background: linear-gradient(180deg, rgba(58, 38, 24, 0.96), rgba(30, 19, 12, 0.97)); }
 .map-filters .hud-btn.on { background: #b8874e; color: #1f1209; border-color: rgba(255, 222, 164, 0.8); }
+/* Step 258: your Spiritcaller has fallen: the edges of the view go dark for a moment (under everything that can be read or clicked). */
+.grief-dark { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 38%, rgba(4, 3, 8, 0.5) 68%, rgba(2, 1, 5, 0.9) 100%); }

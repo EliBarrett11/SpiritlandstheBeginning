@@ -57,7 +57,12 @@ import type { FireFx } from './fire';
 import type { FireSource } from './fireLight';
 import type { CallerView } from './caller';
 import { volcanic } from './volcanic';
+import { budget } from '../ui/budget';
 import type { SeenGround } from './lastSeen';
+import type { Fallen, Returned } from './passing';
+import { spellSight } from './spellSight';
+import { livingCaller } from '../ui/ownCaller';
+import { PassingFx, type Wisp } from './passingFx';
 
 const REDO_MS = 130;
 const GRASS_MS = 1000;
@@ -138,6 +143,8 @@ export interface SpellViewDeps {
   figure: (id: number) => Figure | null;
   /** Trance Song: where someone's head is as drawn (null: only their feet are known). */
   headPose: (id: number) => HeadPose | null;
+  /** Step 258: those who have just died, as drawn. */
+  leaving?: () => readonly Wisp[];
   /** The view camera (Spirit Bolt's trails face it). */
   camera: THREE.Camera;
 }
@@ -212,8 +219,32 @@ export class SpellView {
     this.gather = new GatherFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, d.textures);
     this.bolts.group.add(this.torn.group, this.gather.group);
     this.bolts.group.add(this.swarm.group);
+    this.passing = new PassingFx(d.ground, (v) => this.herPlace(v), (at) => spellSight.sees(at), d.viewer);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
+  }
+
+  /** Step 258: the light of the dead. In a group of its own: what is unseen is never put in it, and the fog does not cut it. */
+  readonly passing: PassingFx;
+  /** Where a village's living Spiritcaller is drawn, else its Spirit Circle. */
+  private herPlace(village: number): THREE.Vector3 | null {
+    const U = this.d.world.units, u = livingCaller(U.list, village);
+    if (u) return this.d.callers.feetOf(u.id) ?? this.dirAt(u.p, new THREE.Vector3());
+    const c = U.circleCentreOf(village);
+    return c ? this.dirAt(c, new THREE.Vector3()) : null;
+  }
+  /** The longest her return was away since she fell (ticks): the glimmer at the Circle grows as it nears. */
+  private awaitedFrom = 0;
+  /** A Spiritcaller has fallen, or is back (passing.ts); only what the player sees. */
+  fell(f: Fallen): void { if (f.seen) this.passing.fell(this.atSea(f.at), f.village, f.by, f.milli > 0 && f.by >= 0); }
+  returned(r: Returned): void {
+    const c = this.d.world.units.circleCentreOf(r.village);
+    if (r.seen) this.passing.back(this.atSea(c ?? r.at), this.atSea(r.at), r.village);
+  }
+  /** A place on the ground, or on the water over it. */
+  atSea(p: readonly number[]): THREE.Vector3 {
+    const at = this.dirAt(p, new THREE.Vector3());
+    return at.length() < R ? at.setLength(R) : at;
   }
 
   private readonly first: THREE.Object3D[] = [];
@@ -233,6 +264,7 @@ export class SpellView {
     this.step.prepare(true);
     this.wind.prepare(true);
     this.hunger.prepare(true);
+    this.passing.prepare(true);
   }
 
   prepared(): void {
@@ -248,6 +280,7 @@ export class SpellView {
     this.step.prepare(false);
     this.wind.prepare(false);
     this.hunger.prepare(false);
+    this.passing.prepare(false);
   }
 
   /** Step 159: whether someone's veil closed over them just now (an enemy is still drawn, fading, for that long). */
@@ -975,6 +1008,12 @@ export class SpellView {
       return out;
     };
     this.quake.update(dt * this.fxRate, this.d.camera, qCasts, qNow, near, fireSrc);
+    // Step 258: the light of the dead (after the quake, which clears the list of what blows the grass).
+    budget.measure('The dead', () => {
+      const me = this.d.viewer(), left = U.callerReturn(me), circle = left >= 0 ? U.circleCentreOf(me) : null;
+      this.awaitedFrom = left < 0 ? 0 : Math.max(this.awaitedFrom, left);
+      this.passing.update(dt * this.fxRate, this.d.camera, this.d.leaving?.() ?? [], circle && left > 0 ? { at: this.dirAt(circle, new THREE.Vector3()), tribe: me, k: 1 - left / this.awaitedFrom } : null, fireSrc);
+    });
     // Level Ground: the light from her staff, the rolling swells, the hanging stones, the pattern after.
     const LV = LAND.level;
     const lNow: LevelNow[] = [];

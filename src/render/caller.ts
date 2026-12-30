@@ -19,9 +19,10 @@ import { WAR_BEATS } from './warRun';
 import { SPIRIT_SCALE, SPIRIT_TOP, type PeopleItem, type PeopleView } from './people';
 import { hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stride';
 import { lookTurn } from './rest';
+import { BREAK_S, deadS, remains } from './passing';
 import { AURA_LIGHT, SpiritAura } from './spiritAura';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
-import { drawFall, fallsAgain, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
+import { drawFall, drivenBy, fallsAgain, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
 import { seedU } from './kinLook';
 import { fightClip, newCallerFight, stepClocks, stepRoom, strikeBone, struckStaff, swingStaff, type CallerFight, type Fighter, type Fighters } from './callerFight';
 import type { SpiritStaffs } from './staff';
@@ -306,7 +307,7 @@ interface Caller {
   pc: PeopleClip; ph: number; pHold: boolean;
   prev: { clip: PeopleClip; t: number; hold: boolean } | null; prevW: number;
   /** Step 188: her fall (fall.ts), one asked for, and what it starts from: how high she was drawn (m over the sea), the pose. */
-  fall: Fall | null; wantFall: FallWhy | null;
+  fall: Fall | null; wantFall: FallWhy | null; blow: THREE.Vector3 | null;
   land: THREE.Vector3; flyS: number; wind: boolean; front: boolean;
   drawnM: number; lastPose: Parameters<typeof poseOf>[2];
   /** Seconds since her pose last changed at once (into a fall, out of it): the bone pass fades over it. */
@@ -588,6 +589,13 @@ export class CallerView implements Fighters {
         clip: A.clip, frame: a0, frame1: a1, frac: fa, clipB: clip, frameB: b0, frameB1: b1, fracB: fb, drop: body ? 0 : c.slope.drop, blend: w, carry: false, workProp: false, dust: 0, flame: 0, distance: dist,
         hl: c.id === this.hoverId ? 1 : 0, body,
       };
+      // Step 258: the spirit gone out of her, her colours drain, and later she sinks into the ground.
+      const gone = c.ust === DEAD ? deadS(c.stateT / 10) : -1;
+      if (gone >= 0) {
+        const left = remains(gone, true);
+        it.drain = left.drain;
+        if (left.sink) it.feet = c.feet.clone().addScaledVector(c.dir, -left.sink);
+      }
       V.add(it);
       drawn++;
       // The staff in her hand (the sword's grip), the stone's glow: brighter as she casts.
@@ -598,7 +606,8 @@ export class CallerView implements Fighters {
         if (c.staffWas && c.cutT < c.cutS) { mixFrames(c.staffWas, to, smoother(c.cutT / c.cutS), to); held.compose(c.feet, q, ONE3).multiply(to); } else c.staffWas = null;
       }
       this.presence(c, it, V, tribe, dist, step?.there ?? 1);
-      if (held && (step?.there ?? 1) > 0.5) {
+      // (Step 258: broken as her spirit leaves her.)
+      if (held && (step?.there ?? 1) > 0.5 && !(gone > BREAK_S)) {
         const tt = this.time + c.id * 1.7;
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
         staffs.add(held, glow, c.crystal, tribe);
@@ -852,7 +861,7 @@ export class CallerView implements Fighters {
       c.cutS = CUT_S;
       c.fall = startFall(a, 'woman', {
         why, pose: c.fall?.pose ?? poseOf(a, 'woman', c.lastPose), q: this.basisQuat(c), feet: c.dir.clone().multiplyScalar(R + g + high), scale: SPIRIT_SCALE,
-        land: c.land, flyS: c.flyS, wind: c.wind, front: c.front, speed: c.speed, high, rnd: (k) => seedU((c.id * 2654435761 + this.frameNo * 40503) >>> 0, k) * 2 - 1,
+        land: c.land, flyS: c.flyS, wind: c.wind, front: c.front, blow: c.blow, speed: c.speed, high, rnd: (k) => seedU((c.id * 2654435761 + this.frameNo * 40503) >>> 0, k) * 2 - 1,
       });
       c.cutT = 0;
     }
@@ -899,6 +908,7 @@ export class CallerView implements Fighters {
         else if (u.state === DEAD && fallsAgain(c.ust, c.fall)) {
           c.wantFall = 'dies';
           c.front = !u.deathBack;
+          c.blow = u.hitT >= 0 && tick - u.hitT < 12 ? drivenBy(this.foe(u.hitBy)?.dir, c.dir, 1.15) : null;
         } else if (c.ust === ALIVE && u.state === DOWN) c.wantFall = 'shaken';
         c.ust = u.state;
         c.fallT = 0;
@@ -1023,7 +1033,7 @@ export class CallerView implements Fighters {
       glow: 0.2, inlay: 0, yawOff: 0, look: { yaw: 0, pitch: 0 }, light: 0, crystal: new THREE.Vector3(), palm: new THREE.Vector3(), seen: 0,
       wading: false, pc: 'spirit-stand', ph: 0, pHold: false, prev: null, prevW: 0,
       body: newLean(), speedWas: 0, slope: { x: 0, z: 0, drop: 0 }, look3: { x: 0, y: 0, z: 0 }, fadeS: 0.4, staffWas: null, staffAt: null, aura: 0,
-      fall: null, wantFall: null, land: d.clone(), flyS: 0, wind: false, front: false, drawnM: 0, lastPose: null, cutT: 1e3, fight: newCallerFight(), cutS: CUT_S,
+      fall: null, wantFall: null, land: d.clone(), flyS: 0, wind: false, front: false, blow: null, drawnM: 0, lastPose: null, cutT: 1e3, fight: newCallerFight(), cutS: CUT_S,
     };
   }
 
@@ -1064,7 +1074,7 @@ export class CallerView implements Fighters {
     c.fromW = Math.max(0, c.fromW - dt / 0.3);
     // Fade: in during appear; out while dead (the last 2.5 s) or drowning.
     if (c.act?.name === 'appear') c.fade = smooth(0.0, 0.9, c.act.t);
-    else if (c.ust === DEAD) c.fade = Math.min(1, c.stateT / 25);
+    else if (c.ust === DEAD) c.fade = remains(deadS(c.stateT / 10), true).fade;
     else if (c.ust === DROWNED) c.fade = Math.max(0, 1 - c.fallT / 1.2);
     else c.fade = Math.min(1, c.fade + dt * 2);
     // Turn towards a cast's target (render only): up to 70 degrees, back when the cast ends.
