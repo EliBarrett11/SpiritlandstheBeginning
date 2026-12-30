@@ -25,7 +25,7 @@ import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT } from '../sim/units';
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
 import { SKY_RULES } from '../sim/skystone';
 import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_GATHER, DO_HUNT, DO_LEVEL, DO_PRAY, DO_SIT, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, REACT_BLOCK, type Unit } from '../sim/units';
-import { drawFall, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
+import { drawFall, fallsAgain, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
 import { KinFx } from './kinFx';
@@ -1902,8 +1902,9 @@ export class KinView {
       } else if (p.ust === FLYING && (u.state === DOWN || u.state === DEAD)) {
         // Landed: a puff of dust.
         this.fx.burst('puff', p.feet.clone(), 14, null, 0.9);
-      } else if (p.ust === ALIVE && u.state === DEAD) {
+      } else if (u.state === DEAD && fallsAgain(p.ust, p.tumble)) {
         // Step 11a: killed where it stood: forward onto its front, or (hit from in front) onto its back.
+        // (Step 257: or while it was getting up.)
         p.fallT = 0;
         p.killed = false;
         p.knockFront = !u.deathBack;

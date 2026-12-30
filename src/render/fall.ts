@@ -71,6 +71,13 @@ export interface FallStart {
   rnd: (k: number) => number;
 }
 
+/**
+ * Step 257: whether someone who has just died must be thrown down afresh. On their feet: yes. Lying or in the air: they
+ * stay as they fall. But killed while getting up (about one in ten in a battle), the get-up went on to its end and the
+ * dead stood there until they faded.
+ */
+export const fallsAgain = (was: number, f: { readonly riseT: number } | null): boolean => was === ALIVE || (was !== FLYING && !f) || (!!f && f.riseT > 0);
+
 /** How far along its way (0..1) a thrown body is at time t of a flight of T: in the air for three quarters of it, then sliding out. */
 export function where(t: number, T: number): number {
   const s = T > 0 ? t / T : 2;
