@@ -48,7 +48,7 @@ export const CONTROLS: readonly Group[] = [
     ['Shift + any order', 'Add it to the end of their orders'],
     ['M', 'Move'],
     ['H', 'Stop'],
-    ['P', 'Pray at the Spirit Circle (or right-click it)'],
+    ['P', 'Pray at the Spirit Circle until called away (or right-click it); some Kin pray there by themselves'],
     ['L', 'Back to village life; in a canoe or balloon: land and get out'],
   ]],
   ['Kin', [
@@ -83,6 +83,7 @@ export const CONTROLS: readonly Group[] = [
   ]],
   ['Food', [
     ['Click fruit or a herd', 'Choose what to build beside it: a Storehouse to settle there, or an Outpost to feed a Storehouse you have'],
+    ['Storehouse or Outpost in the Build stones', 'It goes beside the free Food source nearest the mouse'],
     ['Right-click a grove', 'The selected Kin gather there'],
     ['Right-click a herd', 'The selected Kin hunt it'],
     ['Right-click goods on the ground', 'The selected Kin carry them to the nearest Storehouse, whoever dropped them'],
@@ -114,8 +115,7 @@ export const CONTROLS: readonly Group[] = [
   ]],
   ['Spells', [
     ['1 to 0, Shift + 1 to 0', 'Aim that spell: they stand in the order of their mana (Spiritcaller selected)'],
-    ['Right-click a spell stone', 'Its charging on or off'],
-    ['− and + by the mana', 'Fewer or more Kin kept at prayer (Shift: five at a time)'],
+    ['Right-click a spell stone', 'Its charging on or off (or click the small flame in its corner)'],
     ['Click', 'Cast it there'],
     ['Right-click, Esc', 'Put it away'],
   ]],

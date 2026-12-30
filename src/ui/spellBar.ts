@@ -60,7 +60,7 @@ export function prayTip(T: TribeMagic): string {
 }
 
 /** Each live spell's glyph (40 x 40, stroked) and its paint. */
-const GLYPHS: Readonly<Record<string, { d: string; hue: 'spirit' | 'ember' | 'gold' }>> = {
+export const GLYPHS: Readonly<Record<string, { d: string; hue: 'spirit' | 'ember' | 'gold' }>> = {
   'Spirit Bolt': { hue: 'spirit', d: 'M3 9 Q10 3 16 11 T30 20 M3 20 Q10 14 16 22 T30 20 M3 31 Q10 25 16 33 T30 20 M30 20 H37' },
   'Sky Spear': { hue: 'spirit', d: 'M23 3 L11 22 H20 L15 37 L30 16 H21 L26 3 Z' },
   'Ember Rain': { hue: 'ember', d: 'M5 10 Q20 1 35 10 M10 16 L7 23 M19 16 L16 25 M28 16 L25 23 M12 28 L9 35 M22 29 L19 38 M31 27 L28 34' },
@@ -77,6 +77,10 @@ const GLYPHS: Readonly<Record<string, { d: string; hue: 'spirit' | 'ember' | 'go
   'Night Drake': { hue: 'ember', d: 'M3 12 Q8 4 18 5 Q13 8 13.5 12 Q19 10 25 13.5 L37 18.5 L36.5 21.5 L32 21 L31 24 L28.5 20.8 L26.5 23.5 L24.5 20.8 Q21 22 22 24.5 L27 25.5 L28 23.8 L29.5 26.2 L33 27 L31 30 L21 30.5 Q15 30 13 25 Q8 27 6 37 M13.5 12 Q8 13 3 19 Q8 18 10.5 19 M20.5 15.5 L25 17.5 M18 30 Q16 33 17 37' },
   'Trance Song': { hue: 'spirit', d: 'M14 15 a6 6.5 0 1 0 12 0 a6 6.5 0 1 0 -12 0 M9 36 Q10 25 20 25 Q30 25 31 36 M17 14.5 Q18 13 19 14.5 M21 14.5 Q22 13 23 14.5 M8 14 Q9 5 20 5 Q33 5 33 15 Q33 23 22 22.5 M4 17 Q5 24 13 26 M36 9 Q39 17 35 25' },
   'Mist Veil': { hue: 'spirit', d: 'M16 10 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M12 22 Q13 16 20 16 Q27 16 28 22 M3 23 Q8 19 13 23 T23 23 T33 23 T38 22 M6 29 Q12 25 18 29 T29 29 T35 28 M3 35 Q9 31 15 35 T27 35 T37 34' },
+  // Step 259: the hills pressed down to one flat shelf; a causeway climbing from the waves to high land; the ground split in two.
+  'Level Ground': { hue: 'gold', d: 'M3 20 L8 13 L12 20 H28 L32 13 L37 20 M20 3 V13 M16 9.5 L20 13.5 L24 9.5 M3 27 H37 M8 33 H32' },
+  'Rising Path': { hue: 'spirit', d: 'M3 28 L25 9 H37 M13 28 L28 16 H37 M3 28 H13 M31 16 V27 M37 16 V27 M8 14 L15 8 M9.6 7.4 L15.4 7.6 L15 13.4 M3 35 Q8 31 13 35 T23 35 T33 35 T38 34' },
+  Earthshake: { hue: 'ember', d: 'M3 14 H15 L19 20 L14 26 L19 37 M37 14 H23 L27 20 L22 26 L26 37 M8 9 L6 4 M20 9 V3 M32 9 L34 4 M3 21 H10 M30 21 H37 M4 28 H9 M31 28 H36' },
   'Fire Mountain': { hue: 'ember', d: 'M3 36 L15 17 L19 20 L23 17 L37 36 Z M16 15 Q13 9 17 6 M23 15 Q26 9 23 3 M19 12 Q21 9 19 6' },
 };
 const FALLBACK = { hue: 'spirit' as const, d: 'M20 6 a14 14 0 1 0 0.01 0' };
