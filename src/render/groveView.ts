@@ -164,7 +164,7 @@ export class GroveView {
     // Step 182: the trunks and the fruit of the grove under the cursor are in the outline mask (its leaves: hoverShape.ts).
     for (const m of [this.trunkMat, this.fruitMat]) m.mrtNode = outlineMask((userData as N)('hl', 'float'));
     // One plant out of sight until the match has its groves, so the shaders are ready with the rest (warmPipelines).
-    this.sample = this.build({ id: 1, owner: -1, p: [0, 1, 0], point: 0, terrain: 1, plants: [], pickers: [], sides: [], bare: false });
+    this.sample = this.build({ id: 1, owner: -1, p: [0, 1, 0], point: 0, face: 0, i: 0, j: 0, facing: 0, kind: 0, terrain: 1, plants: [], links: [], bare: false });
     this.sample.group.visible = false;
   }
 

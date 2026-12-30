@@ -117,7 +117,7 @@ export class HerdView {
         }
         d.seen = true;
         d.body.mesh.userData.hl = h.id === this.hoverId ? 1 : 0;
-        this.pose(d, b, false, dt);
+        this.pose(d, b, dt);
       }
     }
     for (const [id, d] of this.drawn) {
@@ -129,7 +129,7 @@ export class HerdView {
   }
 
   /** v: where the rules have it. */
-  private pose(d: Drawn, b: Beast, cornered: boolean, dt: number): void {
+  private pose(d: Drawn, b: Beast, dt: number): void {
     const v = this.v, w = this.w, up = this.up;
     // Follow the rules' steps smoothly (a jump, e.g. after hiding, at once).
     w.copy(v).sub(d.p);

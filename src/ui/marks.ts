@@ -9,7 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { fit } from './fit';
 import { TRIBE_ART } from './banners';
-import { ic, ICON_FOOD, ICON_WOOD } from './icons';
+import { ic, ICON_FOOD, ICON_HUT, ICON_WOOD } from './icons';
 
 export interface MarkStat { icon: string; v: string; l: string }
 export interface MarkAction {
@@ -43,7 +43,7 @@ export interface MarkSpec {
   locked?: { icon: string; tip: string }[];
   /** Step 201: what a home needs, each with its light on or out. */
   needs?: { icon: string; on: boolean; l: string; tip: string }[];
-  /** Step 254: how many homes are fed: "5 of 6" (`then`: what it would become), and a light for each, six in a row: lit, waiting for Food, new. */
+  /** How many Huts stand of those allowed: "5 of 8" (`then`: what it would become), and a light for each, eight in a row: standing, new, still to build. */
   feed?: { v: string; then?: string; on: number; low?: number; soon?: number; of: number };
   foot?: string;
   tone?: 'warn' | 'bad';
@@ -190,7 +190,7 @@ class Mark {
     const pips = s.pips ? `<div class="ds">${ic(s.pips.icon, 20)}${'<span class="dt"></span>'.repeat(s.pips.of)}<span class="lb" data-k="pl"></span></div>` : '';
     const folk = s.folk ? `<div class="folk of${s.folk.length + (s.free ?? 0) + (s.locked?.length ?? 0)}">${s.folk.map((f) => `<button class="fk" data-k="p-${f.id}" data-act="person${f.id}"><i style="${faceStyle(f.tribe, f.role)}"></i></button>`).join('')}${'<span class="fk none" title="A free place"></span>'.repeat(s.free ?? 0)}${(s.locked ?? []).map((l) => `<span class="fk lock" title="${l.tip}">${ic(l.icon, 24)}</span>`).join('')}</div>` : '';
     const needs = s.needs ? `<div class="needs">${s.needs.map((n, k) => `<span class="nd" data-k="n${k}">${ic(n.icon, 20)}<span data-k="nl${k}"></span></span>`).join('')}</div>` : '';
-    const feed = s.feed ? `<div class="feed"><div class="fv num">${ic(ICON_FOOD, 26)}<b data-k="fv"></b>${s.feed.then ? `<svg width="24" height="16" viewBox="0 0 26 18"><path d="M2 9h20M15 3l7 6-7 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b class="then" data-k="fn"></b>` : ''}</div>${Array.from({ length: Math.ceil(s.feed.of / 6) }, () => `<div class="fr">${'<i class="pp"></i>'.repeat(6)}</div>`).join('')}</div>` : '';
+    const feed = s.feed ? `<div class="feed"><div class="fv num">${ic(ICON_HUT, 26)}<b data-k="fv"></b>${s.feed.then ? `<svg width="24" height="16" viewBox="0 0 26 18"><path d="M2 9h20M15 3l7 6-7 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b class="then" data-k="fn"></b>` : ''}</div>${Array.from({ length: Math.ceil(s.feed.of / 8) }, (_, k) => `<div class="fr">${'<i class="pp"></i>'.repeat(Math.min(8, s.feed!.of - k * 8))}</div>`).join('')}</div>` : '';
     const pill = (a: MarkAction): string => `<button class="grow" data-k="a-${a.id}" data-act="${a.id}">${ic(ICON_WOOD, 22)}<b class="num" data-k="aw-${a.id}"></b><i></i>${ic(a.face!, 23)}<b class="num" data-k="al-${a.id}"></b></button>`;
     const acts = s.actions?.length ? `<div class="mk-acts${s.actions.every((a) => a.pill) ? ' pills' : ''}">${s.actions.map((a) => a.pill ? pill(a) : `<button class="wb" data-k="a-${a.id}" data-act="${a.id}"><span class="plus">${a.face && a.face !== '+' ? ic(a.face, 25) : '+'}</span><span class="wl"><span data-k="al-${a.id}"></span><span class="as" data-k="as-${a.id}"></span><small class="num"><i>${ic(ICON_WOOD, 18)}</i><span data-k="aw-${a.id}"></span><span data-k="at-${a.id}"></span></small></span></button>`).join('')}</div>` : '';
     this.el.innerHTML = `<span class="veil"></span><div class="mk-in">${s.art ? vehicle(s.art.boat, s.art.dye) : ''}${row}${s.title ? '<div class="nm"><i></i><span class="sc" data-k="title"></span><i class="b"></i></div>' : ''}${s.sub !== undefined ? '<div class="lb mk-sub" data-k="sub"></div>' : ''}${feed}${folk}${needs}${pips}<div class="ft" data-k="foot"></div>${acts}</div><span class="thread"><i></i><i></i><i></i></span>`;

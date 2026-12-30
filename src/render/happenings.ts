@@ -9,7 +9,6 @@ import { pointIndex } from '../sim/cube';
 import { ECONOMY } from '../sim/economy';
 import { coughFit, coughTick } from './feverRun';
 import { LAND, SPELLS, SPELL_BIND, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_DRAKE, SPELL_EMBERS, SPELL_FEATHER, SPELL_FEVER, SPELL_GATE, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUNGER, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_MIRE, SPELL_MIRROR, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SICK, SPELL_SPEAR, SPELL_STEP, SPELL_SUN, SPELL_SWARM, SPELL_SWIFT, SPELL_TIDE, SPELL_TRANCE, SPELL_VEIL, SPELL_WALL, SPELL_WARD, SPELL_WILD, SPELL_WIND } from '../sim/spells';
-import { HERD_ID } from '../sim/food';
 import { HERD_RUN } from '../sim/herds';
 import { BALLOON } from '../sim/vessels';
 import { SKY_RULES } from '../sim/skystone';
@@ -199,7 +198,7 @@ export class Happenings {
     // (Those who sing, pray or dance together do it in one time.)
     else if (u.chant && u.role === ROLE_SINGER) { if (now(EVERY.chant, 0)) say('chant'); }
     else if (u.wildSit) { if (now(EVERY.camp, 0)) say('camp'); }
-    else if (u.acting && u.act === DO_GATHER) { if (now(EVERY.pluck)) say(u.grove >= HERD_ID ? 'carve' : 'pluck'); }
+    else if (u.acting && u.act === DO_GATHER) { if (now(EVERY.pluck)) say('pluck'); }
     else if (u.acting && u.act === DO_PRAY) { if (now(EVERY.prayer, 0)) say('prayer'); }
     else if (u.acting && u.act === DO_DANCE && now(EVERY.dance, 0)) say('dance');
   }

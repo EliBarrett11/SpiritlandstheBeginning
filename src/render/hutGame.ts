@@ -105,8 +105,8 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
     if (isStore(b.type)) {
       const t = out[out.length - 1];
       t.logs = woodpileProgress(Math.min(ECONOMY.pileShown, world.woods.pile.get(b.id) ?? 0));
-      // (Step 254: baskets stand there as long as its Food source feeds homes: Food is no stock.)
-      t.food = foodpileProgress(world.units.feeds(b.id) * 10);
+      // (Full baskets as long as its people work the Food: it is no stock.)
+      t.food = foodpileProgress(world.units.food.on && b.progress >= PROGRESS_FULL ? 60 : 0);
     }
     // Step 9b: a Hut site's logs lie in a heap beside the plot (the rules' drop point), as many as are on site.
     if (isKinMade(b) && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
@@ -254,12 +254,12 @@ export class PlacementGhost {
   }
 
   /** Step 254: the ghost on a plot already known to be good (the game chose it: beside a Food source). */
-  put(at: { face: number; i: number; j: number; facing: number }): void {
-    const key = `put:${at.face},${at.i},${at.j},${at.facing},${this.type}`;
+  put(at: { face: number; i: number; j: number; facing: number; result?: PlaceResult }): void {
+    const result = at.result ?? 'ok', key = `put:${at.face},${at.i},${at.j},${at.facing},${this.type},${result}`;
     if (key === this.key && this.mesh.visible) return;
     this.key = key;
-    this.last = { face: at.face, i: at.i, j: at.j, facing: at.facing, result: 'ok', snapped: false };
-    this.draw(at.face, typeCells(this.type, at.i, at.j, at.facing), at.facing, [0.2, 0.9, 0.3]);
+    this.last = { face: at.face, i: at.i, j: at.j, facing: at.facing, result, snapped: false };
+    this.draw(at.face, typeCells(this.type, at.i, at.j, at.facing), at.facing, result === 'ok' ? [0.2, 0.9, 0.3] : [1, 0.35, 0.25]);
   }
 
   /** Step 242: the planet's faces each count their directions their own way: over a join the plot goes on facing the way it did. */

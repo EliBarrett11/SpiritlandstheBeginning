@@ -38,6 +38,7 @@ export interface Beast {
 }
 
 export interface Herd {
+  /** The number of the Food Source it grazes round. */
   readonly id: number;
   terrain: number;
   /** Its grazing places (grid points), and the one it is at or going to. */
@@ -88,7 +89,7 @@ export class Herds {
   }
 
   /** A herd by each hunting source, at the start of a match (none where it finds no places to graze). */
-  place(sources: readonly { p: readonly number[]; kind: number }[], w: HerdGround): void {
+  place(sources: readonly { id: number; p: readonly number[]; kind: number }[], w: HerdGround): void {
     this.ground = w;
     this.list.length = 0;
     const g = w.graph;
@@ -115,7 +116,7 @@ export class Herds {
       // (What walks there: a terrain without grazers of its own has deer.)
       const t = w.terrainAt(out[0]);
       const h: Herd = {
-        id: this.list.length + 1, terrain: HERD_KINDS[t] ? t : 0, places: out, at: 0, p: this.pos(out[0]), mode: HERD_GRAZE, until: HERD.grazeTicks + this.list.length * 170,
+        id: o.id, terrain: HERD_KINDS[t] ? t : 0, places: out, at: 0, p: this.pos(out[0]), mode: HERD_GRAZE, until: HERD.grazeTicks + this.list.length * 170,
         route: [], trail: [], beasts: [], breed: 0,
       };
       for (let k = 0; k < HERD.max; k++) this.born(h);
