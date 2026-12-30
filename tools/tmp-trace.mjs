@@ -8,7 +8,7 @@ try {
   w.issue({ kind: 'setupVillage', village: 0, huts: 0, kin: 16, wood: 23 }); w.issue({ kind: 'setBusy', village: 0, on: true });
   const plan = new Rival(w, 0, 1, 1); plan.tune = { ...plan.tune, storesAt: [0, 22] };
   let births = 0;
-  const M = (a, c) => Math.round(Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]) / 5243);
+  const M = (a, c) => Math.round(Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]) / 1722);
   const state = new Map(), sum = {};
   for (let t = 0; t < Number(E.MIN ?? 10) * 600; t++) {
     if (t === 2) U.placeGroves([0, 1]);

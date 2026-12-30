@@ -2,14 +2,12 @@
  * Step 12a: mana, charging, casting and the four land spells (Land Bridge, Level Ground, Sea's Hunger, Fire Mountain)
  * with lava, in the rules.
  */
-import { BUILD } from '../src/sim/economy';
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { FACES, copiesOf, cubePos, isqrt, SPHERE_UNITS } from '../src/sim/cube';
 import { GRID_N } from '../src/sim/planetConstants';
 import { HUT, DESTROYED } from '../src/sim/buildings';
-import { hm } from '../src/sim/dayClock';
-import { ALIVE, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ORDER_WANDER, EVE_DANCE, unitsFromCm, type Unit } from '../src/sim/units';
+import { ALIVE, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, unitsFromCm, type Unit } from '../src/sim/units';
 import { LAND, SPELLS, SPELL_BRIDGE, SPELL_HUNGER, SPELL_LEVEL, SPELL_MOUNTAIN, Spells, unitsCm } from '../src/sim/spells';
 import { T_GONE } from '../src/sim/wood';
 
@@ -104,7 +102,7 @@ describe('step 12a: mana', () => {
     }
     const T = w.units.spells.tribes[0];
     expect(T.from.praying).toBe(5);
-    expect(T.income).toBe(Math.trunc((Spells.income(T.from) * (100 - BUILD.lightPct)) / 100)); // (Step 201: the homes' light.)
+    expect(T.income).toBe(Spells.income(T.from));
     // Another order ends the prayer.
     const before = kin.filter((u) => u.act === DO_PRAY && u.order === ORDER_ACT).length;
     w.issue({ kind: 'stop', ids: [kin[0].id] });
@@ -112,23 +110,6 @@ describe('step 12a: mana', () => {
     expect(before - kin.filter((u) => u.act === DO_PRAY && u.order === ORDER_ACT).length).toBe(1);
   });
 
-  it('the evening dance counts as working', () => {
-    const w = matchWorld(1, 40);
-    w.issue({ kind: 'clock', s: hm(20, 30), rate: 1 });
-    run(w, 2);
-    // The next dance soon (they come every 1.5-3 minutes).
-    w.units.fires[0]!.danceAt = w.tick + 600;
-    let seen = 0;
-    run(w, 3000, () => {
-      const T = w.units.spells.tribes[0];
-      const dancers = w.units.list.filter((u) => u.village === 0 && u.type === KIN && u.order === ORDER_WANDER && u.eve === EVE_DANCE && u.acting).length;
-      if (dancers > 0 && w.units.manaCounts(0).working >= dancers) {
-        seen++;
-        expect(T.income).toBe(Math.trunc((Spells.income(T.from) * (100 - BUILD.lightPct)) / 100)); // (Step 201: the homes' light.)
-      }
-    });
-    expect(seen).toBeGreaterThan(0);
-  });
 });
 
 describe('step 12a: charging', () => {

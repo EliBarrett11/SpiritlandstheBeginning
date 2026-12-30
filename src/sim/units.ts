@@ -940,7 +940,7 @@ export interface Hearth {
  *  idle Kin are called from, and how many a second. */
 const FIRE_SEATS = CAMPFIRE_LAYOUT.benchA.length * CAMPFIRE_LAYOUT.seatOff.length;
 const FIRE_NEAR_CM = 300;
-const FIRE_CALL_CM = 12000;
+const FIRE_CALL_CM = 6000;
 const FIRE_CALLS = 3;
 
 /** Step 247: work a village has for its Kin: a site, a store's food or wood (`what`, CARRY_*), goods on the ground, or a route. */
@@ -4385,6 +4385,7 @@ export class Units {
         for (const id of cmd.ids) {
           const u = this.byId(id);
           if (u && u.type === KIN && cmd.role >= ROLE_KIN && cmd.role <= ROLE_WANDERER) {
+            if (u.hearth && u.order === ORDER_WANDER) this.endEvening(u);
             u.role = cmd.role;
             u.disguisedAs = -1;
             u.hp = this.hpMax(u);
@@ -5425,7 +5426,8 @@ export class Units {
 
   /** Step 247: whether a Storehouse is supplied: a grove or herd in its reach, or food in it. Only these serve homes. */
   supplied(q: Store): boolean {
-    if (!q.food) return !this.food.on;
+    if (!this.food.on) return true;
+    if (!q.food) return false;
     if (this.food.stored(q.id) > 0) return true;
     const b = this.building(q.id);
     return !!b && this.grovesNear(b).length + this.herdsNear(b).length > 0;
@@ -7176,12 +7178,12 @@ export class Units {
     this.carryBasket(u, st, 1 + h.terrain);
   }
 
-  private carryBasket(u: Unit, st: Store, basket: number): void {
+  private carryBasket(u: Unit, st: Store, basket: number, load: number = FOOD.picked): void {
     u.act = DO_NONE;
     u.acting = false;
     u.work = 0;
     u.basket = basket;
-    u.load = FOOD.picked;
+    u.load = load;
     u.carrying = true;
     u.job = JOB_STORE;
     u.running = true;
@@ -7443,8 +7445,7 @@ export class Units {
     if (h) {
       const st = h.food > 0 ? this.nearStore(u.village, u.p, this.foodSpace) : null;
       if (st) {
-        u.load = this.food.takeHeap(h, FOOD.load);
-        return this.carryBasket(u, st, 1);
+        return this.carryBasket(u, st, 1, this.food.takeHeap(h, FOOD.load));
       }
       const pile = this.nearStore(u.village, u.p);
       const id = pile ? h.logs.find((x) => !this.woods.ground.find((g) => g.id === x)?.claim) : undefined;
@@ -7466,7 +7467,7 @@ export class Units {
     u.load = 0;
     while (u.load < FOOD.load && this.food.take1(r!.from)) u.load++;
     if (!u.load) return this.orderDone(u);
-    this.carryBasket(u, to, 1);
+    this.carryBasket(u, to, 1, u.load);
     this.walked.set(u.id, way);
   }
 
@@ -9447,9 +9448,10 @@ export class Units {
     const at = new Map<number, Unit>(), free: Unit[] = [];
     for (const u of this.list) {
       if (u.hearth) {
-        if (this.atHearth(u)) at.set(u.id, u);
+        // (Whoever got a home in another settlement goes there, and sits at that one's fire.)
+        if (this.atHearth(u) && !(u.order === ORDER_WANDER && this.homeFar(u))) at.set(u.id, u);
         else this.leaveHearth(u);
-      } else if (this.isFree(u)) free.push(u);
+      } else if (this.isFree(u) && !this.homeFar(u)) free.push(u);
     }
     for (const h of all) {
       h.folk = 0;

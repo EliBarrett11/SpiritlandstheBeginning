@@ -32,7 +32,7 @@ try {
         if (bare) place(bare[0], bare[1]);
         else if (open.length < sites && U.housing[0] + huts * BUILD.houses[0] - U.population[0] < Math.max(room, (U.population[0] * roomPct) / 100)) {
           // Beside the Storehouse with the most food for each home it serves (those on their way there counted).
-          const homes = own.filter((b) => b.type === 0), near = (q) => homes.filter((b) => U.homeStoreNear(b, 0)?.id === q.id || (b.progress < 1000 && plan.bPos(b).reduce((n, x, k) => n + (x - q.drop[k]) ** 2, 0) < (45 * 5243) ** 2)).length;
+          const homes = own.filter((b) => b.type === 0), near = (q) => homes.filter((b) => U.homeStoreNear(b, 0)?.id === q.id || (b.progress < 1000 && plan.bPos(b).reduce((n, x, k) => n + (x - q.drop[k]) ** 2, 0) < (45 * 1722) ** 2)).length;
           const best = settle ? U.stores[0].filter((q) => q.food && U.supplied(q)).sort((a, b) => (U.food.stored(b.id) + 20) / (near(b) + 1) - (U.food.stored(a.id) + 20) / (near(a) + 1))[0] : null;
           place(0, best ? w.buildings.list.find((b) => b.id === best.id) : null);
         }

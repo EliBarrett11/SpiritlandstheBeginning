@@ -133,7 +133,7 @@ describe('Step 152: canoes and balloons', () => {
   it('a canoe takes 4 wood and a balloon 3; with too little, the Kin waits at the yard for more', () => {
     for (const [type, cost] of [[DOCK, VESSEL.wood[BOAT]], [BALLOON_HUT, VESSEL.wood[BALLOON]]] as const) {
       const w = matchWorld(1, 1, cost - 1, 0);
-      w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 100 });
+      w.issue({ kind: 'setBusy', village: 0, on: false });
       const b = yard(w, type);
       const k = mine(w)[0];
       w.issue({ kind: 'craft', ids: [k.id], building: b.id });

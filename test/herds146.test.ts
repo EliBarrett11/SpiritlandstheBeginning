@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { HERD } from '../src/sim/economy';
 import { PROGRESS_FULL, STOREHOUSE } from '../src/sim/buildings';
-import { GATHER_NONE, GATHER_PLENTY, HERD_ID } from '../src/sim/food';
+import { HERD_ID } from '../src/sim/food';
 import { HERD_KINDS, Herds, type Herd } from '../src/sim/herds';
 import { ALIVE, JOB_WAIT, KIN, ORDER_GATHER, unitsFromCm, type Unit } from '../src/sim/units';
 
@@ -36,7 +36,7 @@ function storeBy(w: World, h: Herd): void {
 /** Kin of village 0 stood near a herd, with a Storehouse by it and nobody gathering of their own mind. */
 function camp(seed: number, n: number): { w: World; h: Herd; us: Unit[] } {
   const w = match(seed), h = w.units.food.herds.list[0];
-  w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_NONE });
+  w.issue({ kind: 'setBusy', village: 0, on: false });
   storeBy(w, h);
   const us = kin(w).slice(0, n);
   // (Stood by the animals, their old walks forgotten.)
@@ -119,7 +119,7 @@ describe('step 146: herds', () => {
   it('Kin with a Storehouse near hunt of their own accord, but leave enough alive', () => {
     const { w, h, us } = camp(2, 8), F = w.units.food;
     F.groves.length = 0;
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_PLENTY });
+    w.issue({ kind: 'setBusy', village: 0, on: true });
     let hunted = false, least: number = HERD.max;
     run(w, 3000, () => { hunted ||= us.some((u) => !!w.units.huntOf(u) && u.self === 1); least = Math.min(least, Herds.live(h)); });
     expect(hunted).toBe(true);

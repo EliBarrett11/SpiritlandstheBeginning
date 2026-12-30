@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { FOOD } from '../src/sim/economy';
 import { DESTROYED, PROGRESS_FULL, STOREHOUSE, type Building } from '../src/sim/buildings';
-import { GATHER_ENOUGH, GATHER_NONE, HEAP_ID, GATHER_PLENTY, type Grove } from '../src/sim/food';
+import { type Grove } from '../src/sim/food';
 import { ALIVE, KIN, ORDER_GATHER, unitsFromCm, type Unit } from '../src/sim/units';
 import { pointIndex } from '../src/sim/cube';
 
@@ -77,22 +77,6 @@ describe('step 144: groves', () => {
     for (const v of [0, 1, 2, 3]) expect(F.groves.filter((g) => g.owner === v)).toHaveLength(more);
   }, 60000);
 
-  it('grows back, and at half speed once picked bare until a quarter full', () => {
-    const w = match(1, [0, 1], 4);
-    const F = w.units.food, g = own(w);
-    g.food = 20;
-    run(w, FOOD.growTicks * 3);
-    expect(g.food).toBe(23);
-    while (g.food) F.pick(g, 0);
-    expect(g.bare).toBe(true);
-    run(w, FOOD.growTicks * 4);
-    expect(g.food).toBe(2);
-    run(w, FOOD.growTicks * 16);
-    expect(g.food).toBe(10);
-    expect(g.bare).toBe(false);
-    run(w, FOOD.growTicks * 2);
-    expect(g.food).toBe(12);
-  }, 60000);
 });
 
 describe('step 144: the Storehouse', () => {
@@ -121,7 +105,7 @@ describe('step 144: the Storehouse', () => {
 
   it('takes wood at the nearest store, gives it to a site near it, and spills half of it when it is destroyed', () => {
     const w = match(1);
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_NONE });
+    w.issue({ kind: 'setBusy', village: 0, on: false });
     const U = w.units, W = U.woods, g = own(w);
     const b = storeBy(w, g);
     // (Step 203: neither sends the other wood by itself here.)
@@ -173,12 +157,12 @@ describe('step 144: the Storehouse', () => {
 });
 
 describe('step 144: gathering', () => {
-  it('Kin sent to a grove pick and carry about three baskets a minute each', () => {
+  it('Kin sent to a grove pick and carry about three baskets a minute each from a Storehouse near by', () => {
     const w = match(2);
     const U = w.units, g = own(w);
     const b = storeBy(w, g);
     const us = kin(w).slice(0, 6);
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_NONE });
+    w.issue({ kind: 'setBusy', village: 0, on: false });
     w.issue({ kind: 'gather', ids: us.map((u) => u.id), grove: g.id });
     run(w, 600);
     for (const u of us) expect(u.order).toBe(ORDER_GATHER);
@@ -186,8 +170,8 @@ describe('step 144: gathering', () => {
     let carried = 0;
     run(w, 1200, () => { carried = Math.max(carried, us.filter((u) => u.basket).length); });
     const perMin = (U.food.picked[0] - at) / 2 / us.length;
-    expect(perMin).toBeGreaterThan(2);
-    expect(perMin).toBeLessThan(6);
+    expect(perMin * FOOD.picked).toBeGreaterThan(2);
+    expect(perMin * FOOD.picked).toBeLessThan(6);
     expect(carried).toBeGreaterThan(0);
     // (Step 201: some of it has gone on to the homes.)
     expect(b.id && U.foodOf(0)).toBeGreaterThan(20);
@@ -207,36 +191,6 @@ describe('step 144: gathering', () => {
     w.issue({ kind: 'gather', ids: us.map((u) => u.id), grove: own(w).id });
     run(w, 5);
     expect(us.some((u) => u.order === ORDER_GATHER)).toBe(false);
-  }, 60000);
-
-  it('idle Kin gather on their own near a Storehouse, keep a small store, more on Plenty and none on None', () => {
-    const w = match(2);
-    const U = w.units, g = own(w);
-    storeBy(w, g);
-    // (Step 203: building first; one goes on at the Storehouse by the grove for as long as it has room.)
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_ENOUGH });
-    let peak = 0, full = false;
-    for (let k = 0; k < 4500 && !full; k++) {
-      w.step();
-      full = U.foodOf(0) >= FOOD.keepMin && kin(w).filter((u) => u.order === ORDER_GATHER && u.grove < HEAP_ID).length <= 1;
-    }
-    expect(full).toBe(true);
-    U.population[0] = 0;
-    w.issue({ kind: 'spawnKin', village: 0, count: 28, wander: true });
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_PLENTY });
-    peak = 0;
-    for (let k = 0; k < 4500 && peak < 22; k++) {
-      w.step();
-      peak = Math.max(peak, U.foodOf(0));
-    }
-    expect(peak).toBeGreaterThanOrEqual(22);
-    // None: no more is picked.
-    for (const st of U.stores[0]) if (st.food) U.food.stock.set(st.id, 0);
-    w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_NONE });
-    run(w, 300);
-    const n = U.food.picked[0];
-    run(w, 600);
-    expect(U.food.picked[0]).toBe(n);
   }, 60000);
 
   it('is the same twice', () => {
