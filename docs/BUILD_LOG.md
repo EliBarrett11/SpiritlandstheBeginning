@@ -23,7 +23,8 @@ Kin and prayer. Outposts and trade routes, spear-fishing and the food setting ar
 - **Mana:** about 15 % of the Kin pray by themselves, only at the Spirit Circle; people in lit homes add some. The total stays near step 246's.
 - **The start:** the hills of step 227 are gone, slopes are eased, berries stand about 30 m from the Circle and a wood near by; 23 logs.
 - **Displays:** what a home's locked places need, its next child and its wood; what a Storehouse holds and feeds; who is at a fire.
-- **Computer tribes** live by the same rules, and are about as strong as before.
+- **Computer tribes** live by the same rules. They keep enough Kin for the food and the wood before they train an army, build new homes
+  once bigger ones get dear, and get their boats' wood first. Hard was ahead of Easy or Normal in all 8 matches tried from the default start.
 - **Pace:** a scripted player has 100 people at 17.4 to 21 minutes (18.5 before). A child takes 80 s in the dark and 40 s at a full
   fire; the design said 90 and 45, which was slower than before.
 - **Old saves** do not open any more.
@@ -31,7 +32,9 @@ Kin and prayer. Outposts and trade routes, spear-fishing and the food setting ar
   building is new or lost: the slowest tick of each second takes half as long.
 - Files: `economy.ts` (`BUILD`, `FOOD`, `START`), `units.ts`, `food.ts`, `herds.ts`, `spells.ts`, `markInfo.ts`, `rival.ts`.
 
-**Tests:** @TESTS@
+**Tests:** 1,522 of 1,525 passed in the full run on the joined game; the three that missed counted on old rules and pass now. The three tick-time
+tests (10a, 10b, 12a) miss on this cloud machine, as `main` does, but by less. New: `test/homes247.test.ts`. A match loads and runs in the
+browser on the software GPU, and an online match through the relay stays in step (`check:online`).
 **Speed:** not measured on a real graphics card.
 **Pictures:** none (Elliott checks on the live site).
 
@@ -41,9 +44,10 @@ Kin and prayer. Outposts and trade routes, spear-fishing and the food setting ar
 | Coding | about 50 |
 | Tests rewritten and fixed | about 25 |
 | Pace, computer tribes and speed | about 30 |
-| Browser look and full tests | @MIN@ |
+| Browser look and full tests | about 110 |
 
-Wasted time: the cloud machine takes minutes to open the game's page, and the full tests take about an hour.
+Wasted time: the cloud machine takes minutes to open the game's page, and
+whole matches had to be replayed on many maps to find why computer tribes stopped growing.
 ## Step 249: room on the site (2026-12-30)
 
 GitHub Pages takes 1,000 MB for the whole site and it was at 972. It is 660 MB now. Nothing looks, sounds or plays any different.

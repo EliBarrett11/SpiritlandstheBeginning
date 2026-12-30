@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { Rival } from '../src/ai/rival';
-import { FOOD } from '../src/sim/economy';
+import { BUILD, FOOD } from '../src/sim/economy';
 import { DESTROYED, PROGRESS_FULL, STOREHOUSE, type Building } from '../src/sim/buildings';
 import { CARRY_FOOD, CARRY_WOOD, HEAP_ID, ROUTE_ID, type Grove } from '../src/sim/food';
 import { ALIVE, KIN, ORDER_GATHER, unitsFromCm, type Unit } from '../src/sim/units';
@@ -84,7 +84,7 @@ describe('step 148: goods on the ground', () => {
     expect(most).toBe(FOOD.load);
     expect(F.heaps).toHaveLength(0);
     // (They have eaten a basket or two since, and step 201: some went on to the homes that need it.)
-    expect(w.units.foodOf(1) + w.buildings.list.reduce((n, x) => n + x.meals, 0)).toBeGreaterThanOrEqual(12);
+    expect(w.units.foodOf(1) + w.buildings.list.reduce((n, x) => n + x.meals, 0)).toBeGreaterThanOrEqual(12 - BUILD.childFood); // (step 247: a child may have been born of it)
   }, 60000);
 
   it('one killed or called away with baskets drops them; what nobody fetches is gone in the end', () => {

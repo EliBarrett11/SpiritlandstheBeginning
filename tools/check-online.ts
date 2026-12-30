@@ -158,8 +158,8 @@ try {
   const benAt = ben.net.tick;
   await until("Ann's first orders", () => annsFirst() >= 0 && ben!.net.tick > annsFirst() + 2, 60_000).catch(() => {});
   say(`Ann's first orders: given at tick ${given}, came in turn ${annsFirst()} (Ben was at ${benAt})`);
-  const plan = ben.game!.world.units.woodPct;
-  if (plan[0] !== 40 || plan[3] !== 43) problems.push(`orders did not arrive: ${plan}`);
+  const on = [0, 3].map((v) => ben!.game!.world.units.spells.tribes[v].on[4]);
+  if (!on[0] || on[1]) problems.push(`orders did not arrive: ${on}`);
   await shot(a, '06-match');
 
   await a.keyboard.press('F10');
