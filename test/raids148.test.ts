@@ -38,8 +38,8 @@ function spotBy(w: World, g: { p: readonly number[] }, minCm: number, maxCm: num
 /** A finished Storehouse of village v beside the free Food source nearest to p (step 254: one building a source). */
 function storeBy(w: World, g: { p: readonly number[] }, v = 0): Building {
   const U = w.units, source = nearestFree(w, U.sources(), g.p as [number, number, number]);
-  const s = U.sourcePlots(v, source, STOREHOUSE).find((q) => U.canPlaceHut(v, q.face, q.i, q.j, q.facing, STOREHOUSE) === 'ok')!;
-  w.issue({ kind: 'placeHut', village: v, face: s.face, i: s.i, j: s.j, facing: s.facing, ids: [], type: STOREHOUSE });
+  const s = U.food.grove(source)!;
+  w.issue({ kind: 'placeHut', village: v, face: s.face, i: s.i, j: s.j, facing: s.facing, ids: [], type: STOREHOUSE, source });
   w.step();
   const b = w.buildings.list[w.buildings.list.length - 1];
   expect(b.type).toBe(STOREHOUSE);

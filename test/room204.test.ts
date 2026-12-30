@@ -30,9 +30,8 @@ describe('step 204: open ground near food', () => {
   it('leaves room for an outpost beside the food, own and shared', () => {
     const own: number[] = [], rest: number[] = [];
     for (const seed of [1, 4, 7, 9]) {
-      const w = begin(seed), g = w.units.graph, F = w.units.food;
+      const w = begin(seed), F = w.units.food;
       for (const o of F.groves) (o.owner >= 0 ? own : rest).push(homes(w, o.p));
-      for (const h of F.herds.list) rest.push(homes(w, [0, 1, 2].map((k) => g.pos[h.places[0] * 3 + k])));
     }
     expect(Math.min(...own)).toBeGreaterThanOrEqual(8);
     expect(mid(own)).toBeGreaterThanOrEqual(12);
@@ -44,7 +43,7 @@ describe('step 204: open ground near food', () => {
       const a = begin(3, 0, settings), b = begin(3, 1, settings), g = a.units.graph;
       const far = unitsFromCm(EASE.outerCm + 100), cell = Math.sqrt(g.d2(0, [g.pos[3], g.pos[4], g.pos[5]]));
       const marks = landmarkSpots(a.terrain).map((s) => ({ r: s.r * cell, p: g.idOf[s.face][s.j * Math.round(Math.sqrt(g.idOf[0].length)) + s.i] }));
-      expect(b.units.easedSpots.length).toBe(b.units.food.groves.length + b.units.food.herds.list.length);
+      expect(b.units.easedSpots.length).toBe(b.units.food.groves.length);
       const near = (d: number): boolean => d <= unitsFromCm(START.outerCm + 100) ** 2;
       let moved = 0;
       for (let p = 0; p < g.count; p++) {

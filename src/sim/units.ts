@@ -2629,7 +2629,7 @@ export class Units {
       let key = '';
       for (const b of this.buildings.list) {
         if (b.state === DESTROYED || b.type === WOODPILE) continue;
-        if (b.progress < PROGRESS_FULL && (b.kin === 1 || (b.type !== CIRCLE && b.type !== CAMPFIRE))) continue;
+        if (b.progress < PROGRESS_FULL && b.fromSize < 0 && (b.kin === 1 || (b.type !== CIRCLE && b.type !== CAMPFIRE))) continue;
         if (this.villageOfSite(b) >= 0) key += (key ? ',' : '') + b.id;
       }
       if (key !== this.zoneKey) this.zonesDue = this.tickNo;
@@ -3903,7 +3903,7 @@ export class Units {
     const ids: number[] = [];
     for (const b of this.buildings.list) {
       if (b.state === DESTROYED || b.type === WOODPILE) continue;
-      if (b.progress < PROGRESS_FULL && (b.kin === 1 || (b.type !== CIRCLE && b.type !== CAMPFIRE))) continue;
+      if (b.progress < PROGRESS_FULL && b.fromSize < 0 && (b.kin === 1 || (b.type !== CIRCLE && b.type !== CAMPFIRE))) continue;
       const v = this.villageOfSite(b);
       if (v < 0 || v >= V) continue;
       ids.push(b.id);
@@ -5561,17 +5561,22 @@ export class Units {
 
   /** Elliott: the first bigger homes are cheap, and each makes the next in the same region dearer. */
   growCost(b: Building): number {
-    const homes = this.settlementOf(b.id)?.homes ?? [b], W = BUILD.growWood;
+    const homes = this.settlementOf(b.id)?.homes ?? (this.food.on ? [b] : this.looseHomes(this.villageOfSite(b))), W = BUILD.growWood;
     let steps = 0;
     for (const h of homes) steps += h.size;
     return steps < W.length ? W[steps] : W[W.length - 1] + (steps - W.length + 1) * BUILD.growWoodMore;
   }
 
   /** The home a settlement's Kin make bigger next: a full one, the smallest first, then the first built; undefined: none. */
-  nextGrowth(S: Settlement): Building | undefined {
+  nextGrowth(S: { readonly homes: readonly Building[] }): Building | undefined {
     let best: Building | undefined;
     for (const b of S.homes) if (this.canGrow(b) && b.state === FINISHED && (this.residents.get(b.id) ?? 0) >= this.capOf(b) && (!best || b.size < best.size)) best = b;
     return best;
+  }
+
+  /** A match without Food Sources: all of a village's Huts together. */
+  private looseHomes(v: number): Building[] {
+    return this.buildings.list.filter((b) => b.type === HUT && b.state !== DESTROYED && this.villageOfSite(b) === v);
   }
 
   /** Once a second (Elliott: Kin decide it, not the player): with no building short of Wood, and enough of it, the cheapest home is made bigger. */
@@ -5582,6 +5587,7 @@ export class Units {
       const b = S.village === v ? this.nextGrowth(S) : undefined, c = b ? this.growCost(b) : Infinity;
       if (c < cost) { cost = c; best = b; }
     }
+    if (!this.food.on && (best = this.nextGrowth({ homes: this.looseHomes(v) }))) cost = this.growCost(best);
     if (!best || this.pileFree(v) < cost) return;
     const st = this.nearStore(v, this.info(best).c);
     if (!st) return;
@@ -5888,7 +5894,7 @@ export class Units {
     if (!us.length) {
       // None of your Kin selected: the nearest idle ones go.
       const c = this.info(b).c;
-      const idle = this.list.filter((u) => u.village === v && u.type === KIN && u.state === ALIVE && u.role !== ROLE_WANDERER && !u.log && !this.booked(u) && !this.staff.get(u.id)?.core && (u.order === ORDER_WANDER || u.order === ORDER_NONE || this.idles(u)));
+      const idle = this.list.filter((u) => u.village === v && this.trainable(u) && !u.log && !this.booked(u) && !this.staff.get(u.id)?.core && (u.order === ORDER_WANDER || u.order === ORDER_NONE || this.idles(u)));
       idle.sort((a, z) => dist2(a.p, c) - dist2(z.p, c) || a.id - z.id);
       us = idle.slice(0, BUILD.autoBuilders);
     }
@@ -5906,7 +5912,8 @@ export class Units {
   /** Sends Kin to build a site (nearest first, up to the most a Hut, or a lodge, takes). */
   private sendBuilders(b: Building, us: Unit[], skipOwn = false): void {
     const c = this.info(b).c;
-    const list = us.filter((u) => !(skipOwn && u.order === ORDER_BUILD && u.site === b.id));
+    // (Elliott: only Kin do Kin's work.)
+    const list = us.filter((u) => this.trainable(u) && !(skipOwn && u.order === ORDER_BUILD && u.site === b.id));
     list.sort((a, z) => dist2(a.p, c) - dist2(z.p, c) || a.id - z.id);
     let room = this.maxCrew(b) - this.crewOf(b.id);
     for (const u of list) {
@@ -6486,7 +6493,10 @@ export class Units {
     for (const b of homes) if (b.type !== STOREHOUSE) this.foundFamily(b, homes);
     if (this.food.on) this.staffTick(homes);
     this.homesTick(homes);
-    if (!this.food.on) return;
+    if (!this.food.on) {
+      for (let v = 0; v < this.terrain.villages.length; v++) if (this.busy[v]) this.growTick(v);
+      return;
+    }
     this.townTick(homes);
     for (const v of this.food.sides) if (this.busy[v]) this.growTick(v);
   }
@@ -7454,6 +7464,13 @@ export class Units {
       if (u.order !== ORDER_TRADE || u.state !== ALIVE) {
         u.way = null;
         u.wayWet = false;
+        continue;
+      }
+      // (Its route is no more, a Storehouse at one end having fallen: back to life, once ashore.)
+      if (!u.wayWet && this.food.routes.get(r.id) !== r) {
+        u.basket = 0;
+        u.carrying = false;
+        this.tradeDone(u);
         continue;
       }
       const long = r.at[r.at.length - 1], fwd = (u.wayHome === r.from) === u.wayOut;

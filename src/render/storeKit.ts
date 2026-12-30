@@ -114,7 +114,10 @@ function gallery(O: Builder, C: Builder, L: LodOpts, seed: number, a0: number, l
     const r = rng(seed + 300), n = Math.round(long / (L.lod === 2 ? 1.6 : 0.75));
     for (let k = 0; k < n; k++) {
       const z = 0.7 + ((long - 1.4) * k) / Math.max(1, n - 1), x = 0.62 + r() * 0.35;
-      if (r() < 0.24) pot(O, [x, 0.16, z], 0.42 + r() * 0.16, 0.3 + r() * 0.08, seed + 310 + k, 1.0, L.seg(14));
+      if (r() < 0.24) {
+        pot(O, [x, 0.16, z], 0.42 + r() * 0.16, 0.3 + r() * 0.08, seed + 310 + k, 1.0, L.seg(14));
+        O.parts[O.parts.length - 1].grounded = false; // (It stands on the floor.)
+      }
       else goods(O, L, [x, 0.16, z], 0.24 + r() * 0.08, 1.0, seed + 330 + k, r);
     }
   }
