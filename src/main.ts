@@ -2870,6 +2870,8 @@ async function boot(): Promise<void> {
         return null;
       },
       showAs: (terrain: number) => groveView.showAs(terrain),
+      /** Step 254, tools: logs into a store. */
+      logs: (id: number, n: number) => { for (let k = 0; k < n; k++) world.woods.deliver(id, PLAYER_VILLAGE); },
       sources: () => build.knownSources().map((id) => ({ id, held: world.units.holder(id)?.id ?? 0, dir: world.units.sourceAt(id)[0] })),
     },
     village: {

@@ -7427,7 +7427,7 @@ export class Units {
     u.stall = 0;
     if (u.grove !== g.id) this.leaveFood(u);
     u.grove = g.id;
-    u.plant = this.food.claim(g, u.id, u.p, u.village);
+    u.plant = this.food.claim(g, u.id, u.p, u.village, this.tickNo);
     if (u.plant < 0) {
       u.job = JOB_WAIT;
       u.speed = 0;
@@ -7527,6 +7527,17 @@ export class Units {
         const moved = dist2(u.p, u.stallP) >= unitsFromCm(200) * unitsFromCm(200);
         u.stall = 0;
         if (moved) continue;
+        // (Step 254: something went up on its path: it looks for a way from here, once.)
+        if (!u.work) {
+          u.work = 1;
+          this.seek(u, g.plants[u.plant].stand);
+          continue;
+        }
+        // Nor then: another plant, and nobody tries this one for a while; only with none left is the grove given up.
+        this.food.hard.set(g.id * 64 + u.plant, this.tickNo + BUILD.badTreeTicks);
+        this.food.release(g.id, u.id);
+        this.toPlant(u, g);
+        if (u.plant >= 0) continue;
         this.badGroves.set(u.village * 16777216 + g.id, this.tickNo + BUILD.badTreeTicks);
         this.orderDone(u);
       } else if (u.job === JOB_WAIT) {

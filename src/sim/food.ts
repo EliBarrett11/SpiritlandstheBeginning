@@ -143,6 +143,9 @@ export class Food {
   /** Whether this match has food at all (matches started without it play as before). */
   on = false;
 
+  /** Step 254: plants a gatherer could not get to (the grove's number * 64 + the plant's), and the tick until which nobody tries. */
+  readonly hard = new Map<number, number>();
+
   /** The Food source a building holds, or 0. */
   sourceOf(building: number): number {
     for (const [s, id] of this.held) if (id === building) return s;
@@ -292,13 +295,13 @@ export class Food {
   }
 
   /** Takes the free place nearest to p for a picker of village v: its number, or -1. */
-  claim(g: Grove, id: number, p: readonly number[], v: number): number {
+  claim(g: Grove, id: number, p: readonly number[], v: number, tick = 0): number {
     const have = g.pickers.indexOf(id);
     if (have >= 0) return have;
     if (!this.room(g, v)) return -1;
     let best = -1, bd = Infinity;
     for (let k = 0; k < g.plants.length; k++) {
-      if (g.pickers[k]) continue;
+      if (g.pickers[k] || (this.hard.get(g.id * 64 + k) ?? 0) > tick) continue;
       const d = d2(g.plants[k].stand, p);
       if (d < bd) { bd = d; best = k; }
     }
