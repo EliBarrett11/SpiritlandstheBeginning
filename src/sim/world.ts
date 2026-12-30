@@ -164,6 +164,7 @@ export class World {
       this.units.geysers = hot.geysers;
     }
     this.vision = new Vision(this.units.graph);
+    this.units.explored = (tribe) => this.vision.explored[tribe % VISION.tribes];
     this.torches = new Torches(this.terrain);
     // Step 234: a Shade on a Watch Tower unmasks as far as the tower sees.
     this.units.towerSightCm = (p) => nightSight(VISION.towerM, NIGHT.towerPct, this.night.at(p, this.tick)) * 100;

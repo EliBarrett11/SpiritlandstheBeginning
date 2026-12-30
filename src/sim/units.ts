@@ -66,6 +66,7 @@ import { T_FULL, T_GONE, Woods } from './wood';
 import { isLandSpell, LAND, MAGIC, MANA, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, smooth1000, Spells, type ManaCounts, type ManaTaker } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT, STOREHOUSE } from './buildings';
 import { ERRAND_FIRE, ERRAND_MARK, ERRAND_STEAL, SCOUT, secretOf, SPY, type Mark, type Secret } from './scouting';
+import { EXPLORE, Survey } from './explore';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
 import { HALL_RULES, hallChecksum, isBlessed, newHall, type Hall } from './hall';
 import { newSkyStone, SKY_RULES, skyChecksum, skyStep, type SkyStone, type Wyrm } from './skystone';
@@ -205,7 +206,7 @@ export type QueuedOrder =
 /** Step 102: the orders that wait their turn when given with Shift (moves and chops did already). */
 const LINE_UP: ReadonlySet<string> = new Set(['build', 'attack', 'attackMove', 'guard', 'patrol', 'postTower', 'trainAt', 'pray', 'worship', 'crack', 'repair', 'craft', 'board', 'gather', 'lookout', 'steal']);
 /** Step 176: the orders someone lying on the ground remembers and carries out once up. */
-const WHEN_UP: ReadonlySet<string> = new Set([...LINE_UP, 'moveUnits', 'chop', 'stop', 'enterHut', 'holdGround', 'chant', 'cast']);
+const WHEN_UP: ReadonlySet<string> = new Set([...LINE_UP, 'moveUnits', 'chop', 'stop', 'enterHut', 'holdGround', 'chant', 'cast', 'autoScout']);
 /** Step 186: the commands (tests and workshops) that reach a Spiritcaller even in the middle of a cast. */
 const MID_CAST: ReadonlySet<string> = new Set(['warp', 'heal', 'despawn', 'toggleCarry']);
 
@@ -472,6 +473,9 @@ type UnitOrder =
   | { readonly kind: 'sneak'; readonly ids: readonly number[]; readonly on: boolean }
   /** Step 154: Shades keep a lookout where they stand, hidden (on), or stop. */
   | { readonly kind: 'lookout'; readonly ids: readonly number[]; readonly on: boolean }
+  /** Step 246: Shades explore by themselves (on), the unexplored land nearest their Spirit Circle first, until none is left
+   *  that they can walk to; or stop. Any other order that moves them ends it too. */
+  | { readonly kind: 'autoScout'; readonly ids: readonly number[]; readonly on: boolean }
   /** Step 154: the nearest of these Shades marks an enemy and those round it for its tribe (it comes nearer first if it must). */
   | { readonly kind: 'mark'; readonly ids: readonly number[]; readonly unit: number }
   /** Step 154: a disguised Shade steals what an enemy building can tell. */
@@ -532,7 +536,7 @@ type UnitOrder =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'fireside', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'towerCall', 'towerOut', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'fireside', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'towerCall', 'towerOut', 'holdGround', 'sneak', 'lookout', 'autoScout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** What a village's (or a selection's) Kin are doing, for the interface. */
 export interface WorkCounts { chopping: number; gathering: number; carrying: number; moving: number; idle: number; building: number; training: number; total: number }
@@ -757,6 +761,13 @@ export interface Unit {
   lookout: boolean;
   lookT: number;
   noticed: number;
+  /** Step 246: a Shade exploring by itself; the grid point it is going to (-1: none yet), where it set off for it, and how
+   *  often it has stopped short of it; and the tick it last found nothing more to explore (-1 never). */
+  scout: boolean;
+  scoutTo: number;
+  scoutFrom: [number, number, number];
+  scoutTries: number;
+  scouted: number;
   /** Step 234: an unmasked Shade running for safety: which try this is (0: not running). */
   bolt: number;
   douse: number;
@@ -3752,6 +3763,7 @@ export class Units {
     f.village = v;
     f.tranceT = 0;
     f.disguisedAs = -1;
+    f.scout = false;
     f.converted = this.tickNo;
     f.homeId = 0;
     f.lodge = 0;
@@ -4198,7 +4210,7 @@ export class Units {
       lodge: 0, inside: false, stay: 0, shelter: false, storm: 0, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, towerSoak: 0, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
       spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
-      chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, errand: ERRAND_FIRE, lookout: false, lookT: 0, noticed: 0, bolt: 0, douse: 0, backB: 0, guardSlot: -1, backIn: 0, castU: 0, hitV: -1, hitVT: 0,
+      chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, errand: ERRAND_FIRE, lookout: false, lookT: 0, noticed: 0, scout: false, scoutTo: -1, scoutFrom: [0, 0, 0], scoutTries: 0, scouted: -1, bolt: 0, douse: 0, backB: 0, guardSlot: -1, backIn: 0, castU: 0, hitV: -1, hitVT: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, throwDmg: 0, deathBack: false, fightAt: [0, 0, 0],
       feverT: 0, swiftT: 0, veilT: 0, wardT: 0, sickT: 0, sickPow: 0, sickN: 0, sickBy: -1, sickImm: 0, fearT: 0, burnT: 0, ownThrow: false, later: [], steadyT: 0, callT: 0, callV: 0, wildSit: false, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
       vessel: 0, vSeat: -1, board: 0, craft: 0, craftT: 0,
@@ -4443,6 +4455,7 @@ export class Units {
       case 'towerOut':
       case 'holdGround':
       case 'sneak':
+      case 'autoScout':
       case 'lookout':
       case 'mark':
       case 'steal':
@@ -4612,7 +4625,7 @@ export class Units {
 
   /** Step 102: whether a Shift order waits behind what this unit is doing (an order of yours that comes to an end). */
   private waits(u: Unit): boolean {
-    if (this.freed.has(u.id) || u.patrol || u.craft || u.board) return false;
+    if (this.freed.has(u.id) || u.patrol || u.craft || u.board || u.scout) return false;
     return this.ordered(u) || u.order === ORDER_AMOVE || u.order === ORDER_TRAIN || (u.order === ORDER_ATTACK && !(u.auto && u.resume === ORDER_GUARD));
   }
 
@@ -7695,6 +7708,7 @@ export class Units {
     u.foeU = u.foeB = u.fireB = 0;
     u.errand = ERRAND_FIRE;
     u.bolt = 0;
+    u.scout = false;
     this.endLookout(u);
     u.backB = 0;
     u.guardSlot = -1;
@@ -8024,6 +8038,14 @@ export class Units {
           this.setTarget(u, u.p);
           this.setPost(u, u.p);
           u.lookout = u.hold = cmd.on;
+        }
+        break;
+      case 'autoScout':
+        for (const u of this.warriorsOf(cmd.ids)) {
+          if (u.role !== ROLE_SHADE || u.listen || u.scout === cmd.on) continue;
+          this.formationMove([u], [u.p[0], u.p[1], u.p[2]], false, ORDER_MOVE);
+          u.sneak = false;
+          if (cmd.on) this.beginScout(u);
         }
         break;
       case 'mark': {
@@ -11374,7 +11396,7 @@ export class Units {
       this.autoFight(t, from);
     }
     // A warrior or Spiritcaller hit while not fighting anyone (step 152: or while attacking a building) turns on the one who hit it.
-    if (from && this.armedUnit(t) && t.state === ALIVE && !t.listen && !t.fireB && !t.bolt && !t.foeU && t.spell < 0 && this.hostile(t, from) && !(t.role === ROLE_SHADE && t.disguisedAs >= 0) && this.nearPost(t, from))
+    if (from && this.armedUnit(t) && t.state === ALIVE && !t.listen && !t.fireB && !t.bolt && !t.scout && !t.foeU && t.spell < 0 && this.hostile(t, from) && !(t.role === ROLE_SHADE && t.disguisedAs >= 0) && this.nearPost(t, from))
       this.autoFight(t, from);
   }
 
@@ -12366,10 +12388,13 @@ export class Units {
 
   private startListen(f: Unit, s: Unit): void {
     f.veilT = 0;
+    const scout = f.scout;
     this.clearWork(f, true);
     this.leaveLife(f);
     this.stopAct(f);
     this.leaveWar(f);
+    // (Step 246: let go, a scout goes on.)
+    f.scout = scout;
     f.order = ORDER_NONE;
     f.walking = false;
     f.speed = 0;
@@ -12415,6 +12440,7 @@ export class Units {
     f.tribe = s.tribe;
     f.village = s.village;
     f.disguisedAs = -1;
+    f.scout = false;
     f.converted = this.tickNo;
     f.homeId = 0;
     f.lodge = 0;
@@ -12532,7 +12558,7 @@ export class Units {
     if (u.disguisedAs < 0) return;
     u.disguisedAs = -1;
     u.revealed = this.tickNo;
-    if (u.role === ROLE_SHADE && u.state === ALIVE && !u.listen && !u.vessel && !u.inside && !u.callT && !this.combat2) {
+    if (u.role === ROLE_SHADE && u.state === ALIVE && !u.listen && !u.vessel && !u.inside && !u.callT && !u.scout && !this.combat2) {
       if (this.safeAt(u, u.p, SPY.safeCm)) this.apply({ kind: 'lookout', ids: [u.id], on: true });
       else this.boltOff(u, 1);
     }
@@ -12652,9 +12678,112 @@ export class Units {
     else this.secrets.push({ tribe: u.tribe, of, kind, until });
   }
 
+  /** Step 246: what a tribe has ever seen of the land (per grid point; set by the world: vision.ts). */
+  explored: ((tribe: number) => Uint8Array) | null = null;
+  /** Step 246: the land the scouts of each village are exploring (one for each piece of land they stand on). */
+  private readonly surveys: Survey[] = [];
+
+  /** The Spirit Circle of a village, or the middle of the village while it has none. */
+  private circlePos(v: number): V {
+    const b = this.circleOf(v), c = b ? this.info(b).c : this.villagePos(v % this.terrain.villages.length);
+    return [c[0], c[1], c[2]];
+  }
+
+  private beginScout(u: Unit): void {
+    u.scout = true;
+    u.scoutTo = -1;
+    u.scoutTries = 0;
+    u.scouted = -1;
+  }
+
+  private surveyFor(u: Unit): Survey {
+    const g = this.graph, mine = (p: number): Survey | undefined => this.surveys.find((x) => x.village === u.village && x.seen[p] === 1);
+    let s = mine(u.point);
+    // (On a point nobody can stop on, a trunk's or a ledge's: the land beside it.)
+    for (let k = g.nStart[u.point]; !s && k < g.nStart[u.point + 1]; k++) s = mine(g.nList[k]);
+    if (!s) {
+      s = new Survey(this.graph, this.paths, u.village, u.point, this.circlePos(u.village), this.tickNo);
+      this.surveys.push(s);
+    }
+    return s;
+  }
+
+  /**
+   * Step 246 (Elliott), each tick: Shades exploring by themselves. One looks for its next place a tick at most, so many
+   * scouts cost no more than one. They don't fight: hit, held up or knocked down, they go on with their search.
+   */
+  private exploreTick(): void {
+    const T = this.tickNo, known = this.explored;
+    let any = false;
+    for (const u of this.list) any = any || u.scout;
+    if (!any || !known) {
+      this.surveys.length = 0;
+      return;
+    }
+    // (A Survey no scout uses any more goes; of those still being made, one goes on.)
+    for (let k = this.surveys.length - 1; k >= 0; k--) if (!this.list.some((u) => u.scout && u.village === this.surveys[k].village)) this.surveys.splice(k, 1);
+    this.surveys.find((s) => !s.done)?.step();
+    let picked = false;
+    for (const u of this.list) {
+      if (!u.scout) continue;
+      if (u.vessel || u.state === DEAD || u.state === DROWNED) {
+        u.scout = false;
+        continue;
+      }
+      if (u.state !== ALIVE || u.listen || u.callT || u.tranceT || u.fearT > T || picked) continue;
+      const exp = known(u.tribe), to = u.scoutTo, going = u.order === ORDER_MOVE;
+      // Held up on its way (a tight corner by the water): it counts as having stopped short.
+      let held = false;
+      if (going && !u.pend) {
+        if (u.stall === 0) { u.stallP[0] = u.p[0]; u.stallP[1] = u.p[1]; u.stallP[2] = u.p[2]; }
+        const far = unitsFromCm(EXPLORE.heldCm);
+        if (++u.stall >= EXPLORE.heldTicks) {
+          held = dist2(u.p, u.stallP) < far * far;
+          u.stall = 0;
+        }
+      }
+      if (to >= 0 && going && !u.noWay && !held) {
+        // On its way: on to the next place once this one is seen and it has come a good way.
+        const leg = unitsFromCm(EXPLORE.legCm);
+        if ((T + u.id) % EXPLORE.every !== 0 || !exp[to] || dist2(u.p, u.scoutFrom) < leg * leg) continue;
+      } else if (to >= 0 && !exp[to] && (u.noWay || ++u.scoutTries >= EXPLORE.tries)) {
+        this.surveyFor(u).giveUp(to);
+      }
+      picked = true;
+      u.stall = 0;
+      this.scoutOn(u, exp);
+    }
+  }
+
+  /** Sends a scout to its next place, or home when there is none. */
+  private scoutOn(u: Unit, explored: Uint8Array): void {
+    const s = this.surveyFor(u), others: number[][] = [], P = this.graph.pos;
+    for (const w of this.list) if (w !== u && w.scout && w.tribe === u.tribe && w.scoutTo >= 0) others.push([P[w.scoutTo * 3], P[w.scoutTo * 3 + 1], P[w.scoutTo * 3 + 2]]);
+    const to = s.next(u.p, explored, others);
+    if (to < 0) {
+      if (!s.done) return;
+      // Land may have been raised or a slope levelled since: looked at once more.
+      if (this.tickNo - s.born > EXPLORE.freshTicks) {
+        this.surveys.splice(this.surveys.indexOf(s), 1);
+        return;
+      }
+      const home = this.circlePos(u.village);
+      this.runTo(u, this.standBy(home, this.pointOf(home), this.basis(home), true, []));
+      u.scouted = this.tickNo;
+      return;
+    }
+    const tries = to === u.scoutTo ? u.scoutTries : 0;
+    this.runTo(u, [P[to * 3], P[to * 3 + 1], P[to * 3 + 2]]);
+    u.scout = true;
+    u.scoutTo = to;
+    u.scoutTries = tries;
+    u.scoutFrom[0] = u.p[0]; u.scoutFrom[1] = u.p[1]; u.scoutFrom[2] = u.p[2];
+  }
+
   /** Step 154, each tick: Lookouts settle while they stand still; marks and secrets run out. */
   private scoutTick(): void {
     const T = this.tickNo;
+    this.exploreTick();
     for (const u of this.list) {
       if (u.bolt) this.boltTick(u);
       if (!u.lookout) continue;
@@ -13085,7 +13214,7 @@ export class Units {
         // Warriors and Spiritcallers take on enemies near them: idle (stand ground: only within reach), on guard
         // (near the spot), on attack-move. Not while casting, chanting by order, or disguised.
         // Under a Mist Veil they wait unseen until ordered (attacking ends the veil); step 159: attack-moving is such an order.
-        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) || u.lookout || u.bolt || (u.veilT > T && u.order !== ORDER_AMOVE) || this.swaying(u)) continue;
+        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) || u.lookout || u.bolt || u.scout || (u.veilT > T && u.order !== ORDER_AMOVE) || this.swaying(u)) continue;
         // Step 217: back to its prayers once no enemy is near.
         const next = u.order === ORDER_NONE && isWarrior(u) ? u.queue[0] : undefined;
         if (next?.kind === 'order' && (next.cmd.kind === 'worship' || next.cmd.kind === 'fireside') && !this.nearestEnemy(u, u.p, scanR)) {
@@ -13213,7 +13342,7 @@ export class Units {
       mix(u.spell); mix(u.castTick);
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
-      mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.errand); if (u.lookout) { mix(u.lookT); mix(u.noticed); } mix(u.bolt); mix(u.douse); mix(u.backB); mix(u.guardSlot); mix(u.backIn); mix(u.castU); mix(u.hitV); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
+      mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.errand); if (u.lookout) { mix(u.lookT); mix(u.noticed); } if (u.scout) { mix(u.scoutTo); mix(u.scoutTries); } mix(u.bolt); mix(u.douse); mix(u.backB); mix(u.guardSlot); mix(u.backIn); mix(u.castU); mix(u.hitV); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
       mix(u.ownThrow ? 1 : 0); mix(u.later.length); mix(u.steadyT); mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.sickPow); mix(u.sickN); mix(u.sickBy); mix(u.sickImm); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.wildSit ? 1 : 0); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       if (u.order === ORDER_GATHER || u.basket) { mix(u.basket); mix(u.load); mix(u.grove); mix(u.plant); mix(u.store); }
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);

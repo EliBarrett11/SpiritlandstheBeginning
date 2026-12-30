@@ -32,7 +32,7 @@ import { GATHER_LOOK } from './spellLooks';
 import { GATHER_FLY, StepFx, stepBody, type StepJump, type Stepping } from './stepFx';
 import { STEP_GONE, ownOf, stepBody as bodyThrough } from './stepRun';
 import { StepWorld, type Figure, type StepScene } from './stepWorld';
-import { HostFx, type HostCast, type HostLand, type HostOne } from './hostFx';
+import { HostFx, type HostCast, type HostLand, type HostOne, type Shadowed } from './hostFx';
 import { shape } from './wildlife';
 import { T_FULL } from '../sim/wood';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
@@ -108,8 +108,6 @@ const VEIL_SEND = 1.0;
 const DRAKE_SEND = 1.9;
 /** War Fever (step 164): her cry leaves her this many seconds into the cast (caller.ts WAR_CUE). */
 const WAR_CRY = 1.02;
-/** Shadow Host (step 165): she starts to raise them this many seconds into the cast (caller.ts HOST_CUE). */
-const HOST_RAISE = 1.9;
 
 export interface SpellViewDeps {
   world: World;
@@ -206,7 +204,7 @@ export class SpellView {
     this.bolts.group.add(this.drake.group);
     this.war = new WarFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.fever.radiusCm / 100, d.weapons);
     this.bolts.group.add(this.war.group);
-    this.host = new HostFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.host = new HostFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p), (at, r) => this.shadowed(at, r));
     this.bolts.group.add(this.host.group);
     this.step = new StepWorld(LAND.step.takeCm / 100 + 0.3, d.ground, d.callers.people?.a ?? null, (p) => this.dayAt(p));
     this.bolts.group.add(this.step.group);
@@ -226,7 +224,7 @@ export class SpellView {
    */
   prepare(): void {
     this.first.push(...this.drake.prepare(this.d.camera), ...this.gather.prepare());
-    this.host.prepare();
+    this.host.prepare(true);
     this.ward.prepare(true);
     this.trance.prepare(true);
     this.fever.prepare(true);
@@ -240,6 +238,7 @@ export class SpellView {
     this.first.length = 0;
     this.ward.prepare(false);
     this.trance.prepare(false);
+    this.host.prepare(false);
     this.fever.prepare(false);
     this.step.prepare(false);
     this.wind.prepare(false);
@@ -252,6 +251,12 @@ export class SpellView {
     return t !== undefined && this.d.world.tick - t < 12;
   }
 
+  /** What has a shadow near a spot: full trees, boulders, and people the player sees. */
+  private shadowed(at: THREE.Vector3, r: number): Shadowed[] {
+    const out: Shadowed[] = this.standing(at, r).map((s) => ({ at: s.at, r: s.high ? s.r : Math.max(0.9, s.r) }));
+    for (const u of this.d.world.units.list) if (u.state === ALIVE && !u.inside && !u.phantomT && this.d.seen(u)) { const x = this.dirAt(u.p, new THREE.Vector3()); if (x.distanceTo(at) < r) out.push({ at: x, r: 0.4 }); }
+    return out;
+  }
   /** The trees and boulders standing within r metres of a place. */
   private standing(at: THREE.Vector3, r: number): { at: THREE.Vector3; r: number; high: number }[] {
     const out: { at: THREE.Vector3; r: number; high: number }[] = [], k = R / SPHERE_UNITS, T = this.d.world.trees, B = this.d.world.boulders, units = this.d.world.units;
@@ -823,22 +828,20 @@ export class SpellView {
     }
     // Shadow Host (step 165): the pool of dark and the threads to it, the warriors rising, and any phantom's end.
     {
-      const ct = SPELLS[SPELL_HOST].castTicks / 10, now = tick + alpha, me = this.d.viewer();
+      const now = tick + alpha, me = this.d.viewer();
       const hCasts: HostCast[] = [], hLands: HostLand[] = [], ones: HostOne[] = [], gone: THREE.Vector3[] = [];
       for (const u of U.list) {
         if (u.order === ORDER_CAST && u.spell === SPELL_HOST && u.castTick >= 0) {
           const s = (now - u.castTick) / 10;
-          hCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - HOST_RAISE) / Math.max(0.1, ct - HOST_RAISE))) });
+          hCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s });
         }
         if (!u.phantomT || u.type === CALLER || u.state !== ALIVE || !this.d.seen(u)) continue;
-        const feet = this.dirAt(u.p, new THREE.Vector3()), up = feet.clone().normalize(), vel = new THREE.Vector3(u.h[0], u.h[1], u.h[2]);
-        vel.addScaledVector(up, -vel.dot(up)).normalize().multiplyScalar(u.walking ? (u.speed * R * 10) / SPHERE_UNITS : 0);
-        ones.push({ id: u.id, feet, vel, own: u.village === me, t: (now - (u.phantomT - LAND.host.ticks)) / 10, left: (u.phantomT - now) / 10 });
+        ones.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), face: new THREE.Vector3(u.h[0], u.h[1], u.h[2]), own: u.village === me, t: (now - (u.phantomT - LAND.host.ticks)) / 10, left: (u.phantomT - now) / 10 });
       }
       for (const z of U.spells.zones) if (z.spell === SPELL_HOST) hLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), t: (now - z.t0) / 10 });
       for (const p of U.pops) if (p.at > this.popSeen) gone.push(this.dirAt(p.p, new THREE.Vector3()));
       if (U.pops.length) this.popSeen = Math.max(this.popSeen, U.pops[U.pops.length - 1].at);
-      this.host.update(dt * this.fxRate, this.d.camera, hCasts, hLands, ones, gone);
+      this.host.update(dt * this.fxRate, this.d.camera, hCasts, hLands, ones, gone, fireSrc);
     }
     // Spirit Step (step 166): the pools, who drops through, their way under the ground, and their leap out (stepWorld.ts).
     {
@@ -876,7 +879,7 @@ export class SpellView {
         scenes.push({ key: her?.id ?? -j.at, from, to: at(j.b), fwd: facing(her, from), t, ones: j.who.map((w) => { const u = byId.get(w.id), out = u && u.state === ALIVE && !u.inside; return { id: w.id, a: at(w.a), b: at(w.b), now: out ? at(u.p) : null, figure: this.d.figure(w.id) }; }) });
       }
       this.step.update(dt * this.fxRate, this.d.camera, scenes, fireSrc);
-      setHollows(this.step.hollows, this.step.ways);
+      setHollows([...this.step.hollows, ...this.host.hollows], this.step.ways);
       if (this.step.blasts.length) this.bolts.others = [...this.bolts.others, ...this.step.blasts];
       this.torn.update(dt * this.fxRate, this.d.camera, [], torn);
       // Last Gathering (step 167): her call, and the ring.

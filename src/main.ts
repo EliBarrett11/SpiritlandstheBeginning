@@ -36,6 +36,8 @@ import { StormView } from './render/stormFx';
 import { coverAt, fallAt, frontAt, skyState, stormAt as thunderAt, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU } from './render/clouds';
 import { ghosts, gradeSun } from './render/mistLight';
+import { shadeNow } from './render/hostRun';
+import { duskOver } from './render/eclipse';
 import { RainView } from './render/rainFx';
 import { LeafView, PeakCloudView, PuffView, SandView, SnowView, SparkView } from './render/airFx';
 import { shareOf, weightsAt, type Share } from './render/weatherKinds';
@@ -53,6 +55,7 @@ import { TerritoryBorder } from './render/territoryBorder';
 import { CombatOverlay } from './ui/combatOverlay';
 import { MapMarkers, MARK_CAMP, MARK_FOOD, MARK_GOODS, MARK_HERD, MARK_SKY, TRIBE_MARK } from './ui/mapMarkers';
 import { campsSeen, HerdMemory } from './ui/herdMemory';
+import { findText, ScoutFinds, type Foe, type Thing } from './ui/scoutFinds';
 import { HoverShape, logsTarget, treeTarget, type HoverTarget } from './render/hoverShape';
 import { AlertFeed } from './ui/alerts';
 import { sound } from './ui/sound';
@@ -1161,7 +1164,7 @@ async function boot(): Promise<void> {
   };
   const disguiseUi = new DisguiseUi({
     units: () => world.units.list, chosen: () => kin.selected, get me() { return PLAYER_VILLAGE; }, may: (u) => world.units.mayDisguise(u),
-    rivals: () => orders.rivalTribes(), headOf: (id, out) => kin.headOf(id, out), wear: (us, tribe) => orders.wear(us, tribe),
+    rivals: () => orders.rivalTribes(), headOf: (id, out) => kin.headOf(id, out), wear: (us, tribe) => orders.wear(us, tribe), scout: (us, on) => orders.autoScout(us, on),
   }, TRIBE_DYES);
   const updateMarks = (dt: number): void => {
     marks.update(build.wants, dt, cam.camera);
@@ -1308,6 +1311,45 @@ async function boot(): Promise<void> {
     const S = world.units.sky;
     return S && S.hatchedAt < 0 && (!fogMap || world.vision.knows(playerTribe, S.point)) ? S.p : null;
   };
+  // Step 246: what the player's scouting Shades come across: enemies stay marked where they were last seen, and finds are told.
+  const scoutFinds = new ScoutFinds();
+  const lookForFinds = (now: number): void => {
+    const t = PLAYER_VILLAGE % 4, U = world.units, sees = (p: number): boolean => !fogMap || world.vision.sees(t, p), knows = (p: number): boolean => !fogMap || world.vision.knows(t, p);
+    const foes: Foe[] = [], scouts: (readonly number[])[] = [];
+    for (const u of U.list) {
+      if (u.state !== ALIVE) continue;
+      if (u.village === PLAYER_VILLAGE) {
+        if (u.scout) scouts.push(u.p);
+        continue;
+      }
+      // (A Shade disguised as one of the player's own is taken for one, any other for the Kin it plays.)
+      if (u.role === ROLE_WANDERER || u.inside || u.disguisedAs === t || !sees(u.point) || U.hiddenFrom(u, t)) continue;
+      const masked = u.disguisedAs >= 0;
+      foes.push({ id: u.id, p: u.p, point: u.point, tribe: masked ? u.disguisedAs : u.tribe, role: masked || u.type === CALLER ? 0 : u.role, caller: u.type === CALLER });
+    }
+    const things: Thing[] = [];
+    for (const o of U.food.groves) if (knows(o.point)) things.push({ key: `g${o.id}`, p: o.p, what: 'food' });
+    lookForHerds();
+    for (const [id, h] of herdMemory.sights) things.push({ key: `h${id}`, p: h.p, what: 'herd' });
+    lookForCamps();
+    for (const [id, c] of campMemory.sights) things.push({ key: `c${id}`, p: c.p, what: 'camp' });
+    const stone = skyFound();
+    if (stone) things.push({ key: 'sky', p: stone, what: 'sky' });
+    const met = new Set<number>();
+    for (const b of shown.buildings.list) {
+      const v = U.villageOfSite(b);
+      if (v < 0 || v === PLAYER_VILLAGE || b.destroyedTick >= 0) continue;
+      const g = U.graph, k = g.idOf[b.face][pointIndex(b.i, b.j)] * 3, p = [g.pos[k], g.pos[k + 1], g.pos[k + 2]];
+      met.add(v);
+      things.push({ key: `b${b.id}`, p, what: rivalsMet.has(v) ? 'building' : `village:${v % 4}` });
+    }
+    const far = (a: readonly number[], b: readonly number[]): number => (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / unitsFromCm(10000)) * 100;
+    for (const n of scoutFinds.update(world.tick, scouts, foes, things, sees, far)) alerts.tell(findText(n.what, TRIBE_NAMES), n.p, now);
+    for (const v of met) rivalsMet.add(v);
+  };
+  /** Rival villages of which some building is known. */
+  const rivalsMet = new Set<number>();
+  let findsTick = -1;
   const markedIds = (): Set<number> => new Set(world.units.marks.flatMap((m) => (m.tribe === PLAYER_VILLAGE % 4 ? m.ids : [])));
   // (Everyone by id, made once a tick: the markers ask for each person every frame, and byId walks the whole list.)
   const unitOf = new Map<number, (typeof world.units.list)[number]>();
@@ -1340,6 +1382,13 @@ async function boot(): Promise<void> {
         markerTop.set(u.p[0], u.p[1], u.p[2]).normalize();
         markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + 0.9);
         each(id, markerTop, !kin.hidden.has(id) && !callers.hidden.has(id));
+      }
+    },
+    sightings: (each) => {
+      for (const s of scoutFinds.sightings) {
+        markerTop.set(s.p[0], s.p[1], s.p[2]).normalize();
+        markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + 0.9);
+        each(markerTop, s);
       }
     },
     buildings: (each) => {
@@ -1708,6 +1757,7 @@ async function boot(): Promise<void> {
   budget.register('Spirit console', 0.15);
   // Step 14b: the minimap (bottom left); click or drag on it to fly there at the same height.
   budget.register('Minimap', 0.5);
+  budget.register('Scout finds', 0.1);
   const minimap = new Minimap((x, y, z) => heightField.groundDir(x, y, z), TRIBE_DYES, (d) => cam.rig.flyTo(new THREE.Vector3(...d), cam.rig.targetAltitude), mapMarkers);
   budget.register('Big map', 1);
   // Step 182: Enter, or M with nobody selected (else it is Move), opens and closes the big map; Esc closes it.
@@ -1768,6 +1818,7 @@ async function boot(): Promise<void> {
   const hearing = new Hearing(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z)), rightV = new THREE.Vector3();
   let soundAt = -1e9;
   const tellSound = (now: number): void => {
+    sound.quieten(duskOver(cam.rig.focus));
     if (now - soundAt < 300 || loading.shown || net?.replaying) return;
     soundAt = now;
     const w = airNow.here, others = w.sand + w.jungle + w.savanna + w.ash + w.mire * w.land + w.ember + w.stone, cold = Math.max(0, Math.min(w.snow, w.land - others));
@@ -1879,6 +1930,8 @@ async function boot(): Promise<void> {
     for (const h of herdMemory.sights.values()) out.push({ p: h.p, tribe: -1, kind: 'herd', type: MARK_HERD, lost: !h.now });
     lookForCamps();
     for (const c of campMemory.sights.values()) out.push({ p: c.p, tribe: -1, kind: 'camp', type: MARK_CAMP, lost: !c.now });
+    // Step 246: enemies where a scout last saw them (marked ones show where they are).
+    for (const s of scoutFinds.sightings) if (!s.ids.some((id) => markedNow.has(id))) out.push({ p: s.p, tribe: s.tribe, kind: s.caller ? 'caller' : s.role > 0 ? 'warrior' : 'unit', role: s.role, mine: false, lost: true, ids: s.ids });
     const stone = skyFound();
     if (stone) out.push({ p: stone, tribe: -1, kind: 'sky', type: MARK_SKY });
     for (const u of world.units.list) {
@@ -3760,7 +3813,7 @@ async function boot(): Promise<void> {
       }
       kin.held.clear();
       for (const [id, b] of spellView.drake.held) kin.held.set(id, b);
-      for (const u of world.units.list) if (u.phantomT && u.type !== CALLER) kin.shades.set(u.id, { own: u.village === PLAYER_VILLAGE, t: (world.tick + alpha - (u.phantomT - LAND.host.ticks)) / 10 });
+      for (const u of world.units.list) if (u.phantomT && u.type !== CALLER) { const own = u.village === PLAYER_VILLAGE, t = (world.tick + alpha - (u.phantomT - LAND.host.ticks)) / 10; kin.shades.set(u.id, { own, t, ...shadeNow(u.id, own, t, LAND.host.ticks / 10 - t) }); }
       // Step 14c: people the player cannot see now are not drawn.
       if (fogMap) {
         const tribe = PLAYER_VILLAGE % 4;
@@ -3795,7 +3848,7 @@ async function boot(): Promise<void> {
           seeThrough.gain.value = 0.9 / Math.max(0.5, renderer.toneMappingExposure);
           seeThrough.pixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, innerHeight);
           // Only people the player can see now (those in the fog are left out by the views' own lists).
-          kin.forShown((id, feet, tribe) => !spellView.stepping.get(id)?.y && seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.85));
+          kin.forShown((id, feet, tribe) => !spellView.stepping.get(id)?.y && !kin.shades.get(id)?.y && seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.85));
           for (const u of callerUnits) {
             if (u.state !== ALIVE || callers.hidden.has(u.id)) continue;
             const f = callers.feetOf(u.id);
@@ -4377,7 +4430,13 @@ async function boot(): Promise<void> {
       }
       budget.report('Fog', performance.now() - t0);
     }
-    if (!viewMode && !unitView) alerts.update(now / 1000);
+    if (!viewMode && !unitView) {
+      alerts.update(now / 1000);
+      if (world.tick >= findsTick + 5 || world.tick < findsTick) {
+        findsTick = world.tick;
+        budget.measure('Scout finds', () => lookForFinds(now / 1000));
+      }
+    }
     if (matchMode && !viewMode && !unitView) budget.measure('Sound', () => { tellSound(now); tellEffects(); });
     updateInspect();
     if (minimap.el.isConnected) {

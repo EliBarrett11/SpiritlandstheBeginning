@@ -1001,7 +1001,8 @@ export class KinView {
   /** Step 166: on a Spirit Step (id -> how much they are light, and are there at all, 0..1). */
   readonly stepping = new Map<number, Stepping>();
   /** Step 165: a Shadow Host's warriors (id -> the player's own, seconds since they rose): the player's own are drawn as shadows. */
-  readonly shades = new Map<number, { own: boolean; t: number }>();
+  /** (y: how deep in the ground it still stands (m, 0 or less), veil: what its colours are read from; hostRun.ts shadeNow.) */
+  readonly shades = new Map<number, { own: boolean; t: number; y: number; veil: number }>();
   /** Step 14a: other selected people drawn elsewhere (the Spiritcallers), ringed with the Kin each frame. */
   extraRings: readonly { feet: THREE.Vector3; dir: THREE.Vector3; tribe: number; scale: number }[] = [];
   /** Step 9a: whether a tree (index) lies fallen (set by main from the rules' wood state). */
@@ -1404,6 +1405,9 @@ export class KinView {
       // Spirit Step: down through the water, and up out of it.
       const through = this.stepping.get(p.id);
       if (through?.y) p.feet.addScaledVector(p.dir, through.y);
+      // Shadow Host: up out of its pool, and down into its own shadow.
+      const deep = this.shades.get(p.id)?.y ?? 0;
+      if (deep) p.feet.addScaledVector(p.dir, deep);
       if (through?.leap && p.ov?.as !== 'jump' && p.ust === ALIVE && this.isNew(p)) p.ov = { name: 'wave', t: 0, as: 'jump', dur: 0.8 };
       this.stepInto(p, pdt, cam);
       // Step 25b: a blow's jolt (about 8 cm, gone in 0.2 s).
@@ -1745,8 +1749,6 @@ export class KinView {
     const c = p.carrying;
     const body = viewerClip === 'auto' && this.bodyRows(p, dt);
     p.eveFade = Math.max(0, Math.min(1, p.eveFade + (p.eve === EVE_INSIDE || p.inside ? -dt : dt) / 1.2));
-    const shade = this.shades.get(p.id);
-    if (shade && shade.t < 1) p.fadeMul *= Math.max(0.02, shade.t); // step 165: coming out of the smoke
     p.fadeMul *= this.stepping.get(p.id)?.there ?? 1; // step 166
     p.fadeMul *= p.eveFade * (p.veilOwn ? 1 : 1 - p.veilW); // step 159: enemies under a Mist Veil fade away
     if (body) return;
@@ -2310,7 +2312,7 @@ export class KinView {
     const ev = p.roleEv;
     if (ev) ev.t += dt;
     if (p.drawRole === ROLE_EMBER && near) {
-      if (p.fire > 0.03 && (this.stepping.get(p.id)?.there ?? 1) > 0.5 && (!this.isNew(p) || (p.feet.distanceTo(cam) < (p.dir.dot(this.sunDir) < 0 ? 80 : 40) && this.palmLights++ < (p.dir.dot(this.sunDir) < 0 ? 12 : 6)))) {
+      if (p.fire > 0.03 && !this.shades.get(p.id)?.y && (this.stepping.get(p.id)?.there ?? 1) > 0.5 && (!this.isNew(p) || (p.feet.distanceTo(cam) < (p.dir.dot(this.sunDir) < 0 ? 80 : 40) && this.palmLights++ < (p.dir.dot(this.sunDir) < 0 ? 12 : 6)))) {
         const [r, l] = this.palms(p);
         this.fire.palm(r, p.fire, dt);
         this.fire.palm(l, p.fire * 0.8, dt);
@@ -3436,9 +3438,9 @@ export class KinView {
       slot, id: p.id, sex, outfit: outfitOf(p.drawRole), feet: p.feet, q, scale, tribe: p.drawTribe,
       tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33) + (p.drawRole === ROLE_WANDERER ? GREY_HAIR : 0),
       seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), (body ? (p.windFly && p.ust === FLYING ? 9 : 3.5) : 1.4) * scale)),
-      near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: this.zapped.has(p.id) ? -1.02 - this.zapped.get(p.id)! : this.called.has(p.id) ? this.called.get(p.id)! : (this.stepping.get(p.id)?.light ?? 0) > 0 ? steppingVeil(this.stepping.get(p.id)!) : this.shades.get(p.id)?.own && p.veilW <= 0 ? 3 : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : p.sickW > 0.01 ? 5 + p.sickW : 0,
+      near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: this.zapped.has(p.id) ? -1.02 - this.zapped.get(p.id)! : this.called.has(p.id) ? this.called.get(p.id)! : (this.stepping.get(p.id)?.light ?? 0) > 0 ? steppingVeil(this.stepping.get(p.id)!) : (this.shades.get(p.id)?.veil ?? 0) > 0 && p.veilW <= 0 ? this.shades.get(p.id)!.veil : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : p.sickW > 0.01 ? 5 + p.sickW : 0,
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w, frame1: a1, frac: fa, frameB1: b1, fracB: fb, drop: p.slope.drop,
-      body, carry: p.carryVis && !body, basket: p.basket, workProp: p.act !== DO_GATHER && !body, dust, blade: p.blade && (p.ust !== ALIVE || !!p.gu || !!p.tumble), flame: p.drawRole === ROLE_EMBER ? p.fire * (this.stepping.get(p.id)?.there ?? 1) : 0, distance: d,
+      body, carry: p.carryVis && !body, basket: p.basket, workProp: p.act !== DO_GATHER && !body, dust, blade: p.blade && (p.ust !== ALIVE || !!p.gu || !!p.tumble), flame: p.drawRole === ROLE_EMBER && !this.shades.get(p.id)?.y ? p.fire * (this.stepping.get(p.id)?.there ?? 1) : 0, distance: d,
       torch: this.torchOf(p),
       hl: p.id === this.hoverId && p.id >= 0 ? 1 : 0,
     };
@@ -3483,7 +3485,7 @@ export class KinView {
   private footing(p: Person, d: number, clip: string, S: { propBones: Record<string, Float32Array>; start: Record<string, number> }, pose: { a: { clip: string }; b: { clip: string }; w: number }, fa: number, fb: number): { x: number; z: number; drop: number } | undefined {
     const s = p.slope;
     const lying = p.ust === DEAD || p.ust === DOWN;
-    const stands = p.ust === ALIVE && !p.gu && !p.lift && !p.sink && !p.floating && !this.stepping.get(p.id)?.y && !this.perched.has(p.id) && onFeet(clip);
+    const stands = p.ust === ALIVE && !p.gu && !p.lift && !p.sink && !p.floating && !this.stepping.get(p.id)?.y && !this.shades.get(p.id)?.y && !this.perched.has(p.id) && onFeet(clip);
     let x = 0, z = 0;
     if (d < 45 && (stands || lying)) {
       const h = 0.35 / R, u = p.dir, f = p.head, l = this.sideV.crossVectors(u, f);

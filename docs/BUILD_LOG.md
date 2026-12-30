@@ -4,6 +4,68 @@ Newest entry at the top.
 
 ---
 
+## Step 246: Auto-Scout for Shades (2026-12-29)
+
+Elliott: "an Auto-Scout button ... explore logically starting with areas closest to the Stone Circle and working outwards", mark what
+they find, go home when there is no more, end with any other order, and "prioritise completing their search over fighting". Joined with
+step 245.
+
+- **The button:** an eye beside the disguise faces over a chosen idle Shade (or **O**). It shows over a scouting Shade too: lit, and a
+  click stops it. Several chosen Shades spread out.
+- **The search:** on foot, to the nearest land nobody of the tribe has seen that can be walked to, the Spirit Circle's surroundings
+  first. With none left they go back to the Circle and stand idle, and a note says so.
+- **Trouble:** hit, knocked down, unmasked or held up by a Truthsinger, they go on with the search and never fight back.
+- **On the map:** fruit, herds, camps, buildings and the Sky Stone keep the marks they had once found. New: enemies a scout saw stay
+  marked faint with a question mark where they were last seen, up to 3 minutes. Each sort of find gets a note and a flash on the map.
+  Only what the player sees: a disguise is believed.
+- **How long:** in tests with nobody in the way, three Shades saw a whole planet's land in 18 to 30 minutes; one sees about half in 20.
+- **Cost:** the search for a place about 0.15 ms every few seconds a Shade; learning the land under 1 ms a tick for 6 s after the button.
+- Files: `src/sim/explore.ts`, `exploreTick` in `units.ts`, `src/ui/scoutFinds.ts`, `disguise.ts`. Knobs: `EXPLORE`, `ScoutFinds`' constants.
+
+**Tests:** on the joined game 1,528 of 1,529 in the main run; the miss, `wood.test.ts`'s time limit, passed when run by itself. The three
+tick-time tests (10a, 10b, 12a) miss, by the same amount as `main` on the same machine. New: `test/scout246.test.ts`. All shaders accepted
+(checked without drawing); the online check passes. The built site is 972 MB of the 1000 GitHub Pages takes.
+**Speed:** not measured on a real graphics card.
+**Pictures:** none (Elliott checks on the live site).
+
+| Time | Minutes |
+|---|---|
+| Reading and planning | about 3 |
+| Coding and tuning the search | about 8 |
+| Joining with 245, tests and checks | about 65 |
+
+Wasted time: the full tests take very long on this cloud machine.
+
+## Step 245: Shadow Host's new look (2026-12-29)
+
+The fourteenth spell of Elliott's round through all the effects. He agreed the plan first. Looks and sounds only: the rules and the
+mana are the same.
+
+- **The cast:** her own shadow reaches over the grass and lifts its arms before she does. A small black moon in a ring of cold fire
+  slides over the place and the daylight dims under it; the shadows of the trees, rocks and people near by come loose and run into one pool.
+- **The pool:** black glass with cold stars deep inside it and the black moon mirrored in it. No plant stands in it.
+- **The rising:** hands grip the glass, eight warriors climb out, and their eyes light one after another.
+- **As their owner sees them:** black bodies with cold edges and smoke moving inside, cloaks torn to smoke at the hem, dark
+  footprints that draw in on themselves. A rival sees the dark run off them, and after that ordinary warriors.
+- **One blow:** the warrior splits like an empty cloak into black rags and ash. When their time is up they sink into their own shadows.
+- **Sounds:** a long breath drawn in over a rumble while the world falls quiet, the climb, a soft dry burst (`darkbreath`,
+  `hostclimb`, `emptycloak`), for the old ringing one.
+- **Fog of war:** a rival's Shadow Host under the fog shows nothing.
+- Files: `hostRun.ts` (its timing: pure, tested), `hostGround.ts`, `hostShapes.ts`, `hostFx.ts`, `eclipse.ts` (the dimmed light, in
+  `post.ts`); the bodies are in `people.ts` (`hostOf`, `torn`), the climb in `kin.ts` (`shades`), the quiet in `sound.ts` (`quieten`).
+
+**Tests:** 1,520 of 1,523 pass. The three that miss are the tick-time tests (10a, 10b, 12a), as in step 244. New: `test/hostLook.test.ts`.
+All shaders accepted.
+**Speed:** on Elliott's PC at 2560 x 1440 on Ultra: 60 fps, no slow frame in 28 s of casting it again and again.
+**Pictures:** none in the repo; the film is in the project (`shadow-host.mp4`).
+
+**Left:** Earthshake, Ember Rain, Night Drake, Fire Mountain, Last Gathering.
+
+| Time | Minutes |
+|---|---|
+| Building, looking and tuning, with film and checks | about 65 |
+| **Total** | **about 65** |
+
 ## Step 244: Trance Song's new look (2026-12-29)
 
 The thirteenth spell of Elliott's round through all the effects. He agreed the plan first and approved the film ("Love the Trance

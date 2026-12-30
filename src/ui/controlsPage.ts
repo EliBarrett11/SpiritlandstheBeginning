@@ -66,6 +66,7 @@ export const CONTROLS: readonly Group[] = [
     ['V', 'Disguise as the next rival tribe, or click a face over an idle Shade (Shift + V takes it off)'],
     ['N', 'Sneak (Shades)'],
     ['U', 'Lookout: hide and see far (Shades; Shift + U after their other orders)'],
+    ['O', 'Auto-Scout: explore by themselves, or click the eye over an idle Shade (any other order ends it)'],
     ['Y', 'Mark an enemy to follow it on the map (Shades)'],
     ['Right-click a building', 'Shades slip round behind it and set it on fire; in disguise they learn its secrets too'],
     ['Right-click in disguise', 'Shades mark an enemy, or steal secrets at a Spirit Circle'],

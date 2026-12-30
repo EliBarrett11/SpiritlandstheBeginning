@@ -8,7 +8,7 @@ import type { Command, World } from '../sim/world';
 /** Orders to people, by their ids: only the player's own are kept. */
 const TO_PEOPLE: ReadonlySet<string> = new Set([
   'moveUnits', 'chop', 'stop', 'wander', 'build', 'enterHut', 'trainAt', 'gather', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround',
-  'sneak', 'lookout', 'mark', 'steal', 'pray', 'fireside', 'worship', 'crack', 'chant', 'repair', 'craft', 'board',
+  'sneak', 'lookout', 'autoScout', 'mark', 'steal', 'pray', 'fireside', 'worship', 'crack', 'chant', 'repair', 'craft', 'board',
 ]);
 /** Orders to one person, by its id. */
 const TO_ONE: ReadonlySet<string> = new Set(['disguise', 'cast', 'hallPray', 'setFire']);

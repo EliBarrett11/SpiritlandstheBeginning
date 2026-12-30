@@ -4,18 +4,19 @@
  * dye. A click and every idle Shade chosen walks as a Kin of that tribe; a click on the one it wears takes it off.
  * To everyone, its player too, a disguised Shade then looks like a Kin of the other tribe (peopleClips.ts shadeLook), so
  * its own player, and nobody else, sees a small golden mask over its head.
+ * Step 246 (Elliott): beside the faces, Auto-Scout: they explore by themselves. It shows over a scouting one too, to stop it.
  */
 import * as THREE from 'three/webgpu';
 import { ALIVE, ORDER_NONE, ROLE_SHADE, type Unit } from '../sim/units';
 import { TRIBE_NAMES } from '../sim/matchOptions';
 import { fit } from './fit';
-import { ic, ICON_DISGUISE } from './icons';
+import { ic, ICON_DISGUISE, ICON_SCOUT } from './icons';
 import { faceStyle } from './marks';
 
-/** The Shades of village `me` among those chosen that stand idle: the ones a click disguises. */
+/** The Shades of village `me` among those chosen that stand idle, or scout by themselves: the ones a click is for. */
 export function idleSpies(units: readonly Unit[], chosen: ReadonlySet<number>, me: number, may: (u: Unit) => boolean): Unit[] {
   if (!chosen.size) return [];
-  return units.filter((u) => u.role === ROLE_SHADE && chosen.has(u.id) && u.village === me && u.state === ALIVE && u.order === ORDER_NONE && !u.foeU && !u.fireB && !u.inside && !u.onTower && !u.vessel && may(u));
+  return units.filter((u) => u.role === ROLE_SHADE && chosen.has(u.id) && u.village === me && u.state === ALIVE && (u.order === ORDER_NONE || !!u.scout) && !u.foeU && !u.fireB && !u.inside && !u.onTower && !u.vessel && may(u));
 }
 
 /** What a click on a tribe's face means for them: put its look on, or, when they all wear it already, take it off (-1). */
@@ -31,17 +32,20 @@ export interface DisguiseHost {
   /** Over someone's head (world), or null when they are not drawn. */
   headOf(id: number, out: THREE.Vector3): THREE.Vector3 | null;
   wear(spies: readonly Unit[], tribe: number): void;
+  /** They explore by themselves, or stop. */
+  scout(spies: readonly Unit[], on: boolean): void;
 }
 
 export class DisguiseUi {
   readonly el = document.createElement('div');
   private readonly pick = document.createElement('div');
+  private eye: HTMLButtonElement | null = null;
   private faces: { tribe: number; el: HTMLButtonElement }[] = [];
   private readonly masks: HTMLElement[] = [];
   private spies: Unit[] = [];
   private over = 0;
   private shown = false;
-  private key = '';
+  private key = '-';
   private readonly v = new THREE.Vector3();
   private readonly n = new THREE.Vector3();
 
@@ -54,8 +58,18 @@ export class DisguiseUi {
   }
 
   private build(tribes: readonly number[]): void {
-    this.pick.innerHTML = '<div class="dg-nm"><i></i><span class="sc">Disguise</span><i class="b"></i></div><div class="dg-row"></div><span class="dg-tail"></span>';
-    const row = this.pick.querySelector('.dg-row')!;
+    const part = (name: string, cls: string): string => `<div class="dg-part"><div class="dg-nm"><i></i><span class="sc">${name}</span><i class="b"></i></div><div class="dg-row ${cls}"></div></div>`;
+    this.pick.innerHTML = `<div class="dg-parts">${part('Scout', 'dg-eye')}${tribes.length ? `<span class="dg-bar"></span>${part('Disguise', 'dg-faces')}` : ''}</div><span class="dg-tail"></span>`;
+    const eye = (this.eye = document.createElement('button'));
+    eye.className = 'dg-f dg-scout';
+    eye.innerHTML = `${ic(ICON_SCOUT, 38)}<span class="dg-t">Auto-Scout</span>`;
+    eye.addEventListener('click', (e) => {
+      e.stopPropagation();
+      eye.blur();
+      if (this.spies.length) this.host.scout(this.spies, !this.spies.every((u) => u.scout));
+    });
+    this.pick.querySelector('.dg-eye')!.append(eye);
+    const row = this.pick.querySelector('.dg-faces');
     this.faces = tribes.map((tribe) => {
       const el = document.createElement('button');
       el.className = 'dg-f';
@@ -66,7 +80,7 @@ export class DisguiseUi {
         el.blur();
         if (this.spies.length) this.host.wear(this.spies, nextLook(this.spies, tribe));
       });
-      row.append(el);
+      row?.append(el);
       return { tribe, el };
     });
   }
@@ -87,7 +101,7 @@ export class DisguiseUi {
   /** Per frame. `off`: nothing is offered now (a building is being placed, an order awaits its click). */
   update(camera: THREE.Camera, off: boolean): void {
     const H = this.host, z = fit().z, units = H.units(), rivals = H.rivals();
-    this.spies = off || !rivals.length ? [] : idleSpies(units, H.chosen(), H.me, (u) => H.may(u));
+    this.spies = off ? [] : idleSpies(units, H.chosen(), H.me, (u) => H.may(u));
     // Over the same one as long as it can be, so that it doesn't jump about.
     if (!this.spies.some((u) => u.id === this.over)) this.over = this.spies[0]?.id ?? 0;
     const on = this.over > 0 && this.place(this.over, 0.35, camera);
@@ -101,6 +115,9 @@ export class DisguiseUi {
         this.key = key;
         this.build(rivals);
       }
+      const scouts = this.spies.every((u) => u.scout), say = scouts ? 'Stop scouting (O)' : 'Explore by itself: the unexplored land nearest the Spirit Circle first (O)';
+      this.eye!.classList.toggle('worn', scouts);
+      if (this.eye!.title !== say) this.eye!.title = say;
       for (const f of this.faces) {
         const worn = this.spies.every((u) => u.disguisedAs === f.tribe);
         f.el.classList.toggle('worn', worn);
@@ -108,7 +125,7 @@ export class DisguiseUi {
         if (f.el.title !== tip) f.el.title = tip;
       }
       const k = z * Math.max(0.8, Math.min(1, 45 / this.v.z + 0.45));
-      const half = 40 * this.faces.length * k, x = Math.max(fit().colW + half + 8, Math.min(innerWidth - half - 8, this.v.x)), y = Math.max(130 * k, Math.min(innerHeight - 6, this.v.y));
+      const half = (60 + (this.faces.length ? 30 + 40 * Math.max(2, this.faces.length) : 0)) * k, x = Math.max(fit().colW + half + 8, Math.min(innerWidth - half - 8, this.v.x)), y = Math.max(130 * k, Math.min(innerHeight - 6, this.v.y));
       this.pick.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%) scale(${k.toFixed(3)})`;
     }
     let n = 0;
