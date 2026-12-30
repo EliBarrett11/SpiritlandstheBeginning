@@ -2562,6 +2562,19 @@ async function boot(): Promise<void> {
         spellView.seaWorst = spellView.lavaWorst = 0;
       },
     },
+    /** Step 247, tools: the player's buildings (where, who lives there, what is in store), days passed by at once, warriors sent to a fire. */
+    homes: {
+      list: () => world.buildings.list.filter((b) => world.units.villageOfSite(b) === PLAYER_VILLAGE).map((b) => ({ id: b.id, type: b.type, size: b.size, done: b.progress >= PROGRESS_FULL, dir: hutFrame(b).dir, folk: world.units.residents.get(b.id) ?? 0, light: world.units.homeLight.get(b.id) ?? 0, food: world.units.food.stored(b.id), wood: world.woods.pile.get(b.id) ?? 0 })),
+      groves: () => world.units.food.groves.map((g) => { const l = Math.hypot(...g.p); return g.p.map((x) => x / l); }),
+      place: (type: number) => { const sp = findHutSpot(world, PLAYER_VILLAGE, [type]); world.issue({ kind: 'place', ...sp, facing: 0, progress: 1000, type }); return sp; },
+      kinds: { store: STOREHOUSE, fire: CAMPFIRE },
+      skip: (ticks: number) => { for (let k = 0; k < ticks; k++) world.step(); },
+      fireside: (fire: number, n: number) => {
+        const ids = world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type !== CALLER).slice(0, n).map((u) => u.id);
+        world.issue({ kind: 'train', ids, role: 1 });
+        world.issue({ kind: 'fireside', ids, fire });
+      },
+    },
     setView: (v: ViewSpec) => cam.setView(v),
     setEdgeScroll: (on: boolean) => {
       settings.edgeScroll = cam.edgeScroll = on;

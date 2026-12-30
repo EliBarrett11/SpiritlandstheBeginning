@@ -94,13 +94,13 @@ async function same(page: Page, ben: Ben, from = 0): Promise<void> {
   say(`ticks ${x.tick} and ${ben.net.tick}: ${both.length} checksums compared, ${differ.length} differ (late ticks: ${x.late})`);
   if (!both.length || differ.length || x.desync || ben.net.desync) problems.push('the two worlds differ, or were never compared');
 }
-/** Some of my Kin go to the other village, some pray, the wood plan changes. (Runs in the page too: nothing from outside.) */
+/** Some of my Kin go to the other village, some pray, a spell is set charging. (Runs in the page too: nothing from outside.) */
 const orders = (o: { net: Ben['net']; game(): NonNullable<Ben['game']> }): void => {
   const w = o.game().world, v = o.net.village;
   const mine = w.units.list.filter((u) => u.village === v && u.type === 0 && u.state === 0).map((u) => u.id);
   w.issue({ kind: 'moveUnits', ids: mine.slice(0, 3), target: [...w.units.villagePos(o.net.start.tribes.find((t) => t.village !== v)!.village)] as [number, number, number] });
   w.issue({ kind: 'pray', ids: mine.slice(3, 6) });
-  w.issue({ kind: 'workPlan', village: v, woodPct: 40 + v, keepFree: 2 });
+  w.issue({ kind: 'spellCharge', village: v, spell: 4, on: v === 0 });
 };
 const annOrders = (page: Page): Promise<void> => page.evaluate(`(${orders.toString()})(window.__game.online)`);
 
@@ -154,7 +154,7 @@ try {
   await reach(a, ben, 160);
   await same(a, ben);
   // (Without a GPU a picture takes seconds: Ann's orders may leave late, but must come.)
-  const annsFirst = (): number => ben!.net.turns.findIndex((t) => t.some((e) => 'c' in e && e.v === 0 && e.c.kind === 'workPlan'));
+  const annsFirst = (): number => ben!.net.turns.findIndex((t) => t.some((e) => 'c' in e && e.v === 0 && e.c.kind === 'spellCharge'));
   const benAt = ben.net.tick;
   await until("Ann's first orders", () => annsFirst() >= 0 && ben!.net.tick > annsFirst() + 2, 60_000).catch(() => {});
   say(`Ann's first orders: given at tick ${given}, came in turn ${annsFirst()} (Ben was at ${benAt})`);

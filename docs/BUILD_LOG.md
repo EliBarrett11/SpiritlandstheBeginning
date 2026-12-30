@@ -4,6 +4,45 @@ Newest entry at the top.
 
 ---
 
+## Step 247: homes, Food, Wood, jobs, light and mana, made anew (2026-12-30)
+
+The first part of Elliott's overhaul of settlements (the approved design: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B). It replaces
+the tribe-wide meals, hungry and well-fed tribes, homes growing with time, the bonus beside food, and the settings for wood, food, free
+Kin and prayer. Outposts and trade routes, spear-fishing and the food setting are the next steps; until then the Storehouses trade as before.
+
+- **Homes:** 4 places in any home, 6 with a Storehouse near (within 45 m) that has food, 9 as a medium and 12 as a large home. A child
+  takes 4 baskets. With no food growth stops; nobody starves or leaves.
+- **Bigger homes:** each costs logs from its Storehouse: the first there 6, each one after it dearer, up to 60.
+- **Food and Wood:** a Storehouse holds 100 of each and its homes take turns. Food sources never run out; 4 Kin work at each.
+- **Jobs:** Kin share out building, repairs, Food and Wood by themselves; there are no numbers to set. Those with nothing to do sit and
+  dance at the Campfires, and still show as idle.
+- **Light:** up to 20 people at a fire make the homes within 45 m grow up to twice as fast, with trails of light to those homes. A
+  right-click on a fire sends any people but the Spiritcaller there.
+- **Mana:** about 15 % of the Kin pray by themselves, only at the Spirit Circle; people in lit homes add some. The total stays near step 246's.
+- **The start:** the hills of step 227 are gone, slopes are eased, berries stand about 30 m from the Circle and a wood near by; 23 logs.
+- **Displays:** what a home's locked places need, its next child and its wood; what a Storehouse holds and feeds; who is at a fire.
+- **Computer tribes** live by the same rules, and are about as strong as before.
+- **Pace:** a scripted player has 100 people at 17.4 to 21 minutes (18.5 before). A child takes 80 s in the dark and 40 s at a full
+  fire; the design said 90 and 45, which was slower than before.
+- **Old saves** do not open any more.
+- **Quicker rules:** once a Storehouse stood, every building area was worked out again each second (since step 216). Now only when a
+  building is new or lost: the slowest tick of each second takes half as long.
+- Files: `economy.ts` (`BUILD`, `FOOD`, `START`), `units.ts`, `food.ts`, `herds.ts`, `spells.ts`, `markInfo.ts`, `rival.ts`.
+
+**Tests:** @TESTS@
+**Speed:** not measured on a real graphics card.
+**Pictures:** none (Elliott checks on the live site).
+
+| Time | Minutes |
+|---|---|
+| Reading, measuring and design | about 40 |
+| Coding | about 50 |
+| Tests rewritten and fixed | about 25 |
+| Pace, computer tribes and speed | about 30 |
+| Browser look and full tests | @MIN@ |
+
+Wasted time: the cloud machine takes minutes to open the game's page, and the full tests take about an hour.
+
 ## Step 246: Auto-Scout for Shades (2026-12-29)
 
 Elliott: "an Auto-Scout button ... explore logically starting with areas closest to the Stone Circle and working outwards", mark what

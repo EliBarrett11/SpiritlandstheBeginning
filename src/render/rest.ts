@@ -16,7 +16,6 @@ export const RESTS: Readonly<Record<number, readonly (readonly [PeopleClip, numb
   [ROLE_SHADE]: [['shade-rest', 3], ['shade-watch', 1.4], ['rest-fold', 0.8]],
   // The Wanderers: at rest with the staff, leaning on it, looking out over the land.
   [ROLE_WANDERER]: [['nomad-rest', 3], ['nomad-lean', 2.4], ['nomad-look', 1.2]],
-  // Step 145: a hungry Kin: arms held over the belly, bent and tired.
 };
 /** Moves, not postures: played once, never twice running. */
 const ONCE: ReadonlySet<string> = new Set(['rest-stretch', 'rest-dust', 'rest-look', 'shield-check', 'ember-play', 'shade-watch', 'nomad-look']);
