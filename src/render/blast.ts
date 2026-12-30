@@ -106,8 +106,10 @@ export function setHollows(pools: readonly Hollow[], ways: readonly HollowWay[])
 /** Wind that turns (Whirlwind): plants and trees within `out` m lean in and round (spin 0..1: how much round; below 0: they are blown outward). `track`: places it has gone over (world; w: how flat, 0..1). */
 export interface Whirl { at: THREE.Vector3; out: number; push: number; spin: number }
 const uWhirl: N = uniform(0), uTrack: N = uniform(0), uWind0: N = uniform(0);
-export function setWhirls(list: readonly Whirl[], track: readonly THREE.Vector4[], t: number): void {
-  const seen = list.filter((w) => w.push > 0.01 && spellSight.sees(w.at)).slice(0, WHIRLS), b = H[TRACK0 - 1];
+/** Other spells' (an Earthshake whips the trees). */
+export const otherWhirls: Whirl[] = [];
+export function setWhirls(own: readonly Whirl[], track: readonly THREE.Vector4[], t: number): void {
+  const list = [...own, ...otherWhirls], seen = list.filter((w) => w.push > 0.01 && spellSight.sees(w.at)).slice(0, WHIRLS), b = H[TRACK0 - 1];
   uWhirl.value = seen.length; uWind0.value = t % 1000;
   for (let i = 0; i < WHIRLS; i++) { const w = seen[i]; if (w) { H[WHIRL0 + i * 2].set(w.at.x, w.at.y, w.at.z, w.out); H[WHIRL0 + i * 2 + 1].set(w.push, w.spin, 0, 0); } else { H[WHIRL0 + i * 2].set(0, 0, 0, 1); H[WHIRL0 + i * 2 + 1].set(0, 0, 0, 0); } }
   const at = track.filter((p) => p.w > 0.01 && spellSight.sees(v.set(p.x, p.y, p.z))).slice(0, TRACKS);

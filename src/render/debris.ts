@@ -215,6 +215,13 @@ export class Debris {
     this.dust.day.value = k;
   }
 
+  /** How much of the blast's light is on the dust it throws up. */
+  ownLight = 1;
+  /** The dust's colour, for the land it is on. */
+  colour(c: THREE.Color): void { (this.dust.earth.value as THREE.Color).copy(c); }
+  /** One puff of dust: where, how fast, its size and how it grows, how long, how thick, how much light from below it. */
+  plume(x: THREE.Vector3, v: THREE.Vector3, size: number, grow: number, life: number, k: number, lit: number): void { this.dust.add(x, v, size * (0.75 + Math.random() * 0.5), grow, life, k, lit); }
+
   /** Thrown from a spot: n clods and m tufts from within r m at about v m/s, lying for `life` s, and `puffs` of dust. */
   burst(at: THREE.Vector3, r: number, n: number, m: number, v: number, life: number, puffs: number, puffSize: number): void {
     const u = at.clone().normalize(), e1 = new THREE.Vector3(0, 1, 0).cross(u).normalize(), e2 = u.clone().cross(e1);
@@ -237,7 +244,7 @@ export class Debris {
       const low = k % 5 > 1, d = out((k / puffs) * 6.283 * 2 + rnd(0.3));
       const p = at.clone().addScaledVector(d, r * (low ? 0.35 : 0.12)).addScaledVector(u, low ? 0.3 : 0.6);
       const w = d.multiplyScalar(low ? 5 + Math.random() * 4 : rnd(1.2)).addScaledVector(u, low ? 0.5 + Math.random() * 0.6 : 3 + Math.random() * 3.5);
-      this.dust.add(p, w, puffSize * (0.6 + Math.random() * 0.5), puffSize * (low ? 1.1 : 0.9), 1.3 + Math.random() * 1.5, low ? 0.85 : 1, 0.3);
+      this.dust.add(p, w, puffSize * (0.6 + Math.random() * 0.5), puffSize * (low ? 1.1 : 0.9), 1.3 + Math.random() * 1.5, low ? 0.85 : 1, 0.3 * this.ownLight);
     }
   }
 
@@ -266,7 +273,7 @@ export class Debris {
       const a = ((i + Math.random()) / n) * 6.283, d = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
       const p = at.clone().addScaledVector(d, r * (0.9 + Math.random() * 0.15)).normalize();
       p.multiplyScalar(R + this.ground(p.x, p.y, p.z) + 0.2);
-      this.dust.add(p, d.multiplyScalar(v * (0.7 + Math.random() * 0.6)).addScaledVector(u, 0.2 + Math.random() * 0.3), size * (0.7 + Math.random() * 0.5), size * 0.8, 1.2 + Math.random() * 1.3, k, 0.15);
+      this.dust.add(p, d.multiplyScalar(v * (0.7 + Math.random() * 0.6)).addScaledVector(u, 0.2 + Math.random() * 0.3), size * (0.7 + Math.random() * 0.5), size * 0.8, 1.2 + Math.random() * 1.3, k, 0.15 * this.ownLight);
     }
   }
 

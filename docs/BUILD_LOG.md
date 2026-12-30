@@ -4,6 +4,38 @@ Newest entry at the top.
 
 ---
 
+## Step 248: Earthshake's new look (2026-12-30)
+
+The fifteenth spell of Elliott's round through all the effects. He agreed the plan first. Looks and sounds only: the rules and the
+mana are the same.
+
+- **The cast:** pebbles lift and tremble round her, birds leave the trees, and a long bulge rolls through the ground from her to the
+  target. Her staff's strike wakes it.
+- **The breaking:** each shock runs out as a swell of real ground; the land splits into 62 plates with thickness that tilt and grind.
+  Each wears the turf, path or rock it broke off from (the ground is pictured from above as the quake begins), and plants and people
+  ride on them.
+- **The rifts:** at 3 s they tear open; slabs topple in, roots snap over the gaps, dust pours out, lit red from far below.
+- **After:** the plates settle and sink back, the dark lines fade; the rifts stay, as before.
+- **Sounds:** a groan from below, the land cracking, the rifts with earth pouring down (`deepgroan`, `landbreak`, `riftopen`).
+- **Fog of war:** a rival's Earthshake under the fog shows nothing.
+- Up to three quakes are shown broken at once; a fourth takes the place of the oldest.
+- Files: `quakeRun.ts` (its timing: pure, tested), `quakeGround.ts`, `quakePlates.ts`, `quakeBits.ts`, `quakeFx.ts`,
+  `groundPhoto.ts`; its numbers sit in `swell.ts` with the other swells.
+
+**Tests:** 1,524 of 1,527 pass. The three that miss are the tick-time tests (10a, 10b, 12a; 5.4 to 6.6 ms), as in step 245. New: `test/quakeLook.test.ts`. The most all sounds may weigh went from 8 to 9 MB in `test/sound197.test.ts`.
+All shaders accepted.
+**Speed:** on Elliott's PC at 2560 x 1440 on Ultra: 60 fps, no slow frame in 28 s of casting it again and again.
+**Pictures:** none in the repo; the film is in the project (`spiritlands-earthshake.mp4`).
+
+**Left:** Ember Rain, Night Drake, Fire Mountain, Last Gathering.
+
+| Time | Minutes |
+|---|---|
+| Building, looking and tuning, with film and checks | about 90 |
+| **Total** | **about 90** |
+
+Wasted time: a fourth quake pushed out the oldest, which began again on the next frame, over and over; found from the first film.
+
 ## Step 245: Shadow Host's new look (2026-12-29)
 
 The fourteenth spell of Elliott's round through all the effects. He agreed the plan first. Looks and sounds only: the rules and the

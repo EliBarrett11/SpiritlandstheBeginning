@@ -183,7 +183,7 @@ export class SpellView {
     this.bolts.group.add(this.ward.group);
     this.mountain = new MountainFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.mountain.group);
-    this.quake = new QuakeFx(d.fire, d.ground);
+    this.quake = new QuakeFx(d.fire, d.ground, (p) => this.dayAt(p), (at, r) => this.standing(at, r).filter((s) => !s.high && s.r === 0.35).map((s) => s.at));
     this.bolts.group.add(this.quake.group);
     this.level = new LevelFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.level.group);
@@ -223,6 +223,7 @@ export class SpellView {
   prepare(): void {
     this.first.push(...this.drake.prepare(this.d.camera), ...this.gather.prepare());
     this.host.prepare(true);
+    this.quake.prepare(true, this.d.camera);
     this.ward.prepare(true);
     this.trance.prepare(true);
     this.fever.prepare(true);
@@ -237,6 +238,7 @@ export class SpellView {
     this.ward.prepare(false);
     this.trance.prepare(false);
     this.host.prepare(false);
+    this.quake.prepare(false);
     this.fever.prepare(false);
     this.step.prepare(false);
     this.wind.prepare(false);
@@ -396,7 +398,7 @@ export class SpellView {
       this.morphSeen.add(m.id);
       // (Level Ground's own ring: levelFx.ts.)
       if (m.spell === SPELL_LEVEL) continue;
-      if (m.spell === SPELL_BRIDGE || m.spell === SPELL_HUNGER) continue;
+      if (m.spell === SPELL_BRIDGE || m.spell === SPELL_HUNGER || m.spell === SPELL_QUAKE) continue;
       this.pulses.push({ at: this.dirAt(m.at, new THREE.Vector3()).clone(), t: 0, r: RING_M[m.spell] });
     }
     this.pulseFx(dt, fireSrc);
@@ -968,7 +970,7 @@ export class SpellView {
       }
       return out;
     };
-    this.quake.update(dt * this.fxRate, this.d.camera, qCasts, qNow, near, fireSrc, dt);
+    this.quake.update(dt * this.fxRate, this.d.camera, qCasts, qNow, near, fireSrc);
     // Level Ground: the light from her staff, the rolling swells, the hanging stones, the pattern after.
     const LV = LAND.level;
     const lNow: LevelNow[] = [];
@@ -1130,10 +1132,8 @@ export class SpellView {
       const at = this.pointAt(m.pts[i], this.w, 0.1);
       const h = (m.h0[i] + ((m.h1[i] - m.h0[i]) * (t - m.delay[i])) / m.dur[i]) / 100;
       if (Math.random() > 0.45) continue;
-      if (m.spell === SPELL_QUAKE) {
-        // Earthshake: thick dust thrown up from every crack, grit where the ground drops.
-        fire.puffs(at, 2, 0.9, rise ? 0.7 : 0.45, 2.6, rise ? DUST0 : GRIT0, DUST1, 0.6, 1.0);
-      } else if (m.spell === SPELL_MIRE) {
+      if (m.spell === SPELL_QUAKE) continue; // (Earthshake's own dust: quakeFx.ts.)
+      if (m.spell === SPELL_MIRE) {
         fire.puffs(at, 1, 0.5, 0.3, 1.2, MUD0, MUD1, 0.15, 0.25);
       } else if (!rise) {
         // Sinking: dark grit falling in, and (round the rim) a little dust.

@@ -16,7 +16,7 @@ describe('step 197: the world', () => {
       ...Array.from({ length: FLUTES }, (_, i) => `flute${i + 1}`), ...EFFECT_NAMES.flatMap((k) => Array.from({ length: EFFECTS[k].files }, (_, i) => `${k}${i + 1}`))].map((n) => `${n}.mp3`);
     for (const f of want) expect(existsSync(`public/sound/${f}`), f).toBe(true);
     expect(readdirSync('public/sound').filter((f) => f !== 'voice').sort()).toEqual(want.sort()); // (the voices: voices214.test.ts)
-    expect(want.reduce((n, f) => n + statSync(`public/sound/${f}`).size, 0)).toBeLessThan(8_000_000); // (7 MB until the spells got their own sounds: about 90 KB each)
+    expect(want.reduce((n, f) => n + statSync(`public/sound/${f}`).size, 0)).toBeLessThan(9_000_000); // (7 MB until the spells got their own sounds: about 90 KB each)
   });
 
   it('changes birds for insects and owls at night', () => {

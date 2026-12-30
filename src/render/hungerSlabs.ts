@@ -13,13 +13,13 @@ type N = any;
 const { attribute, float, mat3, mix, mx_noise_float, normalize, positionGeometry, smoothstep, uniform, uniformArray, varying, vec3 } = tsl as any;
 
 /** A slab: its middle (of the rim's radius) and corners round it, in turn. */
-export interface Cell { x: number; z: number; ring: [number, number][] }
-/** The rim's disc cut into uneven pieces: the cells round scattered seeds. Every one the same each time. */
-export function cells(): Cell[] {
-  let s = 7;
+export interface Cell { x: number; z: number; ring: [number, number][]; seed: [number, number] }
+/** A disc cut into uneven pieces: the cells round scattered seeds ([how many, how far out] each round), their edges cut every `step`, drawn in to `big` less up to `rag`. Every one the same each time. */
+export function shatter(rounds: readonly (readonly [number, number])[], step: number, first: number, big: number, rag: number): Cell[] {
+  let s = first;
   const rand = (): number => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   const seeds: [number, number][] = [[0.04, -0.03]];
-  for (const [n, r] of [[6, 0.3], [11, 0.58], [16, 0.86]] as const) for (let i = 0; i < n; i++) { const a = ((i + (rand() - 0.5) * 0.55) / n) * 6.2832 + r * 3, q = r + (rand() - 0.5) * 0.11; seeds.push([Math.cos(a) * q, Math.sin(a) * q]); }
+  for (const [n, r] of rounds) for (let i = 0; i < n; i++) { const a = ((i + (rand() - 0.5) * 0.55) / n) * 6.2832 + r * 3, q = r + (rand() - 0.5) * 0.11; seeds.push([Math.cos(a) * q, Math.sin(a) * q]); }
   return seeds.map(([x, z], k) => {
     // The disc's outline, cut down by the line halfway to each other seed.
     let poly: [number, number][] = Array.from({ length: 40 }, (_, i) => { const a = (i / 40) * 6.2832, q = 1 + 0.02 * Math.sin(a * 5) + 0.015 * Math.sin(a * 11 + 1); return [Math.cos(a) * q, Math.sin(a) * q]; });
@@ -38,14 +38,14 @@ export function cells(): Cell[] {
     // Broken edges: more corners, each pushed in or out a little.
     const ring: [number, number][] = [];
     poly.forEach((p, i) => {
-      const q = poly[(i + 1) % poly.length], n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.07));
-      for (let j = 0; j < n; j++) { const e = 0.965 - 0.05 * rand(); ring.push([(p[0] + ((q[0] - p[0]) * j) / n - mx) * e, (p[1] + ((q[1] - p[1]) * j) / n - mz) * e]); }
+      const q = poly[(i + 1) % poly.length], n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / step));
+      for (let j = 0; j < n; j++) { const e = big - rag * rand(); ring.push([(p[0] + ((q[0] - p[0]) * j) / n - mx) * e, (p[1] + ((q[1] - p[1]) * j) / n - mz) * e]); }
     });
-    return { x: mx, z: mz, ring };
+    return { x: mx, z: mz, ring, seed: [x, z] };
   });
 }
 
-export const CELLS = cells();
+export const CELLS = shatter([[6, 0.3], [11, 0.58], [16, 0.86]], 0.07, 7, 0.965, 0.05);
 const THICK = 0.085;
 /** All of it in one shape: `own` is which slab a point is of, `kind` 0 turf, 1 soil, 2 a root, 3 a blade of grass (its tip 4). */
 function shape(): THREE.BufferGeometry {

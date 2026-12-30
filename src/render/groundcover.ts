@@ -15,6 +15,7 @@ import { grassWave, sunShade, uHere } from './weather';
 import { grassBlast, grassBlight } from './blast';
 import { swellGrass, swellLift } from './swell';
 import { biteBare } from './hungerGround';
+import { quakePlant } from './quakeGround';
 import { pathBare } from './pathGround';
 import { fixedArray, uniform } from './sharedUniforms';
 import { BIG_GROWS, BIG_PLACES, BIG_THIN, BLOCK, BLOCKS, bigPlantAt } from './bigPlants';
@@ -528,7 +529,8 @@ function instancePosition(end: number, windScale: number, big = false): { pos: N
   const dead: N = grassBlight(ip);
   const height = ia.y.mul(shrink).mul(blast.w.oneMinus()).mul(swell.w.oneMinus()).mul(dead.mul(-0.5).add(1));
   const width = ia.z.mul(big ? shrink : shrink.mul(0.5).add(0.5));
-  const bare: N = max(pathBare(ip), biteBare(ip)); // (none through a Rising Path's fresh stone)
+  const plate: N = quakePlant(ip).toVar(); // (on an Earthshake's plates they go up and down with them)
+  const bare: N = max(max(pathBare(ip), biteBare(ip)), plate.y); // (none through a Rising Path's fresh stone)
   let p: N = ax.mul(g.x.mul(width)).add(up.mul(g.y.mul(height))).add(az.mul(g.z.mul(width)));
   // Wind: lean with the gust plus a sway, more towards the tip (y^2); a little flutter on top.
   const wdir: N = normalize(uWind.sub(up.mul(dot(up, uWind))));
@@ -544,7 +546,7 @@ function instancePosition(end: number, windScale: number, big = false): { pos: N
   p = p.add(wdir.mul(bend.mul(sway.add(wave)))).add(side.mul(bend.mul(flutter))).sub(up.mul(bend.mul(bend).mul(0.25).mul(sway.mul(sway))));
   const flat = g.y.mul(height);
   const push: N = blast.xyz.add(swell.xyz);
-  p = p.add(push.sub(up.mul(length(push).mul(0.55))).mul(flat)).add(up.mul(swellLift(ip)));
+  p = p.add(push.sub(up.mul(length(push).mul(0.55))).mul(flat)).add(up.mul(mix(swellLift(ip), plate.x, plate.z)));
   const pos = select(keep.and(blast.w.lessThan(0.97)).and(bare.lessThan(0.97)), ip.add(p.mul(bare.oneMinus())), vec3(0));
   return { pos, up, dist, az, dead };
 }

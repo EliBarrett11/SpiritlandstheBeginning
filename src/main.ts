@@ -105,6 +105,8 @@ import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
+import { GroundPhoto } from './render/groundPhoto';
+import { plateAt } from './render/quakeGround';
 import { swellAt } from './render/swell';
 import { CUTOUT_LAYER, TreeView, uWind, WIND } from './render/trees';
 import { FellView } from './render/felling';
@@ -307,7 +309,7 @@ async function boot(): Promise<void> {
       }
     : (x: number, y: number, z: number): number => heightField.groundDir(x, y, z);
   // (Level Ground's swells carry people up and down.)
-  const standGround = (x: number, y: number, z: number): number => { const g = firmGround(x, y, z); return g + swellAt(x, y, z, R + g); };
+  const standGround = (x: number, y: number, z: number): number => { const g = firmGround(x, y, z), p = plateAt(x, y, z, R + g); return p > R + g ? p - R : g + swellAt(x, y, z, R + g); }; // (and an Earthshake's plates)
   // Steps 65-66: the inland water's level for the ground shader (lake and river beds drawn like the sea bed).
   const inlandMap = new InlandWaterMap(shown.terrain.lakes, shown.terrain.heights, world.terrain.rivers);
   setInlandWater(inlandMap);
@@ -2479,7 +2481,7 @@ async function boot(): Promise<void> {
         }
         return out;
       },
-      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, call: spellView.call.counts, hunger: { ...spellView.hunger.counts, morphs: world.units.spells.morphs.length }, wind: spellView.wind.counts, ward: { on: world.units.list.filter((u) => u.wardT > world.tick).length, hits: world.units.wardHits.length }, mountain: { eruptions: world.units.spells.eruptions.length, bombs: world.units.spells.bombs.length, lava: world.units.spells.lava.active.length, shake: +spellView.mountain.shake.toFixed(2), gloom: +spellView.mountain.gloom.toFixed(2), seg: spellView.mountain.counts.seg, light: Math.round(spellView.mountain.counts.light), fx: spellView.mountain.group.visible }, quake: { quakes: world.units.spells.quakes.length, glow: spellView.quake.counts.glow, scar: spellView.quake.counts.scar, shake: +quakeShake.toFixed(2) } }),
+      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, call: spellView.call.counts, hunger: { ...spellView.hunger.counts, morphs: world.units.spells.morphs.length }, wind: spellView.wind.counts, ward: { on: world.units.list.filter((u) => u.wardT > world.tick).length, hits: world.units.wardHits.length }, mountain: { eruptions: world.units.spells.eruptions.length, bombs: world.units.spells.bombs.length, lava: world.units.spells.lava.active.length, shake: +spellView.mountain.shake.toFixed(2), gloom: +spellView.mountain.gloom.toFixed(2), seg: spellView.mountain.counts.seg, light: Math.round(spellView.mountain.counts.light), fx: spellView.mountain.group.visible }, quake: { ...spellView.quake.counts, shake: +quakeShake.toFixed(2) } }),
       /** Step 31 (tools): Fire Mountain's look on or off. */
       mountainFx: (on: boolean) => { spellView.mountain.group.visible = on; },
       select: (v = 0) => {
@@ -3608,6 +3610,7 @@ async function boot(): Promise<void> {
   await loading.stage('light');
   // Step 14a: pipelines built during load, not on the first flight (not on the software GPU: minutes there).
   if (!software && params.get('warmup') !== '0') {
+    spellView.quake.photo = new GroundPhoto(renderer, terrain.group);
     spellView.prepare();
     tideWater.prepare();
     veil();
