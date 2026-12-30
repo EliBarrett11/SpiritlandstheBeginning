@@ -48,7 +48,11 @@ try {
   await sleep(5000);
   await shot('4-hut-next');
   const hut = async (n) => {
+    // (The first B opens the build bar, the next one takes a Hut.)
     await page.keyboard.press('b');
+    await page.mouse.move(x + 1, y + 1);
+    await sleep(1500);
+    if (!(await tip())) await page.keyboard.press('b');
     for (const [dx, dy] of [[-150, -40], [150, 60], [-150, 90], [180, -60], [0, 150], [-230, 30], [260, 20], [-60, 190], [90, 190], [240, 120], [-260, 130], [320, -40], [-320, -20]].slice(n)) {
       await page.mouse.move(x + dx, y + dy);
       await sleep(1800);

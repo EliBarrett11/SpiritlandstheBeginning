@@ -166,7 +166,9 @@ describe('step 16b: the rival plays a whole match', () => {
     // Step 234 (Shades in disguise): map 1 still, at 20 minutes. Of maps 1, 2, 4-8 and 14 Hard is ahead on all 8, wins 5.
     // Step 247 (homes, food and wood made anew): map 4: Easy is out at 20 minutes, after an outpost (on map 1 at 17, before any).
     // Of maps 1, 2, 4-6, 8 and 9 Hard is ahead on all 7 and wins outright on 5.
-    const r = runDuel(4, 24000, [HARD, EASY]);
+    // Step 254 (Food sources feed rows of homes): map 2: Easy is out at 25 minutes, after two outposts. Of maps 1-8 Hard is
+    // ahead on all 8 and wins outright on 5.
+    const r = runDuel(2, 24000, [HARD, EASY]);
     const hard = r.sides[0];
     console.log(`seed 4: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);

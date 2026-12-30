@@ -812,7 +812,7 @@ export class BuildInput {
       const g = this.ghost.last, to = this.end;
       this.way = two && to ? this.plan.way(to) : null;
       if (two && to) {
-        const fits = this.plan.fits(to), ok = fits === 'ok', text = ok ? 'Click: its Food goes to this Storehouse' : NO_ROUTE[fits];
+        const fits = this.plan.fits(to), ok = fits === 'ok', text = ok ? 'Send its Food here' : NO_ROUTE[fits];
         if (this.tip.textContent !== text) this.tip.textContent = text;
         this.tip.classList.toggle('ok', ok);
         this.tip.style.display = '';

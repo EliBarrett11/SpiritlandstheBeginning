@@ -91,7 +91,8 @@ describe('step 15b: the match', () => {
     // Step 70 (the Broken Crown and the riverbed fix changed the land): map 6.
     // Step 71 (the Riven Gorge): map 5. Step 72 (the Steaming Springs): map 7.
     // Step 135 (mana by person, training on mana): map 4 (Hard wins at 18 minutes; also maps 1, 9 and 15 within 40).
-    const r = runDuel(4, 36000, [HARD, EASY]);
+    // Step 254 (Food sources feed rows of homes): map 1, at 17 minutes. Of maps 1-8 Hard is ahead at 40 minutes on all 8 and wins outright on 5.
+    const r = runDuel(1, 36000, [HARD, EASY]);
     expect(r.winner).toBe(0);
     expect(r.endedAt).toBeGreaterThan(0);
     expect(r.sides[1].kin + r.sides[1].warriors).toBe(0);

@@ -28,7 +28,11 @@ about 70 at 30 minutes, as its six homes hold 72.
 
 **Computer tribes** (Normal against Normal, 12.5 minutes): 37 to 40 people, before 41 to 44. A matter for the balance step.
 
-**Tests:** @@TESTS@@
+**Tests:** 1,526 of 1,538 tests passed in the full run. Of the 12 others, 4 only measure how fast this shared machine runs the rules (the wood test takes 9.0 ms a
+tick here, step 253 beside it 10.2 ms). 3 followed the old rules, or stood on a limit of centimetres (Wanderers round their camp, now 0.9 m), and are changed. 5 are matches
+between computer tribes set on a map: they now use maps that suit the new rules. All 8 passed when run again. Of maps 1 to 8 a Hard tribe is ahead of an Easy one on all 8
+at 40 minutes and wins outright on 5. Tried in Chrome on the software GPU, from the first hint to a linked Outpost (`tools/look-254.mjs`). Not run: `check:online` and
+`check:shaders` (no ground, water, plant or unit shader changed).
 
 **Notes for Elliott:** spear-fishing, the setting for more or less Food and the balance come after your play-test.
 

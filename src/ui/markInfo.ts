@@ -53,7 +53,8 @@ function siteMark(w: World, b: Building): MarkSpec {
     title: b.fromSize >= 0 ? `Hut, growing to ${SIZES[b.size]}` : BUILDING_TYPE_NAMES[b.type],
     left: { icon: ICON_KIN, v: String(crew), l: 'building' },
     ring: { icon: ICON_BUILD, v: `${part}%`, part, tint: 'gold' },
-    right: { icon: ICON_WOOD, v: `${b.woodUsed + b.siteWood} of ${b.woodNeed}`, l: 'wood here' },
+    // (Step 254: a bigger home is paid for with the click.)
+    right: b.fromSize >= 0 ? undefined : { icon: ICON_WOOD, v: `${b.woodUsed + b.siteWood} of ${b.woodNeed}`, l: 'wood here' },
     foot: work.text, tone: work.short ? 'bad' : crew ? undefined : 'warn',
     actions: [{ id: 'cancel', label: b.fromSize >= 0 ? 'Stop growing' : 'Cancel', face: ICON_STOP, key: 'Delete', tip: 'The wood goes back to your stores, the Kin to village life' }],
   };
