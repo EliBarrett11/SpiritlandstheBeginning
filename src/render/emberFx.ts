@@ -31,10 +31,12 @@ export interface EmberStorm { id: number; at: THREE.Vector3; r: number; t: numbe
 export interface EmberClump { id: number; at: THREE.Vector3; k: number }
 type Spawn = (x: THREE.Vector3, v: THREE.Vector3, life: number, size: number, grow: number, col: THREE.Color, drag?: number, up?: number) => void;
 
-interface Storm { key: number; id: number; at: THREE.Vector3; up: THREE.Vector3; e1: THREE.Vector3; r: number; t: number; seed: number; high: number; lost: number; seen: boolean; sparks: number; flames: number; smoke: number }
+interface Storm { key: number; id: number; at: THREE.Vector3; up: THREE.Vector3; e1: THREE.Vector3; r: number; t: number; seed: number; high: number; lost: number; seen: boolean; sparks: number; flames: number; smoke: number; bare?: boolean }
 interface Falling { to: THREE.Vector3; from: THREE.Vector3; k: number; size: number; axis: THREE.Vector3; seed: number; owed: number; storm: Storm | null }
 interface Flash { at: THREE.Vector3; t: number }
 
+/** Where in a storm's time a place burnt without one begins (s). */
+const BARE = LAST - 3;
 const SMOKE0 = new THREE.Color(0.05, 0.045, 0.04), SMOKE1 = new THREE.Color(0.16, 0.15, 0.14);
 const V = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
 const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
@@ -79,13 +81,20 @@ export class EmberFx {
   private begun(key: number, id: number, where: THREE.Vector3, r: number, t: number): Storm {
     const at = this.onGround(where, 0), up = at.clone().normalize();
     const s: Storm = { key, id, at, up, e1: across(up)[0], r, t, seed: Math.random() * 50, high: this.n('skyHeight'), lost: 0, seen: true, sparks: 0, flames: 0, smoke: 0 };
-    if (this.storms.length >= BURNS) { const o = this.storms.shift()!; if (o.id) this.over.add(o.id); }
+    if (this.storms.length >= BURNS) { const o = this.storms.splice(Math.max(0, this.storms.findIndex((x) => x.bare)), 1)[0]; if (o.id) this.over.add(o.id); }
     this.storms.push(s);
     // (Its ground picture is whichever no other has: they keep their places by `slot`.)
-    this.slots.set(s, [0, 1, 2, 3].find((k) => k < BURNS && ![...this.slots].some(([o, i]) => i === k && this.storms.includes(o) && o !== s)) ?? 0);
+    this.slots.set(s, Array.from({ length: BURNS }, (_, k) => k).find((k) => ![...this.slots].some(([o, i]) => i === k && this.storms.includes(o) && o !== s)) ?? 0);
     for (const o of this.slots.keys()) if (!this.storms.includes(o)) this.slots.delete(o);
     this.soil.clear(this.slots.get(s)!);
     return s;
+  }
+  /** Step 252: the Night Drake's breath: fire in the grass round `mid` with no storm over it, caught at p, `wide` m at once. `key`: one for each breath. */
+  scorch(key: number, mid: THREE.Vector3, p: THREE.Vector3, wide: number): void {
+    const id = -1e9 - key;
+    let s = this.storms.find((x) => x.id === id);
+    if (!s) { s = this.begun(id, id, mid, this.n('radius'), BARE); s.bare = true; }
+    if (s.t < FIRE_OUT) this.soil.light(this.slots.get(s) ?? 0, s.at, p, s.t, wide, s.r * 1.15);
   }
   private readonly slots = new Map<Storm, number>();
   private readonly over = new Set<number>();
@@ -118,7 +127,7 @@ export class EmberFx {
     this.storms = this.storms.filter((s) => s.t < OVER && s.lost < 0.9);
     this.haze.strength = 0;
     // The two the player is nearest to have a sky; every one has its ground.
-    const near = [...this.storms].filter((s) => s.t < LAST + 15).sort((a, b) => a.at.distanceTo(cam) - b.at.distanceTo(cam)).slice(0, LIDS);
+    const near = [...this.storms].filter((s) => !s.bare && s.t < LAST + 15).sort((a, b) => a.at.distanceTo(cam) - b.at.distanceTo(cam)).slice(0, LIDS);
     for (const s of this.storms) this.one(s, near.indexOf(s), real, cam, fireSrc);
     this.stones(clumps, dt, real, cam);
     for (const f of this.flashes) {
@@ -151,12 +160,12 @@ export class EmberFx {
   }
 
   private one(s: Storm, sky: number, real: number, cam: THREE.Vector3, fireSrc: FireSource[]): void {
-    const t = s.t, gone = 1 - smooth(0, 0.8, s.lost), day = this.dayAt(s.at), slot = this.slots.get(s) ?? 0, hot = heat(t) * gone, d = cam.distanceTo(s.at);
+    const t = s.t, gone = 1 - smooth(0, 0.8, s.lost), day = this.dayAt(s.at), slot = this.slots.get(s) ?? 0, hot = s.bare ? 0 : heat(t) * gone, d = cam.distanceTo(s.at);
     if (sky >= 0 && d < 260) {
       this.lid.put(sky, { at: s.at, up: s.up, e1: s.e1, high: s.high, r: s.r, cover: cover(t) * gone, hole: hole(t), heat: hot, light: 0.04 + 0.96 * day, seed: s.seed });
       this.drops.put(sky, { at: s.at, up: s.up, e1: s.e1, high: s.high, r: s.r, t, drift: drift(t) * gone, streaks: streaks(t), ash: ash(t), light: day, seed: s.seed });
     }
-    const dim = copper(t) * gone;
+    const dim = s.bare ? 0 : copper(t) * gone;
     if (dim > 0.01 && spellSight.sees(s.at)) otherDusks.push({ at: s.at, r: s.r * 2, deep: dim * this.n('copper') * (0.25 + 0.75 * day), copper: true });
     if (t > -0.2) this.soil.put(slot, s.at, t, day, s.seed);
     // The coals' light on the land: broad from above, and restless.
@@ -168,7 +177,7 @@ export class EmberFx {
       }
     }
     if (d > 170 || !spellSight.sees(s.at)) return;
-    const h = Math.min(1, copper(t) + 0.4 * smooth(1, 4, t) * (1 - smooth(LAST, FIRE_OUT, t))) * Math.min(1, Math.max(0, (90 - d) / 50));
+    const h = Math.min(1, (s.bare ? 0 : copper(t)) + 0.4 * smooth(1, 4, t) * (1 - smooth(LAST, FIRE_OUT, t))) * Math.min(1, Math.max(0, (90 - d) / 50));
     if (h * this.n('haze') > this.haze.strength) { this.haze.strength = h * this.n('haze'); this.haze.at.copy(s.at).addScaledVector(s.up, 3); this.haze.height = s.r * 1.2; }
     // Low flames along the creeping line, a little smoke from them, and sparks where the embers land.
     if (t > 0 && t < FIRE_OUT) {
@@ -179,7 +188,7 @@ export class EmberFx {
         this.fire.licks(x.addScaledVector(s.up, 0.12), 1, 0.1, 0.24);
         if (Math.random() < 0.06) this.fire.cloud(x, s.up.clone().multiplyScalar(1.4 + Math.random()).add(V(rnd(0.4), rnd(0.4), rnd(0.4))), 0.5, 0.9, 2.2 + Math.random(), SMOKE0, SMOKE1, 0.4, 0.4);
       }
-      const rain = streaks(t);
+      const rain = s.bare ? 0 : streaks(t);
       if (Math.random() < real * 55 * rain) {
         const x = this.inside(s, s.r), n = 2 + Math.floor(Math.random() * 3);
         for (let i = 0; i < n; i++) this.spawn(x.clone().addScaledVector(s.up, 0.05), V(rnd(1.8), rnd(1.8), rnd(1.8)).addScaledVector(s.up, 1.2 + Math.random() * 2), 0.3 + Math.random() * 0.35, 0.045, -0.03, lookColour(EMBER_LOOK.flameColour).clone().multiplyScalar(2.6), 1, -7);
@@ -191,7 +200,7 @@ export class EmberFx {
 
   /** Sets the grass alight at x, in every storm it lies in. */
   private alight(x: THREE.Vector3, wide: number): void {
-    for (const s of this.storms) if (s.id && s.t > 0 && s.t < FIRE_OUT && s.at.distanceTo(x) < s.r * 1.3) { this.soil.light(this.slots.get(s) ?? 0, s.at, x, s.t, wide, s.r * 0.98); break; }
+    for (const s of this.storms) if (s.id && !s.bare && s.t > 0 && s.t < FIRE_OUT && s.at.distanceTo(x) < s.r * 1.3) { this.soil.light(this.slots.get(s) ?? 0, s.at, x, s.t, wide, s.r * 0.98); break; }
   }
 
   /** The rules' stones: great coals that break out of the lid, trailing fire and black smoke, and burst where they land. */
@@ -199,7 +208,7 @@ export class EmberFx {
     for (const c of clumps) {
       let f = this.falls.get(c.id);
       if (!f) {
-        const to = this.onGround(c.at, 0.1), storm = this.storms.filter((s) => s.id).sort((a, b) => a.at.distanceTo(to) - b.at.distanceTo(to))[0] ?? null, up = to.clone().normalize(), [e1, e2] = across(up);
+        const to = this.onGround(c.at, 0.1), storm = this.storms.filter((s) => s.id && !s.bare).sort((a, b) => a.at.distanceTo(to) - b.at.distanceTo(to))[0] ?? null, up = to.clone().normalize(), [e1, e2] = across(up);
         f = { to, from: to.clone().addScaledVector(up, storm ? storm.high : this.n('skyHeight')).addScaledVector(e1, 4 + rnd(1.5)).addScaledVector(e2, rnd(2)), k: 0, size: this.n('coalSize') * (0.75 + Math.random() * 0.5), axis: V(rnd(1), rnd(1), rnd(1)).normalize(), seed: Math.random() * 30, owed: 0, storm };
         this.falls.set(c.id, f);
         // It tears a rag of smoke and sparks out of the lid.

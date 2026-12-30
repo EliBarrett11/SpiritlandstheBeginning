@@ -52,7 +52,7 @@ export const biteRows = Array.from({ length: BITES * 6 }, () => new THREE.Vector
 export const QUAKES = 3, PLATES = 62;
 const V4 = (n: number): THREE.Vector4[] => Array.from({ length: n }, () => new THREE.Vector4());
 /** And Ember Rain's (emberGround.ts): two for each burnt place. */
-export const BURNS = 3;
+export const BURNS = 5;
 export const burnRows = V4(BURNS * 2);
 export const quakeRows = V4(QUAKES * (3 + PLATES)), quakeSeed = V4(PLATES);
 const uAll: N = uniformArray([...A, ...B, ...C, ...D, ...E, ...pathRows, ...biteRows, ...quakeRows, ...quakeSeed, ...burnRows], 'vec4');

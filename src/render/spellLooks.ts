@@ -688,28 +688,39 @@ export const DRAKE_LOOK: LookValues = {
   // Colours.
   beadColour: '#8fb4ff', // her bead: cold moonlight
   darkColour: '#040409', // the dark air it comes out of
-  hideColour: '#08070b', // its hide: black, scale over scale
-  hideHigh: '#1a141c', // and the edges of its scales
+  nightBlue: '#10204a', // the deep behind the tear
+  nightViolet: '#2c1440',
+  hideColour: '#07060a', // its hide: black, scale over scale
+  hideHigh: '#241c26', // and the edges of its scales
   skinColour: '#1c0c0d', // the skin of its wings
+  skinLight: '#6e1605', // the light that comes through them
+  scarColour: '#4a3a34',
   boneColour: '#6b5a40', // its mask, horns, claws, plates
   fleshColour: '#5a1210',
   lightColour: '#7fa6ff', // the cold light in the dark air
   emberColour: '#f03800', // the fire inside it: eyes, throat, between the scales of its chest
-  fireCore: '#c88000', // its breath, from the mouth outward
-  fireColour: '#8c2c00',
-  fireDeep: '#380500',
+  fireCore: '#e8a000', // its breath, from the mouth outward (no brighter: the picture turns it salmon)
+  fireColour: '#ac4a00',
+  fireDeep: '#300500',
   beadGlow: 1.7,
   // The dragon.
   size: 1, // 1: about 15 m across the wings, 12 m long
   height: 9, // m above the ground when it roams
-  heat: 0.35, // the glow between its scales at rest (it brightens before it breathes)
+  heat: 0.3, // the glow between its scales at rest (it brightens before it breathes)
   eyeGlow: 0.8,
   paint: 0.75, // how strong its tribe's colour is on mask and wings
   light: 0.5, // what it throws on the ground
-  fire: 1, // how bright its breath is
+  through: 0.55, // how much light its wings let through
+  furnace: 1.5, // the fire seen in its chest
+  fire: 1.15, // how bright its breath is
+  gust: 0.9, // how its wings beat the grass down
+  dread: 0.45, // how dim the day is under it
   fireLight: 60,
-  trail: 0.9, // seconds the dark hangs behind its wingtips
-  sky: 27, // m across the dark, turning air it comes out of
+  trail: 0.55, // seconds the dark hangs behind its wingtips
+  sky: 25, // m across the torn night it comes out of
+  stars: 1.6,
+  lip: 0.9, // the light along the tear
+  drain: 0.85, // how much of the day is drained away round her as she calls
 };
 
 /** War Fever (step 164): src/render/warFx.ts (the beats, the cry, the fire up each one, the arcs), the glow of the

@@ -15,7 +15,7 @@ function small(more: Record<string, unknown>) {
     fireB: 0, douse: 0, tree: -1, order: 0, actId: -1, swingKind: 0, log: 0, basket: 0, vessel: 0, shelter: false, craft: 0, craftT: 0, drill: 0, chant: false, wildSit: false, grove: 0, ...more };
   const herd = { id: 1, mode: 0, p: [1, 0, 0] }, vessel = { id: 1, kind: BALLOON as number, speed: 0, gone: -1, grounded: true, seats: [0], p: [1, 0, 0] };
   const units = { list: [u], struck: none, byId: () => u, buildingHurt: new Map(), storms: new Map(), wyrms: none, births: none, vessels: { list: [vessel] }, food: { herds: { list: [herd] } }, woods: { active: none, state: none }, balls: none, impacts: none,
-    bolts: none, wardHits: none, pops: none, swarms: none, winds: none, drakes: none, spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none, morphs: none, orbs: none } };
+    bolts: none, wardHits: none, pops: none, swarms: none, winds: none, drakes: none, drakesDown: none, spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none, morphs: none, orbs: none } };
   const world = { tick: 5, units, buildings: { list: none, byId: () => null } };
   const h = new Happenings(world as never, (what) => told.push(what), () => true, () => true);
   const next = (n = 1): string[] => { told.length = 0; for (let k = 0; k < n; k++) { world.tick++; h.update(); } return [...told]; };

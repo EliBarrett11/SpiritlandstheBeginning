@@ -43,7 +43,7 @@ describe('step 214: voices', () => {
   it('calls her word as the cast begins, only when she is seen, and her plain call for a spell without one', () => {
     const her = { id: 1, type: 1, role: 0, state: 0, hitT: -1, hitKind: 0, hitBy: 0, converted: -1, castTick: -1, spell: -1, castAt: [0, 0, 0], p: [1, 0, 0], acting: false, act: 0, work: 0, inside: false };
     const none: unknown[] = [], told: string[] = [];
-    const units = { list: [her], struck: none, byId: () => her, buildingHurt: new Map(), storms: new Map(), wyrms: none, births: none, vessels: { list: none }, food: { herds: { list: none } }, woods: { active: none, state: none }, balls: none, impacts: none, bolts: none, wardHits: none, pops: none, swarms: none, winds: none, drakes: none, spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none, morphs: none, orbs: none } };
+    const units = { list: [her], struck: none, byId: () => her, buildingHurt: new Map(), storms: new Map(), wyrms: none, births: none, vessels: { list: none }, food: { herds: { list: none } }, woods: { active: none, state: none }, balls: none, impacts: none, bolts: none, wardHits: none, pops: none, swarms: none, winds: none, drakes: none, drakesDown: none, spells: { stars: none, spears: none, stones: none, bombs: none, rains: none, quakes: none, eruptions: none, morphs: none, orbs: none } };
     const world = { tick: 5, units, buildings: { list: none, byId: () => null } };
     let sees = true;
     const h = new Happenings(world as never, (w) => told.push(w), () => sees, () => false, undefined, undefined, (w) => { told.push(`word ${w}`); return true; });

@@ -1510,6 +1510,101 @@ def ashfall(r):
     return x * np.clip((d - t) / 2.6, 0, 1)
 
 
+def drakevoice(r, d, low, rise, breath=1.0):
+    """The Night Drake's throat: a torn growl far down, mostly breath and grit, that swells and sinks (no note in it)."""
+    t = secs(d)
+    n = len(t)
+    u = t / d
+    f = low * (1 + rise * np.sin(np.pi * u ** 0.7) ** 0.7) * (1 + 0.11 * slow(r, d, 0.028, -1, 1)[:n] + 0.05 * slow(r, d, 0.13, -1, 1)[:n])
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x = sum(np.sin(k * ph + 1.1 * np.sin(ph * 0.5) + 0.8 * np.sin(ph * 1.5) + k) / k ** 0.6 for k in range(1, 40))
+    gurgle = 0.5 + 0.5 * np.clip(slow(r, d, 0.021, -0.7, 1.4)[:n], 0, 1)
+    air = band(pink(r, n), 90, 480) * 0.8 + band(white(r, n), 500, 2300) * 0.55
+    return (band(x, 40, 190) * 1.1 + band(x, 260, 640) * 0.8 + band(x, 800, 1500) * 0.35 + air * breath) * gurgle * np.minimum(1, u / 0.09) * np.minimum(1, (1 - u) / 0.38)
+
+
+def leather(r, v=1.0):
+    """One beat of wings as wide as a house: a heavy push of air, the skin that snaps taut."""
+    return add((swish(r, 0.62, 28, 260, 0.36, 1.6), 0, 2.2 * v), (swish(r, 0.45, 180, 1100, 0.4, 2.2), 0.04, 0.6 * v), (tick(r, 180, 1500, 0.03, 0.3), 0.2, 0.32 * v), (grains(r, 0.4, 22, 500, 2600, 0.5), 0.26, 0.1 * v))
+
+
+def rending(r, d, dense):
+    """Thick cloth torn slowly: threads that part, faster and faster."""
+    x = np.zeros(int((d + 0.2) * SR))
+    at = 0.0
+    while at < d:
+        put(x, tick(r, r.uniform(250, 700), 4200, r.uniform(0.003, 0.012), 0.08), at, r.uniform(0.3, 1))
+        at += r.exponential(1 / (dense * (0.25 + at / d)))
+    return x
+
+
+def nighttear(r):
+    # Night Drake's cast: the day is drawn away like a breath, the dark tears, something vast beats behind it; at 1.5 s it is through and roars. (Room is left for her word.)
+    d = 3.6
+    t = secs(d)
+    n = len(t)
+    drawn = band(pink(r, n), 120, 1500) * np.clip(t / 1.1, 0, 1) ** 2 * np.exp(-np.maximum(0, t - 1.1) / 0.12) * 0.6
+    under = band(pink(r, n), 26, 95) * np.clip(t / 0.9, 0, 1) * np.exp(-np.maximum(0, t - 1.5) / 0.7) * 1.1
+    return far(add((drawn + under, 0, 1), (rending(r, 1.25, 90), 0.25, 0.55), (leather(r, 0.7), 0.75, 0.6), (thud(r, 40, 0.16), 1.45, 0.9), (rending(r, 0.3, 160), 1.38, 0.8), (drakevoice(r, 1.75, 41, 0.5), 1.5, 1.25), (leather(r), 2.5, 0.8)), r, 2.6, 2300, 0.4)
+
+
+def drakeroar(r):
+    d = r.uniform(2.0, 2.5)
+    return far(add((drakevoice(r, d, r.uniform(38, 45), 0.45), 0, 1), (leather(r, 0.6), 0.3, 0.5)), r, 2.6, 2000, 0.45)
+
+
+def drakewings(r):
+    # It goes over: three slow beats, the air it drags along.
+    d = 3.7
+    t = secs(d)
+    x = band(pink(r, len(t)), 60, 700) * np.sin(np.pi * t / d) ** 2 * 0.22
+    for k in range(3):
+        put(x, leather(r, r.uniform(0.8, 1)), 0.08 + k * 1.16 + r.uniform(-0.03, 0.03))
+    return far(x, r, 1.2, 2000, 0.28, 0.5)
+
+
+def drakefire(r):
+    # Its breath: a gulp of air, then a furnace door thrown open, two seconds of it, and fire left running in the grass.
+    d = 4.2
+    t = secs(d)
+    n = len(t)
+    on = np.clip((t - 0.2) / 0.14, 0, 1) * np.where(t < 2.0, 1, np.exp(-np.maximum(0, t - 2.0) / 0.35))
+    flap = 0.68 + 0.32 * np.abs(slow(r, d, 0.034, -1, 1)[:n]) * (0.8 + 0.2 * slow(r, d, 0.2, -1, 1)[:n])
+    x = band(pink(r, n), 300, 1900) * np.clip(t / 0.2, 0, 1) * np.exp(-np.maximum(0, t - 0.2) / 0.03) * 0.5
+    x = x + (band(pink(r, n), 32, 170) * 1.9 + band(pink(r, n), 170, 900) * 1.1 + band(pink(r, n), 900, 3800) * 0.42) * on * flap
+    put(x, drakevoice(r, 1.8, 40, 0.15, 0.4), 0.2, 0.55)
+    put(x, crackle(r, d - 1.2, lambda u: 70 * (1 - u) + 6, 1000, 5600), 0.8, 0.38)
+    return far(x * np.clip((d - t) / 1.0, 0, 1), r, 1.6, 2600, 0.28, 0.5)
+
+
+def drakebite(r):
+    # Its jaws shut (0.02 s), earth flies, and it beats its way up again.
+    parts = [(tick(r, 350, 3200, 0.02, 0.4), 0.02, 0.9), (tick(r, 200, 1400, 0.03, 0.3), 0.055, 0.8), (thud(r, 46, 0.12), 0.03, 0.9), (grains(r, 1.0, 45, 250, 2300, 0.8), 0.08, 0.45), (swish(r, 0.5, 60, 900, 0.2, 1.8), 0, 1.2), (drakevoice(r, 0.8, 47, 0.2, 0.7), 0.35, 0.45)]
+    parts += [(leather(r), at, 0.9 - 0.2 * k) for k, at in enumerate((0.42, 1.3))]
+    return far(add(*parts), r, 1.4, 2300, 0.28, 0.6)
+
+
+def drakefall(r):
+    # Shot down: a broken cry as it drops, the crash (1.15 s), a long furrow ploughed through earth, then it burns.
+    d = 6.4
+    t = secs(d)
+    n = len(t)
+    plough = (band(pink(r, n), 34, 300) * 1.3 + band(pink(r, n), 300, 1600) * 0.4) * np.clip((t - 1.15) / 0.05, 0, 1) * np.exp(-np.maximum(0, t - 1.2) / 0.65) * (0.65 + 0.35 * np.abs(slow(r, d, 0.05, -1, 1)[:n]))
+    burn = (band(pink(r, n), 60, 600) * 0.5) * np.clip((t - 2.2) / 1.5, 0, 1) * np.clip((d - t) / 1.8, 0, 1) * (0.7 + 0.3 * np.abs(slow(r, d, 0.06, -1, 1)[:n]))
+    return far(add((plough + burn, 0, 1), (drakevoice(r, 1.35, 52, 0.3), 0, 0.9), (thud(r, 36, 0.22), 1.15, 1.7), (split(r, 1.3), 1.17, 0.7), (grains(r, 2.0, 70, 200, 2000, 0.8), 1.3, 0.5), (drakevoice(r, 1.6, 34, 0.05, 1.3), 2.5, 0.35), (crackle(r, 3.4, lambda u: 40 * np.sin(np.pi * u) + 4, 900, 5000), 2.4, 0.4)), r, 2.2, 2200, 0.32, 0.5)
+
+
+def nightshut(r):
+    # Its time is up: a last call, carried off as it goes through, and the dark drawn shut after it.
+    d = 3.4
+    t = secs(d)
+    n = len(t)
+    suck = band(pink(r, n), 90, 1100) * np.clip((t - 0.9) / 1.2, 0, 1) ** 2 * np.exp(-np.maximum(0, t - 2.1) / 0.06)
+    call = drakevoice(r, 1.7, 40, 0.35)
+    call = call * np.exp(-np.maximum(0, secs(1.7)[:len(call)] - 0.9) / 0.35)
+    return far(add((suck, 0, 0.9), (rending(r, 0.7, 80), 0.1, 0.45), (call, 0.15, 0.9), (leather(r, 0.7), 0.8, 0.7), (thud(r, 38, 0.1), 2.1, 0.5)), r, 2.4, 1900, 0.42)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
@@ -1523,7 +1618,8 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("mothsong", mothsong, 2), ("mothwings", mothwings, 2), ("mothwake", mothwake, 2),
            ("darkbreath", darkbreath, 2), ("hostclimb", hostclimb, 2), ("emptycloak", emptycloak, 3),
            ("deepgroan", deepgroan, 2), ("landbreak", landbreak, 2), ("riftopen", riftopen, 2),
-           ("hearthbreath", hearthbreath, 2), ("coalburst", coalburst, 4), ("ashfall", ashfall, 1))
+           ("hearthbreath", hearthbreath, 2), ("coalburst", coalburst, 4), ("ashfall", ashfall, 1),
+           ("nighttear", nighttear, 2), ("drakeroar", drakeroar, 2), ("drakewings", drakewings, 2), ("drakefire", drakefire, 2), ("drakebite", drakebite, 2), ("drakefall", drakefall, 1), ("nightshut", nightshut, 1))
 
 
 def level(x, struck=False):
