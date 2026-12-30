@@ -31,12 +31,12 @@ try {
     g.kin.issue({ kind: 'warp', ids: [her.id], target: at(0) });
     g.kin.issue({ kind: 'warp', ids: kin, target: at(4.5) });
     for (const [role, d] of [[1, -4], [2, -7], [3, 8]]) g.kin.issue({ kind: 'spawnArmy', village: 0, role, count: 3, at: at(d) });
-    g.setView({ dir, altitude: 9 });
+    g.setView({ dir, altitude: 7 });
     return { kin };
   }, at);
   const phases = () => page.evaluate(() => { const c = {}; for (const u of window.__game.kin.list()) if (u.tribe === 0) { const k = window.__game.kin.worship(u.id); c[k] = (c[k] ?? 0) + 1; } return c; });
-  for (let k = 0; k < 6; k++) {
-    await sleep(12000);
+  for (let k = 0; k < 9; k++) {
+    await sleep(20000);
     await page.screenshot({ path: `${out}/worship-${k}.png` });
     say(`${k} ${JSON.stringify(await phases())}`);
   }
