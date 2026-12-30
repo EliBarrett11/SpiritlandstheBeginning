@@ -4,6 +4,36 @@ Newest entry at the top.
 
 ---
 
+## Step 257: the dead lie down, and a Shaman knocked over is not reported dead (2026-12-30)
+
+Two faults from Elliott's first online match. Drawing and interface only: the rules are as they were, so saved matches still open.
+
+- **Dying standing up.** Someone killed while getting up from a knock-down finished getting up and stood there, dead, until they faded.
+  In three test battles of 60 that was 16 of 168 deaths. Now they are thrown down again from the pose they are in (`fallsAgain` in
+  `src/render/fall.ts`; Kin, warriors and Spiritcallers).
+- **Looking selected when dead.** The ring stayed round your own dead until the body was gone, and a click could pick an enemy's body.
+  The dead are let go at once and cannot be picked.
+- **"Your Spiritcaller has fallen".** The news came whenever she was not on her feet: thrown, knocked over, or a likeness of her going out.
+  Her banner said "gone" too, and a click on it flew to the Spirit Circle. Now only her death counts (`src/ui/ownCaller.ts`); knocked over,
+  her banner says "knocked down" and still chooses her.
+- Tested: `test/deaths257.test.ts`.
+
+**Tests:** 1,518 pass, 20 skipped as always. The three tick-time tests (10a, 10b, 12a) miss their 4 ms on this shared cloud machine, as before; the rules did not change.
+
+**Not looked at in a real picture:** no graphics card here; the falls are checked by their numbers.
+
+| Time | min |
+|---|---|
+| Reading, finding the causes | 3 |
+| Coding, new tests | 2 |
+| Full tests | 19 |
+| Online check, log | 8 |
+| **Total** | **32** |
+
+Wasted: nothing much; the full tests take most of the time on this machine.
+
+---
+
 ## Step 254: Night Drake's new look (2026-12-30)
 
 (Built as step 252, joined with 253.)
