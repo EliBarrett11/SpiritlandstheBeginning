@@ -61,6 +61,8 @@ describe('step 201: trade between Storehouses runs itself', () => {
 
   it('the one with food and nobody round it sends it to the one with the homes; told to stop, it keeps it', () => {
     const { w, a, b } = pair(), F = w.units.food;
+    // (Step 253: nothing grows beside it, as a second source now lies that far from every start.)
+    F.groves.length = F.herds.list.length = 0;
     F.stock.set(b.id, 60);
     run(w, FOOD.tradeEvery + 10);
     expect(F.routes.get(b.id)).toMatchObject({ to: a.id, auto: true });
