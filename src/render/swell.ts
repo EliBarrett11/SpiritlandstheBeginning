@@ -51,11 +51,15 @@ export const biteRows = Array.from({ length: BITES * 6 }, () => new THREE.Vector
 /** And Earthshake's (quakeGround.ts): three for each quake and one for each of its plates; then where the plates lie, the same for all. */
 export const QUAKES = 3, PLATES = 62;
 const V4 = (n: number): THREE.Vector4[] => Array.from({ length: n }, () => new THREE.Vector4());
+/** And Ember Rain's (emberGround.ts): two for each burnt place. */
+export const BURNS = 3;
+export const burnRows = V4(BURNS * 2);
 export const quakeRows = V4(QUAKES * (3 + PLATES)), quakeSeed = V4(PLATES);
-const uAll: N = uniformArray([...A, ...B, ...C, ...D, ...E, ...pathRows, ...biteRows, ...quakeRows, ...quakeSeed], 'vec4');
+const uAll: N = uniformArray([...A, ...B, ...C, ...D, ...E, ...pathRows, ...biteRows, ...quakeRows, ...quakeSeed, ...burnRows], 'vec4');
 const Q0 = 5 * SWELLS + PATHS * 4 + BITES * 6;
 export const quakeRow = (quake: number, k: number, plate?: N): N => uAll.element(plate ? plate.add(Q0 + quake * (3 + PLATES) + k) : Q0 + quake * (3 + PLATES) + k);
 export const quakeSeedRow = (plate: N): N => uAll.element(plate.add(Q0 + quakeRows.length));
+export const burnRow = (burn: number, k: number): N => uAll.element(Q0 + quakeRows.length + PLATES + burn * 2 + k);
 export const biteRow = (bite: number, k: number): N => uAll.element(5 * SWELLS + PATHS * 4 + bite * 6 + k);
 export const pathRow = (path: number, k: number): N => uAll.element(5 * SWELLS + path * 4 + k);
 const part = (k: number): { element: (i: number) => N } => ({ element: (i) => uAll.element(k * SWELLS + i) });

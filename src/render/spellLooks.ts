@@ -122,40 +122,42 @@ export const SPEAR_LOOK: LookValues = {
  *  a red glow spreads in the sky, embers and blobs of fire rain on a circle 24 m across (3 close Huts; Elliott 2026-12-17) for 6 s, big clumps burst, small
  *  fires spring up, a smoke column rises lit from below, a smouldering patch fades (src/render/emberFx.ts). */
 export const EMBER_LOOK: LookValues = {
-  // Colours.
-  hotColour: '#fff1c4', // white-hot heads
-  flameColour: '#c44c00', // flame orange: streaks, light, splashes (dark and full, or it turns pink)
-  deepColour: '#6a1000', // streak tails, cooling
-  skyColour: '#ff3a12', // the sky's red glow
-  // Cast.
-  castSparks: 60, // sparks a second whirling round her
-  slamRing: 48, // embers thrown out along the ground when she slams the staff down
+  // Colours: an ember from its hottest to its cooling.
+  hotColour: '#ffb03a',
+  flameColour: '#ff4a00',
+  deepColour: '#8a1200',
+  // Cast (caller.ts: sparks a second whirling round her, embers thrown out along the ground when the staff strikes).
+  castSparks: 60,
+  slamRing: 48,
+  streamRate: 150, // sparks a second that stream up from her staff into the sky
   // The sky.
-  radius: 12, // m (the cast's warning; the storm uses the rules' radius)
-  skyHeight: 14, // m
-  skyGlow: 0.9,
-  light: 140, // warm light on the land
+  radius: 12, // m (the cast's; the storm uses the rules' radius)
+  skyHeight: 15, // m over the place, at least
+  skyOver: 3.5, // m over whoever looks, while that is no more than:
+  skyMost: 24,
+  lidGlow: 1.7, // its coals
+  seeThrough: 0.93, // how thin it is for one who looks down through it at the place
+  copper: 0.72, // how far the daylight under it is turned
+  light: 60, // the coals' light on the land
   haze: 0.9, // heat haze strength
-  // The storm.
-  emberRate: 320, // embers a second at full
-  blobShare: 0.2, // share that are fist-sized blobs
-  fallSpeed: 9, // m/s
-  emberWidth: 0.12, // m
-  blobWidth: 0.34, // m
-  streak: 0.18, // s of flight in each streak
-  streakGlow: 2.4,
-  groundFires: 26, // small fires a storm leaves
-  fireLife: 7, // s they burn (the storm is 6 s)
-  smokeRate: 20, // smoke puffs a second in the column
-  stormFor: 6, // s (the rules' storm length, for the patch)
-  // Big clumps.
-  clumpWidth: 0.6, // m
-  splash: 60, // embers sprayed out
-  splashSpeed: 7, // m/s
-  burstLight: 60,
-  // After.
-  patchTime: 30, // s the smouldering patch fades over
-  patchEmbers: 1.8,
+  // What falls.
+  drops: 2600, // embers and streaks at once
+  driftShare: 0.42, // of them, those that drift
+  streakSpeed: 17, // m/s
+  dropGlow: 1.3,
+  flakes: 1100, // ash
+  // Great coals.
+  coalSize: 0.95, // m
+  coalGlow: 1.5,
+  flagLong: 6.5, // m of fire behind one
+  flagGlow: 1.25,
+  splash: 34, // sparks where one bursts
+  splashSpeed: 6.5, // m/s
+  burstLight: 90,
+  // The ground.
+  creepGlow: 1.25, // the burning line and the coals in the black
+  creepFlames: 90, // how many places a second the line is looked for flames
+  smokeRate: 11, // smoke puffs a second
 };
 
 /** Spell id -> its proposed look (Spell Workshop only). */
