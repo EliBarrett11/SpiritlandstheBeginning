@@ -13,7 +13,7 @@
 import * as THREE from 'three/webgpu';
 import { otherWhirls } from './blast';
 import { across } from './callGround';
-import { Debris } from './debris';
+import { Debris, Dust } from './debris';
 import { otherDusks } from './eclipse';
 import { EmberCoals } from './emberCoals';
 import { COLUMNS, FireColumn } from './fireColumn';
@@ -53,7 +53,7 @@ interface Bomb { to: THREE.Vector3; from: THREE.Vector3; k: number; size: number
 
 const V = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
 const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
-const ASH0 = new THREE.Color(0.035, 0.03, 0.028), ASH1 = new THREE.Color(0.12, 0.11, 0.1), FLAKE = new THREE.Color(0.2, 0.19, 0.18), FLAKE1 = new THREE.Color(0.32, 0.3, 0.29);
+const FLAKE = new THREE.Color(0.2, 0.19, 0.18), FLAKE1 = new THREE.Color(0.32, 0.3, 0.29);
 /** How far out the slabs lie (m). */
 export const REACH = 20;
 
@@ -83,6 +83,7 @@ export class MountainFx {
   private readonly birds = new Birds();
   private readonly coals: EmberCoals;
   private readonly debris: Debris;
+  private readonly steam: Dust;
   private readonly cam = V();
   private readonly w = V();
   private readonly q = new THREE.Quaternion();
@@ -101,12 +102,14 @@ export class MountainFx {
     this.coals = new EmberCoals(ground);
     this.debris = new Debris('mountain', new THREE.Color(0.075, 0.056, 0.04), new THREE.Color(0.3, 0.25, 0.19), new THREE.Color(0.12, 0.17, 0.05), lookColour(MOUNTAIN_LOOK.lavaColour).clone().multiplyScalar(0.7), ground);
     this.group.name = 'fire-mountain';
-    this.group.add(...this.splits.map((s) => s.sheet.mesh), this.crack.mesh, this.slabs.mesh, this.birds.mesh, this.coals.group, this.debris.group, this.column.group, this.shell.mesh, this.strokes.mesh);
+    this.steam = new Dust('mountain-steam', new THREE.Color(0.5, 0.49, 0.48), new THREE.Color(1, 0.3, 0.07), 150, ground);
+    this.steam.lift = 1.1;
+    this.group.add(...this.splits.map((s) => s.sheet.mesh), this.crack.mesh, this.slabs.mesh, this.birds.mesh, this.coals.group, this.debris.group, this.steam.mesh, this.column.group, this.shell.mesh, this.strokes.mesh);
   }
   /** Every part is drawn once behind the loading screen, so none is built at its first use. */
   prepare(on: boolean): void {
     this.warm = on;
-    this.slabs.mesh.visible = this.birds.mesh.visible = this.shell.mesh.visible = on;
+    this.slabs.mesh.visible = this.birds.mesh.visible = this.shell.mesh.visible = this.steam.mesh.visible = on;
     for (const m of this.debris.group.children) m.visible = on;
   }
 
@@ -118,6 +121,8 @@ export class MountainFx {
   private round(m: Mount, r: number, lift: number): THREE.Vector3 { const a = Math.random() * 6.283; return this.spot(m, Math.cos(a) * r, Math.sin(a) * r, lift); }
   private away(m: Mount, p: THREE.Vector3): THREE.Vector3 { const d = p.clone().sub(m.base); return d.addScaledVector(m.up, -d.dot(m.up)).normalize(); }
   private felt(p: THREE.Vector3): number { return Math.max(0, Math.min(1, (200 - this.cam.distanceTo(p)) / 120)) * shakeGate.felt(p); }
+  /** Steam and thin smoke off lava that cools at a spot. */
+  vapour(at: THREE.Vector3, big = 1): void { this.steam.add(at, V(rnd(0.5), rnd(0.5), rnd(0.5)), (1.5 + Math.random()) * big, 2.1 * big, (3.2 + Math.random() * 1.8) * Math.sqrt(big), 0.2 + Math.random() * 0.2, 0.5); }
   private light(src: FireSource[], p: THREE.Vector3, k: number, range: number, flicker: number, seed: number, g = 0.33, b = 0.06): void {
     if (k < 0.05 || !spellSight.sees(p)) return;
     src.push({ x: p.x, y: p.y, z: p.z, r: k, g: g * k, b: b * k, range, flicker, seed });
@@ -160,6 +165,8 @@ export class MountainFx {
     const day = this.mounts.length ? this.dayAt(this.mounts[this.mounts.length - 1].base) : casts.length ? this.dayAt(casts[0].at) : 1;
     this.debris.day = 0.07 + 0.93 * day;
     this.debris.update(dt, camera);
+    this.steam.day.value = 0.06 + 0.94 * day;
+    this.steam.update(dt, camera);
     this.birds.update(dt, 0.1 + 0.9 * day, this.warm);
     this.crack.finish(this.warm); this.strokes.finish(this.warm);
     this.gloom += (gloom - this.gloom) * Math.min(1, realDt * 0.8);
@@ -323,7 +330,7 @@ export class MountainFx {
       if (m.plates) m.plates.mesh.visible = false;
       return 0;
     }
-    if (rank < this.splits.length) this.splits[rank].put(this.onGround(m.base, 0), split(t), h * quiet, day, m.seed * 40, this.time);
+    if (rank < this.splits.length) this.splits[rank].put(this.onGround(m.base, 0), split(t), h * (0.45 + 0.55 * quiet), day, m.seed * 40, this.time);
     this.lay(m);
     if (d > 280) return 0;
     const flame = lookColour(MOUNTAIN_LOOK.lavaColour), hot = lookColour(MOUNTAIN_LOOK.hotColour);
@@ -388,7 +395,7 @@ export class MountainFx {
     // Slabs of dust that still roll down the flanks at first; steam and smoke along them later.
     this.each(m, 'roll', 16 * flow * (1 - smooth(1, 5, e)), real, () => { const p = this.round(m, 7 + Math.random() * 11, 0.6); this.debris.plume(p, this.away(m, p).multiplyScalar(7).addScaledVector(m.up, -1), 2, 2.4, 2.4, 0.8, 0.3); });
     const after = Math.max(0, 1 - smooth(m.last, m.last + 40, e));
-    this.each(m, 'fume', 3.2 * after * smooth(4, 9, e), real, () => { const p = this.round(m, 3 + Math.random() * 13, 0.4); this.fire.cloud(p, m.up.clone().multiplyScalar(1 + Math.random()).add(V(rnd(0.3), rnd(0.3), rnd(0.3))), 0.6, 1.2, 4, ASH0, ASH1, 0.4, 0.4); });
+    this.each(m, 'fume', 3.2 * after * smooth(4, 9, e), real, () => { const p = this.round(m, 3 + Math.random() * 13, 0.4); this.vapour(p); });
     // Ash like snow, over a wide ring, and round whoever looks.
     this.each(m, 'ash', this.n('ashRate') * ash(e, m.last), real, () => {
       const p = this.round(m, Math.sqrt(Math.random()) * this.n('ashRadius'), 4 + Math.random() * 12);

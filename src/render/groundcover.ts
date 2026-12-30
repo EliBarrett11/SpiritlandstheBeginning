@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { getFile } from './getFile';
 import {
-  abs, attribute, cos, cross, dot, float, Fn, fract, int, length, max, mix, normalize, positionGeometry, pow, select, sin,
+  abs, attribute, cos, cross, cubeTexture, dot, float, Fn, fract, int, length, max, mix, normalize, positionGeometry, pow, select, sin,
   smoothstep, step, texture, transformNormalToView, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
@@ -18,6 +18,7 @@ import { biteBare } from './hungerGround';
 import { quakePlant } from './quakeGround';
 import { plantBurnt } from './emberGround';
 import { pathBare } from './pathGround';
+import { volcanic } from './volcanic';
 import { fixedArray, uniform } from './sharedUniforms';
 import { BIG_GROWS, BIG_PLACES, BIG_THIN, BLOCK, BLOCKS, bigPlantAt } from './bigPlants';
 
@@ -533,7 +534,8 @@ function instancePosition(end: number, windScale: number, big = false): { pos: N
   const height = ia.y.mul(shrink).mul(blast.w.oneMinus()).mul(swell.w.oneMinus()).mul(dried.mul(-0.5).add(1)).mul(burnt.mul(-0.86).add(1));
   const width = ia.z.mul(big ? shrink : shrink.mul(0.5).add(0.5));
   const plate: N = quakePlant(ip).toVar(); // (on an Earthshake's plates they go up and down with them)
-  const bare: N = max(max(pathBare(ip), biteBare(ip)), plate.y); // (none through a Rising Path's fresh stone)
+  // (None through a Rising Path's fresh stone, nor on a Fire Mountain's rock and lava.)
+  const bare: N = max(max(max(pathBare(ip), biteBare(ip)), plate.y), smoothstep(0.3, 0.6, (cubeTexture(volcanic.cube, ip) as N).level(0).r));
   let p: N = ax.mul(g.x.mul(width)).add(up.mul(g.y.mul(height))).add(az.mul(g.z.mul(width)));
   // Wind: lean with the gust plus a sway, more towards the tip (y^2); a little flutter on top.
   const wdir: N = normalize(uWind.sub(up.mul(dot(up, uWind))));

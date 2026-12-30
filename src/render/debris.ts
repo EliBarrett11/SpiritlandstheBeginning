@@ -126,6 +126,8 @@ export class Dust {
   readonly mesh: THREE.InstancedMesh;
   readonly list: Puff[] = [];
   readonly day = uniform(1);
+  /** How fast it goes on rising by itself (m/s): steam. */
+  lift = 0;
   /** Its colour (it may be changed: the storm's dust has the land's). */
   readonly earth: N;
   private readonly info: THREE.InstancedBufferAttribute;
@@ -173,6 +175,7 @@ export class Dust {
     for (const w of this.list) {
       w.v.multiplyScalar(Math.max(0, 1 - 2.6 * dt));
       w.x.addScaledVector(w.v, dt);
+      if (this.lift) w.x.addScaledVector(up.copy(w.x).normalize(), this.lift * dt);
       const size = w.size + w.grow * Math.sqrt(w.age);
       // It rolls over the ground, not into it.
       up.copy(w.x).normalize();

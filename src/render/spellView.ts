@@ -80,9 +80,6 @@ const SPRAY0 = new THREE.Color(0.75, 0.8, 0.82);
 const SPRAY1 = new THREE.Color(0.55, 0.6, 0.62);
 const SMOKE0 = new THREE.Color(0.1, 0.09, 0.085);
 const SMOKE1 = new THREE.Color(0.3, 0.29, 0.28);
-const STEAM0 = new THREE.Color(0.55, 0.54, 0.53);
-const STEAM1 = new THREE.Color(0.8, 0.8, 0.8);
-const ASH0 = new THREE.Color(0.2, 0.19, 0.18);
 /** Wasting Fever: seconds into her cast when she blows (caller.ts FEVER_CUE): the cloud leaves her palm then. */
 const FEVER_BLOW = 0.9;
 /** Spell target ring radius (m) while the cast builds. */
@@ -1230,7 +1227,7 @@ export class SpellView {
         const h = L.heat[p] / LAND.lava.heat;
         if (h < 0.6 || Math.random() > h) continue;
         fire.licks(this.pointAt(p, this.v, 0.05), 1, 1.0, 0.22 * h);
-        if (Math.random() < 0.1) fire.puffs(this.v, 1, 0.8, 0.5, 3, SMOKE0, SMOKE1, 0.8, 0.8);
+        if (Math.random() < 0.06) this.mountain.vapour(this.v);
       }
       // Step 31: steam and thin smoke off the rivers as their edges cool.
       const steams = Math.min(3, Math.ceil(dt * 14));
@@ -1238,7 +1235,7 @@ export class SpellView {
         const p = act[Math.floor(Math.random() * act.length)];
         const h = L.heat[p] / LAND.lava.heat;
         if (h < 0.15 || h > 0.75 || Math.random() > 0.6) continue;
-        fire.puffs(this.pointAt(p, this.v, 0.2), 1, 0.9, 0.6, 3.5, STEAM0, STEAM1, 0.9, 1.1);
+        this.mountain.vapour(this.pointAt(p, this.v, 0.4));
       }
     }
     // Craters: smoke, ash and sparks, strong while lava pours and fading as it cools.
@@ -1253,8 +1250,7 @@ export class SpellView {
       const up = c.at.clone().normalize();
       // (While it erupts its column is mountainFx.ts's; this is what the crater breathes out after it.)
       const late = Math.min(1, Math.max(0, (c.t - 24) / 8));
-      if (Math.random() < dt * 4 * k * late) fire.puffs(c.at.clone().addScaledVector(up, 1.5), 1, 1.2, 0.9, 7, SMOKE0, SMOKE1, 2.2, 3.5);
-      if (Math.random() < dt * 2 * k * late) fire.puffs(c.at.clone().addScaledVector(up, 3), 1, 2, 0.4, 5, ASH0, SMOKE1, 0.6, 2);
+      if (Math.random() < dt * 4 * k * late) this.mountain.vapour(c.at.clone().addScaledVector(up, 1.5), 2.2);
       if (Math.random() < dt * 3 * k) fire.sparks(c.at.clone().addScaledVector(up, 0.8), 6, 7, 1.6);
       const s = 14 * k;
       fireSrc.push({ x: c.at.x + up.x * 0.5, y: c.at.y + up.y * 0.5, z: c.at.z + up.z * 0.5, r: 1.0 * s, g: 0.35 * s, b: 0.07 * s, range: 22, flicker: 0.2, seed: i * 3.1 });

@@ -39,7 +39,7 @@ export const thin = (e: number, last: number): number => smooth(last + 1, last +
 /** Heat in the cracks of its flanks: it cools long after the lava. */
 export const heat = (t: number, last: number): number => {
   const e = t - RISE_S;
-  return e < 0 ? 0.35 + 0.65 * smooth(0, 1.4, t) - 0.55 * hush(t) : Math.max(0, 1 - 0.55 * smooth(0, last, e) - 0.45 * smooth(last, last + 45, e));
+  return e < 0 ? 0.35 + 0.65 * smooth(0, 1.4, t) - 0.4 * hush(t) : Math.max(0, 1 - 0.55 * smooth(0, last, e) - 0.45 * smooth(last, last + 45, e));
 };
 /** Ash that comes down like snow. */
 export const ash = (e: number, last: number): number => smooth(3, 9, e) * (1 - smooth(last + 14, last + 30, e));
