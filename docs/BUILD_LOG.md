@@ -19,14 +19,19 @@ GitHub Pages takes 1,000 MB for the whole site and it was at 972. It is 660 MB n
 - **Left out too:** eight single feathers nobody wears and a list only the tools read (under 1 MB). They stay in the repositories.
 - **New check:** `npm run check:packed` loads four matches and compares every file the game got with the original.
 
-TESTS_HERE
+**Tests:** joined with 245, 246 and 248: 1,538 of 1,538 pass; two (the 30-minute duel in `rival15a`, the tick time in `wood`) missed
+their time limits while other checks ran beside them and passed alone. The three tick-time tests (10a, 10b, 12a) miss on the cloud
+machine, as in step 246. All shaders accepted, the online check passes, and all files are the same as before in four matches
+(Ultra with every tribe, ten terrains on Ultra and on Lowest). New: `test/packed249.test.ts`.
+**Loading time:** no difference seen on the cloud machine (first match, no graphics card).
 **Pictures:** none: nothing to see.
 
 | Time | Minutes |
 |---|---|
 | Reading, measuring | about 5 |
 | Coding | about 5 |
-| Checks in Chrome and tests | TIME_HERE |
+| Checks in Chrome and tests | about 70 |
+| **Total** | **about 80** |
 
 Wasted: about 12 minutes on the new check, which first ran four matches at once and used up the memory, then would not end.
 
