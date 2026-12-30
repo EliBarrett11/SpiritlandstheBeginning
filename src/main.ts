@@ -2568,6 +2568,7 @@ async function boot(): Promise<void> {
       groves: () => world.units.food.groves.map((g) => { const l = Math.hypot(...g.p); return g.p.map((x) => x / l); }),
       place: (type: number) => { const sp = findHutSpot(world, PLAYER_VILLAGE, [type]); world.issue({ kind: 'place', ...sp, facing: 0, progress: 1000, type }); return sp; },
       kinds: { store: STOREHOUSE, fire: CAMPFIRE },
+      stock: (id: number, food: number) => world.units.food.stock.set(id, food),
       skip: (ticks: number) => { for (let k = 0; k < ticks; k++) world.step(); },
       fireside: (fire: number, n: number) => {
         const ids = world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type !== CALLER).slice(0, n).map((u) => u.id);

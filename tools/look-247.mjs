@@ -8,7 +8,7 @@ mkdirSync(out, { recursive: true });
 const preview = await startPreview();
 const { browser } = await launchBrowser();
 try {
-  const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: Number(process.env.W ?? 1280), height: Number(process.env.H ?? 720) } })).newPage();
   page.on('pageerror', (e) => console.log('pageerror', String(e).slice(0, 300)));
   page.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 300)));
   page.setDefaultTimeout(400000);
@@ -27,23 +27,26 @@ try {
       await page.mouse.move(x - 4, y - 14); await sleep(1500); await page.mouse.move(x, y - 12); await sleep(30000);
     }
     await page.screenshot({ path: `${out}/${name}.png` });
-    say(name);
+    say(`${name}: ${await page.evaluate(() => [...document.querySelectorAll('.world-marks .mk')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | '))}`);
   };
-  await shot('start', circle.dir, 70);
+  await page.addStyleTag({ content: '.lk .mk { transition: none !important }' }); // (Without a graphics card a fade takes minutes.)
+  if (!process.env.ONLY) await shot('start', circle.dir, 70);
   // Three homes, a Storehouse and the village's fire, put down whole; then two minutes pass.
   for (const t of (process.env.TYPES || '0,0,0,STORE,FIRE').split(',')) {
     await page.evaluate((t) => window.__game.homes.place(t === 'STORE' ? window.__game.homes.kinds.store : t === 'FIRE' ? window.__game.homes.kinds.fire : Number(t)), t);
     await page.evaluate(() => window.__game.homes.skip(3));
   }
-  await page.evaluate(() => window.__game.homes.skip(1800));
+  await page.evaluate(() => window.__game.homes.skip(600));
+  await page.evaluate(() => { const H = window.__game.homes; for (const b of H.list()) if (b.type === H.kinds.store) H.stock(b.id, 40); H.skip(300); });
   const kinds = await page.evaluate(() => window.__game.homes.kinds);
   let bs = await list();
   say(JSON.stringify(bs.map((b) => ({ ...b, dir: 0 }))));
-  const fire = bs.find((b) => b.type === kinds.fire), home = bs.find((b) => b.type === 0), store = bs.find((b) => b.type === kinds.store);
+  const fire = bs.filter((b) => b.type === kinds.fire).pop(), home = bs.find((b) => b.type === 0 && b.folk), store = bs.find((b) => b.type === kinds.store);
   if (fire) await page.evaluate((id) => { window.__game.homes.fireside(id, 5); window.__game.homes.skip(300); }, fire.id);
   if (home) await shot('home', home.dir, 32, home.dir);
   if (store) await shot('store', store.dir, 32, store.dir);
-  if (fire) { await shot('fire', fire.dir, 24, fire.dir); await shot('fire-close', fire.dir, 12); }
+  if (fire) await shot('fire', fire.dir, 24, fire.dir);
+  if (process.env.ONLY) process.exit(0);
   await page.mouse.move(20, 300);
   await shot('village', (home ?? circle).dir, 70);
 } finally { await browser.close(); preview.kill(); }
