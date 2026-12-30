@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 258: deaths that mean something (2026-12-30)
+
+Elliott, after the online match: unit deaths should be clear, and a Shaman's death, theirs or yours, should feel like a special moment. The ideas were approved the same day. Drawing, sound and words only: no rules, saves or online play touched.
+
+- **Everyone who falls** is thrown the way the last blow came from (`drivenBy` in `fall.ts`), loses their colour in the first moments, and one small wisp of spirit rises out of them. After about six seconds the body sinks away. Someone only knocked down keeps their colour, health bar and ring.
+- **A Shaman's death, on the spot:** a beat of near silence, her staff breaks, and her spirit tears out as a pillar of light in her tribe's colour, high enough to be seen from far round the planet. A wave runs out through the grass (it hurts nobody).
+- **You felled her:** drum and horn, your people nearby cheer and leap, and the mana taken streams to your own Shaman. "You have felled the Spiritcaller of the Lion Clan".
+- **You lost yours:** the sound dulls, the edges of the screen darken for a moment, your idle people nearby go down on their knees. "Your Spiritcaller has fallen to the Lion Clan", then where she returns and a live countdown.
+- **Her return:** light comes down on her Spirit Circle, and her spirit leaps from it to where she steps out. Her Circle glimmers while she is awaited.
+- **Out of sight:** only a horn far away, and not where.
+- **No mark over the dead:** the crest of a fallen rival Shaman used to hang over the spot until she returned.
+
+How: `passing.ts` (who fell and who is back, and every timing: pure, tested), `passingFx.ts` (the light: one draw), `farewell.ts` (the sound, the dark edges and when the news comes). In the budget as 'The dead' (0.3 ms). Seven new sounds, calculated like the rest.
+
+Seen in the running game on the software graphics card, in single pictures: a rival's death, your own, the return, the cheering and ordinary deaths. Speed not measured (cloud). `tools/film-258.mjs` films them. One warning was seen once in a crowded test fight (three.js: a shape with a NaN position); it did not come back in later runs that looked for it, and it is not known whether it is new.
+
+**Tests:** 1,549 of 1,552 in the full run; the three others were speed measurements missed while everything ran at once on the cloud machine. Repeated by themselves with the 16 ms limit the publish uses, they and tick10a pass. New: `test/deaths258.test.ts`.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 40 | 25 | 45 | 10 | about 130 |
+
+Wasted: about 25 minutes on Shamans who would not die in front of the camera.
+
+---
+
 ## Step 260: idle people pray to their Shaman (2026-12-30)
 
 Elliott, after playing step 225: "Units are currently using the kneel animation but it should be the pray animation with both arms down and up."

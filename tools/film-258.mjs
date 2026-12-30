@@ -1,7 +1,9 @@
 // Step 258: films a Spiritcaller's death in the running game, frame by frame on a clock of its own, so that a slow
 // machine makes a smooth film too. SOFTWARE_GPU=1 xvfb-run -a node tools/film-258.mjs (after npm run build).
 // WHO=theirs|mine|kin, OUT=folder, DUR= (seconds), FPS=, GFX=, W=, H=, HOUR= (time of day), ALT= (camera, m), SHOTS=1 (a picture a second only).
+// On a real graphics card: node tools/film-258.mjs. It ends with a film of its own (theirs.mp4 and so on) in OUT.
 import { mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { launchBrowser, startPreview, BASE_URL } from './launch.mjs';
 const E = process.env, out = E.OUT || '/tmp/film-258', who = E.WHO || 'theirs', FPS = Number(E.FPS || 30), S = Number(E.DUR || 12), W = Number(E.W || 960), H = Number(E.H || 540), ALT = Number(E.ALT || 26);
 mkdirSync(out, { recursive: true });
@@ -64,35 +66,60 @@ try {
     } else {
       I({ kind: 'warp', ids: [dies.id], target: at(0, 0) });
       I({ kind: 'warp', ids: [other.id], target: at(-14, 6) });
-      I({ kind: 'spawnArmy', village: V[1], role: 1, count: 7, at: at(-3.5, 0) });
+      for (let k = 0; k < 6; k++) I({ kind: 'spawnArmy', village: V[1], role: 1, count: 5, at: at(3.2 * Math.cos(k * 1.047), 3.2 * Math.sin(k * 1.047)) });
       I({ kind: 'spawnArmy', village: V[1], role: 0, count: 5, at: at(-8, 5) });
       I({ kind: 'spawnArmy', village: V[0], role: 0, count: 8, at: at(10, 5) });
       I({ kind: 'spawnArmy', village: V[0], role: 1, count: 3, at: at(11, -3) });
     }
     g.setView({ dir, altitude: alt });
+    window.__home = her.p;
     window.__dies = dies.id; window.__by = V[1];
     return { dies, other, dir };
   }, { who, alt: ALT });
   say(JSON.stringify(info));
   await page.evaluate(() => window.__step(33, 20, 0));
+  const film = async (n) => {
+    const every = E.SHOTS ? FPS : 1;
+    for (let f = 0; f < n; f += every) {
+      await page.evaluate(({ ms, n }) => window.__step(ms, n, 1), { ms: 1000 / FPS, n: every });
+      await page.screenshot({ path: `${out}/f${String(shot++).padStart(4, '0')}.png` });
+    }
+  };
+  let shot = 0, from = 0;
   const st = () => page.evaluate(() => { const c = window.__game.caller.list().find((x) => x.id === window.__dies); return { state: c?.state ?? -1, notes: [...document.querySelectorAll('.alert-note')].map((x) => x.textContent) }; });
   if (who !== 'kin') {
-    // (Her attackers are sent at her until she falls.)
-    for (let k = 0; k < 60; k++) {
-      await page.evaluate(() => {
-        const g = window.__game, ids = g.kin.list().filter((u) => u.tribe === window.__by && u.role === 1).map((u) => u.id);
-        g.kin.issue({ kind: 'attack', ids, unit: window.__dies });
+    // (Those all round her fight by themselves; more come until she falls. The film starts two seconds before that.)
+    for (let k = 0; k < 400; k++) {
+      if (k % 50 === 49) await page.evaluate(() => {
+        const g = window.__game, c = g.caller.list().find((x) => x.id === window.__dies);
+        if (c) g.kin.issue({ kind: 'spawnArmy', village: window.__by, role: 1, count: 12, at: c.p });
       });
-      await page.evaluate(() => window.__step(33, 8, 0));
+      if (k % 5 === 0) await page.evaluate(({ alt }) => {
+        // (She may be knocked about: the camera stays with her until she falls.)
+        const g = window.__game, c = g.caller.list().find((x) => x.id === window.__dies), n = c && Math.hypot(...c.p);
+        if (c && k0(c)) g.setView({ dir: c.p.map((x) => x / n), altitude: alt });
+        function k0(c) { const w = window.__seen; if (w && Math.hypot(...c.p.map((x, i) => x - w[i])) < 6 * n / 200) return false; window.__seen = c.p; return true; }
+      }, { alt: ALT });
+      if (E.SHOTS) await page.evaluate(() => window.__step(33, 3, 0)); else await film(3);
       const s = await st();
-      if (k % 10 === 0) say(JSON.stringify(s));
-      if (s.state >= 3 || s.state < 0) break;
+      if (k % 20 === 0) say(JSON.stringify(s));
+      if (s.state >= 3 || s.state < 0) { say(`dead after ${shot} pictures: ${JSON.stringify(s)}`); break; }
     }
+    from = Math.max(0, shot - 2 * FPS);
   }
-  const every = E.SHOTS ? FPS : 1;
-  for (let f = 0, i = 0; f < S * FPS; f += every) {
-    await page.evaluate(({ ms, n }) => window.__step(ms, n), { ms: 1000 / FPS, n: every });
-    await page.screenshot({ path: `${out}/f${String(i++).padStart(4, '0')}.png` });
-    if (i % 30 === 1) say(`${i} ${JSON.stringify(await st())}`);
+  await film(S * FPS);
+  say(JSON.stringify(await st()));
+  if (who === 'mine') {
+    // Her return: the clock runs on unseen, the camera waits at her Circle.
+    const home = await page.evaluate(() => window.__home);
+    await page.evaluate(({ p, alt }) => { const n = Math.hypot(...p); window.__game.setView({ dir: p.map((x) => x / n), altitude: alt }); }, { p: home, alt: ALT + 8 });
+    const back = () => page.evaluate(() => window.__game.caller.list().some((c) => c.tribe === 0 && c.state === 0));
+    for (let k = 0; k < 400 && !(await back()); k++) await page.evaluate(() => window.__step(33, 3, 0));
+    say(`back, from picture ${shot}`);
+    await film(4 * FPS);
+  }
+  if (!E.SHOTS) {
+    const made = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-start_number', String(from), '-i', `${out}/f%04d.png`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '19', '-movflags', '+faststart', `${out}/${who}.mp4`], { stdio: 'inherit' });
+    say(made.status === 0 ? `film: ${out}/${who}.mp4` : `no ffmpeg here: join the pictures from f${String(from).padStart(4, '0')}.png on, ${FPS} a second`);
   }
 } finally { await browser.close(); preview.kill(); }
