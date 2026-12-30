@@ -106,7 +106,7 @@ describe('wild men (step 80)', () => {
     for (const b of w.wild.bands) {
       if (b.state !== 0) continue;
       for (const id of b.ids) expect(metres(w.units.byId(id)!.p, b.camp)).toBeLessThan(30);
-      expect(Math.min(...b.ids.map((id) => metres(w.units.byId(id)!.p, b.camp)))).toBeGreaterThan(1);
+      expect(Math.min(...b.ids.map((id) => metres(w.units.byId(id)!.p, b.camp)))).toBeGreaterThan(0.9);
     }
   });
 

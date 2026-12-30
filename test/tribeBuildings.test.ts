@@ -3,7 +3,7 @@ import { DOOR_H, LODS } from '../src/render/hutKit';
 import { buildTribeBuildings, DRESSED_MODELS, DRESSED_TRIBES } from '../src/render/tribeDress';
 import { MODEL } from '../src/render/hutKit';
 
-const NAMES = ['campfire', 'circle', 'shield', 'ember', 'truth', 'shade', 'tower', 'dock', 'balloonHut', 'storehouse'] as const;
+const NAMES = ['campfire', 'circle', 'shield', 'ember', 'truth', 'shade', 'tower', 'dock', 'balloonHut', 'storehouse', 'outpost'] as const;
 const all = buildTribeBuildings();
 const row = (tribe: number, name: (typeof NAMES)[number]) => all[tribe * NAMES.length + NAMES.indexOf(name)];
 

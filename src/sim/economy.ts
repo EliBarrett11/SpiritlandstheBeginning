@@ -138,6 +138,9 @@ export const BUILD = {
   storeWorkTicks: 500,
   storeLevelWork: 200,
   storeMaxBuilders: 6,
+  /** Step 251: the Outpost (type 12, 3 x 3 cells): its wood; the rest as a Storehouse. */
+  outpostWood: 10,
+  outpostStageWood: [2, 3, 3, 2] as const,
   yardWorkTicks: 500,
   yardLevelWork: 200,
   yardMaxBuilders: 6,
@@ -157,21 +160,16 @@ export const BUILD = {
   houses: [6, 9, 12] as const,
   /** A home raises a child while at least this many people live there (inside or out) and a place is free. */
   family: 2,
-  /** A child takes this long (ticks) with nobody at the fire, and so many baskets, one as each part of it begins. */
-  childTicks: 800,
-  childFood: 4,
+  /** A child takes a fed home this long (ticks) with nobody at the fire (step 254: Food is no stock, Elliott). */
+  childTicks: 1400,
   /** A Hut's birth bar when full (Building.birthT). It stands still, and is kept, while the home raises no child. */
   birthFull: 1000000,
   popCap: 100,
-  /** How far a home reaches for its Storehouse and its Campfire (cm). */
-  homeReachCm: 4500,
   /** Places food opened close again this long (ticks) after the last of it, if nobody lives in them. */
   openTicks: 300,
-  /** Wood a home takes for its next size (medium or large), by how many such steps the homes of its Storehouse have already
-   *  had: the first ones are cheap, each makes the next dearer (Elliott), up to the last number. */
+  /** Wood the next size (medium or large) of a home costs, by how many such steps the homes of its Food source (FOOD.homes of
+   *  them) have already had: the first ones are cheap, each makes the next dearer (Elliott), up to the last number. */
   growWood: [6, 7, 8, 9, 10, 12, 14, 16, 18, 21, 24, 28, 32, 37, 42, 49, 56, 60] as const,
-  /** A full home takes at most one log this often (ticks) from its Storehouse, until it has them. */
-  logEvery: 150,
   /** Light: people at a Campfire at most; that many make the homes round it raise children twice as fast. */
   fireFolk: 20,
   /** How many times as fast people heal inside, by the home's size. */
@@ -197,13 +195,23 @@ export const BUILD = {
   /** Step 12b: repair: health a log mends (a building's health is out of 1000), and health per tick per builder rate unit (x100). */
   repairPerLog: 100,
   repairRate: 2,
-  /** Step 247: Kin at each food source, for each Storehouse in reach of it, and Kin at wood for each Storehouse. */
-  foodHands: 4,
+  /** Step 247: Kin at wood for each Storehouse; half as many once the tribe has the first number of logs, none from the second. */
   woodHands: 4,
+  woodPlenty: [150, 400] as const,
   /** Which job a Kin takes: 1000 is a job with all its hands; each 100 m further off count this much, and it stays with the
    *  store it works for by this much. */
   farScore: 250,
   staysScore: 260,
+  /** Step 251 (Elliott: Kin first work where they were born, and help elsewhere when they can be spared): how much less a job
+   *  of another settlement counts; a settlement with fewer Kin of its own than ownKin gets up to `helpers` for its food and
+   *  as many for its wood; and a way counts as safe when nobody saw an enemy within dangerCm of it for dangerTicks. */
+  awayScore: 300,
+  ownKin: 8,
+  helpers: 2,
+  nearCm: 4500,
+  dangerCm: 3000,
+  dangerTicks: 600,
+  dangers: 40,
   /** Step 12b: Kin chop for a site the nearest tree: first looked for within this of it (cm), then anywhere. */
   chopForSiteCm: 8000,
   /** Step 12b: a site's tree to chop for is looked up again this often (ticks) or once it has no room. Loose logs within looseLogCm are fetched. */
@@ -273,6 +281,14 @@ export const START = {
  * ticks, lengths in cm.
  */
 export const FOOD = {
+  /** Step 254 (Elliott: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B): homes one Food source feeds, the Kin that gather
+   *  there and the homes each of them feeds; a Storehouse or an Outpost stands at most this far from its source (cm); and how
+   *  long (ticks) a Kin that fell out may be missing before its homes go without. */
+  homes: 6,
+  gatherers: 3,
+  homesPerKin: 2,
+  holdCm: 2750,
+  lapseTicks: 100,
   /** Step 247 (Elliott: food never runs out): a side's own grove's plants (one picker each), and a shared one's. */
   plants: 6,
   sharedPlants: 8,
@@ -318,47 +334,40 @@ export const FOOD = {
   plantCm: 40,
   /** Nothing is built within this many cells of a grove's middle. */
   blockCells: 3,
-  /** Ticks to pick a load, and the baskets in it (from a plant or an animal). */
+  /** Ticks to pick a basket. */
   pickTicks: 120,
-  picked: 2,
-  /** Baskets a Storehouse holds. */
-  storeMax: 100,
   /** Logs lying this near a Storehouse as it is finished go into it (cm). */
   logsRoundCm: 900,
-  /** Kin gather on their own from groves within this of one of their Storehouses. */
-  autoCm: 4000,
+  /** Kin fetch logs lying within this of one of their Storehouses. */
+  heapReachCm: 4000,
   /** With nothing to pick, a Kin you sent waits this long (ticks) before it goes back to the village. */
   waitTicks: 600,
   /** A destroyed Storehouse: per cent of its wood that lies about as logs (at most spillMax), the rest is lost. */
   spillPct: 50,
   spillMax: 24,
-  /** Step 148: goods lying on the ground (the same share of a destroyed Storehouse's food, or what a carrier dropped): how
-   *  long they lie, goods dropped this near each other make one heap, the most heaps, and ticks to take a load off one. */
+  /** Step 148: they lie in heaps: how long, those put down this near each other in one, the most heaps, and ticks to take a log
+   *  off one (or a basket at an Outpost). */
   heapTicks: 3000,
   heapCm: 250,
   heaps: 60,
   heapPick: 15,
-  /** Baskets one Kin takes at a time from a heap or a Storehouse. */
-  load: 3,
-  /** Step 148: carriers on a route at most. */
+} as const;
+
+/** Step 251 (Elliott: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B): an Outpost's route to its Storehouse. */
+export const TRADE = {
+  /** Step 254 (Elliott: distance costs traders, not Food): one trader for so many metres of the way, up to so many. */
+  metres: 60,
   carriers: 4,
-  /** Step 201: trade by itself: a Storehouse sends food to another whose homes are short of at least this many baskets of
-   *  their fair share, until fewer than the second number; looked at this often (ticks). */
-  tradeFrom: 5,
-  tradeUntil: 2,
-  tradeEvery: 50,
-  /** Step 203: the same for wood, in logs. A pair of Storehouses with no way between them is tried again after noWayTicks. */
-  woodFrom: 8,
-  woodUntil: 3,
-  noWayTicks: 1200,
-  /** Idle Kin fill a store up to this many logs (food: storeMax). */
-  woodFull: 100,
-  /** Step 203: the trail a trade route wears: what a load adds, the most, and what it loses a second. A point of it every
-   *  so many ticks of the carrier's walk; at most so many trails a tribe. */
+  /** An Outpost and its Storehouse lie at least this far apart (cm). */
+  leastCm: 1500,
+  /** The most grid points looked at for the way between them; how often the ways are looked over once the land or the buildings change (ticks). */
+  wayPoints: 60000,
+  lookEvery: 50,
+  /** Its trail: how worn it is at the start and at least while the route lives, what a load adds, the most, and what it loses a second. */
+  trailLeast: 200,
   trailLoad: 60,
   trailMax: 600,
   trailFade: 1,
-  trailStep: 15,
 } as const;
 
 /** Step 146: herds to hunt (src/sim/herds.ts). Lengths in cm, times in ticks. */
@@ -406,7 +415,7 @@ export const HERD = {
   runCm: 60,
   /** Hunters a herd at most; how near they come to strike; ticks of blows one animal takes, together; and after how long
    *  without a blow it is let go. */
-  hunters: 4,
+  hunters: 3,
   reachCm: 190,
   killWork: 60,
   loseTicks: 100,

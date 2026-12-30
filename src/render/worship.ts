@@ -1,12 +1,12 @@
 /**
  * Step 225 (Elliott: "idle units nearby the Shaman should worship in her direction, she is their leader after all!").
- * People with nothing to do turn to their own Shaman, go down on one knee and honour her: Kin raise their arms and bow
- * to the ground, warriors keep the knee and bow the head (their hands are full). Only drawn: the rules know nothing of
- * it, so it makes no mana, holds nobody back from an order, work or a fight, and changes no saved match. Pure maths (no
+ * People with nothing to do turn to their own Shaman, kneel and pray to her, Kin and warriors alike: arms raised, then
+ * down to the ground, again and again (step 260, Elliott: "it should be the pray animation with both arms down and up",
+ * not one knee). Only drawn: the rules know nothing of it, so it makes no mana, holds nobody back from an order, work or a fight, and changes no saved match. Pure maths (no
  * three.js), shared by the renderer (kin.ts) and the tests.
  */
 import {
-  ACT_IDLE, ACT_TALK, ALIVE, DRILL_PRACTICE, ORDER_NONE, ORDER_WANDER, ROLE_KIN, ROLE_WANDERER, type Unit,
+  ACT_IDLE, ACT_TALK, ALIVE, DRILL_PRACTICE, ORDER_NONE, ORDER_WANDER, ROLE_WANDERER, type Unit,
 } from '../sim/units';
 import type { PeopleClip } from './peopleClips';
 
@@ -32,29 +32,27 @@ export function mayWorship(u: Unit, tick: number): boolean {
 /** Seconds until village life moves them on (they are up again by then); warriors stay where they are. */
 export const leavesIn = (u: Unit): number => (u.order === ORDER_WANDER ? Math.max(0, u.wait) / 10 : Infinity);
 
-/** The clips' lengths (s): kneel and rise; pray-down and pray-up (whose first, or last, KNEEL_S are the kneel); one bow. */
+/** The clips' lengths (s): going down and getting up (whose first, or last, KNEEL_S are one knee); arms up, down and up again. */
 export const KNEEL_S = 43 / 30, PRAY_S = 106 / 30, BOW_S = 132 / 30;
 /** Getting up with an enemy near goes this much quicker. */
 const HURRY = 1.8;
-/** Someone about to be moved on doesn't kneel at all for less than this (s). */
-const WORTH_S = 5;
+/** Someone about to be moved on doesn't kneel at all for less than one bow (s). */
+export const WORTH_S = 2 * PRAY_S + BOW_S + 0.5;
 
-/** off, waiting their own moment, turning to her, down on a knee, kneeling, down to the ground, bowing, back to the knee, getting up. */
-export type WorshipPhase = 'off' | 'wait' | 'face' | 'kneel' | 'hold' | 'sink' | 'bow' | 'lift' | 'up';
+/** off, waiting their own moment, turning to her, going down, praying, getting up. */
+export type WorshipPhase = 'off' | 'wait' | 'face' | 'sink' | 'bow' | 'up';
 export interface Worship {
   phase: WorshipPhase;
-  /** Time in the present clip, or left to wait (s). */
+  /** Time in the present clip (s). */
   t: number;
-  /** Seconds left kneeling; bows left. */
+  /** How long to wait (s). */
   left: number;
-  bows: number;
-  /** Getting up from the ground (else from the knee), and quickly. */
-  low: boolean;
+  /** Getting up quickly. */
   quick: boolean;
 }
-export const newWorship = (): Worship => ({ phase: 'off', t: 0, left: 0, bows: 0, low: false, quick: false });
+export const newWorship = (): Worship => ({ phase: 'off', t: 0, left: 0, quick: false });
 /** On their knees or on the way down or up: the worship's own clip is drawn. */
-export const kneels = (s: Worship): boolean => s.phase !== 'off' && s.phase !== 'wait' && s.phase !== 'face';
+export const kneels = (s: Worship): boolean => s.phase === 'sink' || s.phase === 'bow' || s.phase === 'up';
 /** Turned to her. */
 export const facesHer = (s: Worship): boolean => s.phase !== 'off' && s.phase !== 'wait';
 
@@ -70,9 +68,7 @@ export interface WorshipIn {
   /** She stands still (nobody starts to kneel to one walking by). */
   still: boolean;
   alarm: boolean;
-  /** Drawn as a Kin: bows to the ground. */
-  bows: boolean;
-  /** Down on a knee already (a warrior sitting at night). */
+  /** Down on a knee already (a warrior sitting at night), and back to it afterwards. */
   down: boolean;
   /** How far they still have to turn to face her (rad). */
   off: number;
@@ -83,77 +79,41 @@ export interface WorshipIn {
 /** One frame. rnd: a random source (looks only). */
 export function stepWorship(s: Worship, w: WorshipIn, dt: number, rnd: () => number): void {
   const go = (phase: WorshipPhase, t = 0): void => { s.phase = phase; s.t = t; };
-  const rest = (): void => { go('hold'); s.left = w.bows ? 2 + rnd() * 5 : 1; };
-  const up = (low: boolean, t = 0): void => { s.low = low; s.quick = w.alarm; go('up', t); };
+  const up = (t = 0): void => { s.quick = w.alarm; go('up', t); };
   s.t += s.phase === 'up' && (s.quick ||= w.alarm) ? dt * HURRY : dt;
   switch (s.phase) {
     case 'off':
       // Each in their own time, so a crowd goes down in a ripple.
-      if (w.want && w.still && w.leaves > WORTH_S) { go('wait'); s.left = 0.3 + rnd() * 2.2; }
+      if (w.want && w.still && w.leaves > WORTH_S + 1) { go('wait'); s.left = Math.min(0.3 + rnd() * 2.2, w.leaves - WORTH_S - 0.7); }
       break;
     case 'wait':
       if (!w.want || !w.still || w.leaves < WORTH_S) go('off');
       else if (s.t >= s.left) go('face');
       break;
     case 'face':
-      if (!w.want) go('off');
-      else if (w.down) rest();
-      else if (w.off < 0.3 || s.t > 2) go('kneel');
-      break;
-    case 'kneel':
-      // (The rise is the kneel played backwards.)
-      if (!w.want) up(false, Math.max(0, KNEEL_S - s.t));
-      else if (s.t >= KNEEL_S) rest();
-      break;
-    case 'hold':
-      if (!w.want || w.leaves < KNEEL_S + 0.5) {
-        // (One who sits here anyway stays down.)
-        if (w.down) go('off');
-        else up(false);
-      } else if (w.bows && !w.down && (s.left -= dt) <= 0 && w.leaves > 2 * PRAY_S + BOW_S) {
-        s.bows = 1 + Math.floor(rnd() * 3);
-        go('sink', KNEEL_S);
-      }
+      if (!w.want || w.leaves < WORTH_S - 1) go('off');
+      else if (w.off < 0.3 || s.t > 2) go('sink', w.down ? KNEEL_S : 0);
       break;
     case 'sink':
-      if (w.alarm || !w.bows) up(true, Math.max(0, PRAY_S - s.t));
+      // (Getting up is going down played backwards.)
+      if (!w.want) up(Math.max(0, PRAY_S - s.t));
       else if (s.t >= PRAY_S) go('bow', s.t - PRAY_S);
       break;
     case 'bow':
-      if (w.alarm || !w.bows) up(true);
+      if (w.alarm) up();
       else if (s.t >= BOW_S) {
-        // A bow is finished before they get up.
-        if (!w.want || w.leaves < PRAY_S + 0.5) up(true);
-        else if (--s.bows > 0 && w.leaves > BOW_S + PRAY_S + 0.5) s.t -= BOW_S;
-        else go('lift');
+        // The arms come up again before they rise.
+        if (!w.want || w.leaves < BOW_S + PRAY_S + 0.3) up();
+        else s.t -= BOW_S;
       }
       break;
-    case 'lift':
-      if (!w.want) { s.low = true; s.quick = w.alarm; s.phase = 'up'; }
-      else if (s.t >= PRAY_S - KNEEL_S) rest();
-      break;
     case 'up':
-      if (s.t >= (s.low ? PRAY_S : KNEEL_S)) go('off');
+      if (s.t >= PRAY_S - (w.down ? KNEEL_S : 0)) go('off');
       break;
   }
 }
 
 /** The clip drawn and its time, while kneels(s). */
-export function worshipPose(s: Worship, loopT: number): { clip: PeopleClip; t: number; hold: boolean } {
-  switch (s.phase) {
-    case 'kneel': return { clip: 'kneel', t: s.t, hold: true };
-    case 'sink': return { clip: 'pray-down', t: s.t, hold: true };
-    case 'bow': return { clip: 'pray', t: s.t, hold: false };
-    case 'lift': return { clip: 'pray-up', t: s.t, hold: true };
-    case 'up': return { clip: s.low ? 'pray-up' : 'rise', t: s.t, hold: true };
-    default: return { clip: 'kneel-hold', t: loopT, hold: false };
-  }
+export function worshipPose(s: Worship): { clip: PeopleClip; t: number; hold: boolean } {
+  return s.phase === 'bow' ? { clip: 'pray', t: s.t, hold: false } : { clip: s.phase === 'up' ? 'pray-up' : 'pray-down', t: s.t, hold: true };
 }
-
-/** How far the head is bowed (rad) on one knee: a warrior's goes down and slowly comes up to look at her; a Kin looks at her. */
-export function bowedHead(s: Worship, kin: boolean): number {
-  if (s.phase !== 'hold' || kin) return 0;
-  const k = s.t % 9;
-  return k > 0.6 && k < 6 ? 0.42 : 0;
-}
-export const bowsLow = (drawRole: number): boolean => drawRole === ROLE_KIN;

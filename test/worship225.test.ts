@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PEOPLE_CLIPS, clipSeconds, type ClipsFile } from '../src/render/peopleClips';
 import {
-  BOW_S, KNEEL_S, PRAY_S, bowsLow, breakWorship, facesHer, followsTribe, kneels, leavesIn, mayWorship, newWorship, stepWorship, worshipPose,
+  BOW_S, KNEEL_S, PRAY_S, WORTH_S, breakWorship, facesHer, followsTribe, kneels, leavesIn, mayWorship, newWorship, stepWorship, worshipPose,
   type Worship, type WorshipIn,
 } from '../src/render/worship';
 import {
@@ -16,7 +16,7 @@ const person = (o: Partial<Unit> = {}): Unit => ({
   state: ALIVE, role: ROLE_KIN, tribe: 0, disguisedAs: -1, order: ORDER_NONE, activity: ACT_IDLE, walking: false, inside: false, vessel: 0, onTower: false, carrying: false,
   foeU: 0, foeB: 0, fireB: 0, listen: 0, callT: 0, sneak: false, lookout: false, wading: false, floatT: 0, sickT: 0, hitT: -1, chant: false, drill: 0, wait: 0, ...o,
 }) as unknown as Unit;
-const near: WorshipIn = { want: true, still: true, alarm: false, bows: true, down: false, off: 0, leaves: Infinity };
+const near: WorshipIn = { want: true, still: true, alarm: false, down: false, off: 0, leaves: Infinity };
 /** Plays s seconds; every phase passed through, in order. */
 const play = (s: Worship, w: WorshipIn, sec: number, rnd: () => number): string[] => {
   const seen = [s.phase as string];
@@ -56,25 +56,34 @@ describe('Step 225: who worships', () => {
 });
 
 describe('Step 225: how they worship', () => {
-  it('a Kin turns to her, kneels, bows to the ground and goes back to the knee, again and again', () => {
-    const seen = play(newWorship(), near, 90, rng(5));
-    expect(seen.slice(0, 8)).toEqual(['off', 'wait', 'face', 'kneel', 'hold', 'sink', 'bow', 'lift']);
-    expect(seen).not.toContain('up');
-    expect(seen.filter((p) => p === 'bow').length).toBeGreaterThan(2);
+  it('they turn to her, go down and pray, arms up and down, again and again (step 260: Kin and warriors alike)', () => {
+    const s = newWorship();
+    expect(play(s, near, 90, rng(5))).toEqual(['off', 'wait', 'face', 'sink', 'bow']);
+    expect(worshipPose(s).clip).toBe('pray');
+    const seen = new Set<string>(), w = newWorship();
+    for (let k = 0; k < 60 * 60; k++) {
+      stepWorship(w, { ...near, want: k < 60 * 40 }, 1 / 60, Math.random);
+      if (kneels(w)) seen.add(worshipPose(w).clip);
+    }
+    expect([...seen]).toEqual(['pray-down', 'pray', 'pray-up']); // never the one-knee kneel
   });
-  it('a warrior keeps the knee', () => {
-    const seen = play(newWorship(), { ...near, bows: false }, 60, rng(5));
-    expect(seen).toEqual(['off', 'wait', 'face', 'kneel', 'hold']);
+  it('a warrior who sat there on a knee goes down from it, and back to it', () => {
+    const s = newWorship(), down = { ...near, down: true };
+    until(s, down, 'sink', rng(5));
+    expect(s.t).toBeCloseTo(KNEEL_S, 5);
+    until(s, down, 'bow', rng(5));
+    until(s, { ...down, want: false }, 'up', rng(5));
+    expect(until(s, { ...down, want: false }, 'off', rng(5))).toBeCloseTo(PRAY_S - KNEEL_S, 1);
   });
   it('nobody starts for a Shaman walking by, or with no time for it; a crowd does not kneel as one', () => {
     expect(play(newWorship(), { ...near, still: false }, 20, rng(5))).toEqual(['off']);
-    expect(play(newWorship(), { ...near, leaves: 3 }, 20, rng(5))).toEqual(['off']);
-    const rnd = rng(11), at = Array.from({ length: 30 }, () => until(newWorship(), near, 'kneel', rnd));
+    expect(play(newWorship(), { ...near, leaves: WORTH_S }, 20, rng(5))).toEqual(['off']);
+    const rnd = rng(11), at = Array.from({ length: 30 }, () => until(newWorship(), near, 'sink', rnd));
     expect(Math.max(...at) - Math.min(...at)).toBeGreaterThan(1.5);
     expect(Math.max(...at)).toBeLessThan(3.5);
   });
   it('an order breaks it off at once', () => {
-    for (const phase of ['kneel', 'hold', 'sink', 'bow', 'lift']) {
+    for (const phase of ['sink', 'bow']) {
       const s = newWorship();
       until(s, near, phase, rng(3));
       expect(kneels(s) && facesHer(s)).toBe(true);
@@ -83,7 +92,7 @@ describe('Step 225: how they worship', () => {
     }
   });
   it('she leaves: a bow is finished, then they rise; an enemy comes: they are up within 2.2 s from anywhere', () => {
-    for (const phase of ['kneel', 'hold', 'sink', 'bow', 'lift']) {
+    for (const phase of ['sink', 'bow']) {
       const calm = newWorship(), alarm = newWorship();
       until(calm, near, phase, rng(3));
       expect(until(calm, { ...near, want: false }, 'off', rng(4)), phase).toBeLessThan(BOW_S + 2 * PRAY_S);
@@ -102,26 +111,25 @@ describe('Step 225: how they worship', () => {
   });
   it('the clips follow on: the pose never leaps more than a frame, whatever happens when', () => {
     const files = ['man', 'woman'].map((w) => `public/people/${w}_clips.json`);
-    for (const c of ['kneel', 'kneel-hold', 'rise', 'pray-down', 'pray', 'pray-up']) expect(PEOPLE_CLIPS).toContain(c);
+    for (const c of ['pray-down', 'pray', 'pray-up']) expect(PEOPLE_CLIPS).toContain(c);
     if (!files.every((f) => existsSync(f))) return; // (the people are private: a checkout without them skips the rest)
     for (const f of files) {
       const C = (JSON.parse(readFileSync(f, 'utf8')) as ClipsFile).clips as unknown as Record<string, { fps: number; frames: number; pelvis: number[] } & ClipsFile['clips'][string]>;
       expect(clipSeconds(C.kneel)).toBeCloseTo(KNEEL_S, 5);
-      expect(clipSeconds(C.rise)).toBeCloseTo(KNEEL_S, 5);
       expect(clipSeconds(C['pray-down'])).toBeCloseTo(PRAY_S, 5);
       expect(clipSeconds(C['pray-up'])).toBeCloseTo(PRAY_S, 5);
       expect(clipSeconds(C.pray)).toBeCloseTo(BOW_S, 5);
       // The hips' height and place (cm) as drawn.
-      const hips = (s: Worship, loop: number): number[] => {
-        const p = worshipPose(s, loop), c = C[p.clip], x = p.hold ? Math.min(c.frames - 1, Math.floor(p.t * c.fps)) : Math.floor(p.t * c.fps) % c.frames;
+      const hips = (s: Worship): number[] => {
+        const p = worshipPose(s), c = C[p.clip], x = p.hold ? Math.min(c.frames - 1, Math.floor(p.t * c.fps)) : Math.floor(p.t * c.fps) % c.frames;
         return [c.pelvis[3 * x + 1], c.pelvis[3 * x + 2]];
       };
       for (let seed = 1; seed < 40; seed++) {
-        const rnd = rng(seed * 13), s = newWorship(), w = { ...near, bows: bowsLow(seed % 4 ? ROLE_KIN : ROLE_SHIELD) }, gone = 3 + rnd() * 40;
+        const rnd = rng(seed * 13), s = newWorship(), w = near, gone = 3 + rnd() * 40;
         let last: number[] | null = null;
         for (let k = 0; k < 60 * 60; k++) {
           stepWorship(s, { ...w, want: k / 60 < gone }, 1 / 60, rnd);
-          const at = kneels(s) ? hips(s, k / 60) : null;
+          const at = kneels(s) ? hips(s) : null;
           if (at && last) expect(Math.hypot(at[0] - last[0], at[1] - last[1]), `seed ${seed} ${s.phase} ${s.t}`).toBeLessThan(4);
           last = at;
         }

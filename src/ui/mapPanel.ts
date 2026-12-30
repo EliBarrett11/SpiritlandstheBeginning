@@ -5,7 +5,7 @@
 import type { DayPart } from '../render/timeOfDay';
 import type { SkyState } from '../render/weatherLook';
 import { TRIBE_ART } from './banners';
-import { ic, ICON_HUT, ICON_SETTINGS } from './icons';
+import { ic, ICON_HUT, ICON_SETTINGS, ICON_WOOD } from './icons';
 
 const PART: Record<DayPart, string> = { day: 'Day', dusk: 'Dusk', night: 'Night', dawn: 'Dawn' };
 /** Step 100: the weather there. */
@@ -26,6 +26,8 @@ export interface MapPanelInfo {
   /** A word on food when it is short ('' none). */
   food: string;
   hungry: boolean;
+  /** Step 254: the tribe's Wood. */
+  wood: number;
 }
 
 export class MapPanel {
@@ -44,6 +46,7 @@ export class MapPanel {
       <div class="map-note"></div><div class="map-food"></div>
       <div class="map-homes" title="Homes: your people, warriors too, and the places for them. Children come only to homes with a free place: build Huts and care for them so they grow.">
         <div class="map-row">${ic(ICON_HUT, 23)}<span class="num map-h"></span><span class="map-of map-hw"></span></div><div class="groove"><i></i></div></div>
+      <div class="map-row map-wood" title="Wood: your tribe's only stockpile, for buildings and bigger homes">${ic(ICON_WOOD, 23)}<span class="num"></span><span class="map-of">Wood</span></div>
     </div></div>`;
     this.q = (c) => this.el.querySelector(c) as HTMLElement;
     this.mark = this.q('img') as HTMLImageElement;
@@ -89,6 +92,7 @@ export class MapPanel {
     this.q('.map-hw').textContent = i.people > i.homes ? `places, ${i.people - i.homes} homeless` : i.state === 'full' ? 'places, no room to grow' : 'places in homes';
     this.q('.map-homes').dataset.state = i.state;
     this.q('.groove i').style.width = `${Math.min(100, Math.round((i.people * 100) / Math.max(1, i.homes)))}%`;
+    this.q('.map-wood .num').textContent = String(i.wood);
     const f = this.q('.map-food');
     f.textContent = i.food;
     f.classList.toggle('bad', i.hungry);

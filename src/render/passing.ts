@@ -15,7 +15,7 @@ export const WAVE_M = 20, WAVE_S = 1.3;
 /** The mana sets out for whoever took it, and is all there (s). */
 export const MANA_FROM_S = 1.2, MANA_TO_S = 3.6;
 /** How far her people and her slayer's are moved by it (m), and how long they grieve or cheer (s). */
-export const MOVED_M = 28, GRIEF_S = 8, CHEER_S = 6;
+export const MOVED_M = 28, GRIEF_S = 11, CHEER_S = 6;
 /** Her return: the light is down; it lets go; it is gone (s). */
 export const DOWN_S = 0.5, STAY_S = 1.7, UP_S = 2.8;
 

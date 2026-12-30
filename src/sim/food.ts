@@ -3,14 +3,14 @@
  *
  * Food comes from groves: fruiting plants of the terrain they stand in, found in the land the way the wild men's bands
  * are placed. Every tribe has one of its own at the same distance from its Spirit Circle; the richer ones lie about as
- * far from every tribe. Kin pick a basket at a time and carry it to the nearest Storehouse, which keeps wood too.
+ * far from every tribe. A grove never runs dry (only while its ground lies under water).
  *
- * - Step 247: a grove never runs dry (only while its ground lies under water). Each plant has a place for one picker, and
- *   a tribe sends at most BUILD.foodHands Kin to one grove at a time.
- * - A Storehouse keeps at most FOOD.storeMax baskets, for the homes round it.
+ * Step 254 (Elliott, https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B): Food is no stock. A source (a grove, or a herd)
+ * takes one building, a Storehouse or an Outpost, and feeds FOOD.homes homes while enough Kin gather there; an Outpost's
+ * traders carry it to the Storehouse it is linked to. Who feeds which homes is worked out in units.ts.
  */
 import { isqrt } from './cube';
-import { BUILD, FOOD } from './economy';
+import { FOOD } from './economy';
 import { Herds } from './herds';
 import { woodUnits } from './wood';
 
@@ -72,60 +72,68 @@ export const NO_WAY = 1 << 30;
 
 /** Step 146: a herd's number where a grove's is asked for: this and its id. */
 export const HERD_ID = 100;
-/** Step 148: and a heap's of goods on the ground, and a carriers' route's (by the building id it starts from). */
+/** Step 148: and a heap's of goods on the ground, and a route's (by the id of the Outpost it starts from). */
 export const HEAP_ID = 1000;
 export const ROUTE_ID = 1000000;
 
-/** What a route carries (bits). */
+/** The two kinds of goods. */
 export const CARRY_FOOD = 1;
 export const CARRY_WOOD = 2;
+/** Step 254: and the work of an Outpost's traders. */
+export const CARRY_TRADE = 3;
 
-/** Step 148: goods lying on the ground, anyone's to take: baskets, and logs of the woods (their ids). */
+/** Step 148: logs lying on the ground where a store fell, anyone's to take (their ids in the woods). */
 export interface Heap {
   readonly id: number;
   readonly p: V;
   readonly point: number;
-  food: number;
   readonly logs: number[];
   /** The tick what is left of it is gone. */
   until: number;
 }
 
-/** Step 148: idle Kin of `village` carry goods from one of its stores to another (building ids). */
+/** Step 251: an Outpost's route (building ids): traders of `village` carry its Food to its Storehouse. */
 export interface Route {
   readonly village: number;
   readonly from: number;
-  readonly to: number;
-  readonly what: number;
-  /** Step 201: the tribe set it up by itself (trade()); it ends when the stores are even. */
-  readonly auto?: boolean;
+  /** 0: its Storehouse is gone; the Outpost waits until it is given another. */
+  to: number;
+  /** The way between them (sphere positions), its length, and whether the land has cut it. */
+  pts: readonly V[];
+  metres: number;
+  cut: boolean;
+  /** The state of the land and the buildings that way was found on. */
+  seen: string;
 }
 
-/** Step 203: the way carriers walk between two stores (building ids, the lower first), worn into the ground by their loads. */
+/** Step 203: the trail along a route, worn deeper by the loads that come by it. */
 export interface Trail {
+  readonly id: number;
   readonly village: number;
   readonly a: number;
   readonly b: number;
-  /** Where the first carrier walked, from one store to the other (sphere positions). */
   readonly pts: readonly V[];
-  /** How worn it is, 0 .. FOOD.trailMax. */
+  /** How worn it is, 0 .. TRADE.trailMax. */
   wear: number;
 }
 
 export class Food {
   /** Step 203: trade trails. */
   readonly trails: Trail[] = [];
+  nextTrail = 1;
   /** Step 146: the herds. */
   readonly herds = new Herds();
   readonly groves: Grove[] = [];
   readonly heaps: Heap[] = [];
   private nextHeap = 1;
-  /** Carriers' routes, by the store they start from. */
+  /** Step 251: the routes, by the Outpost they start from. */
   readonly routes = new Map<number, Route>();
-  /** Step 201: Storehouses the player told to send nothing by themselves. */
-  readonly keeps = new Set<number>();
-  /** Baskets by Storehouse (building id). */
-  readonly stock = new Map<number, number>();
+  /** Step 254: the building (id) that holds each Food source (a grove's number, or HERD_ID and a herd's)... */
+  readonly held = new Map<number, number>();
+  /** ... and how many homes that building's source feeds now, and since when (units.ts feedTick). */
+  readonly fed = new Map<number, { n: number; at: number }>();
+  /** Bumped when a source is taken or left, or a route changes. */
+  links = 0;
   /** Baskets ever picked, per village (the interface, the tools). */
   readonly picked = [0, 0, 0, 0, 0, 0, 0, 0];
   /** The villages food is played by: the match's sides. */
@@ -135,6 +143,15 @@ export class Food {
   /** Whether this match has food at all (matches started without it play as before). */
   on = false;
 
+  /** Step 254: plants a gatherer could not get to (the grove's number * 64 + the plant's), and the tick until which nobody tries. */
+  readonly hard = new Map<number, number>();
+
+  /** The Food source a building holds, or 0. */
+  sourceOf(building: number): number {
+    for (const [s, id] of this.held) if (id === building) return s;
+    return 0;
+  }
+
   grove(id: number): Grove | undefined {
     return id > 0 ? this.groves[id - 1] : undefined;
   }
@@ -143,7 +160,8 @@ export class Food {
   place(sides: readonly number[], w: GroveGround): void {
     this.on = true;
     this.groves.length = 0;
-    this.stock.clear();
+    this.held.clear();
+    this.fed.clear();
     this.sides = [...sides];
     const g = w.graph;
     const at = (p: number): V => [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]];
@@ -273,17 +291,17 @@ export class Food {
 
   /** Whether there is a place for one more picker of village v. */
   room(g: Grove, v: number): boolean {
-    return !g.bare && this.busy(g) < g.pickers.length && this.busy(g, v) < BUILD.foodHands;
+    return !g.bare && this.busy(g) < g.pickers.length && this.busy(g, v) < FOOD.gatherers;
   }
 
   /** Takes the free place nearest to p for a picker of village v: its number, or -1. */
-  claim(g: Grove, id: number, p: readonly number[], v: number): number {
+  claim(g: Grove, id: number, p: readonly number[], v: number, tick = 0): number {
     const have = g.pickers.indexOf(id);
     if (have >= 0) return have;
     if (!this.room(g, v)) return -1;
     let best = -1, bd = Infinity;
     for (let k = 0; k < g.plants.length; k++) {
-      if (g.pickers[k]) continue;
+      if (g.pickers[k] || (this.hard.get(g.id * 64 + k) ?? 0) > tick) continue;
       const d = d2(g.plants[k].stand, p);
       if (d < bd) { bd = d; best = k; }
     }
@@ -313,47 +331,16 @@ export class Food {
   }
 
   /** Goods put on the ground at p (its grid point given), on a heap lying there already if there is one. */
-  spill(p: readonly number[], point: number, food: number, logs: readonly number[], tick: number): void {
-    if (food <= 0 && !logs.length) return;
+  spill(p: readonly number[], point: number, logs: readonly number[], tick: number): void {
+    if (!logs.length) return;
     let h = this.heaps.find((x) => d2(x.p, p) <= sq(FOOD.heapCm));
     if (!h) {
-      h = { id: this.nextHeap++, p: [p[0], p[1], p[2]], point, food: 0, logs: [], until: 0 };
+      h = { id: this.nextHeap++, p: [p[0], p[1], p[2]], point, logs: [], until: 0 };
       this.heaps.push(h);
     }
-    h.food += food;
     h.logs.push(...logs);
     h.until = tick + FOOD.heapTicks;
     this.version++;
-  }
-
-  /** Up to n baskets off a heap: how many. */
-  takeHeap(h: Heap, n: number): number {
-    const k = Math.min(n, h.food);
-    h.food -= k;
-    if (k) this.version++;
-    return k;
-  }
-
-  stored(store: number): number {
-    return this.stock.get(store) ?? 0;
-  }
-
-  /** A basket put into a Storehouse: false if it is full. */
-  put1(store: number): boolean {
-    const n = this.stored(store);
-    if (n >= FOOD.storeMax) return false;
-    this.stock.set(store, n + 1);
-    this.version++;
-    return true;
-  }
-
-  /** Step 145: a basket out of a Storehouse: false if it has none. */
-  take1(store: number): boolean {
-    const n = this.stored(store);
-    if (n <= 0) return false;
-    this.stock.set(store, n - 1);
-    this.version++;
-    return true;
   }
 
   checksum(mix: (v: number) => void): void {
@@ -363,10 +350,10 @@ export class Food {
       mix(g.point); mix(g.bare ? 1 : 0);
       for (const id of g.pickers) mix(id);
     }
-    for (const [k, n] of this.stock) { mix(k); mix(n); }
-    for (const h of this.heaps) { mix(h.id); mix(h.point); mix(h.food); mix(h.until); mix(h.logs.length); }
-    for (const r of this.routes.values()) { mix(r.from); mix(r.to); mix(r.what); }
-    for (const id of this.keeps) mix(id);
+    for (const [k, n] of this.held) { mix(k); mix(n); }
+    for (const [k, f] of this.fed) { mix(k); mix(f.n); }
+    for (const h of this.heaps) { mix(h.id); mix(h.point); mix(h.until); mix(h.logs.length); }
+    for (const r of this.routes.values()) { mix(r.from); mix(r.to); mix(r.cut ? 1 : 0); mix(r.pts.length); }
     for (const t of this.trails) { mix(t.a); mix(t.b); mix(t.wear); mix(t.pts.length); }
     this.herds.checksum(mix);
   }

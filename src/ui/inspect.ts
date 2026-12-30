@@ -40,6 +40,7 @@ const BUILDING_ABOUT = [
   'Kin make canoes here.',
   'Kin make balloons here.',
   'Keeps wood and food for the tribe.',
+  'Gathers food far from home and sends it along a path. Someone can keep watch on top.',
 ] as const;
 
 const ownerOf = (tribe: number): string => (tribe < 0 ? 'No tribe' : `${TRIBE_NAMES[tribe % 4]} tribe`);
