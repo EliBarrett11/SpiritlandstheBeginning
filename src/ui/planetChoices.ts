@@ -1,11 +1,11 @@
 /**
  * Step 180: the planets the match setup offers: the presets in groups, a Random planet with a character of its own (two
- * to four terrains that suit each other), and a planet's terrains in words. These only choose settings, which a planet
+ * to four terrains that suit each other, step 264: on land of any shape), and a planet's terrains in words. These only choose settings, which a planet
  * code carries whole: they live outside src/sim so that a new preset neither ends saves nor parts online players.
  * No DOM (used by tests).
  */
 import {
-  ASHLANDS, CLASSIC, cleanSettings, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, GREENWOOD, LANDMARK_LEVELS, MIREFEN, MIX_MAX, MOUNTAIN_LEVELS,
+  ASHLANDS, CLASSIC, cleanSettings, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, GREENWOOD, LAND_SHAPES, LANDMARK_LEVELS, MIREFEN, MIX_MAX, MOUNTAIN_LEVELS,
   PLANET_PRESETS, SALTSHORE, sameSettings, STONECROWN, SUNSCAR, TERRAINS, WATER_LEVELS, type PlanetSettings,
 } from '../sim/planetSettings';
 
@@ -39,11 +39,12 @@ export const PRESET_GROUPS: readonly { name: string; presets: readonly Preset[] 
       { name: 'All Ten', tip: 'Every terrain on one planet, in even shares.', settings: { ...CLASSIC, mix: TERRAINS.map(() => 5) } },
     ],
   },
-  { name: 'Shape of the land', presets: ['Island Sea', 'Great Land', 'High Peaks', 'Gentle Hills'].map(old) },
 ];
 
-/** The preset with these settings, if there is one. */
-export const presetOf = (s: PlanetSettings): Preset | undefined => PRESET_GROUPS.flatMap((g) => g.presets).find((p) => sameSettings(p.settings, s));
+/** The preset with these settings, if there is one, whatever the land's shape (step 264: any terrain goes with any shape). */
+export const presetOf = (s: PlanetSettings): Preset | undefined => PRESET_GROUPS.flatMap((g) => g.presets).find((p) => sameSettings({ ...p.settings, shape: s.shape }, s));
+/** A planet's name: what its terrain is called and, unless it is as it falls, its land: "Ice Age, Four Islands". */
+export const withShape = (name: string, s: PlanetSettings): string => (s.shape ? `${name}, ${LAND_SHAPES[s.shape].name}` : name);
 
 /** The pairs of terrains that look right side by side (each pair once). */
 const SUITED: readonly (readonly [number, readonly number[]])[] = [
@@ -71,7 +72,7 @@ export function randomPlanet(pickInt: (n: number) => number): PlanetSettings {
   const mix = mixOf(on.map((k) => [k, k === lead ? MIX_MAX - pickInt(3) : 4 + pickInt(4)] as const));
   // Beaches need a sea; a desert without them is a dry planet.
   const water = mix[SALTSHORE] > 0 ? 2 + pickInt(3) : mix[SUNSCAR] > 0 ? pickInt(3) : pickInt(WATER_LEVELS.length);
-  return cleanSettings({ mix, water, mountains: pickInt(MOUNTAIN_LEVELS.length), landmarks: 1 + pickInt(LANDMARK_LEVELS.length - 1), mixedStarts: false });
+  return cleanSettings({ mix, water, mountains: pickInt(MOUNTAIN_LEVELS.length), landmarks: 1 + pickInt(LANDMARK_LEVELS.length - 1), mixedStarts: false, shape: pickInt(LAND_SHAPES.length) });
 }
 
 /** The planet's terrains, the largest share first. */
@@ -86,3 +87,5 @@ export const landLine = (s: PlanetSettings): string => row([`Water: ${WATER_LEVE
 
 /** The file name of a preset's small globe (public/ui/planets, made by tools/planet-globes.mjs). */
 export const globeOf = (name: string): string => `${name.toLowerCase().replaceAll(' ', '-')}.webp`;
+/** The file name of a land shape's small picture (the whole planet laid flat; made with the globes). */
+export const shapePicture = (shape: number): string => `shape-${globeOf(LAND_SHAPES[shape].name)}`;

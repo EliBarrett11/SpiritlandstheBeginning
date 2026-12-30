@@ -8,10 +8,10 @@ import './setup.css';
 import { TRIBE_NAMES, WEATHER_CALM, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES, WILD_NORMAL } from '../sim/matchOptions';
 import { planetFor } from '../sim/planetConstants';
 import {
-  cleanSettings, LANDMARK_LEVELS, MIX_MAX, MOUNTAIN_LEVELS, parsePlanetCode, planetCode, SALTSHORE, sameSettings, TERRAINS,
+  cleanSettings, LAND_SHAPES, LANDMARK_LEVELS, MIX_MAX, MOUNTAIN_LEVELS, parsePlanetCode, planetCode, SALTSHORE, TERRAINS,
   WATER_LEVELS, type PlanetSettings,
 } from '../sim/planetSettings';
-import { globeOf, PLAIN, PRESET_GROUPS, presetOf, randomPlanet, terrainLine } from './planetChoices';
+import { globeOf, PLAIN, PRESET_GROUPS, presetOf, randomPlanet, shapePicture, terrainLine, withShape } from './planetChoices';
 import { arcM, byDistanceFrom, defaultPop, newLuck, POP_LIMITS, rivalsOf, SPEEDS, START_SIZES, type MatchSetup } from './matchSetup';
 import { onDisc, PREVIEW_RES, previewFrame } from './setupPreview';
 import type { MapAsk, MapReply } from './setupWorker';
@@ -116,7 +116,6 @@ export class SetupScreen {
       el('div', 'ns-cols', el('section', 'ns-land', this.disc, this.planetName, this.facts, this.landButtons), this.side),
       this.foot));
     this.el.append(this.box);
-    this.fit();
     window.addEventListener('resize', this.fit);
     this.draw();
     void this.showMap();
@@ -150,10 +149,12 @@ export class SetupScreen {
     return true;
   }
 
-  /** As large as the window has room for (a narrow one scrolls instead). */
+  /** As large as the window has room for, the tall planet page a little smaller (a narrow window scrolls instead). */
   private readonly fit = (): void => {
     const z = innerWidth < 980 ? 1 : Math.max(0.6, Math.min(1.7, innerWidth / 1200, innerHeight / 800));
     this.box.style.setProperty('zoom', z.toFixed(3));
+    const tall = this.box.getBoundingClientRect().height, room = innerHeight - 24;
+    if (innerWidth >= 980 && tall > room) this.box.style.setProperty('zoom', Math.max(0.6, (z * room) / tall).toFixed(3));
   };
 
   private ask(a: Omit<MapAsk, 'id'>): Promise<MapReply> {
@@ -197,8 +198,8 @@ export class SetupScreen {
   private async showMap(): Promise<void> {
     const turn = ++this.shown, { seed, planet, tribe } = this.setup;
     const known = presetOf(planet);
-    this.planetName.textContent = known?.name ?? (this.rolled ? 'Surprise planet' : 'Your own planet');
-    const about = known?.tip ?? `${terrainLine(planet)}.`;
+    this.planetName.textContent = withShape(known?.name ?? (this.rolled ? 'Surprise planet' : 'Your own planet'), planet);
+    const about = `${known?.tip ?? `${terrainLine(planet)}.`}${planet.shape ? ` ${LAND_SHAPES[planet.shape].tip}` : ''}`;
     this.facts.replaceChildren(about, el('br', ''), `Map ${seed}`);
     try {
       const m = await this.map();
@@ -211,7 +212,7 @@ export class SetupScreen {
       if (turn !== this.shown) return;
       // Step 44: the planet grows with the tribes (the match loads at that size; the preview keeps this one's shape).
       const min = Math.max(1, Math.round(arcM(m.villages[tribe], near, planetFor(foes.length + 1).radiusM) / KIN_MS / 60));
-      this.facts.replaceChildren(about, el('br', ''), `Map ${seed}. ${foes.length > 1 ? 'Nearest rival' : 'Your rival'}: about ${min} min on foot.`);
+      this.facts.replaceChildren(about, el('br', ''), `Map ${seed}. ${foes.length > 1 ? 'Nearest rival' : 'Your rival'}: about ${min} min away.`);
       this.canvas.getContext('2d')!.putImageData(new ImageData(r.px!, PREVIEW_RES, PREVIEW_RES), 0, 0);
       this.drawPins(m, foes);
       this.disc.classList.remove('wait');
@@ -256,6 +257,7 @@ export class SetupScreen {
       picked(button('planet', 'ns-b', () => this.open(this.page === 'planet' ? 'main' : 'planet'), 'Change planet'), this.page === 'planet'));
     this.side.replaceChildren(this.page === 'main' ? this.mainPage() : this.page === 'more' ? this.morePage() : this.planetPage());
     this.drawFoot();
+    this.fit();
     if (key) this.box.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -330,17 +332,24 @@ export class SetupScreen {
     return el('div', 'ns-page', el('div', 'ns-head', el('h2', '', 'More options'), reset), ...this.optionRows());
   }
 
-  /** Terrain types update (P1): ready-made planets, a surprise, or how much of everything; and the planet's code. */
+  /**
+   * Terrain types update (P1): ready-made terrains, a surprise, or how much of everything; and the planet's code.
+   * Step 264 (Elliott): the shape of the land is chosen beside the terrain, and each keeps the other.
+   */
   private planetPage(): HTMLElement {
     const s = this.setup, pickInt = (n: number): number => Math.floor(Math.random() * n);
     const page = el('div', 'ns-page');
-    page.append(el('div', 'ns-head', el('h2', '', 'Choose a planet'), el('div', 'ns-row',
+    const tile = (key: string, src: string, name: string, on: boolean, fn: () => void): HTMLButtonElement =>
+      picked(button(key, 'ns-planet', () => { fn(); this.changed(true); }, picture(file(`planets/${src}`)), el('span', '', name)), on);
+    page.append(el('div', 'ns-head', el('h2', '', 'Terrain'), el('div', 'ns-row',
       button('surprise', 'ns-b', () => { s.planet = randomPlanet(pickInt); s.seed = 1 + pickInt(MAP_MAX); this.rolled = true; this.changed(true); }, 'Surprise me'),
       picked(button('ready', 'ns-b', () => { this.custom = false; this.changed(false); }, 'Ready-made'), !this.custom),
       picked(button('own', 'ns-b', () => { this.custom = true; this.changed(false); }, 'Make your own'), this.custom))));
     if (this.custom) page.append(...this.sliders());
-    else for (const g of PRESET_GROUPS) page.append(el('p', 'ns-sub', g.name), el('div', 'ns-planets', ...g.presets.map((p) =>
-      picked(button(`p-${p.name}`, 'ns-planet', () => { s.planet = p.settings; this.changed(true); }, picture(file(`planets/${globeOf(p.name)}`)), el('span', '', p.name)), sameSettings(p.settings, s.planet)))));
+    else page.append(el('div', 'ns-planets', ...PRESET_GROUPS.flatMap((g) => g.presets).map((p) =>
+      tile(`p-${p.name}`, globeOf(p.name), p.name, presetOf(s.planet) === p, () => { s.planet = { ...p.settings, shape: s.planet.shape }; }))));
+    page.append(el('h2', 'ns-shape', 'Shape of the land'), el('div', 'ns-planets', ...LAND_SHAPES.map((x, k) =>
+      tile(`s-${k}`, shapePicture(k), x.name, s.planet.shape === k, () => { s.planet = { ...s.planet, shape: k }; }))));
     page.append(this.codeRow());
     return page;
   }
@@ -358,7 +367,7 @@ export class SetupScreen {
       return el('label', 'ns-slider', el('span', '', `${name} `, el('small', '', word)), input, val);
     };
     const mix = TERRAINS.flatMap((t, k) => (t.built ? [slider(`mix${k}`, t.name, PLAIN[k], MIX_MAX, null, s.planet.mix[k], (x) => set({ mix: s.planet.mix.map((o, j) => (j === k ? x : o)) }))] : []));
-    const out = [el('p', 'ns-sub', 'How much of each terrain'), el('div', 'ns-sliders', ...mix), el('p', 'ns-sub', 'The whole planet'), el('div', 'ns-sliders',
+    const out = [el('div', 'ns-sliders', ...mix), el('p', 'ns-sub', 'The whole planet'), el('div', 'ns-sliders',
       slider('water', 'Water', '', WATER_LEVELS.length - 1, WATER_LEVELS, s.planet.water, (x) => set({ water: x })),
       slider('mountains', 'Mountains', '', MOUNTAIN_LEVELS.length - 1, MOUNTAIN_LEVELS, s.planet.mountains, (x) => set({ mountains: x })),
       slider('landmarks', 'Landmarks', '', LANDMARK_LEVELS.length - 1, LANDMARK_LEVELS, s.planet.landmarks, (x) => set({ landmarks: x })))];
