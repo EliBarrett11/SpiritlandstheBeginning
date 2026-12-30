@@ -6902,7 +6902,7 @@ export class Units {
     const ground: GroveGround = {
       graph: this.graph,
       villagePos: (v) => this.villagePos(v),
-      reachFrom: (p) => this.paths.reachFrom(p),
+      walkFrom: (p) => this.paths.walkFrom(p),
       spotOk: (p, room) => {
         const c = onSphere(p), pt = this.pointOf(c);
         return this.free(c, pt, unitsFromCm(room)) && !this.deep(c, pt);
