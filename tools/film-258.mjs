@@ -17,13 +17,19 @@ try {
     let held = false, t = 0, todo = [];
     performance.now = () => (held ? t : now() + (window.__off ?? 0));
     window.requestAnimationFrame = (f) => (held ? todo.push(f) : raf((x) => (held ? todo.push(f) : f(x))));
+    // (Frames on the way to the next picture are worked out but not drawn: on a software GPU a drawn one takes seconds.)
+    const submit = GPUQueue.prototype.submit;
+    let 
+    GPUQueue.prototype.submit = function (c) { if (!undrawn) submit.call(this, c); };
     window.__hold = () => { t = now(); held = true; };
     window.__step = (ms, n = 1) => new Promise((done) => {
       const one = () => {
         t += ms;
         const run = todo;
         todo = [];
+        undrawn = n > 2;
         for (const f of run) f(t);
+        
         if (--n > 0) setTimeout(one, 0); else raf(() => raf(() => done()));
       };
       one();
