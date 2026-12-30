@@ -7,7 +7,8 @@ import type { Herd } from '../sim/herds';
 import { isGreat, SPELLS } from '../sim/spells';
 import { HEAD_RULES } from '../sim/heads';
 import { atSite, walkTo } from '../ui/markInfo';
-import { ALIVE, CALLER, DEAD, DOWN, DROWNED, isWarrior, KIN, ORDER_CAST, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, unitsFromCm, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DEAD, DOWN, DROWNED, inFight, isWarrior, KIN, ORDER_CAST, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, unitsFromCm, type Unit } from '../sim/units';
+import { livingCaller } from '../ui/ownCaller';
 import { crackingText } from '../ui/skyText';
 import { queueMaxOf } from '../sim/lodgeLine';
 import { DESTROYED, DOCK, LODGE_SHIELD, isKinBuilt, type Building } from '../sim/buildings';
@@ -50,7 +51,7 @@ export function onBody(p: { x: number; y: number; ph?: number }, x: number, y: n
 }
 
 /** Step 194: what your Spiritcaller does, in a word or two (her banner). */
-const callerDoing = (u: Unit): string => (u.order === ORDER_CAST ? 'casting' : u.vessel ? 'aboard' : u.foeU || u.foeB ? 'fighting' : u.walking ? 'on the move' : 'ready');
+const callerDoing = (u: Unit): string => (u.state !== ALIVE ? 'knocked down' : u.order === ORDER_CAST ? 'casting' : u.vessel ? 'aboard' : u.foeU || u.foeB ? 'fighting' : u.walking ? 'on the move' : 'ready');
 
 export class OrderInput {
   readonly hud: Hud;
@@ -204,6 +205,8 @@ export class OrderInput {
   private leaveWatch(): void {
     const sel = this.kin.selected;
     for (const u of this.world.units.list) {
+      // Step 257: the dead are let go at once: no ring stays round a body.
+      if (!this.debug && !inFight(u)) sel.delete(u.id);
       if (!u.onTower || u.village !== PLAYER_VILLAGE) {
         this.perched.delete(u.id);
         continue;
@@ -410,7 +413,7 @@ export class OrderInput {
     let near: { id: number; d: number; x: number; y: number; ph?: number } | null = null;
     for (const p of pts) {
       const u = units.byId(p.id);
-      if (!u || u.village === PLAYER_VILLAGE) continue;
+      if (!u || u.village === PLAYER_VILLAGE || (!this.debug && !inFight(u))) continue;
       if (isClick) {
         const d = (p.x - x0) ** 2 + (p.y - y0) ** 2;
         if (d < 30 * 30 && (!near || d < near.d)) near = { id: p.id, d, x: p.x, y: p.y, ph: p.ph };
@@ -1030,7 +1033,7 @@ export class OrderInput {
   selectCaller(): void {
     const quick = performance.now() - this.callerAt < 450;
     this.callerAt = performance.now();
-    const c = this.world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE);
+    const c = livingCaller(this.world.units.list, PLAYER_VILLAGE);
     if (!c) {
       this.say('Your Spiritcaller is not here now');
       return;
@@ -1135,7 +1138,7 @@ export class OrderInput {
       if (this.idleOf(u, u.role)) r.idle++;
     }
     this.banners.update(PLAYER_VILLAGE % 4, rows, owned);
-    const her = this.world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE), back = this.world.units.callerReturn(PLAYER_VILLAGE);
+    const her = livingCaller(this.world.units.list, PLAYER_VILLAGE), back = this.world.units.callerReturn(PLAYER_VILLAGE);
     if (her || back >= 0) this.hadHer = true;
     this.banners.caller(PLAYER_VILLAGE % 4, !this.hadHer ? null : { alive: !!her, backIn: her || back < 0 ? -1 : back / 10, doing: her ? callerDoing(her) : '', chosen: !!her && this.kin.selected.has(her.id) });
   }

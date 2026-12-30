@@ -7,6 +7,7 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { CALLER, ALIVE } from '../sim/units';
+import { livingCaller } from '../ui/ownCaller';
 import { SPHERE_UNITS } from '../sim/cube';
 import { LAND, SPELLS, SPELL_GATHER, SPELL_SUN, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_BIND, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, MAGIC, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_EMBERS, SPELL_HOWL, SPELL_SICK, SPELL_SPEAR, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
 import type { GameCamera } from '../render/camera';
@@ -115,7 +116,7 @@ export class SpellInput {
 
   /** Her banner (step 194; her medallion until then): selects her alone; clicked again (or a double-click) the camera flies to her. Gone: to the Spirit Circle. */
   her(double: boolean): void {
-    const me = this.her_();
+    const me = livingCaller(this.world.units.list, PLAYER_VILLAGE);
     if (!me) {
       const c = this.world.units.circleCentreOf(PLAYER_VILLAGE);
       if (c) this.cam.rig.flyTo(this._v.set(c[0], c[1], c[2]).normalize().clone());

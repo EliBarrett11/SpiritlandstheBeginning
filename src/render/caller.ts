@@ -21,7 +21,7 @@ import { hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stri
 import { lookTurn } from './rest';
 import { AURA_LIGHT, SpiritAura } from './spiritAura';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
-import { drawFall, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
+import { drawFall, fallsAgain, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
 import { seedU } from './kinLook';
 import { fightClip, newCallerFight, stepClocks, stepRoom, strikeBone, struckStaff, swingStaff, type CallerFight, type Fighter, type Fighters } from './callerFight';
 import type { SpiritStaffs } from './staff';
@@ -896,7 +896,7 @@ export class CallerView implements Fighters {
           c.flyS = u.flyN / 10;
           c.wind = u.knock === 3;
         } else if (u.state === DROWNED) c.fall = c.wantFall = null;
-        else if (c.ust === ALIVE && u.state === DEAD) {
+        else if (u.state === DEAD && fallsAgain(c.ust, c.fall)) {
           c.wantFall = 'dies';
           c.front = !u.deathBack;
         } else if (c.ust === ALIVE && u.state === DOWN) c.wantFall = 'shaken';

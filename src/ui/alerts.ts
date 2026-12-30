@@ -10,7 +10,8 @@
  * flash on the minimap (the caller passes a ping function). Checked twice a second; reads the rules, writes nothing.
  */
 import type { World } from '../sim';
-import { ALIVE, CALLER, isWarrior, ROLE_WANDERER, unitsFromCm, type Unit } from '../sim/units';
+import { ALIVE, CALLER, inFight, isWarrior, ROLE_WANDERER, unitsFromCm, type Unit } from '../sim/units';
+import { ownCaller } from './ownCaller';
 import { pointIndex } from '../sim/cube';
 import type { Building } from '../sim/buildings';
 import { TRIBE_NAMES } from '../sim/matchOptions';
@@ -360,14 +361,14 @@ export class AlertFeed {
     if (this.primed && freshAt)
       for (let r = 1; r <= 4; r++) if (fresh[r]) this.add(`${fresh[r] > 1 ? `${fresh[r]} ${KIND_NAME[r]}s` : KIND_NAME[r]} ready`, freshAt, 'good', now, 'arms');
     // Spiritcallers.
-    let mine: Unit | null = null, enemy: Unit | null = null;
+    // (Step 257: hers is dead or drowned, not knocked over or thrown.)
+    const mine = ownCaller(units.list, me);
+    let enemy: Unit | null = null;
     for (const u of units.list) {
-      if (u.type !== CALLER) continue;
-      if (u.village === me) mine = u;
-      else if (u.state === ALIVE && this.sees(u)) enemy = u;
+      if (u.type === CALLER && u.village !== me && u.state === ALIVE && this.sees(u)) enemy = u;
     }
     if (mine) {
-      const down = mine.state !== ALIVE;
+      const down = !inFight(mine);
       if (this.primed && down && !this.callerDown) this.add('Your Spiritcaller has fallen', mine.p, 'caller', now, 'herfall');
       if (this.primed && !down && this.callerDown) this.add('Your Spiritcaller has returned', mine.p, 'good', now, 'herback');
       this.callerDown = down;
