@@ -14,7 +14,7 @@ import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
 import { DayClock } from './dayClock';
 import { Vision, VISION, type Eye, type Glow } from './vision';
 import { Night, NIGHT, nightSight } from './night';
-import { CAMPFIRE, CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, isLookout } from './buildings';
+import { CAMPFIRE, CIRCLE, DESTROYED, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, isLookout } from './buildings';
 import { ALIVE, CALLER, ROLE_KIN, ROLE_SHADE, ROLE_WANDERER, type Unit } from './units';
 import { HOME_WAR } from './economy';
 import { SCOUT } from './scouting';
@@ -308,8 +308,10 @@ export class World {
       const point = g.idOf[b.face][pointIndex(b.i, b.j)];
       const p: [number, number, number] = [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], dark = N.at(p, T);
       const tower = isLookout(b.type);
-      const byDay = tower ? VISION.towerM : b.type === CIRCLE ? VISION.circleM : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? VISION.lodgeM : b.type === HUT ? VISION.hutM : VISION.hutM;
-      let sightM: number = nightSight(byDay, tower ? NIGHT.towerPct : b.type === CIRCLE ? NIGHT.circlePct : NIGHT.buildingPct, dark);
+      const store = b.type === STOREHOUSE, byDay = tower ? VISION.towerM : store ? VISION.storeM : b.type === CIRCLE ? VISION.circleM : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? VISION.lodgeM : VISION.hutM;
+      let sightM: number = nightSight(byDay, tower || store ? NIGHT.towerPct : b.type === CIRCLE ? NIGHT.circlePct : NIGHT.buildingPct, dark);
+      // (Elliott: homes and buildings in a region lit by a Campfire see further in the dark.)
+      if (dark && this.units.food.on && this.units.litAt(v, this.units.food.region[point])) sightM = Math.max(sightM, NIGHT.litM);
       // Step 157: a Campfire's light shows the ground round it.
       if (dark && b.type === CAMPFIRE) sightM = Math.max(sightM, NIGHT.fireM);
       out.push({ point, p, tribe: v % VISION.tribes, glowM: tower && dark ? NIGHT.towerGlowM : 0, sightM: this.units.spells.darkFor(v) ? Math.trunc((sightM * LAND.sun.sightPct) / 100) : sightM });

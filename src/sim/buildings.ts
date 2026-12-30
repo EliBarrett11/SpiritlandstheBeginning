@@ -45,15 +45,13 @@ export const DOCK = 9;
 /** Step 16a: the Balloon Hut (3 x 3 cells, any of 8 facings): Kin make balloons at it. */
 export const BALLOON_HUT = 10;
 export const BALLOON_CELLS = 3;
-/** Step 144: the Storehouse (3 x 3 cells, any of 8 facings): keeps wood and food; as many as you like, away from home too. */
+/** The Storehouse (5 x 5 cells, any of 8 facings): stands only on a Food Source, at its heart; home, wood store and lookout in one. */
 export const STOREHOUSE = 11;
-export const STOREHOUSE_CELLS = 3;
-/** Step 251: the Outpost (3 x 3 cells, any of 8 facings): works a far food source, keeps watch, and sends its goods along its own route to a Storehouse. */
-export const OUTPOST = 12;
-/** Step 251: a building goods are kept in, and one with a platform somebody can keep watch on. */
-export const isStore = (type: number): boolean => type === STOREHOUSE || type === OUTPOST;
-export const isLookout = (type: number): boolean => type === TOWER || type === OUTPOST;
-export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge', 'Watch Tower', 'Dock', 'Balloon Hut', 'Storehouse', 'Outpost'] as const;
+export const STOREHOUSE_CELLS = 5;
+/** A building Wood is kept in, and one with a platform somebody can keep watch on. */
+export const isStore = (type: number): boolean => type === STOREHOUSE;
+export const isLookout = (type: number): boolean => type === TOWER;
+export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge', 'Watch Tower', 'Dock', 'Balloon Hut', 'Storehouse'] as const;
 /**
  * Step 16a: the Dock's water rules (cm against sea level). The shore half stands on dry land (above dryCm; a low beach is
  * raised to BUILDING_RULES.minHeightCm like any plot) no higher than highCm (never on a cliff top); the first row out is
@@ -87,7 +85,6 @@ export function stageWoodRow(type: number, size: number): readonly number[] {
   if (type === DOCK) return BUILD.dockStageWood;
   if (type === BALLOON_HUT) return BUILD.balloonStageWood;
   if (type === STOREHOUSE) return BUILD.storeStageWood;
-  if (type === OUTPOST) return BUILD.outpostStageWood;
   if (type === CAMPFIRE) return BUILD.campfireStageWood;
   if (type === CIRCLE) return BUILD.circleStageWood;
   return isLodge(type) ? BUILD.lodgeStageWood[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerStageWood : BUILD.stageWood[size];
@@ -97,7 +94,6 @@ export function woodNeedOf(type: number, size: number): number {
   if (type === DOCK) return BUILD.dockWood;
   if (type === BALLOON_HUT) return BUILD.balloonWood;
   if (type === STOREHOUSE) return BUILD.storeWood;
-  if (type === OUTPOST) return BUILD.outpostWood;
   if (type === CAMPFIRE) return BUILD.campfireWood;
   if (type === CIRCLE) return BUILD.circleWood;
   return isLodge(type) ? BUILD.lodgeWood[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerWood : BUILD.hutWood[size];
@@ -229,9 +225,6 @@ export interface Building {
   readonly trees: number[];
   /** Step 247: the birth bar (0..BUILD.birthFull). */
   birthT: number;
-  /** Step 247: whether Food has opened a small home's other places; and the tick it was last fed. */
-  opened: boolean;
-  fedAt: number;
   /** Logs on their way to the site (counted each tick). */
   incoming: number;
   /** Step 12b: health still to be mended from logs already worked into a repair. */
@@ -269,7 +262,7 @@ export type BuildingCommand =
   | { readonly kind: 'remove'; readonly id: number };
 
 /** Why a plot can't go somewhere ('ok' if it can). */
-export type PlaceResult = 'ok' | 'source' | 'taken' | 'circle' | 'area' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing' | 'shore' | 'shallow' | 'cliff';
+export type PlaceResult = 'ok' | 'source' | 'taken' | 'region' | 'full' | 'lit' | 'keep' | 'circle' | 'area' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing' | 'shore' | 'shallow' | 'cliff';
 
 const N = GRID_N;
 /** Diagonal footprint for facing +i +j: cells (x, y) relative to the point, rows of two stepping up the diagonal. */
@@ -903,7 +896,7 @@ export class Buildings {
       fire: 0,
       destroyedTick: -1,
       village: -1, kin: 0, siteWood: 0, woodUsed: 0, woodNeed: 0, levelWork: 0, levelNeed: 0, levelStep: 0, levelSteps: BUILD.levelSteps, work: 0,
-      levelPts, trees: [], birthT: 0, opened: false, fedAt: 0, incoming: 0, mend: 0,
+      levelPts, trees: [], birthT: 0, incoming: 0, mend: 0,
     };
     this.list.push(b);
     this.version++;
@@ -1141,7 +1134,7 @@ export class Buildings {
       mix(b.id); mix(b.type); mix(b.face); mix(b.i); mix(b.j); mix(b.facing); mix(b.levelCm);
       mix(b.size); mix(b.fromSize); mix(b.state); mix(b.progress); mix(b.health); mix(b.fire); mix(b.destroyedTick);
       mix(b.village); mix(b.kin); mix(b.mend); mix(b.siteWood); mix(b.woodUsed); mix(b.woodNeed); mix(b.levelWork); mix(b.levelStep);
-      mix(b.work); mix(b.trees.length); mix(b.birthT); mix(b.opened ? 1 : 0); mix(b.fedAt);
+      mix(b.work); mix(b.trees.length); mix(b.birthT);
     }
     return h >>> 0;
   }

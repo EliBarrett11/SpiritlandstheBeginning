@@ -28,8 +28,9 @@ export const NIGHT = {
   sightPct: 60,
   towerPct: 85,
   circlePct: 50,
-  /** Other buildings: little but their own doorstep; their torches do the rest. */
+  /** Other buildings: little but their own doorstep; their torches do the rest. In a region lit by a Campfire they see much further. */
   buildingPct: 25,
+  litM: 24,
   /** How far the light of a door torch, a path brazier and a Campfire shows its tribe the ground, metres. */
   torchM: 12,
   brazierM: 14,

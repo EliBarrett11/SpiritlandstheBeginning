@@ -132,15 +132,12 @@ export const BUILD = {
   dockStageWood: [1, 2, 2, 1] as const,
   balloonWood: 8,
   balloonStageWood: [2, 2, 2, 2] as const,
-  /** Step 144: the Storehouse (type 11, 3 x 3 cells): wood, its split over the four stages, one Kin's work (about 50 s), levelling, builders. */
+  /** Step 144: the Storehouse (type 11, 5 x 5 cells, on a Food Source): wood, its split over the four stages, one Kin's work (about 50 s), levelling, builders. */
   storeWood: 8,
   storeStageWood: [2, 2, 2, 2] as const,
-  storeWorkTicks: 500,
-  storeLevelWork: 200,
+  storeWorkTicks: 700,
+  storeLevelWork: 260,
   storeMaxBuilders: 6,
-  /** Step 251: the Outpost (type 12, 3 x 3 cells): its wood; the rest as a Storehouse. */
-  outpostWood: 10,
-  outpostStageWood: [2, 3, 3, 2] as const,
   yardWorkTicks: 500,
   yardLevelWork: 200,
   yardMaxBuilders: 6,
@@ -151,27 +148,21 @@ export const BUILD = {
   /** Levelling work (builder-ticks): about 8 s each for three builders. The ground moves in levelSteps steps. */
   levelWork: 240,
   levelSteps: 4,
-  /**
-   * Step 247 (Elliott: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B): how many people live in a home. Any home has
-   * places for the first number; food opens the rest of a small one's; the others are a medium and a large home's.
-   * Everyone but the Spiritcaller needs a place, warriors too.
-   */
-  basePlaces: 4,
+  /** How many people live in a home, by its size (small, medium, large). Everyone but the Spiritcaller needs a place, warriors too. */
   houses: [6, 9, 12] as const,
   /** A home raises a child while at least this many people live there (inside or out) and a place is free. */
   family: 2,
-  /** A child takes a fed home this long (ticks) with nobody at the fire (step 254: Food is no stock, Elliott). */
-  childTicks: 1400,
+  /** A child takes a home this long (ticks). */
+  childTicks: 1300,
   /** A Hut's birth bar when full (Building.birthT). It stands still, and is kept, while the home raises no child. */
   birthFull: 1000000,
   popCap: 100,
-  /** Places food opened close again this long (ticks) after the last of it, if nobody lives in them. */
-  openTicks: 300,
-  /** Wood the next size (medium or large) of a home costs, by how many such steps the homes of its Food source (FOOD.homes of
-   *  them) have already had: the first ones are cheap, each makes the next dearer (Elliott), up to the last number. */
-  growWood: [6, 7, 8, 9, 10, 12, 14, 16, 18, 21, 24, 28, 32, 37, 42, 49, 56, 60] as const,
-  /** Light: people at a Campfire at most; that many make the homes round it raise children twice as fast. */
-  fireFolk: 20,
+  /** Wood the next size of a home costs, by how many such steps the homes of its region have already had: the first ones are
+   *  cheap, each makes the next dearer (Elliott); after the last number growWoodMore more each time. Kin decide it themselves. */
+  growWood: [10, 14, 18, 25, 33, 45, 61, 82] as const,
+  growWoodMore: 25,
+  /** Units who can rest at a Campfire at most (Elliott: not Kin). */
+  fireFolk: 8,
   /** How many times as fast people heal inside, by the home's size. */
   homeHeal: [1, 1, 2] as const,
   /** Residents who come out to build a growing Hut. */
@@ -197,14 +188,13 @@ export const BUILD = {
   repairRate: 2,
   /** Step 247: Kin at wood for each Storehouse; half as many once the tribe has the first number of logs, none from the second. */
   woodHands: 4,
-  woodPlenty: [150, 400] as const,
+  woodPlenty: [250, 500] as const,
   /** Which job a Kin takes: 1000 is a job with all its hands; each 100 m further off count this much, and it stays with the
    *  store it works for by this much. */
   farScore: 250,
   staysScore: 260,
   /** Step 251 (Elliott: Kin first work where they were born, and help elsewhere when they can be spared): how much less a job
-   *  of another settlement counts; a settlement with fewer Kin of its own than ownKin gets up to `helpers` for its food and
-   *  as many for its wood; and a way counts as safe when nobody saw an enemy within dangerCm of it for dangerTicks. */
+   *  of another settlement counts; a settlement with fewer Kin of its own than ownKin gets up to `helpers` for its wood; and a way counts as safe when nobody saw an enemy within dangerCm of it for dangerTicks. */
   awayScore: 300,
   ownKin: 8,
   helpers: 2,
@@ -277,154 +267,106 @@ export const START = {
 } as const;
 
 /**
- * Step 144 (Elliott): food. The plan: https://claude.ai/artifact/Lf4XbFoSCQB42iUPUNAi52. Integers only; times in 10 Hz
- * ticks, lengths in cm.
+ * The Food web (Elliott, https://claude.ai/artifact/331ieNuqeKXMKsTNi5fGBo; src/sim/web.ts): where the Food Sources lie.
+ * Lengths in cm.
  */
+export const WEB = {
+  /** About how far apart the sources lie; no nearer than leastPct per cent of it as they are laid out; at most so many. */
+  apartCm: 10000,
+  leastPct: 85,
+  most: 60,
+  /** Times they are evened out; one may stand asideCm to the side of its place where roomPct of the Hut plots round it fit. */
+  rounds: 10,
+  asideCm: 1800,
+  roomPct: 45,
+  /** A side's own: this far from its Spirit Circle (nearest, furthest; the first that finds a place counts). */
+  startCm: [[1500, 2400], [1400, 3200], [1300, 4500], [1300, 7000]] as readonly (readonly [number, number])[],
+  /** So many per cent stand at the water, moved there from at most shoreCm away, still shoreGapPct of apartCm apart. */
+  fishPct: 33,
+  shoreCm: 4500,
+  shoreGapPct: 68,
+  /** Hunting: at least so many trees within woodsCm. */
+  woods: 6,
+  woodsCm: 3200,
+  /** Links a source has at most. */
+  links: 3,
+  /** Nothing but its Storehouse is built this near the middle of a source. */
+  keepCm: 1150,
+} as const;
+
+/** Food, homes, the Storehouse and its Kin (the same page). Integers only; times in 10 Hz ticks, lengths in cm. */
 export const FOOD = {
-  /** Step 254 (Elliott: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B): homes one Food source feeds, the Kin that gather
-   *  there and the homes each of them feeds; a Storehouse or an Outpost stands at most this far from its source (cm); and how
-   *  long (ticks) a Kin that fell out may be missing before its homes go without. */
-  homes: 6,
-  gatherers: 3,
-  homesPerKin: 2,
-  holdCm: 2750,
-  lapseTicks: 100,
-  /** Step 247 (Elliott: food never runs out): a side's own grove's plants (one picker each), and a shared one's. */
-  plants: 6,
-  sharedPlants: 8,
-  /** A side's own grove: this far from its Spirit Circle, and further from every other side by the third number (the
-   *  first row that finds a place counts). */
-  ownCm: [[2600, 3500, 0], [2200, 4200, 0], [2000, 5500, 0], [2000, 9000, 0]] as readonly (readonly [number, number, number])[],
-  /** Step 251: and two more of its own, by the way on foot (cm; bands as ownCm): one just past the start, one a short walk off.
-   *  At least nearApartCm from every other grove, so they lie different ways out of the start, if there is such a place. */
-  nearCm: [
-    [[6000, 8000, 0], [5500, 9500, 0], [5000, 12000, 0], [4500, 16000, 0]],
-    [[9000, 11500, 0], [8000, 13500, 0], [6500, 16000, 0], [4500, 22000, 0]],
-  ] as readonly (readonly (readonly [number, number, number])[])[],
-  nearApartCm: 6000,
-  /** Shared groves in a match of 2, 3, 4 sides; at least so far from every Spirit Circle; the distances to the sides within
-   *  spreadPct of each other; so far apart. */
-  shared: [3, 3, 4] as readonly number[],
-  sharedMinCm: 10000,
-  /** Not further from a side than the nearest two sides lie apart (this per cent of it), while there is room. */
-  sharedFarPct: 82,
-  /** Where the sides cannot walk to each other: two more of their own, by distance as ownCm. */
-  aloneCm: [[10000, 15000, 0], [9000, 20000, 0], [6000, 25000, 0]] as readonly (readonly [number, number, number])[],
-  alone: 2,
-  spreadPct: [10, 20, 35] as readonly number[],
-  sharedApartCm: 5000,
-  /** Any two groves at least this far apart; from buildings; and at least this far above the sea. */
-  apartCm: 3000,
-  buildingCm: 1400,
+  /** Huts each linked Storehouse allows. */
+  huts: 4,
+  /** Places in a Storehouse, and one more for each trade route. */
+  places: 6,
+  /** Kin who always work a Storehouse (its traders not counted); the rest of those who live there build first. */
+  staff: 3,
   minHeightCm: 60,
-  /** Step 204 (Elliott: natural open ground near food, for outposts): food lies where at least this share of the Hut plots
-   *  round it can be built on (per cent; EASE); the first that finds a place counts. */
-  roomPct: [50, 44, 39, 34, 30, 26, 23, 20, 17, 14, 12, 10, 8, 6, 4, 2, 0] as readonly number[],
-  /** But never further from equal for the sides than this (as spreadPct), unless there is no other place at all. */
-  fairPct: 20,
-  /** A Storehouse must have room to stand this near a grove (step 146: or a herd's first place), nearest to furthest. */
-  siteCm: [1700, 1950, 2200, 2450, 2700] as readonly number[],
-  /** Its plants: rings round the middle (cm), a try every ringStep sixtieths of a turn, plants apartPlantCm apart with
-   *  plantRoomCm free round them; the picker stands standCm outside; a plant blocks walking within plantCm. */
-  ringsCm: [420, 560, 700] as readonly number[],
+  /** Plants of a berry source: rings round the middle (cm), a try every ringStep sixtieths of a turn, so far apart. */
+  plants: 7,
+  ringsCm: [0, 190, 290] as readonly number[],
   ringStep: 3,
-  apartPlantCm: 380,
-  plantRoomCm: 60,
-  standCm: 105,
-  plantCm: 40,
-  /** Nothing is built within this many cells of a grove's middle. */
-  blockCells: 3,
-  /** Ticks to pick a basket. */
-  pickTicks: 120,
+  apartPlantCm: 170,
   /** Logs lying this near a Storehouse as it is finished go into it (cm). */
-  logsRoundCm: 900,
+  logsRoundCm: 1200,
   /** Kin fetch logs lying within this of one of their Storehouses. */
   heapReachCm: 4000,
-  /** With nothing to pick, a Kin you sent waits this long (ticks) before it goes back to the village. */
-  waitTicks: 600,
   /** A destroyed Storehouse: per cent of its wood that lies about as logs (at most spillMax), the rest is lost. */
   spillPct: 50,
   spillMax: 24,
   /** Step 148: they lie in heaps: how long, those put down this near each other in one, the most heaps, and ticks to take a log
-   *  off one (or a basket at an Outpost). */
+   *  off one. */
   heapTicks: 3000,
   heapCm: 250,
   heaps: 60,
   heapPick: 15,
 } as const;
 
-/** Step 251 (Elliott: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B): an Outpost's route to its Storehouse. */
+/** The trade routes between linked Storehouses. */
 export const TRADE = {
-  /** Step 254 (Elliott: distance costs traders, not Food): one trader for so many metres of the way, up to so many. */
-  metres: 60,
-  carriers: 4,
-  /** An Outpost and its Storehouse lie at least this far apart (cm). */
-  leastCm: 1500,
-  /** The most grid points looked at for the way between them; how often the ways are looked over once the land or the buildings change (ticks). */
-  wayPoints: 60000,
+  /** A step over water counts this many times one on land as the way is laid out. */
+  waterCost: 4,
+  /** How often one way is looked over once the land or the buildings change (ticks). */
   lookEvery: 50,
+  /** Traders: cm a tick on foot and in the canoe, and how long they stop at the market. */
+  walkCm: 22,
+  paddleCm: 26,
+  stopTicks: 60,
   /** Its trail: how worn it is at the start and at least while the route lives, what a load adds, the most, and what it loses a second. */
-  trailLeast: 200,
+  trailLeast: 260,
   trailLoad: 60,
   trailMax: 600,
   trailFade: 1,
 } as const;
 
-/** Step 146: herds to hunt (src/sim/herds.ts). Lengths in cm, times in ticks. */
+/** Step 146: the herds that graze by the hunting sources (src/sim/herds.ts). Lengths in cm, times in ticks. */
 export const HERD = {
-  /** Herds in a match of 2, 3, 4 sides; their distances to the sides within spreadPct of each other; at least so far from
-   *  every Spirit Circle, from groves and other herds, and above the sea. */
-  herds: [2, 3, 3] as readonly number[],
-  spreadPct: [12, 18, 24, 30, 36, 60] as readonly number[],
-  minCm: 6000,
-  /** Nor further from a side than this per cent of what the nearest two sides lie apart. */
-  farPct: 82,
-  /** Where the sides cannot walk to each other: a herd each, at most this far off. */
-  aloneCm: 20000,
-  apartCm: 4000,
   minHeightCm: 60,
-  /** Step 216 (Elliott: contested places worth settling): one herd grazes beside each shared grove first, this near it
-   *  (nearest, furthest), where there is most room. */
-  besideCm: [2500, 4500] as const,
-  /** Its grazing places: how many, the nearest and furthest two of them lie apart, how much more uneven the others may lie,
-   *  and how far they keep from groves. */
+  /** Its grazing places: how many, how far from the source's middle, and how far apart at least. */
   places: 3,
-  legCm: [1400, 2600] as const,
-  placePct: 20,
-  groveCm: 1500,
+  legCm: [1500, 3000] as const,
   /** The most grid points looked at for a way between two places; ground lower than this is no way for it. */
   routePoints: 30000,
   wadeCm: 5,
   /** Grid points of its way a herd remembers; an animal further than this from the middle takes the straight way. */
   trail: 16,
   farCm: 1500,
-  /** Ticks an animal can swim (one left behind by the herd, or one whose land was sunk). */
+  /** Ticks an animal can swim (one whose land was sunk). */
   swimTicks: 300,
-  /** Animals in a full herd and in a new one; ticks to a young one (two or more left) and to a new herd once hunted out. */
-  max: 8,
-  newSize: 4,
+  /** Animals in a herd; ticks to a young one, and to a new herd once it is gone. */
+  max: 5,
+  newSize: 3,
   breedTicks: 300,
   newTicks: 3000,
   /** It grazes at least this long at a place, up to twice that; within roamCm of its middle, a few steps every strayTicks. */
   grazeTicks: 700,
-  roamCm: 650,
+  roamCm: 500,
   strayTicks: 130,
   /** Speeds a tick: straying, walking on, running (Kin run 33). */
   strayCm: 7,
   walkCm: 11,
   runCm: 60,
-  /** Hunters a herd at most; how near they come to strike; ticks of blows one animal takes, together; and after how long
-   *  without a blow it is let go. */
-  hunters: 3,
-  reachCm: 190,
-  killWork: 60,
-  loseTicks: 100,
-  /** Baskets on a fallen animal, ticks to cut one off it, and how long it lies before it is no good. */
-  baskets: 8,
-  cutTicks: 30,
-  rotTicks: 3000,
-  /** Kin hunting on their own leave this many alive. */
-  keep: 3,
 } as const;
 
 /**

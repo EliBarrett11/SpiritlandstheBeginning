@@ -112,12 +112,12 @@ export class HerdView {
           const look: Look = kind === 'deer' ? (b.id % 5 === 0 ? 'stag' : 'hind') : kind;
           this.w.set(b.goal[0], b.goal[1], b.goal[2]).normalize().sub(this.v);
           if (this.w.lengthSq() < 1e-12) this.w.set(Math.sin(b.id), 0.3, Math.cos(b.id));
-          d = { body: this.body(look), p: this.v.clone(), fwd: this.w.normalize().clone(), speed: 0, gait: b.id * 0.37, head: 1, pitch: 0, fall: b.meat >= 0 ? 1 : 0, seen: true };
+          d = { body: this.body(look), p: this.v.clone(), fwd: this.w.normalize().clone(), speed: 0, gait: b.id * 0.37, head: 1, pitch: 0, fall: 0, seen: true };
           this.drawn.set(b.id, d);
         }
         d.seen = true;
         d.body.mesh.userData.hl = h.id === this.hoverId ? 1 : 0;
-        this.pose(d, b, h.prey === b.id && h.hurt > 0, dt);
+        this.pose(d, b, false, dt);
       }
     }
     for (const [id, d] of this.drawn) {
@@ -142,7 +142,6 @@ export class HerdView {
       d.speed += (now - d.speed) * Math.min(1, dt * 6);
     }
     up.copy(d.p);
-    if (b.meat >= 0) d.speed = 0;
     if (d.speed > 0.15 && gap > 0.02) {
       w.addScaledVector(up, -w.dot(up)).normalize();
       d.fwd.lerp(w, Math.min(1, dt * (d.speed > 2.5 ? 7 : 3)));
@@ -152,12 +151,10 @@ export class HerdView {
     d.fwd.normalize();
     const run = Math.min(1, Math.max(0, (d.speed - 2.5) / 3));
     d.gait += (d.speed * dt) / (STRIDE[0] + (STRIDE[1] - STRIDE[0]) * run);
-    // Head: at the grass when it stands (up for a look now and then), level on the move, up when hunters are at it.
+    // Head: at the grass when it stands (up for a look now and then), level on the move.
     const look = Math.sin(this.time * 0.23 + b.id * 2.1) > 0.62;
-    const head = cornered ? -1 : d.speed > 0.3 ? 0.1 * (1 - run) : look ? -0.5 : 1;
-    d.head += (head - d.head) * Math.min(1, dt * (cornered ? 6 : 1.8));
-    if (b.meat >= 0) d.fall = Math.min(1, d.fall + dt / 0.7);
-    else d.fall = 0;
+    const head = d.speed > 0.3 ? 0.1 * (1 - run) : look ? -0.5 : 1;
+    d.head += (head - d.head) * Math.min(1, dt * 1.8);
     const g = this.ground(up.x, up.y, up.z), s = 0.6 / R;
     const hf = this.ground(up.x + d.fwd.x * s, up.y + d.fwd.y * s, up.z + d.fwd.z * s), hb = this.ground(up.x - d.fwd.x * s, up.y - d.fwd.y * s, up.z - d.fwd.z * s);
     d.pitch += (Math.max(-0.5, Math.min(0.5, Math.atan2(hf - hb, 1.2))) - d.pitch) * Math.min(1, dt * 8);
@@ -174,6 +171,6 @@ export class HerdView {
     this.m.scale(this.up.setScalar(size)).setPosition(this.w);
     d.body.mesh.matrix.copy(this.m);
     d.body.mesh.matrixWorldNeedsUpdate = true;
-    poseDeer({ id: b.id, speed: b.meat >= 0 ? 0 : d.speed, gait: d.gait, head: b.meat >= 0 ? 0.25 : d.head }, d.body.bones, this.time);
+    poseDeer({ id: b.id, speed: d.speed, gait: d.gait, head: d.head }, d.body.bones, this.time);
   }
 }
