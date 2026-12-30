@@ -38,6 +38,6 @@ export function dusked(c: N, at: N): N {
   const k: N = smoothstep(uAt.w, uAt.w.mul(0.35), distance(at, uAt.xyz)).mul(uDeep), lum: N = dot(c, vec3(0.25, 0.6, 0.15));
   // (What shines by itself keeps its light.)
   const own: N = smoothstep(1.6, 4, lum);
-  const cold: N = mix(vec3(lum), c, 0.45).mul(vec3(0.1, 0.13, 0.25)), warm: N = mix(vec3(lum), c, 0.5).mul(vec3(0.82, 0.4, 0.17));
+  const cold: N = mix(vec3(lum), c, 0.45).mul(vec3(0.1, 0.13, 0.25)), warm: N = mix(vec3(lum), c, 0.5).mul(vec3(0.62, 0.27, 0.095));
   return mix(c, mix(cold, warm, uCopper), k.mul(own.oneMinus()));
 }

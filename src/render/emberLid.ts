@@ -48,7 +48,7 @@ export class EmberLid {
       const o: N = w(cameraPosition.sub(u.mid)).toVar(), r: N = w(ray).toVar(), inv: N = vec3(1).div(r.add(vec3(1e-5))).toVar();
       const t0: N = o.negate().sub(vec3(...BOX)).mul(inv), t1: N = o.negate().add(vec3(...BOX)).mul(inv), lo: N = min(t0, t1), hi: N = max(t0, t1);
       const near: N = max(max(lo.x, lo.y), max(lo.z, 0)).toVar(), far: N = min(hi.x, min(hi.y, hi.z)).toVar();
-      const at: N = near.add(interleavedGradientNoise(screenCoordinate.xy).mul(0.7)).toVar(), light: N = vec3(0).toVar(), left: N = float(1).toVar();
+      const at: N = near.add(interleavedGradientNoise(screenCoordinate.xy).mul(0.34)).toVar(), light: N = vec3(0).toVar(), left: N = float(1).toVar();
       const sun: N = normalize(w(gradeSun)).toVar(), tint: N = mistTint(u.k.w).toVar();
       // (Looking down through it at the place itself: it must not hide what happens there.)
       const hit: N = o.add(r.mul(o.y.add(u.h.x).div(r.y.negate().max(0.02)))), see: N = smoothstep(u.h.y.mul(1.5), u.h.y.mul(0.95), length(hit.xz)).mul(smoothstep(0.02, 0.12, r.y.negate())).toVar();
@@ -58,7 +58,7 @@ export class EmberLid {
         const e: N = max(abs(p.y.sub(f.mul(f).mul(-1.1))).sub(thick), f.sub(1).mul(5));
         return e.add(float(0.55).sub(big).mul(3.6)).add(fine.sub(0.45).mul(1.5)).add(u.k.x.oneMinus().mul(3));
       };
-      Loop({ start: int(0), end: int(44), type: 'int', condition: '<' }, () => {
+      Loop({ start: int(0), end: int(72), type: 'int', condition: '<' }, () => {
         If(at.greaterThan(far).or(left.lessThan(0.03)), () => { Break(); });
         const p: N = o.add(r.mul(at)).toVar(), a: N = u.t.mul(0.05).add(length(p.xz).mul(-0.03)), cs: N = cos(a), sn: N = sin(a);
         const s: N = vec3(p.x.mul(cs).add(p.z.mul(sn)), p.y, p.z.mul(cs).sub(p.x.mul(sn))).toVar();
@@ -67,21 +67,21 @@ export class EmberLid {
         const gone: N = u.k.y.mul(1.9).sub(length(p.xz).div(WIDE).mul(0.75)).sub(big.mul(0.9).add(fine.mul(0.25)).sub(0.2)).toVar();
         d.addAssign(smoothstep(-0.08, 0.12, gone).mul(6));
         If(d.lessThan(0.3), () => {
-          const step: N = float(0.6), dense: N = smoothstep(0.3, -1.3, d).mul(0.95).mul(smoothstep(1, 6, at)).toVar();
+          const step: N = float(0.34), dense: N = smoothstep(0.3, -1.3, d).mul(0.95).mul(smoothstep(1, 6, at)).toVar();
           const lit: N = smoothstep(-1.2, 1.3, outside(p.add(sun.mul(1.3)), fine, big)).mul(0.9).add(0.1);
-          const col: N = mix(vec3(0.03, 0.026, 0.024), vec3(0.2, 0.18, 0.165), lit).mul(tint).toVar();
+          const col: N = mix(vec3(0.004, 0.0035, 0.0035), vec3(0.036, 0.031, 0.028), lit).mul(tint).toVar();
           // The coals: black pieces with heat between them, only in its lower side; bellows blow over them.
-          const low: N = smoothstep(1.2, -1.2, p.y.add(big.sub(0.5).mul(1.6))).mul(0.6).add(0.4).toVar(); // (some of it shows through its back)
-          const v1: N = noise(vec3(s.xz.div(7.5), u.h.z.add(u.t.mul(0.012)))), v2: N = noise(vec3(s.zx.div(3.3), u.h.z.add(0.4)));
-          const crack: N = smoothstep(0.1, 0.0, min(abs(v1.sub(0.47)), abs(v2.sub(0.46)).mul(1.25))).toVar();
-          const blow: N = noise(vec3(s.xz.div(15), u.t.mul(0.09))).mul(1.5).add(0.25), edge: N = smoothstep(-0.35, -0.02, gone).mul(u.k.y.greaterThan(0.01).select(1, 0));
-          const hot: N = crack.mul(crack).mul(0.95).add(0.2).mul(low).mul(blow).mul(u.k.z).add(edge.mul(0.75)).toVar();
-          col.addAssign(emberColour(hot).mul(hot).mul(lookNum(EMBER_LOOK, 'lidGlow')));
-          const pass: N = exp(dense.mul(step).mul(-1.5)).toVar();
+          const low: N = smoothstep(1.2, -1.2, p.y.add(big.sub(0.5).mul(1.6))).mul(0.75).add(0.25).toVar(); // (some of it shows through its back)
+          const v1: N = noise(vec3(s.xz.div(8.5), s.y.div(6).add(u.h.z).add(u.t.mul(0.012)))), v2: N = noise(vec3(s.zx.div(4.2), s.y.div(3.5).add(u.h.z).add(0.4)));
+          const crack: N = smoothstep(0.062, 0.0, min(abs(v1.sub(0.47)), abs(v2.sub(0.46)).mul(1.25))).toVar();
+          const blow: N = noise(vec3(s.xz.div(15), u.t.mul(0.09))).mul(1.5).add(0.25), edge: N = smoothstep(-0.16, 0, gone).mul(u.k.y.greaterThan(0.01).select(1, 0));
+          const hot: N = crack.mul(0.95).add(0.05).mul(low).mul(blow).mul(u.k.z).add(edge.mul(0.42)).toVar();
+          col.addAssign(emberColour(hot).mul(hot).mul(lookNum(EMBER_LOOK, 'lidGlow')).mul(u.k.w.mul(-0.35).add(1)));
+          const pass: N = exp(dense.mul(step).mul(-4.5)).toVar();
           light.addAssign(col.mul(left.mul(pass.oneMinus())));
           left.mulAssign(pass);
           at.addAssign(step);
-        }).Else(() => { at.addAssign(d.mul(0.55).clamp(0.35, 2.5)); });
+        }).Else(() => { at.addAssign(d.mul(0.5).clamp(0.22, 2.5)); });
       });
       const a: N = left.oneMinus().toVar();
       return vec4(light.div(max(a, 0.001)), smoothstep(0.02, 0.96, a).mul(see.mul(-lookNum(EMBER_LOOK, 'seeThrough')).add(1)));

@@ -123,29 +123,29 @@ export const SPEAR_LOOK: LookValues = {
  *  fires spring up, a smoke column rises lit from below, a smouldering patch fades (src/render/emberFx.ts). */
 export const EMBER_LOOK: LookValues = {
   // Colours: an ember from its hottest to its cooling.
-  hotColour: '#ffb03a',
-  flameColour: '#ff4a00',
+  hotColour: '#ffa024',
+  flameColour: '#ff5000',
   deepColour: '#8a1200',
   // Cast (caller.ts: sparks a second whirling round her, embers thrown out along the ground when the staff strikes).
   castSparks: 60,
   slamRing: 48,
-  streamRate: 150, // sparks a second that stream up from her staff into the sky
+  streamRate: 420, // sparks a second that stream up from her staff into the sky
   // The sky.
   radius: 12, // m (the cast's; the storm uses the rules' radius)
   skyHeight: 15, // m over the place, at least
   skyOver: 3.5, // m over whoever looks, while that is no more than:
   skyMost: 24,
-  lidGlow: 1.7, // its coals
+  lidGlow: 2.2, // its coals
   seeThrough: 0.93, // how thin it is for one who looks down through it at the place
-  copper: 0.72, // how far the daylight under it is turned
-  light: 60, // the coals' light on the land
+  copper: 0.92, // how far the daylight under it is turned
+  light: 150, // the coals' light on the land
   haze: 0.9, // heat haze strength
   // What falls.
-  drops: 2600, // embers and streaks at once
+  drops: 3800, // embers and streaks at once
   driftShare: 0.42, // of them, those that drift
   streakSpeed: 17, // m/s
   dropGlow: 1.3,
-  flakes: 1100, // ash
+  flakes: 2000, // ash
   // Great coals.
   coalSize: 0.95, // m
   coalGlow: 1.5,
@@ -155,7 +155,7 @@ export const EMBER_LOOK: LookValues = {
   splashSpeed: 6.5, // m/s
   burstLight: 90,
   // The ground.
-  creepGlow: 1.25, // the burning line and the coals in the black
+  creepGlow: 1.05, // the burning line and the coals in the black
   creepFlames: 90, // how many places a second the line is looked for flames
   smokeRate: 11, // smoke puffs a second
 };

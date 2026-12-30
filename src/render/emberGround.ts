@@ -45,22 +45,22 @@ export const plantBurnt: (ip: N) => N = Fn(([ip]: N[]) => {
 /** k: which slot, light of day, its own number, how far green again; t: seconds of the storm. */
 const paint = (half: number) => (P: N, k: N, t: N): N => Fn(() => {
   const edge: N = smoothstep(half * 0.62, half * 0.98, length(P)).toVar(), n1: N = mx_noise_float(vec3(P.mul(0.75), k.z)).toVar(), n2: N = mx_noise_float(vec3(P.mul(2.7), k.z.add(3))).toVar(), n3: N = mx_noise_float(vec3(P.mul(8.5), k.z.add(7))).toVar();
-  const T: N = when(P.div(half), k.x).add(n1.mul(1.1)).add(n2.mul(0.75)).add(n3.mul(0.3)).add(edge.mul(n1.abs().mul(9))).toVar(), age: N = min(t, FIRE_OUT).sub(T).toVar(), since: N = t.sub(T).toVar();
+  const T: N = when(P.div(half), k.x).add(n1.mul(1.1)).add(n2.mul(0.75)).add(n3.mul(0.3)).add(edge.mul(mx_noise_float(vec3(P.mul(0.27), k.z.add(20))).mul(11).add(n1.abs().mul(4)))).toVar(), age: N = min(t, FIRE_OUT).sub(T).toVar(), since: N = t.sub(T).toVar();
   const black: N = smoothstep(-0.05, 0.35, age).mul(smoothstep(0.0, 0.3, k.w.oneMinus().mul(1.35).sub(n2.mul(0.4).add(n1.mul(0.35)).add(0.5)).add(0.05))).toVar();
   // The line itself: thin, broken, brightest where the blades are thick; out once the fire is.
   const line: N = smoothstep(-0.12, 0.04, age).mul(smoothstep(0.62, 0.08, age)).mul(n3.mul(0.8).add(0.85).clamp(0.15, 1.3)).mul(smoothstep(FIRE_OUT + 1.2, FIRE_OUT - 0.4, t)).toVar();
   // Coals in the black: single ones that glimmer, each in its own time, fewer and fewer.
-  const q: N = P.mul(5.5).add(n2.mul(0.6)), id: N = floor(q), h: N = fract(sin(dot(id, vec2(127.1, 311.7)).add(k.z)).mul(43758.5)).toVar(), h2: N = fract(h.mul(91.7)).toVar(), h3: N = fract(h.mul(53.3)), bunch: N = smoothstep(0.0, 0.32, n1.add(n2.mul(0.5)));
+  const q: N = P.mul(5.5).add(n2.mul(0.6)), id: N = floor(q), h: N = fract(sin(dot(id, vec2(127.1, 311.7)).add(k.z)).mul(43758.5)).toVar(), h2: N = fract(h.mul(91.7)).toVar(), h3: N = fract(h.mul(53.3)), bunch: N = smoothstep(-0.2, 0.3, n1.add(n2.mul(0.5)));
   const dotted: N = smoothstep(1, 0.2, length(fract(q).sub(vec2(h2, h3).mul(0.5).add(0.25))).div(h2.mul(h2).mul(0.2).add(0.06))).mul(bunch);
-  const left: N = smoothstep(h.mul(20).add(6), h.mul(9).add(1), since), glim: N = sin(t.mul(h.mul(2.5).add(1.2)).add(h.mul(50))).mul(0.4).add(0.6).mul(left);
+  const left: N = smoothstep(h.mul(24).add(9), h.mul(10).add(3), since), glim: N = sin(t.mul(h.mul(2.5).add(1.2)).add(h.mul(50))).mul(0.4).add(0.6).mul(left);
   const veins: N = smoothstep(0.09, 0, abs(n2.add(n3.mul(0.4)))).mul(smoothstep(5, 0.4, since));
-  const hot: N = line.mul(1.05).add(dotted.mul(h.greaterThan(0.45).select(1, 0)).mul(glim).mul(0.62).mul(black)).add(veins.mul(black).mul(0.5)).toVar();
+  const hot: N = line.mul(1.05).add(dotted.mul(h.greaterThan(0.3).select(1, 0)).mul(glim).mul(0.8).mul(black)).add(veins.mul(black).mul(0.5)).toVar();
   // Char with pale ash on it that gathers in the lumps, a brown singed rim outside.
-  const pale: N = smoothstep(0.05, 0.6, n2.mul(0.5).add(n3.mul(0.6))).mul(smoothstep(2, 14, since)).mul(0.5);
-  const char: N = mix(vec3(0.017, 0.014, 0.012), vec3(0.17, 0.16, 0.15), pale).mul(k.y.mul(0.92).add(0.08));
-  const rim: N = smoothstep(-0.9, -0.05, age).mul(black.oneMinus()).mul(smoothstep(0.0, 0.2, k.w.oneMinus())).mul(T.lessThan(FIRE_OUT).select(1, 0)).mul(0.55);
-  const cov: N = max(black.mul(0.94), max(rim, line)).toVar();
-  const under: N = mix(vec3(0.075, 0.05, 0.02).mul(k.y.mul(0.92).add(0.08)), char, black);
+  const pale: N = smoothstep(-0.05, 0.75, n1.mul(0.7).add(n2.mul(0.45)).add(n3.mul(0.3))).mul(smoothstep(1.5, 11, since)).mul(0.5);
+  const char: N = mix(vec3(0.009, 0.008, 0.008), vec3(0.2, 0.195, 0.19), pale).mul(mix(vec3(0.12, 0.16, 0.26), vec3(1), k.y));
+  const rim: N = smoothstep(-2.6, -0.1, age.add(n2.mul(0.5))).mul(black.oneMinus()).mul(smoothstep(0.0, 0.2, k.w.oneMinus())).mul(smoothstep(-0.5, 2, t)).mul(0.72);
+  const cov: N = max(black.mul(0.985), max(rim, line)).toVar();
+  const under: N = mix(mix(vec3(0.05, 0.03, 0.013), vec3(0.13, 0.09, 0.035), n3.mul(0.5).add(0.5)).mul(k.y.mul(0.92).add(0.08)), char, black);
   return vec4(under.mul(cov).add(emberColour(hot).mul(hot).mul(lookNum(EMBER_LOOK, 'creepGlow')).mul(k.y.mul(0.4).add(0.6))), cov);
 })();
 

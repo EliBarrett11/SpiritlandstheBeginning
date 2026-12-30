@@ -42,7 +42,7 @@ export class Burn {
     const n = this.n, step = (2 * half) / n;
     for (let j = 0, i = 0; j < n; j++) for (let k = 0; k < n; k++, i++) {
       const px = -half + (k + 0.5) * step, pz = -half + (j + 0.5) * step, out = Math.max(0, Math.hypot(px, pz) - reach);
-      const when = t + Math.max(0, Math.hypot(px - x, pz - z) - r) / CREEP + out * 9;
+      const when = t + Math.max(0, Math.hypot(px - x, pz - z) - r) / CREEP + out * 4;
       if (when < this.at[i]) this.at[i] = when;
     }
   }

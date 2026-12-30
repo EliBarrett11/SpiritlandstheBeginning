@@ -659,11 +659,18 @@ def twister(r):
 
 
 def embers(r):
+    # Ember Rain going on: a wide fire that breathes overhead, embers that hiss by, and dry little snaps in the grass.
     d = 7.0
     t = secs(d)
-    x = band(pink(r, len(t)), 45, 500) * slow(r, d, 0.4, 0.6, 1)[: len(t)] * 0.8
-    for _ in range(22):
-        put(x, hurl(r), r.uniform(0, d - 1.3), r.uniform(0.2, 0.7))
+    n = len(t)
+    blow = 0.55 + 0.45 * np.sin(2.1 * t - 0.6 + 0.4 * np.sin(0.9 * t))
+    x = band(pink(r, n), 38, 190) * (0.5 + 0.5 * blow) * 1.5 + band(pink(r, n), 190, 900) * (0.25 + 0.75 * blow) * slow(r, d, 0.18, 0.6, 1)[:n] * 0.6
+    x += band(white(r, n), 2600, 8000) * slow(r, d, 0.12, 0, 1)[:n] ** 2 * 0.07
+    for _ in range(34):  # (one that falls past: a hiss that dies)
+        k = secs(r.uniform(0.18, 0.5))
+        u = k / k[-1]
+        put(x, band(white(r, len(k)), 1500, 6500) * u * (1 - u) ** 2 * 3, r.uniform(0, d - 0.6), r.uniform(0.05, 0.22))
+    put(x, crackle(r, d - 0.3, lambda u: 9, 900, 5200), 0.1, 0.3)
     return x * np.minimum(1, t / 0.8) * np.minimum(1, (d - t) / 1.0)
 
 
@@ -1469,6 +1476,40 @@ def riftopen(r):
     return far(add(*parts), r, 3.0, 2300, 0.34)
 
 
+def hearthbreath(r):
+    # Ember Rain's cast: a great fire draws breath and is blown on: air pulled in, then it takes, with sparks that race up.
+    d = 3.4
+    t = secs(d)
+    n = len(t)
+    pull = np.clip(t / 0.95, 0, 1) ** 2.2 * (t < 0.95) + np.exp(-np.maximum(0, t - 0.95) / 0.05) * (t >= 0.95)
+    take = np.clip((t - 0.9) / 0.16, 0, 1) * np.exp(-np.maximum(0, t - 1.15) / 0.85)
+    flutter = 0.6 + 0.4 * np.abs(slow(r, d, 0.045, -1, 1)[:n])
+    x = band(pink(r, n), 260, 2400) * pull * 0.7 + (band(pink(r, n), 34, 210) * 1.7 + band(pink(r, n), 210, 1300) * 0.7) * take * flutter
+    put(x, crackle(r, 1.9, lambda u: 60 * (1 - u) + 5, 1300, 6500), 0.55, 0.4)
+    return far(x * np.clip((d - t) / 0.5, 0, 1), r, 1.6, 3000, 0.3, 0.5)
+
+
+def coalburst(r):
+    # A burning coal as big as a boulder strikes: a heavy dull blow, the crack of it breaking, fire that bursts out, pieces that knock and roll.
+    k = secs(1.3)
+    n = len(k)
+    gust = (band(pink(r, n), 70, 420) + band(pink(r, n), 420, 2200) * 0.45) * np.minimum(1, k / 0.012) * np.exp(-k / 0.2) * (0.7 + 0.3 * np.abs(slow(r, 1.3, 0.03, -1, 1)[:n]))
+    parts = [(thud(r, r.uniform(42, 54), 0.13), 0, 1.0), (split(r, r.uniform(0.7, 1.1)), 0.005, 0.75), (gust / np.abs(gust).max(), 0.02, 0.9), (grains(r, 1.5, 30, 260, 2000, 0.8), 0.12, 0.5), (crackle(r, 1.1, lambda u: 45 * (1 - u) + 4, 1200, 6000), 0.1, 0.3)]
+    return far(add(*parts), r, 1.4, 2600, 0.28, 0.6)
+
+
+def ashfall(r):
+    # After it: the fire lets out its breath, and ash comes down on hot ground, soft, with a last tick here and there.
+    d = 6.5
+    t = secs(d)
+    n = len(t)
+    out = band(pink(r, n), 60, 620) * np.exp(-t / 0.9) * np.minimum(1, t / 0.15) * 1.3
+    ash = band(white(r, n), 1200, 4800) * slow(r, d, 0.3, 0.25, 1)[:n] * 0.11 * np.minimum(1, t / 1.2)
+    x = out + ash
+    put(x, crackle(r, d - 1.2, lambda u: 5, 700, 3600), 0.5, 0.16)
+    return x * np.clip((d - t) / 2.6, 0, 1)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
@@ -1481,7 +1522,8 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("deepcall", deepcall, 2), ("seabite", seabite, 2), ("seaswirl", seaswirl, 2),
            ("mothsong", mothsong, 2), ("mothwings", mothwings, 2), ("mothwake", mothwake, 2),
            ("darkbreath", darkbreath, 2), ("hostclimb", hostclimb, 2), ("emptycloak", emptycloak, 3),
-           ("deepgroan", deepgroan, 2), ("landbreak", landbreak, 2), ("riftopen", riftopen, 2))
+           ("deepgroan", deepgroan, 2), ("landbreak", landbreak, 2), ("riftopen", riftopen, 2),
+           ("hearthbreath", hearthbreath, 2), ("coalburst", coalburst, 4), ("ashfall", ashfall, 1))
 
 
 def level(x, struck=False):

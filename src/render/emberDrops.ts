@@ -82,13 +82,13 @@ export class EmberDrops {
       const run: N = g.add(20).mul(h2.mul(0.9).add(1)).div(H).add(h1).toVar(), turn: N = floor(run), f: N = fract(run).toVar(), y: N = H.mul(f.oneMinus()).sub(BELOW).toVar();
       const a: N = fract(h3.add(turn.mul(0.618))).mul(6.283), d: N = sqrt(fract(h4.add(turn.mul(0.377)))).mul(u.h.y).mul(1.15), sw: N = g.mul(h3.mul(0.7).add(0.7)).add(h4.mul(40)).toVar();
       const c: N = u.at.add(u.e1.mul(cos(a).mul(d).add(sin(sw).mul(0.6)))).add(e2.mul(sin(a).mul(d).add(cos(sw.mul(0.83)).mul(0.6)))).add(u.up.mul(y)).toVar();
-      const far: N = length(c.sub(cameraPosition)).mul(0.0014), s: N = max(h1.mul(0.05).add(0.04), far).mul(step(fract(h2.mul(7.3)), u.k.z)).toVar();
+      const far: N = length(c.sub(cameraPosition)).mul(0.0014), s: N = max(h1.mul(0.07).add(0.06), far).mul(step(fract(h2.mul(7.3)), u.k.z)).toVar();
       info.assign(vec4(h3, sin(sw.mul(3)).mul(0.5).add(0.5), h4, 0));
       return select(s.greaterThan(0.001), this.quad(c, normalize(u.up.mul(cos(sw)).add(u.e1.mul(sin(sw)))), s.mul(info.y.mul(0.7).add(0.3)), s), vec3(0));
     })();
     const made: N = Fn(() => {
       const x: N = varying(positionGeometry.x).mul(2), y: N = varying(positionGeometry.y).mul(2), k: N = smoothstep(1, 0.55, length(vec3(x, y, 0))).mul(0.85).toVar();
-      return vec4(mix(vec3(0.16, 0.155, 0.15), vec3(0.5, 0.49, 0.47), info.x).mul(info.y.mul(0.3).add(0.7)).mul(u.k.w.mul(0.92).add(0.08)).mul(k), k);
+      return vec4(mix(vec3(0.3, 0.29, 0.28), vec3(0.85, 0.84, 0.81), info.x).mul(info.y.mul(0.3).add(0.7)).mul(u.k.w.mul(0.92).add(0.08)).mul(k), k);
     })();
     m.colorNode = made.rgb; m.opacityNode = made.a;
     return m;

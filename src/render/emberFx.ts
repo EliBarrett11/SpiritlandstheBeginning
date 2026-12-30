@@ -17,6 +17,7 @@ import { EmberDrops } from './emberDrops';
 import { EmberGround } from './emberGround';
 import { EmberLid, LIDS } from './emberLid';
 import { EMBER_LOOK, lookColour, lookNum } from './spellLooks';
+import { spellSight } from './spellSight';
 import { BURNS } from './swell';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -140,12 +141,12 @@ export class EmberFx {
   /** Sparks that stream from her staff's head up into the sky over the place. */
   private stream(s: Storm, c: EmberCast, dt: number): void {
     const from = c.staff!, to = s.at.clone().addScaledVector(s.up, s.high), way = to.sub(from), hot = lookColour(EMBER_LOOK.hotColour), flame = lookColour(EMBER_LOOK.flameColour);
-    s.sparks += dt * this.n('streamRate') * smooth(0.2, 0.7, c.t);
+    s.sparks += dt * this.n('streamRate') * smooth(0.05, 0.45, c.t);
     for (; s.sparks >= 1; s.sparks--) {
-      // (It leaves fast, is slowed by the air, and gets there as it goes out.)
-      const life = 0.75 + Math.random() * 0.55, drag = 1.5, up = from.clone().normalize(), aim = way.clone().add(V(rnd(4.5), rnd(4.5), rnd(4.5)));
-      const v = aim.multiplyScalar(drag / (1 - Math.exp(-drag * life))).addScaledVector(up, 3 + rnd(2));
-      this.spawn(from.clone().add(V(rnd(0.12), rnd(0.12), rnd(0.12))), v, life, 0.05 + Math.random() * 0.05, -0.02, (Math.random() < 0.35 ? hot : flame).clone().multiplyScalar(2.6), drag, -3);
+      // (It leaves slowly, is drawn up faster and faster, and gets there as it goes out.)
+      const life = 0.8 + Math.random() * 0.6, drag = -2.6, aim = way.clone().add(V(rnd(4.5), rnd(4.5), rnd(4.5)));
+      const v = aim.multiplyScalar(drag / (1 - Math.exp(-drag * life))).add(V(rnd(0.5), rnd(0.5), rnd(0.5)));
+      this.spawn(from.clone().add(V(rnd(0.12), rnd(0.12), rnd(0.12))), v, life, 0.09 + Math.random() * 0.1, -0.05, (Math.random() < 0.35 ? hot : flame).clone().multiplyScalar(2.6), drag);
     }
   }
 
@@ -156,17 +157,17 @@ export class EmberFx {
       this.drops.put(sky, { at: s.at, up: s.up, e1: s.e1, high: s.high, r: s.r, t, drift: drift(t) * gone, streaks: streaks(t), ash: ash(t), light: day, seed: s.seed });
     }
     const dim = copper(t) * gone;
-    if (dim > 0.01) otherDusks.push({ at: s.at, r: s.r * 2, deep: dim * this.n('copper') * (0.25 + 0.75 * day), copper: true });
+    if (dim > 0.01 && spellSight.sees(s.at)) otherDusks.push({ at: s.at, r: s.r * 2, deep: dim * this.n('copper') * (0.25 + 0.75 * day), copper: true });
     if (t > -0.2) this.soil.put(slot, s.at, t, day, s.seed);
     // The coals' light on the land: broad from above, and restless.
     if (hot > 0.02 && hole(t) < 1) {
-      const li = this.n('light') * hot * (1 - hole(t)) * (0.5 + 0.5 * (1 - day)), c = lookColour(EMBER_LOOK.flameColour), e2 = V().crossVectors(s.up, s.e1);
+      const li = this.n('light') * hot * (1 - hole(t)) * (0.2 + 0.8 * (1 - day)), c = lookColour(EMBER_LOOK.flameColour), e2 = V().crossVectors(s.up, s.e1);
       for (let k = 0; k < 3; k++) {
         const a = k * 2.094 + s.seed, x = this.p.copy(s.at).addScaledVector(s.e1, Math.cos(a) * s.r * 0.5).addScaledVector(e2, Math.sin(a) * s.r * 0.5).addScaledVector(s.up, 6.5);
-        fireSrc.push({ x: x.x, y: x.y, z: x.z, r: c.r * li, g: c.g * li, b: c.b * li, range: s.r * 1.7 + 6, flicker: 0.25, seed: 8100 + slot * 7 + k });
+        fireSrc.push({ x: x.x, y: x.y, z: x.z, r: c.r * li, g: c.g * li, b: c.b * li, range: s.r * 1.7 + 6 + 10 * (1 - day), flicker: 0.25, seed: 8100 + slot * 7 + k });
       }
     }
-    if (d > 170) return;
+    if (d > 170 || !spellSight.sees(s.at)) return;
     const h = Math.min(1, copper(t) + 0.4 * smooth(1, 4, t) * (1 - smooth(LAST, FIRE_OUT, t))) * Math.min(1, Math.max(0, (90 - d) / 50));
     if (h * this.n('haze') > this.haze.strength) { this.haze.strength = h * this.n('haze'); this.haze.at.copy(s.at).addScaledVector(s.up, 3); this.haze.height = s.r * 1.2; }
     // Low flames along the creeping line, a little smoke from them, and sparks where the embers land.
