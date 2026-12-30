@@ -10,8 +10,7 @@
  * flash on the minimap (the caller passes a ping function). Checked twice a second; reads the rules, writes nothing.
  */
 import type { World } from '../sim';
-import { ALIVE, CALLER, inFight, isWarrior, ROLE_WANDERER, unitsFromCm, type Unit } from '../sim/units';
-import { ownCaller } from './ownCaller';
+import { ALIVE, CALLER, isWarrior, ROLE_WANDERER, unitsFromCm, type Unit } from '../sim/units';
 import { pointIndex } from '../sim/cube';
 import type { Building } from '../sim/buildings';
 import { TRIBE_NAMES } from '../sim/matchOptions';
@@ -19,6 +18,7 @@ import { skyCracked } from '../sim/skystone';
 import { VESSEL_NAMES } from '../sim/vessels';
 import { about, crackSeconds } from './skyText';
 import { secretTitle } from './secrets';
+import type { Fallen } from '../render/passing';
 import { ic, ICON_ATTACK, ICON_BALLOON, ICON_BUILD, ICON_CANOE, ICON_EMBER, ICON_FIRE, ICON_FOOD, ICON_HUT, ICON_MANA, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_TIME } from './icons';
 import { homesState, homesWanting } from './markInfo';
 import { bigCast, spellWarning } from './spellWarn';
@@ -39,6 +39,9 @@ const SIGNS: readonly [RegExp, string][] = [
 const signOf = (text: string, kind: string): string => SIGNS.find(([r]) => r.test(text))?.[1] ?? (kind === 'spell' ? ICON_FIRE : kind === 'attack' ? ICON_ATTACK : ICON_BUILD);
 
 interface Note {
+  /** Step 258: its words as they are now (a countdown), and the words they are in. */
+  live?: () => string;
+  words?: HTMLElement;
   el: HTMLElement;
   at: V3;
   t: number;
@@ -56,15 +59,12 @@ export class AlertFeed {
   private readonly attackAt: { at: V3; t: number; home: boolean }[] = [];
   private readonly finished = new Set<number>();
   private readonly warriors = new Set<number>();
-  /** Step 152: the tick of the last plunder told. */
-  private plunderAt = -1;
   /** Step 154: the secrets told (village and kind), by when each runs out. */
   private readonly secretTold = new Map<number, number>();
   /** Step 234: the tick of the last unmasking told. */
   private unmaskT = -1;
   /** Step 246: the tick of the last scout told to be done. */
   private scoutT = -1;
-  private callerDown = false;
   private enemySeen = -1e9;
   private primed = false;
   /** Step 133: the large warning, when it was shown and where it points; casts already told (caster, the tick it began). */
@@ -132,7 +132,7 @@ export class AlertFeed {
     if (this.last) this.fly(this.last.at);
   }
 
-  private add(text: string, at: readonly number[], kind: Kind, now: number, sound: EffectName | null = SOUNDS[kind]): void {
+  private add(text: string, at: readonly number[], kind: Kind, now: number, sound: EffectName | null = SOUNDS[kind]): Note {
     if (sound) this.heard?.(sound);
     const el = document.createElement('button');
     el.className = `strap alert-note alert-${kind}`;
@@ -147,14 +147,40 @@ export class AlertFeed {
     }
     el.innerHTML = ic(signOf(text, kind), 34);
     el.append(words);
-    const n: Note = { el, at: [at[0], at[1], at[2]], t: now };
+    const n: Note = { el, at: [at[0], at[1], at[2]], t: now, words: head };
     el.addEventListener('click', () => this.fly(n.at));
     this.el.prepend(el);
     this.notes.unshift(n);
     this.last = n;
     while (this.notes.length > 5) this.notes.pop()?.el.remove();
     this.ping(n.at, kind === 'attack' || kind === 'spell' ? '#ff5a3c' : kind === 'caller' ? '#ffd36a' : '#bff3e6');
+    return n;
   }
+
+  /** Step 258: a Spiritcaller has fallen (render/passing.ts): what happened, by name. Nothing of one the player neither saw nor felled. */
+  fallen(f: Fallen, now: number): void {
+    const me = this.player(), n = Math.round(f.milli / 1000), clan = (v: number): string => `the ${TRIBE_NAMES[v % 4]} Clan`;
+    if (f.village === me) {
+      const how = f.by >= 0 ? `has fallen to ${clan(f.by)}` : f.drowned ? 'has drowned' : 'has fallen';
+      this.add(`Your Spiritcaller ${how}${n && f.by >= 0 ? `: they took ${n} of your mana` : ''}`, f.at, 'caller', now, null);
+    } else if (f.by === me) this.add(`You have felled the Spiritcaller of ${clan(f.village)}${n ? `: you took ${n} mana` : ''}`, f.seen ? f.at : this.world.units.villagePos(me), 'good', now, null);
+    else if (f.seen) this.add(`The Spiritcaller of ${clan(f.village)} ${f.by >= 0 ? `has fallen to ${clan(f.by)}` : f.drowned ? 'has drowned' : 'has fallen'}`, f.at, 'caller', now, null);
+  }
+
+  /** Step 258: where and when yours comes back, counting down. */
+  awaited(now: number): void {
+    const U = this.world.units, me = this.player(), at = U.circleCentreOf(me);
+    if (U.callerReturn(me) < 0) return;
+    if (!at) { this.add('Build a Spirit Circle: your Spiritcaller can only return to one', U.villagePos(me), 'caller', now, null); return; }
+    const words = (): string => {
+      const s = Math.ceil(U.callerReturn(me) / 10);
+      return s < 0 ? 'Your Spiritcaller is back' : `Your Spiritcaller returns in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    };
+    this.add(`${words()}: at your Spirit Circle`, at, 'caller', now, null).live = words;
+  }
+
+  /** Step 258: yours is back. */
+  returned(at: readonly number[], now: number): void { this.add('Your Spiritcaller has returned', at, 'good', now, 'herback'); }
 
   /** Step 246: something a scouting Shade came across. */
   tell(text: string, at: readonly number[], now: number): void {
@@ -305,7 +331,11 @@ export class AlertFeed {
       if (age > 9) {
         this.notes[k].el.remove();
         this.notes.splice(k, 1);
-      } else this.notes[k].el.style.opacity = String(Math.min(1, (9 - age) / 1.5));
+        continue;
+      }
+      const n = this.notes[k], text = n.live?.();
+      if (text && n.words && n.words.textContent !== text) n.words.textContent = text;
+      n.el.style.opacity = String(Math.min(1, (9 - age) / 1.5));
     }
     if (now - this.lastCheck < 0.5) return;
     this.lastCheck = now;
@@ -361,26 +391,9 @@ export class AlertFeed {
     if (this.primed && freshAt)
       for (let r = 1; r <= 4; r++) if (fresh[r]) this.add(`${fresh[r] > 1 ? `${fresh[r]} ${KIND_NAME[r]}s` : KIND_NAME[r]} ready`, freshAt, 'good', now, 'arms');
     // Spiritcallers.
-    // (Step 257: hers is dead or drowned, not knocked over or thrown.)
-    const mine = ownCaller(units.list, me);
     let enemy: Unit | null = null;
     for (const u of units.list) {
       if (u.type === CALLER && u.village !== me && u.state === ALIVE && this.sees(u)) enemy = u;
-    }
-    if (mine) {
-      const down = !inFight(mine);
-      if (this.primed && down && !this.callerDown) this.add('Your Spiritcaller has fallen', mine.p, 'caller', now, 'herfall');
-      if (this.primed && !down && this.callerDown) this.add('Your Spiritcaller has returned', mine.p, 'good', now, 'herback');
-      this.callerDown = down;
-    }
-    // Step 152: mana taken with a Spiritcaller's fall.
-    for (const p of units.plunders) {
-      if (p.at <= this.plunderAt) continue;
-      this.plunderAt = p.at;
-      if (!this.primed || p.milli < 1000 || (p.by !== me && p.from !== me)) continue;
-      const n = Math.round(p.milli / 1000), c = units.villagePos(me);
-      if (p.by === me) this.add(`You felled a Spiritcaller and took ${n} mana`, c, 'good', now);
-      else this.add(`They took ${n} of your mana with her fall`, c, 'caller', now);
     }
     // Step 234: a Shade found out: yours, or a rival's that the player sees.
     let latest = this.unmaskT;

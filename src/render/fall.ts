@@ -63,6 +63,8 @@ export interface FallStart {
   /** Killed where they stand: onto the front, and how fast they were going. */
   front: boolean;
   speed: number;
+  /** Step 258: which way the last blow drove them (world, about 1 long; longer: harder). Left out: by `front` alone. */
+  blow?: THREE.Vector3 | null;
   /** How far over the ground they are thrown from (a tower, a balloon), m. */
   high: number;
   /** Step 207: in a long robe, which holds the legs together. */
@@ -77,6 +79,14 @@ export interface FallStart {
  * dead stood there until they faded.
  */
 export const fallsAgain = (was: number, f: { readonly riseT: number } | null): boolean => was === ALIVE || (was !== FLYING && !f) || (!!f && f.riseT > 0);
+
+/** Step 258: which way a blow from someone at `from` drives one at `dir` (directions from the planet's middle), this hard; null: nobody struck. */
+export function drivenBy(from: THREE.Vector3 | undefined, dir: THREE.Vector3, hard: number): THREE.Vector3 | null {
+  if (!from) return null;
+  const away = dir.clone().sub(from);
+  away.addScaledVector(dir, -away.dot(dir));
+  return away.lengthSq() < 1e-14 ? null : away.setLength(hard);
+}
 
 /** How far along its way (0..1) a thrown body is at time t of a flight of T: in the air for three quarters of it, then sliding out. */
 export function where(t: number, T: number): number {
@@ -113,8 +123,9 @@ export function startFall(a: PeopleAssets, sex: Sex, s: FallStart): Fall {
     spin = 1.5 * r(3);
   } else {
     // Killed where they stand: away from the blow, keeping some of the speed they had.
-    const w = (s.front ? 0 : Math.PI) + r(1) * 0.6, k = s.front ? 0.5 : 0.9;
-    vel = [Math.sin(w) * k, 0.3, Math.cos(w) * k + Math.min(3, s.speed) * 0.7];
+    const hit = s.blow ? v3.copy(s.blow).applyQuaternion(qi) : null, hard = hit ? Math.min(2, Math.hypot(hit.x, hit.z)) : 0;
+    const w = hard > 0.2 ? Math.atan2(hit!.x, hit!.z) + r(1) * 0.25 : (s.front ? 0 : Math.PI) + r(1) * 0.6, k = hard > 0.2 ? 1.5 * hard : s.front ? 0.5 : 0.9;
+    vel = [Math.sin(w) * k, hard > 0.2 ? 0.35 + 0.6 * hard : 0.3, Math.cos(w) * k + Math.min(3, s.speed) * (hard > 0.2 ? 0.35 : 0.7)];
     tip = [Math.sin(w) * (1.1 + 0.4 * r(2)), 0, Math.cos(w) * (1.1 + 0.4 * r(2))];
     spin = 1.6 * r(3);
     topple = { x: Math.sin(w) * 4, z: Math.cos(w) * 4, hold: 1 + 0.5 * r(4) };

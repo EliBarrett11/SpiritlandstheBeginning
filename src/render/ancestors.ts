@@ -33,7 +33,8 @@ export function standIn(a: PeopleAssets, g: THREE.BufferGeometry, clip: string, 
     let sum = 0;
     for (let k = 0; k < 4; k++) {
       const w = W.getComponent(i, k), c = Math.round(I.getComponent(i, k)) * 8;
-      if (w <= 0) continue;
+      // (A few corners of the feathers hang partly on a joint the game does not have: the others carry them.)
+      if (w <= 0 || !Number.isFinite(c)) continue;
       sum += w;
       q.set(D[row + c], D[row + c + 1], D[row + c + 2], D[row + c + 3]);
       p.addScaledVector(v.set(P.getX(i) - D[rest + c + 4], P.getY(i) - D[rest + c + 5], P.getZ(i) - D[rest + c + 6]).applyQuaternion(q).add(new THREE.Vector3(D[row + c + 4], D[row + c + 5], D[row + c + 6])), w);

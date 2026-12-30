@@ -4,7 +4,7 @@
  *
  * Nothing here may import anything that derives from the planet's size (the title loads it; test/front103.test.ts).
  */
-import { AT_ONCE, EFFECT_NAMES, type EffectName, EFFECTS, type Heard } from './effects';
+import { AT_ONCE, EFFECT_NAMES, type EffectName, EFFECTS, type Heard, THROUGH } from './effects';
 import { saveSettings, settings } from './settings';
 import { ANSWER_GAIN, TRIBE_PITCH, UNDER_WORD, VOICE_FILES, type Word, WORD_GAIN, WORD_TAKES } from './voices';
 import { BED_GAIN, BEDS, type Bed, beds, CALL_KINDS, CALLS, type Call, calls, MUSIC_GAIN, type Near, passage, type Place, sliderGain, TITLE } from './soundscape';
@@ -13,6 +13,8 @@ import { BED_GAIN, BEDS, type Bed, beds, CALL_KINDS, CALLS, type Call, calls, MU
 const SEAM_S = 4;
 /** How soon the world follows the camera (s), and how far ahead the sounds are set (s). */
 const FOLLOW_S = 1.2, AHEAD_S = 1.5;
+/** The dulling filter when nothing is dulled, Hz (over all that is heard). */
+const CLEAR_HZ = 20000;
 
 interface Line { out: GainNode; src: AudioBufferSourceNode }
 interface BedVoice { out: GainNode; side: StereoPannerNode; level: number; next: [number, number]; playing: Set<AudioBufferSourceNode>; quietSince: number }
@@ -22,6 +24,10 @@ class Sound {
   private world!: GainNode;
   private music!: GainNode;
   private doings!: GainNode;
+  /** Step 258: all of it but the voices goes through `rest`, which a great moment hushes and dulls; what makes the moment does not. */
+  private rest!: GainNode;
+  private muffle!: BiquadFilterNode;
+  private moment!: GainNode;
   /** Step 214: the voices, and what is being said now: one answer and one of her words at most. */
   private speech!: GainNode;
   private readonly saying: { answer: Line | null; word: Line | null } = { answer: null, word: null };
@@ -89,7 +95,7 @@ class Sound {
     this.together++;
     // (Things that fall in the same tick do not sound as one.)
     const soon = E.high ? Math.random() * 0.04 : 0, vary = E.high ? 0.93 + Math.random() * 0.14 : 1;
-    this.play(b, this.doings, now + soon, heard.gain * (E.high ? 0.8 + Math.random() * 0.3 : 1), heard.pan, vary)
+    this.play(b, THROUGH.has(name) ? this.moment : this.doings, now + soon, heard.gain * (E.high ? 0.8 + Math.random() * 0.3 : 1), heard.pan, vary)
       .addEventListener('ended', () => { this.going.set(name, this.going.get(name)! - 1); this.together--; });
     this.note(`${name}${n}`);
     return true;
@@ -140,7 +146,7 @@ class Sound {
     this.awake();
     if (!this.ctx) return;
     this.world.gain.setTargetAtTime(settings.sound ? sliderGain(settings.worldLevel) : 0, this.ctx.currentTime, 0.05);
-    this.doings.gain.setTargetAtTime(settings.sound ? sliderGain(settings.effectLevel) : 0, this.ctx.currentTime, 0.05);
+    for (const g of [this.doings, this.moment]) g.gain.setTargetAtTime(settings.sound ? sliderGain(settings.effectLevel) : 0, this.ctx.currentTime, 0.05);
     this.speech.gain.setTargetAtTime(settings.sound ? sliderGain(settings.voiceLevel) : 0, this.ctx.currentTime, 0.05);
     this.music.gain.setTargetAtTime(settings.sound ? sliderGain(settings.musicLevel) * MUSIC_GAIN : 0, this.ctx.currentTime, 0.05);
   }
@@ -179,15 +185,22 @@ class Sound {
       this.world = c.createGain();
       this.music = c.createGain();
       this.doings = c.createGain();
-      this.doings.gain.value = sliderGain(settings.effectLevel);
-      this.doings.connect(guard);
+      this.moment = c.createGain();
+      this.doings.gain.value = this.moment.gain.value = sliderGain(settings.effectLevel);
+      this.moment.connect(guard);
+      this.muffle = c.createBiquadFilter();
+      this.muffle.type = 'lowpass';
+      this.muffle.frequency.value = CLEAR_HZ;
+      this.rest = c.createGain();
+      this.rest.connect(this.muffle).connect(guard);
+      this.doings.connect(this.rest);
       this.speech = c.createGain();
       this.speech.gain.value = sliderGain(settings.voiceLevel);
       this.speech.connect(guard);
       this.world.gain.value = sliderGain(settings.worldLevel);
       this.music.gain.value = sliderGain(settings.musicLevel) * MUSIC_GAIN;
-      this.world.connect(guard);
-      this.music.connect(guard);
+      this.world.connect(this.rest);
+      this.music.connect(this.rest);
       this.rise = Float32Array.from({ length: 33 }, (_, i) => Math.sin((i / 32) * Math.PI / 2));
       this.fallCurve = Float32Array.from(this.rise).reverse();
     }
@@ -244,6 +257,24 @@ class Sound {
     if (!this.ctx || Math.abs(k - this.hushed) < 0.01) return;
     this.hushed = k;
     this.world.gain.setTargetAtTime(settings.sound ? sliderGain(settings.worldLevel) * (1 - 0.85 * k) : 0, this.ctx.currentTime, 0.3);
+  }
+
+  /** Step 258: nearly all goes still for this long (s) and comes back; k: how far (0..1). */
+  hush(forS: number, k = 1): void {
+    if (!this.ctx) return;
+    const g = this.rest.gain, now = this.ctx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(1 - 0.94 * k, now, 0.03);
+    g.setTargetAtTime(1, now + forS, 0.35);
+  }
+
+  /** Step 258: as if heard under water, for this long (s). */
+  dull(forS: number): void {
+    if (!this.ctx) return;
+    const f = this.muffle.frequency, now = this.ctx.currentTime;
+    f.cancelScheduledValues(now);
+    f.setTargetAtTime(380, now, 0.12);
+    f.setTargetAtTime(CLEAR_HZ, now + forS, 0.9);
   }
 
   private mood(k: Call | Bed, now: number, low: number, quiet: number): number {

@@ -4,6 +4,84 @@ Newest entry at the top.
 
 ---
 
+## Step 262: Last Gathering's new look (2026-12-30)
+
+The nineteenth and last spell of Elliott's round through all the effects; they asked for the film without a plan first, saw it and said
+"I'm happy to go live! That's all the spells done!". Looks and sounds only: the rules and the mana are as they were. The site calls it version 263.
+
+- **The call** (`gatherFx.ts`, `call`): a floor of burning runes under her (`Sign` in `gatherGround.ts`), earth and stones lose their weight, threads of
+  fire climb round her into one rope, and the rope opens an eye in the sky. The staff comes down: everything falls, a front runs out over the land.
+- **The eye** (`gatherSky.ts`): a wheel of cloud, marched, its billows drawn out into arms by the turning, lit from inside. From above it shows only as it
+  comes and goes, so it never hides the fight.
+- **The flight** (`stepFx.ts`, `sky`): everybody goes up as a comet where they stood, and comes down out of the eye over the ring (1.7 s, still inside the
+  2.2 s before the fight begins).
+- **The ring:** the stones break out one after another, their tops hang over them in pieces, fire climbs in their cracks, and between them stands a wall of
+  fire (three skins, `wallMaterial`). When the ring wears them down it all turns red and grows, and lightning runs from stone to stone.
+- **The end:** the light runs in over the ground, goes up as a pillar of gold, tears the sky open; the stones sink, gold comes down.
+- **By day** light only laid over a blue sky turns pink: the shaft and the wall cover what is behind them a little, more by day than by night.
+- **Sounds:** `skypull`, `tornaway`, `stonerise`, `ringfire`, `lightburst`, none with a note in it. `great` is Swallowed Sun's alone now.
+- When everything happens is in `gatherRun.ts`; `test/gatherLook.test.ts` holds it to the rules.
+
+TESTS_AND_SPEED
+
+## Step 256: Fire Mountain's new look (2026-12-30)
+
+The eighteenth spell of Elliott's round through all the effects; he agreed the plan first ("the land itself breaks open and a volcano is born").
+Looks and sounds only: the rules and the mana are as they were. The site calls it version 262. Elliott saw the film and said to put it live.
+
+- **The call** (`mountainFx.ts`, `calling`): the daylight sinks round her, embers are drawn out of the land into her hand, her palm strikes
+  (dust, sparks, the grass pressed flat, a star of small cracks), and a crack tears through the ground to the spot with flames standing in it. Birds go up.
+- **The birth:** the land bulges and breaks into slabs with light between them (`fireGround.ts`, `Splits`; the slabs are Earthshake's
+  `Plates`, painted from a photo of the ground taken while she still casts: a moment later the rules have made it rock). The volcanic
+  rock spreads out with the crack instead of being there at once (`volcanic.rising`). They ride up
+  on the mountain, slide down its flanks and are ground in.
+- **The blast:** 0.4 s in which everything holds its breath (`hush` in `fireRun.ts`), with only a glow left in the cracks, then the top goes: a shell of air, grass laid flat, boulders.
+- **The pillar** (`fireColumn.ts`): marched smoke, black ash lit red from below, that spreads into a dark roof; lightning in it (`Strokes`);
+  the day dims under it. It lifts off and thins when the lava stops.
+- **The lava** (`meltAt` in `terrainMaterial.ts`): black plates of skin that drift downhill, fold and crack over the melt; as it cools only red lines are left. Real steam rises off it (`Dust.lift` in `debris.ts`),
+  and nothing grows on volcanic rock any more (`groundcover.ts`).
+  It is a real function in the shader (`setLayout`): written out in full, noise in noise made the builder's work explode. Such a function
+  can not read a shared uniform: pass it in.
+- **The bombs** are burning rocks like Ember Rain's, with smoke behind them; the grass burns where they land.
+- **Sounds:** `firecrack` (cast), `landbirth`, `skyblast`, `fireroar`, `rockcool`. `earth` is Level Ground's and the Wall's alone now.
+- **A freeze is gone, Earthshake's too:** the ground photo's shader was to be built behind the loading screen, but there was no land yet at that
+  moment, so the first spell that broke the ground stood still for up to 8 s. It is now taken in the first drawn frames (`GroundPhoto.ahead`).
+  Not with `compileAsync`: with that the land was missing.
+
+TESTS_AND_SPEED
+
+## Step 258: deaths that mean something (2026-12-30)
+
+Elliott, after the online match: unit deaths should be clear, and a Shaman's death, theirs or yours, should feel like a special moment. The ideas were approved the same day. Drawing, sound and words only: no rules, saves or online play touched.
+
+- **Everyone who falls** is thrown the way the last blow came from (`drivenBy` in `fall.ts`), loses their colour in the first moments, and one small wisp of spirit rises out of them. After about six seconds the body sinks away. Someone only knocked down keeps their colour, health bar and ring.
+- **A Shaman's death, on the spot:** a beat of near silence, her staff breaks, and her spirit tears out as a pillar of light in her tribe's colour, high enough to be seen from far round the planet. A wave runs out through the grass (it hurts nobody).
+- **You felled her:** drum and horn, your people nearby cheer and leap, and the mana taken streams to your own Shaman. "You have felled the Spiritcaller of the Lion Clan".
+- **You lost yours:** the sound dulls, the edges of the screen darken for a moment, your idle people nearby go down on their knees. "Your Spiritcaller has fallen to the Lion Clan", then where she returns and a live countdown.
+- **Her return:** light comes down on her Spirit Circle, and her spirit leaps from it to where she steps out. Her Circle glimmers while she is awaited.
+- **Out of sight:** only a horn far away, and not where.
+- **No mark over the dead:** the crest of a fallen rival Shaman used to hang over the spot until she returned.
+
+How: `passing.ts` (who fell and who is back, and every timing: pure, tested), `passingFx.ts` (the light: one draw), `farewell.ts` (the sound, the dark edges and when the news comes). In the budget as 'The dead' (0.3 ms). Seven new sounds, calculated like the rest.
+
+Seen in the running game on the software graphics card, in single pictures: a rival's death, your own, the return, the cheering and ordinary deaths. `tools/film-258.mjs` films them; Elliott saw the film made on their PC and said to put it live. The site calls this version 261.
+
+**Speed** on Elliott's PC (2560 x 1440, Ultra, not recording, round a rival Shaman's fall): mean 17.5 ms, p99 33.4, worst 50. There were as many 33 ms frames before the fall as after it.
+
+**Two warnings looked into, neither from this step:** three.js reports 48 corners with NaN positions in the shape of Call of Kin's effect (attributes aK, aG, aU, aF; it shows when that spell is first cast), still to be put right. "Length of parameters exceeds maximum length of function vec3()" was seen four times on the PC, not in the cloud on Ultra; no shader code of this step can cause it, and where it comes from is not known.
+
+**Tests:** 1,549 of 1,552 in the full run; the three others were speed measurements missed while everything ran at once on the cloud machine. Repeated by themselves with the 16 ms limit the publish uses, they and tick10a pass. New: `test/deaths258.test.ts`.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 40 | 25 | 45 | 10 | about 130 |
+
+Wasted: about 25 minutes on Shamans who would not die in front of the camera.
+
+---
+
 ## Step 260: idle people pray to their Shaman (2026-12-30)
 
 Elliott, after playing step 225: "Units are currently using the kneel animation but it should be the pray animation with both arms down and up."

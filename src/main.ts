@@ -60,7 +60,9 @@ import { AlertFeed } from './ui/alerts';
 import { sound } from './ui/sound';
 import { Happenings, strokeOf } from './render/happenings';
 import { Hearing } from './render/hearing';
-import { type EffectName, ORDER_SOUNDS, orderSound, type OrderSound, reach } from './ui/effects';
+import { Farewell } from './ui/farewell';
+import { Passings } from './render/passing';
+import { type EffectName, EFFECTS, ORDER_SOUNDS, orderSound, type OrderSound, reach } from './ui/effects';
 import { Answers, orderSaid, type Said, type Speaker } from './ui/voices';
 import { CampfireFx, type CampfireSpot } from './render/campfireFx';
 import { hideInFog, offDepth } from './render/fogTint';
@@ -174,7 +176,7 @@ import { VesselRings } from './render/vesselRings';
 const vesselPreview: HutTarget[] = [];
 import { BUILD, EASE, START } from './sim/economy';
 import { SecretCards } from './ui/secrets';
-import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, onSphere, type Unit } from './sim/units';
+import { ALIVE, DEAD, DOWN, inFight, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, onSphere, type Unit } from './sim/units';
 import { TrailGround } from './render/trails';
 import { WILD_NORMAL } from './sim/wild';
 import type { Building } from './sim/buildings';
@@ -1356,7 +1358,8 @@ async function boot(): Promise<void> {
     callers: () => callers.screenPositions(cam.camera, innerWidth, innerHeight),
     look: (id) => {
       const u = quickUnit(id);
-      if (!u) return null;
+      // (Step 258: the dead bear no mark: her crest hung over the spot for as long as she was away.)
+      if (!u || (u.state !== ALIVE && u.state !== DOWN)) return null;
       const mine = u.village === PLAYER_VILLAGE;
       if (u.role === ROLE_WANDERER) return { tribe: -1, role: 0, mine: false, caller: false };
       // A disguised enemy Shade shows as a Kin of the tribe it imitates (until selected).
@@ -1706,6 +1709,7 @@ async function boot(): Promise<void> {
     weapons: (each) => people.hotWeapons(each),
     figure: (id) => callers.figureOf(id) ?? kin.figureOf(id),
     headPose: (id) => kin.headPose(id),
+    leaving: () => kin.leaving(),
     ground: (x, y, z) => heightField.groundDir(x, y, z),
     redoRegion: (face, i0, j0, i1, j1) => {
       const d = [0, 0, 0];
@@ -1739,7 +1743,8 @@ async function boot(): Promise<void> {
     camera: cam.camera,
   });
   spellView.spear.roofTop = (at) => huts.roofTop(at);
-  scene.add(spellView.bolts.group);
+  scene.add(spellView.bolts.group, spellView.passing.group);
+  budget.register('The dead', 0.3);
   spellView.blown = () => kin.blown();
   kin.pools = razeFx.wet = spellView.hunger.pools;
   budget.register('Spells', 0.6);
@@ -1830,6 +1835,18 @@ async function boot(): Promise<void> {
     (b) => alerts.tellsOf(b),
     (word, her) => sound.word(word, reach('call', ...hearing.where({ x: her.p[0], y: her.p[1], z: her.p[2] }, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude), her.village, her.village === PLAYER_VILLAGE));
   happenings.kneeling = kin.kneeling;
+  // Step 258: a Spiritcaller's death and return: who and when, and how it is told.
+  const passings = new Passings(world, () => PLAYER_VILLAGE, (u) => !fogMap || (world.vision.sees(PLAYER_VILLAGE % 4, u.point) && !world.units.hiddenFrom(u, PLAYER_VILLAGE % 4)));
+  const farewell = new Farewell({
+    player: () => PLAYER_VILLAGE,
+    play: (what, at) => (at ? soundOf(what, { x: at[0], y: at[1], z: at[2] }) : void sound.effect(what)),
+    near: (at) => reach('spiritout', ...hearing.where({ x: at[0], y: at[1], z: at[2] }, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude).gain / EFFECTS.spiritout.gain,
+    hush: (s, k) => sound.hush(s, k),
+    dull: (s) => sound.dull(s),
+    tell: (f) => alerts.fallen(f, performance.now() / 1000),
+    await: () => alerts.awaited(performance.now() / 1000),
+    back: (r) => alerts.returned(r.at, performance.now() / 1000),
+  });
   // Step 214: your people answer when you choose them or give them an order (only you hear it, and only your own speak).
   const answers = new Answers();
   const answer = (ids: Iterable<number>, said: Said): void => {
@@ -3641,6 +3658,7 @@ async function boot(): Promise<void> {
   budget.register('Fog over spells', 0.1);
   const veilMagic = (): void => {
     for (const o of magic) offDepth(o);
+    offDepth(spellView.passing.group);
     offDepth(stormView.group);
     if (fogMap) for (const o of magic) hideInFog(o, fogMap.cube, 'live', true);
   };
@@ -3881,9 +3899,10 @@ async function boot(): Promise<void> {
       budget.measure('Tribe rings', () => {
         tribeRings.begin();
         if (tribeRings.enabled && !viewMode && !unitView) {
-          kin.forShown((id, feet, tribe) => { if (!kin.selected.has(id)) tribeRings.add(feet, tribe); });
+          // (Step 258: someone only knocked over keeps their ring.)
+          kin.forShown((id, feet, tribe) => { if (!kin.selected.has(id)) tribeRings.add(feet, tribe); }, true);
           for (const u of callerUnits) {
-            if (u.state !== ALIVE || callers.hidden.has(u.id) || kin.selected.has(u.id)) continue;
+            if (!inFight(u) || callers.hidden.has(u.id) || kin.selected.has(u.id)) continue;
             const f = callers.feetOf(u.id);
             if (f) tribeRings.add(f, u.tribe, 1.25);
           }
@@ -4262,6 +4281,24 @@ async function boot(): Promise<void> {
         }
         spellView.threads = build.fireThreads();
         spellView.fxRate = simSpeed * matchRate();
+        // Step 258: a Spiritcaller has fallen, or is back.
+        const { fallen, returned } = passings.update();
+        if (!net?.replaying) {
+          for (const f of fallen) {
+            spellView.fell(f);
+            farewell.fell(f);
+            if (!f.seen) continue;
+            kin.moved(spellView.atSea(f.at), f.village % 4, f.by < 0 ? -1 : f.by % 4);
+            const top = callers.crystalOf(f.id);
+            if (top) kin.fx.burst('chip', top, 26, null, 3.4);
+          }
+          for (const r of returned) {
+            spellView.returned(r);
+            farewell.returned(r);
+            if (r.seen) callers.play(r.id, 'appear');
+          }
+        }
+        farewell.update(dts * spellView.fxRate);
         spellView.update(now, dts, world.tick, fireSrc, Math.min(1, accumulator / TICK_MS));
         tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));
         blessView.update(dts, world.tick, fireSrc);

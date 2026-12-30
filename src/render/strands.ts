@@ -9,9 +9,9 @@ import * as tsl from 'three/tsl';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
-const { attribute, exp, float, mix, sin, uniform, varying, vec3 } = tsl as any;
+const { attribute, exp, float, int, mix, sin, uniform, uniformArray, varying, vec3 } = tsl as any;
 
-export interface StrandLook { core: THREE.Color; glow: THREE.Color; deep: THREE.Color; coreK: number; glowK: number; /** How fast the beats run. */ pace?: number }
+export interface StrandLook { core: THREE.Color; glow: THREE.Color; deep: THREE.Color; coreK: number; glowK: number; /** How fast the beats run. */ pace?: number; /** Step 258: colours to choose from by the whole part of a ribbon's seed (in place of glow and deep). */ hues?: readonly THREE.Color[] }
 
 export class Strands {
   /** One ribbon being built: points, half widths (m), strengths 0..1. */
@@ -58,8 +58,9 @@ export class Strands {
     const beat2: N = sin(I.z.mul(6.1).sub(this.uT.mul(11 * (look.pace ?? 1))).add(I.w.mul(91))).mul(0.5).add(0.5);
     const b: N = beat.mul(beat).mul(0.7).add(beat2.mul(0.3));
     const { core: c, glow: g, deep: d } = look;
-    const glow: N = mix(vec3(d.r, d.g, d.b), vec3(g.r, g.g, g.b), b);
-    m.colorNode = mix(glow.mul(look.glowK), vec3(c.r, c.g, c.b).mul(look.coreK), core.mul(b.mul(0.75).add(0.1)));
+    const hue: N | null = look.hues ? vec3(uniformArray(look.hues.map((h) => new THREE.Vector3(h.r, h.g, h.b)), 'vec3').element(int(I.w.add(0.001)))) : null;
+    const glow: N = hue ? hue.mul(b.mul(0.65).add(0.35)) : mix(vec3(d.r, d.g, d.b), vec3(g.r, g.g, g.b), b);
+    m.colorNode = mix(glow.mul(look.glowK), (hue ? mix(hue, vec3(c.r, c.g, c.b), 0.55) : vec3(c.r, c.g, c.b)).mul(look.coreK), core.mul(b.mul(0.75).add(0.1)));
     m.opacityNode = core.mul(b.mul(0.6).add(0.25)).add(halo.mul(b.mul(0.42).add(0.38))).mul(I.y).min(float(1));
     m.fog = true;
     m.name = name;
