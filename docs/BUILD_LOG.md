@@ -10,12 +10,58 @@ The first small faults from the polish list. Words and icons only: the rules are
 
 - **Controls page** (`controlsPage.ts`): the line about setting how many Kin pray is gone (the setting went in step 250). P now says that some
   Kin pray by themselves, and a spell's charging may also be switched by the flame on its stone. The keys were compared with the code that reads them.
+- **After 255:** its own new lines on Food, Outposts and Huts were checked against the code; one is added, on where a Storehouse or an Outpost from the
+  Build stones goes.
 - **Icons** (`GLYPHS` in `spellBar.ts`): Level Ground, Rising Path and Earthshake had only the plain circle, on their stones and over the
   Watcher Heads. `test/icons259.test.ts` fails if a spell of a match has no icon of its own.
 
-Beside the others: `docs/shots/step-259/icons.jpg` (drawn from the game's own styles, not taken in a match). Speed not measured (cloud; nothing drawn per frame changed).
+Beside the others: `docs/shots/step-259/icons.jpg` (drawn from the game's own styles, not taken in a match). Elliott is happy with them. Speed not measured (cloud; nothing drawn per frame changed).
 
-**Tests:** 1,516 pass in the main run. The three tick-time tests miss the 4 ms limit on this cloud machine; under the 16 ms limit GitHub uses they pass (one missed once and passed when repeated, as main does here). Version 255 is still to be joined.
+**Tests:** 1,516 pass in the main run. The three tick-time tests miss the 4 ms limit on this cloud machine; under the 16 ms limit GitHub uses they pass (one missed once and passed when repeated, as main does here). Joined with 255 afterwards: types and the interface tests pass; the full run on the joined code is left to the publish with 257 and 260.
+
+---
+
+## Step 255: Food sources feed homes; Outposts bring Food home (2026-12-30)
+
+(The code calls it step 254.) Elliott's play-test of version 250: circles round Storehouses were frustrating, Food numbers fell to 0, homes were wordy, and it was
+unclear what to build next. He approved the new design before it was built: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B
+
+**What changed**
+- **Every Food source feeds 6 homes.** No circles, no pile of Food. A home belongs to its nearest Storehouse. A source takes one building until that is destroyed.
+- **Select a Food source to build on it.** The first offers a Storehouse (8 Wood). Later ones offer a Storehouse (settle there) or an Outpost (10 Wood, feeds homes
+  at a Storehouse you link it to). An Outpost needs 1 trader for each 60 m of path, up to 4, and also keeps watch.
+- **First steps:** the berries by the start glow, then the Hut in the build bar. After that the hints stop, unless the last Storehouse is lost.
+- **Placing a Hut** draws a thread of light to the Storehouse that will feed it, or says that it won't grow.
+- **Homes** show 12 places: 4 always, 2 with Food, 3 and 3 more for Wood. The player clicks to make one bigger; the price starts again at 6 Wood for each row of 6 homes.
+- **Wood is the only stockpile**, one number for the tribe. Trade between Storehouses is gone.
+- **Campfires** light every home of their nearest Storehouse: 5 % for each person there, up to 20.
+- Computer tribes play by the same rules. They fill a row of six homes before they make homes bigger.
+- Fixed on the way: a Kin that could not get round an obstacle to one plant gave up the whole Food source for a minute; now it tries another plant.
+
+Saved matches from before do not open.
+
+**Pace** (scripted player, 40 % warriors, no enemy): 100 people at 16 to 18.5 minutes with three Food sources, as fast as before (17 to 21). On the first source alone
+about 70 at 30 minutes, as its six homes hold 72.
+
+**Computer tribes** (Normal against Normal, 12.5 minutes): 37 to 40 people, before 41 to 44. A matter for the balance step.
+
+**Tests:** 1,526 of 1,538 tests passed in the full run. Of the 12 others, 4 only measure how fast this shared machine runs the rules (the wood test takes 9.0 ms a
+tick here, step 253 beside it 10.2 ms). 3 followed the old rules, or stood on a limit of centimetres (Wanderers round their camp, now 0.9 m), and are changed. 5 are matches
+between computer tribes set on a map: they now use maps that suit the new rules. All 8 passed when run again. Of maps 1 to 8 a Hard tribe is ahead of an Easy one on all 8
+at 40 minutes and wins outright on 5. Tried in Chrome on the software GPU, from the first hint to a linked Outpost (`tools/look-254.mjs`). Not run: `check:online` and
+`check:shaders` (no ground, water, plant or unit shader changed).
+
+**Notes for Elliott:** spear-fishing, the setting for more or less Food and the balance come after your play-test.
+
+| Time | min |
+|---|---|
+| Reading, planning | 25 |
+| Coding the rules and the interface | 110 |
+| Tests and pace runs | 70 |
+| Trying it in Chrome | 90 |
+| **Total** | **295** |
+
+What wasted time: the software GPU draws a picture every 10 to 20 seconds.
 
 ---
 

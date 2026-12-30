@@ -3,7 +3,7 @@
  * (hidden, standing still), mark enemies so the tribe can follow them, and steal secrets from another tribe's
  * buildings in disguise. The rules are in units.ts (scoutTick, errandTick); the numbers and the lists' shapes are here.
  */
-import { CIRCLE, LODGE_SHADE, LODGE_SHIELD, STOREHOUSE, WOODPILE } from './buildings';
+import { CIRCLE, LODGE_SHADE, LODGE_SHIELD, isStore, WOODPILE } from './buildings';
 
 export const SCOUT = {
   /** Lookout: ticks of standing still before it is hidden and sees VISION.lookoutM. */
@@ -70,6 +70,6 @@ export interface Secret {
 /** The secret a building of this type holds, or -1. */
 export function secretOf(type: number): number {
   if (type >= LODGE_SHIELD && type <= LODGE_SHADE) return SECRET_ARMY;
-  if (type === STOREHOUSE || type === WOODPILE) return SECRET_STORES;
+  if (isStore(type) || type === WOODPILE) return SECRET_STORES;
   return type === CIRCLE ? SECRET_SPELLS : -1;
 }

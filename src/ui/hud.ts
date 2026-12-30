@@ -4,7 +4,7 @@
  * chosen with the banners (banners.ts), orders are given with the mouse and the keys, and buildings speak for
  * themselves in the world (marks.ts). The DOM is only touched when a shown value changes.
  */
-import { ic, ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_FIRE, ICON_HUT, ICON_LOOKOUT, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STORE, ICON_WOOD } from './icons';
+import { ic, ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_FIRE, ICON_HUT, ICON_LOOKOUT, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_TRADE, ICON_STORE, ICON_WOOD } from './icons';
 import { sideCard } from './sideCard';
 
 export interface HudInfo {
@@ -14,6 +14,8 @@ export interface HudInfo {
   build: boolean;
   placing: boolean;
   placeType: number;
+  /** Step 254: the stone that glows, as the next step of a new settlement (its rules type; -1 none). */
+  hint: number;
 }
 
 export interface HudHandlers {
@@ -26,8 +28,9 @@ type TrayTab = 'spells' | 'build';
 
 /** What can be built: rules type, name, wood, what it is for, its icon. */
 const BUILDS: [number, string, number, string, string][] = [
-  [0, 'Hut', 5, 'Hut: a home for 4 people of any kind. With a Storehouse that has food within 45 m, two more places open and children are born in it; once full it takes wood from there and grows by itself to hold 9, then 12. The more people sit at a Campfire within 45 m, the faster children come. Click a plot; R or the wheel turns it, Shift places more. 5 wood.', ICON_HUT],
-  [11, 'Storehouse', 8, 'Storehouse: the heart of a settlement. It shares its food and wood out equally among the homes within 45 m. Build it with fruit or a herd in reach (40 m): Kin fill it by themselves, up to 100 baskets and 100 logs, and it never runs dry. Each home that grows bigger here makes the next one dearer, so a new settlement grows cheaper. Your Storehouses share goods by themselves, carried by Kin. Destroyed, half its goods lie on the ground for anyone. 8 wood, 3 x 3 plot.', ICON_STORE],
+  [0, 'Hut', 5, 'Hut: a home. 4 people of any kind can live in it. Fed by the Storehouse nearest to it, it opens 2 more places and children are born there; the thread of light shows which one it is and whether it has Food for one more home. Click a home to make it bigger with Wood, up to 12 places. R or the wheel turns the plot, Shift places more. 5 wood.', ICON_HUT],
+  [11, 'Storehouse', 8, 'Storehouse: the heart of a settlement. It stands beside fruit or a herd and feeds the 6 homes nearest to it for as long as 3 Kin gather there; they do so by themselves. Outposts can feed 6 more homes each from Food further off. It is also where your Wood is kept. Or click the Food itself to build there. 8 wood, 3 x 3 plot.', ICON_STORE],
+  [12, 'Outpost', 10, 'Outpost: stands beside fruit or a herd far from home and feeds 6 more homes of a Storehouse you have. First choose the Food, then the Storehouse. 3 Kin gather there and 1 to 4 traders carry it along the path: the longer, the more. Keep them safe: with too few, homes stop growing. One person can keep watch on top. 10 wood, 3 x 3 plot.', ICON_TRADE],
   [4, 'Shieldbearer', 8, 'Shieldbearer lodge: a tall gabled hall; trains Shieldbearers, the front line. 8 wood, 3 x 3 plot.', ICON_SHIELD],
   [5, 'Emberthrower', 10, 'Emberthrower lodge: a stone round house with a chimney; trains Emberthrowers, who hurl fire. 10 wood, 3 x 3 plot.', ICON_EMBER],
   [6, 'Truthsinger', 10, 'Truthsinger lodge: a painted drum-house; trains Truthsingers, whose chant makes enemies sit. 10 wood, 3 x 3 plot.', ICON_SINGER],
@@ -35,7 +38,7 @@ const BUILDS: [number, string, number, string, string][] = [
   [8, 'Watch Tower', 6, 'Watch Tower: sees 45 m round; click it to call someone up to keep watch, or right-click it with warriors and one goes up, or with your Spiritcaller and she climbs in (her spells reach half as far again; it soaks the first 3 fireballs; an enemy at the door can pull her out). 6 wood, 2 x 2 plot.', ICON_LOOKOUT],
   [9, 'Dock', 6, 'Dock: a boat shed and pier, half on the shore and half over the water (the plot snaps to the nearest place that fits). Click it once built to make canoes for five (4 wood each). 6 wood, 2 x 4 plot.', ICON_CANOE],
   [10, 'Balloon Hut', 8, 'Balloon Hut: click it once built to make hide balloons for two (3 wood each), which fly over land and water. 8 wood, 3 x 3 plot.', ICON_BALLOON],
-  [1, 'Campfire', 2, 'Campfire: Kin with nothing to do come and sit or dance here by themselves, and anyone can be sent with a right-click. Each person makes the homes within 45 m raise children 5% faster, up to 20 people: twice as fast. Homes with light also make mana. It lights the night. 2 wood, 2 x 2 plot.', ICON_FIRE],
+  [1, 'Campfire', 2, 'Campfire: Kin with nothing to do come and sit or dance here by themselves, and anyone can be sent with a right-click. It lights every home of the Storehouse nearest to it: each person there makes them raise children 5% faster, up to 20 people: twice as fast. Homes with light also make mana. It lights the night. 2 wood, 2 x 2 plot.', ICON_FIRE],
   [2, 'Spirit Circle', 10, 'Spirit Circle: one at a time (build a new one if yours is lost). Kin pray there by themselves and make your mana, your Spiritcaller comes back there, and it brings a large area of land round where it stands. 10 wood, 3 x 3 plot.', ICON_PRAY],
 ];
 
@@ -85,7 +88,7 @@ export class Hud {
     spells.className = 'left-page';
     const build = document.createElement('div');
     build.className = 'left-page build-page';
-    build.innerHTML = `<div class="build-wood">${ic(ICON_WOOD, 24)}<span>Wood in your Storehouses</span><b class="num"></b></div>`;
+    build.innerHTML = `<div class="build-wood">${ic(ICON_WOOD, 24)}<span>Wood</span><b class="num"></b></div>`;
     this.woodEl = build.querySelector('b')!;
     const grid = document.createElement('div');
     grid.className = 'build-stones';
@@ -143,13 +146,14 @@ export class Hud {
       this.tab = why === 'build' ? 'build' : why === 'caster' ? 'spells' : this.userTab;
       this.showTab();
     }
-    const key = `${i.wood}|${i.placing}|${i.placeType}`;
+    const key = `${i.wood}|${i.placing}|${i.placeType}|${i.hint}`;
     if (key === this.last) return;
     this.last = key;
     this.woodEl.textContent = String(i.wood);
     BUILDS.forEach(([type, , wood], k) => {
       this.slabs[k][1].classList.toggle('on', i.placing && i.placeType === type);
       this.slabs[k][1].classList.toggle('short', i.wood < wood);
+      this.slabs[k][1].classList.toggle('glow', i.hint === type);
     });
   }
 }

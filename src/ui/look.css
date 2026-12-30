@@ -295,6 +295,24 @@
 .mk.pinned .mk-acts { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 8px; max-width: 640px; pointer-events: auto; }
 .lk .mk-acts .wb { flex-direction: column; gap: 6px; width: 98px; margin-top: 4px; padding: 5px 0; font-size: 15.5px; line-height: 1.05; }
 .lk .mk-acts .wb .plus .ic { width: 25px; height: 25px; }
+/* step 254: a light for each home a Food source feeds, and the bar that makes a home bigger */
+.lk .feed { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 6px; }
+.lk .feed .fv { display: flex; align-items: center; gap: 8px; font-size: 23px; line-height: 1; margin-bottom: 2px; white-space: nowrap; }
+.lk .feed .then { color: #8ff4dc; }
+.lk .feed .fr { display: flex; gap: 6px; }
+.lk .pp { width: 17px; height: 17px; border-radius: 50%; border: 2px solid #ffd27a; background: rgba(16, 9, 4, 0.6); box-shadow: 0 0 3px rgba(16, 8, 3, 0.9); }
+.lk .pp.on { background: #ffc25a; box-shadow: 0 0 9px rgba(255, 176, 64, 0.95); }
+.lk .pp.low { border-color: #ff8568; background: rgba(255, 110, 70, 0.35); }
+.lk .pp.new { border-style: dashed; border-color: #8ff4dc; background: rgba(143, 244, 220, 0.35); animation: breathe 2.6s ease-in-out infinite; }
+.lk .mk .as { color: #eedcb4; font-weight: 500; font-size: 14.5px; white-space: nowrap; }
+.lk .mk .as:empty { display: none; }
+.lk .mk-acts.pills { display: flex; justify-content: center; margin-top: 9px; }
+.lk .grow { display: flex; align-items: center; gap: 7px; padding: 5px 16px; border: 2px solid #ffd27a; border-radius: 22px; background: rgba(138, 77, 22, 0.92); color: #fff0cf; font-size: 19px; line-height: 1; cursor: pointer; box-shadow: 0 0 14px rgba(255, 176, 64, 0.5); }
+.lk .grow i { width: 1px; height: 18px; margin: 0 3px; background: rgba(255, 226, 160, 0.5); }
+.lk .grow:hover { background: rgba(170, 98, 30, 0.96); box-shadow: 0 0 20px rgba(255, 176, 64, 0.9); }
+.lk .grow:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+.lk .slab.glow { animation: slab-glow 1.8s ease-in-out infinite; }
+@keyframes slab-glow { 0%, 100% { outline: 2px solid rgba(255, 210, 122, 0.95); outline-offset: 2px; } 50% { outline: 2px solid rgba(255, 210, 122, 0.25); outline-offset: 5px; } }
 .wl { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
 .lk .wb small { gap: 4px; font-size: 15px; }
 .lk .wb small i { display: none; }

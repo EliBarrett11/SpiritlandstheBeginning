@@ -82,16 +82,19 @@ export const CONTROLS: readonly Group[] = [
     ['T', 'Dock or Balloon Hut selected: build a canoe or balloon (Shift + T: three; Delete: call the last one off)'],
   ]],
   ['Food', [
-    ['Right-click a grove', 'The selected Kin gather there and carry baskets to the nearest Storehouse'],
-    ['Right-click a herd', 'Up to four Kin hunt it together; each animal gives 8 baskets'],
+    ['Click fruit or a herd', 'Choose what to build beside it: a Storehouse to settle there, or an Outpost to feed a Storehouse you have'],
+    ['Storehouse or Outpost in the Build stones', 'It goes beside the free Food source nearest the mouse'],
+    ['Right-click a grove', 'The selected Kin gather there'],
+    ['Right-click a herd', 'The selected Kin hunt it'],
     ['Right-click goods on the ground', 'The selected Kin carry them to the nearest Storehouse, whoever dropped them'],
-    ['Storehouse, then right-click another', 'Idle Kin carry food and wood there; click the first again to choose which, or to stop it'],
+    ['Placing an Outpost', 'Click its plot, then the Storehouse its Food goes to. Esc or right-click goes back a step'],
+    ['Outpost, then right-click a Storehouse', 'It sends its Food there from now on'],
   ]],
   ['Huts', [
     ['Right-click a Campfire', 'Anyone selected sits or dances there until called: the more, the faster its homes raise children'],
     ['Right-click a Hut', 'The selected warriors live there and guard it; Kin go inside and stay there'],
     ['Right-click an enemy Hut', 'The selected warriors go in and drive its people out, then tear it down'],
-    ['Click a Hut', 'Who lives there, the next child and how it grows; click a figure to go to that person'],
+    ['Click a Hut', 'Who lives there and the next child; click the bar of Wood to make it bigger, or a figure to go to that person'],
   ]],
   ['Watch Towers', [
     ['Click a Watch Tower', 'Call the nearest of a kind to keep watch, choose whoever is up, or bring them down'],

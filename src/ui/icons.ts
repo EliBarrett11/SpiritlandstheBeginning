@@ -138,6 +138,8 @@ export const ICON_FOOD = svg(`<path d="M4 11.5h16l-1.8 7a2 2 0 0 1-2 1.5H7.8a2 2
 export const ICON_STORE = svg(`<path d="M2.5 11.5L12 4l9.5 7.5"/><path d="M5 10.5v9.5h14v-9.5"/><path d="M8.5 20v-4h7v4"/><circle cx="10.2" cy="14.2" r="1.3"/><circle cx="13.8" cy="14.2" r="1.3"/>`);
 /** Step 182: an antlered head (a herd), a basket and a log (goods on the ground), a fallen star cracking (the Sky Stone). */
 export const ICON_HERD = svg(`<path d="M9 11.5c0 5 1.2 9 3 9s3-4 3-9c-1.6-1.4-4.4-1.4-6 0z" fill="${INK}" fill-opacity=".3"/><path d="M9.6 11C6.5 10.4 4.8 8 4.6 4M6.2 8.6L3 8M14.4 11c3.1-.6 4.8-3 5-7M17.8 8.6L21 8"/>`);
+/** Step 251: an Outpost: a lookout with a path that leads away from it. */
+export const ICON_TRADE = svg(`<path d="M4 13l1.6-7M12 13l-1.6-7M5 9.8h6"/><path d="M2.8 6.4h10.4L8 2.6z"/><path d="M8 15.5c0 3.4 4.6 1 6.6 2.6s-.6 3.4 3.9 3.2" stroke-dasharray="2.4 1.8"/><path d="M18.4 12.5l3.1 3.2-3.1 3.2"/>`);
 export const ICON_GOODS = svg(`<path d="M3 11.5h10l-1.2 6.6a1.6 1.6 0 0 1-1.6 1.4H5.8a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M4.4 11.5a3.6 3.6 0 0 1 7.2 0" stroke-width="1.4"/><circle cx="18" cy="16.4" r="3.2"/><circle cx="18" cy="16.4" r="1"/>`);
 /** Step 209: a skin shelter and a fire: a camp of Wanderers. */
 export const ICON_CAMP = svg(`<path d="M8.5 5L2.8 18.5h11.4z" fill="${INK}" fill-opacity=".25"/><path d="M7.2 3.2l1.3 1.8 1.3-1.8M8.5 12v6.5"/><path d="M18.4 11.2c1.9 2 2.9 3.5 2.9 5a2.9 2.9 0 0 1-5.8 0c0-1 .6-1.8 1.3-2.5.3.7.7 1 1.1 1.1.4-1.2.6-2.3.5-3.6z" fill="${INK}" fill-opacity=".45"/>`);
