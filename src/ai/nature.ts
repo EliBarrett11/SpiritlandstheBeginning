@@ -24,7 +24,6 @@ export interface Tune {
   armyPct: number;
   armyMax: number;
   freeHomes: number;
-  woodPct: number;
   prayers: number;
   heads: number;
   sky: number;
@@ -44,9 +43,7 @@ export interface Tune {
   careful: number;
   outnumbered: number;
   train: number;
-  storeAt: number;
-  stores: number;
-  food: number;
+  storesAt: readonly number[];
   spells: readonly number[];
 }
 

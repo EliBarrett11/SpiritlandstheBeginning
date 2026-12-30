@@ -27,7 +27,7 @@ import type { World } from '../sim/world';
 import { isqrt, pointIndex } from '../sim/cube';
 import { BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, foldSpot, nearestFacing, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { BUILD, COMBAT, FOOD } from '../sim/economy';
-import { GATHER_ENOUGH, GATHER_PLENTY, HEAP_ID, type Grove } from '../sim/food';
+import { HEAP_ID, type Grove } from '../sim/food';
 import { GRID_N } from '../sim/planetConstants';
 import { SKY_RULES } from '../sim/skystone';
 import { ALIVE, CALLER, DO_CHOP, DO_PRAY, EVE_INSIDE, inFight, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
@@ -57,14 +57,13 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
 /**
  * The tuning per difficulty. Times in ticks (10 a second).
  * freeHomes: it builds another home while fewer places than this are free (step 196);
- * woodPct: the share of its free workers that stock wood, so the Huts can grow (step 130).
- * prayers: how many of its people it keeps at prayer (per cent, step 208);
+ * prayers: how many of its people it sends to pray beside those who go by themselves (per cent, step 247; a nature's plan);
  * towers: Watch Towers it builds (each opens land for an outpost); forward: it builds a forward base toward its foe;
  * charging: how many spells it charges at once; spells: the spells it knows how to use (its book); careful: per cent
  * of her health below which the Spiritcaller is pulled back; outnumbered: a wave falls back when the enemies round it
  * are more than this per cent of it.
- * Step 145: storeAt: how many people it has when it builds its first Storehouse; stores: the most it builds; food: how
- * its Kin gather (Easy starts late and so goes hungry for a while).
+ * Step 247: storesAt: how many people it has when it builds each Storehouse beside food (Easy lives mostly on what lies at
+ * its start, Hard goes out for more early).
  * Step 154: shades: how many Shades it keeps (spies.ts), and shadeAt: how many people it has when it builds their lodge.
  * Step 234: look: how long after a fire starts on one of its buildings it looks at the strangers near by (ticks), and how often
  *  (per cent) it picks out the Shade among them, as a player clicking on a suspect would.
@@ -77,18 +76,18 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  */
 export const RIVAL = [
   {
-    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 12, freeHomes: 3, armyPct: 25, armyMax: 20, woodPct: 10, prayers: 5, heads: 4, sky: 0, crewAfter: 3000, sitePct: 0,
-    shades: 0, shadeAt: 0, look: [80, 20], lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, nightRaids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storeAt: 34, stores: 1, food: GATHER_ENOUGH,
+    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 12, freeHomes: 3, armyPct: 25, armyMax: 20, prayers: 0, heads: 4, sky: 0, crewAfter: 3000, sitePct: 0,
+    shades: 0, shadeAt: 0, look: [80, 20], lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, nightRaids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storesAt: [0, 80],
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
-    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 24, freeHomes: 6, armyPct: 35, armyMax: 40, woodPct: 45, prayers: 9, heads: 5, sky: 8, crewAfter: 3000, sitePct: 25,
-    shades: 2, shadeAt: 34, look: [50, 45], lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, nightRaids: true, charging: 2, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
+    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 24, freeHomes: 6, armyPct: 35, armyMax: 40, prayers: 0, heads: 5, sky: 8, crewAfter: 3000, sitePct: 25,
+    shades: 2, shadeAt: 34, look: [50, 45], lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, nightRaids: true, charging: 2, careful: 40, outnumbered: 170, train: 2, storesAt: [0, 34, 60],
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP, SPELL_VEIL, SPELL_BRIDGE],
   },
   {
-    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 32, freeHomes: 9, armyPct: 45, armyMax: 60, woodPct: 80, prayers: 12, heads: 6, sky: 10, crewAfter: 3000, sitePct: 25,
-    shades: 3, shadeAt: 28, look: [35, 70], lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, nightRaids: true, charging: 3, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
+    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 32, freeHomes: 9, armyPct: 45, armyMax: 60, prayers: 0, heads: 6, sky: 10, crewAfter: 3000, sitePct: 25,
+    shades: 3, shadeAt: 28, look: [35, 70], lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, nightRaids: true, charging: 3, careful: 50, outnumbered: 140, train: 3, storesAt: [0, 24, 42, 70, 110],
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_DRAKE, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
@@ -438,13 +437,11 @@ export class Rival {
     if ((w.tick + this.village * 7) % this.tune.thinkTicks !== 0) return;
     this.retarget();
     const mine = this.people();
-    const U = this.world.units;
-    if (U.food.on && U.foodPlan[this.village] !== this.tune.food) this.world.issue({ kind: 'workPlan', village: this.village, woodPct: U.woodPct[this.village], keepFree: 0, food: this.tune.food });
     this.remember();
     this.remindGrudges();
     this.reckon();
-    this.stockUp(mine);
     this.pray(mine);
+    this.tendFires(mine);
     this.watchSites(mine);
     this.worship(mine);
     this.crackStone(mine);
@@ -691,13 +688,6 @@ export class Rival {
     return { kin, warriors, shades, caller };
   }
 
-  /** Its choppers rest while the Storehouse is well stocked (homes grow and fill by themselves, step 196). */
-  private stockUp(m: { warriors: Unit[] }): void {
-    const w = this.world, U = w.units, wood = U.spareWood(this.village), now = U.woodPct[this.village];
-    const chop = this.savesWood(m.warriors.length) ? 100 : wood > 40 ? 0 : wood < 20 ? this.tune.woodPct : now > this.tune.woodPct ? this.tune.woodPct : now;
-    if (now !== chop) w.issue({ kind: 'workPlan', village: this.village, woodPct: chop, keepFree: 0 });
-  }
-
   private ownBuildings(): Building[] {
     const U = this.world.units;
     return this.world.buildings.list.filter((b) => b.state !== DESTROYED && U.villageOfSite(b) === this.village);
@@ -726,10 +716,14 @@ export class Rival {
       .sort((a, b) => d2(this.bPos(a), foe) - d2(this.bPos(b), foe) || a.id - b.id);
   }
 
+  private hasFood(b: Building): boolean {
+    return this.world.units.grovesNear(b).length + this.world.units.herdsNear(b).length > 0;
+  }
+
   /** Step 216: its finished Storehouses by a grove or herd, away from home. */
   private settlements(): Building[] {
     const U = this.world.units, home = U.villagePos(this.village);
-    return this.ownBuildings().filter((b) => b.type === STOREHOUSE && b.progress >= PROGRESS_FULL && d2(this.bPos(b), home) > r2(OUTPOST_CM) && U.freshAt(U.info(b).c));
+    return this.ownBuildings().filter((b) => b.type === STOREHOUSE && b.progress >= PROGRESS_FULL && d2(this.bPos(b), home) > r2(OUTPOST_CM) && this.hasFood(b));
   }
 
   /** Its forward base: the outpost nearest its foe, if it is nearer the foe than home is. */
@@ -931,14 +925,25 @@ export class Rival {
 
   // ---------------------------------------------------------------- 1. prayers and charging
   private pray(m: { kin: Unit[]; warriors: Unit[] }): void {
-    // Step 208: a share of its people (never over a third of its Kin), kept at prayer by the rules (Units.prayers), as a player sets it.
-    const now = this.world.units.prayers[this.village] ?? 0;
-    // (Half as many while the tribe is small: hands build it up first.)
-    const all = m.kin.length + m.warriors.length, share = all < PRAY_FULL ? this.tune.prayers >> 1 : this.tune.prayers;
-    const want = Math.max(1, Math.min(Math.trunc((all * share + 50) / 100), Math.trunc(m.kin.length / 3), m.kin.length - KEEP_KIN));
-    // (Not for every child born or Kin lost: one more or fewer waits.)
-    if (want === now || (Math.abs(want - now) === 1 && this.world.tick % 600 >= this.tune.thinkTicks)) return;
-    this.world.issue({ kind: 'prayers', village: this.village, count: want });
+    // Step 247: the rules keep a share of every tribe's Kin at prayer; a nature that lives by its spells sends some more.
+    const U = this.world.units, want = Math.trunc(((m.kin.length + m.warriors.length) * this.tune.prayers) / 100);
+    if (!want || this.world.tick % 100 >= this.tune.thinkTicks || m.kin.length < KEEP_KIN * 3) return;
+    const c = U.circleCentreOf(this.village), short = want - U.prayersOf(this.village).filter((u) => !u.self).length;
+    if (!c || short <= 0) return;
+    const ids = m.kin.filter((u) => U.isFree(u)).sort((a, b) => d2(a.p, c) - d2(b.p, c) || a.id - b.id).slice(0, short).map((u) => u.id);
+    if (ids.length) this.world.issue({ kind: 'pray', ids });
+  }
+
+  /** Step 247: from Normal up, warriors with nothing to do sit at the fires its own Kin don't fill (Hard: all it has room for). */
+  private tendFires(m: { warriors: Unit[] }): void {
+    if (this.level === EASY || this.world.tick % 100 >= this.tune.thinkTicks) return;
+    const U = this.world.units, full = this.level >= HARD ? BUILD.fireFolk : BUILD.fireFolk >> 1;
+    const free = this.idleWarriors(m).filter((u) => u.order === ORDER_NONE && !u.hearth);
+    for (const h of U.hearths.values()) {
+      if (h.village !== this.village || !h.homes.length || !free.length) continue;
+      const short = full - h.by.filter((id) => id).length;
+      if (short > 0) this.world.issue({ kind: 'fireside', ids: free.splice(0, short).map((u) => u.id), fire: h.id });
+    }
   }
 
   /**
@@ -1037,13 +1042,13 @@ export class Rival {
     const huts = count(HUT);
     const v = this.village;
     // Step 196: everyone needs a home, and children come only to free places; homes going up count as built.
-    const coming = own.filter((b) => b.type === HUT && b.progress < PROGRESS_FULL && b.fromSize < 0).length * BUILD.houses[0];
+    const coming = own.filter((b) => b.type === HUT && b.progress < PROGRESS_FULL && b.fromSize < 0).length * BUILD.basePlaces;
     // (Step 209: and early on, for the Wanderers it means to call.)
     const called = this.world.tick < WILD_EARLY_MIN * 600 && this.wildMem.size ? WILD.homeSize : 0;
     const free = U.housing[v] - U.population[v] + coming - called, capped = U.housing[v] + coming >= U.popCap;
     const full = free < (this.tune.freeHomes + 1) >> 1 && !capped;
-    // Step 130: Huts ready to grow want the wood before another small one (a grown Hut brings more people).
-    const ripe = own.filter((b) => U.canGrow(b) && b.growT >= BUILD.growTicks[b.size] * 100).length >= 2;
+    // Step 130: homes that take wood to grow want it before another small one (a grown home brings more people).
+    const ripe = own.filter((b) => U.wantsWood(b)).length >= 3 && U.spareWood(v) < 10;
     let type = -1;
     let anchor: Building | null = null;
     // Step 201: homes with no spirit fire in reach get a Campfire, and a group of them with no Storehouse one of those.
@@ -1102,13 +1107,12 @@ export class Rival {
   }
 
   /**
-   * Step 145: a Storehouse beside a grove once it has the people, and another when its groves grow less than its people
-   * will soon eat. A grove it has not seen yet is looked at first, by one Kin. True when it placed one
-   * (more: whether it may begin another building now).
+   * Step 145: a Storehouse beside a grove once it has the people, and another as it grows (storesAt). A grove it has not
+   * seen yet is looked at first, by one Kin. True when it placed one (more: whether it may begin another building now).
    */
   private storehouse(m: { kin: Unit[] }, own: readonly Building[], more: boolean): boolean {
     const w = this.world, U = w.units, v = this.village;
-    if (!U.food.on || U.population[v] < this.tune.storeAt - SCOUT_AHEAD || w.tick - this.storeAt < STORE_EVERY) return false;
+    if (!U.food.on || w.tick - this.storeAt < STORE_EVERY) return false;
     const stores = own.filter((b) => b.type === STOREHOUSE);
     this.storeAt = w.tick;
     // Kin for it: idle ones, else those on a job they took by themselves.
@@ -1124,15 +1128,10 @@ export class Rival {
       return false;
     }
     // (Step 194: the one it started with, at home, only counts when it has a grove in reach.)
-    const fed = stores.filter((b) => U.grovesNear(b).length).length;
-    if (fed >= this.tune.stores || !more) return false;
+    const fed = stores.filter((b) => this.hasFood(b)).length, at = this.tune.storesAt[fed];
+    if (at === undefined || U.population[v] < at - SCOUT_AHEAD || !more) return false;
     const near = r2(FOOD.autoCm);
     const served = (g: Grove): boolean => stores.some((b) => d2(this.bPos(b), g.p) <= near);
-    // Baskets a minute its groves grow, and what it will eat ten people from now.
-    const grows = U.food.groves.filter(served).reduce((n, g) => n + 600 / g.growTicks, 0);
-    const people = U.population[v] + 10;
-    const eats = ((this.tune.food === GATHER_PLENTY ? people : people - U.selfFed()) * 600) / FOOD.basketTicks;
-    if (fed && grows >= eats) return false;
     const home = U.villagePos(v), foe = U.villagePos(this.foe);
     // Its own first, then the nearest that is not deep in its foe's half.
     const groves = U.food.groves
@@ -1148,7 +1147,7 @@ export class Rival {
       w.issue({ kind: 'moveUnits', ids: [scout.id], target: [g.p[0], g.p[1], g.p[2]] });
       return false;
     }
-    if (U.population[v] < this.tune.storeAt) return false;
+    if (U.population[v] < at) return false;
     const spot = this.storePlot(g);
     if (!spot) return false;
     w.issue({ kind: 'placeHut', village: v, ...spot, ids: [], type: STOREHOUSE });
@@ -1163,9 +1162,9 @@ export class Rival {
     /** One that enough others like it stand round, with none of `type` being built there. */
     const group = (type: number, few: Building[], least: number): Building | undefined =>
       few.find((b) => few.filter((o) => near(o, b)).length >= least && !own.some((s) => s.type === type && s.progress < PROGRESS_FULL && near(s, b)));
-    const dark = group(CAMPFIRE, homes.filter((b) => !U.homeFire(b, v)), 1);
+    const dark = group(CAMPFIRE, homes.filter((b) => !U.homeFire(b, v)), 3);
     if (dark) return [CAMPFIRE, dark];
-    if (!U.food.on || U.population[v] < U.selfFed() - FOOD.soonPeople) return null;
+    if (!U.food.on || !own.some((b) => b.type === STOREHOUSE && b.progress >= PROGRESS_FULL)) return null;
     const far = group(STOREHOUSE, homes.filter((b) => !U.homeStoreNear(b, v)), STORE_HOMES);
     return far ? [STOREHOUSE, far] : null;
   }
@@ -1174,10 +1173,11 @@ export class Rival {
   private storePlot(grove: Grove): { face: number; i: number; j: number; facing: number } | null {
     const U = this.world.units, g = U.graph;
     const [lo, hi] = STORE_NEAR_CM.map(r2);
-    const cand: { p: number; d: number }[] = [];
+    // (On the side of home, so homes there are in its reach too.)
+    const home = U.villagePos(this.village), cand: { p: number; d: number }[] = [];
     for (let p = 0; p < g.count; p++) {
       const d = d2(this.posOf(p), grove.p);
-      if (d >= lo && d <= hi) cand.push({ p, d });
+      if (d >= lo && d <= hi) cand.push({ p, d: isqrt(d) + (isqrt(d2(this.posOf(p), home)) >> 1) });
     }
     cand.sort((a, b) => a.d - b.d || a.p - b.p);
     let best: { face: number; i: number; j: number; facing: number } | null = null, fewest = 1e9, tried = 0;
@@ -1205,6 +1205,9 @@ export class Rival {
     const r0 = anchor ? 3 : type === HUT ? 5 : type === TOWER ? 9 : 7;
     const r1 = anchor ? 12 : 22;
     let tries = 0;
+    // Step 247: homes go where a Storehouse feeds them, while there is room.
+    const stores = type === HUT ? this.ownBuildings().filter((b) => b.type === STOREHOUSE).map((b) => this.bPos(b)) : [], reach = r2(BUILD.homeReachCm - 300);
+    let far: { face: number; i: number; j: number; facing: number } | null = null;
     this.spin = (this.spin + 3) % 4;
     for (let ring = r0; ring <= r1; ring++) {
       for (let a = 0; a < 8 * ring; a++) {
@@ -1213,14 +1216,16 @@ export class Rival {
         // Every other cell only (plots need room between them anyway).
         if ((di + dj) & 1) continue;
         const pi = c.i + di, pj = c.j + dj;
-        if (++tries > 600) return null;
+        if (++tries > 600) return far;
         // (Step 242: past an edge of the face: over the join.)
         const at = foldSpot(c.face, pi, pj, nearestFacing(-di, -dj));
+        if (far && !stores.some((s) => d2(this.posOf(U.graph.idOf[at.face][pointIndex(at.i, at.j)]), s) < reach)) continue;
         if (U.canPlaceHut(this.village, at.face, at.i, at.j, at.facing, type) !== 'ok') continue;
-        return at;
+        if (!stores.length || stores.some((s) => d2(this.posOf(U.graph.idOf[at.face][pointIndex(at.i, at.j)]), s) < reach)) return at;
+        far ??= at;
       }
     }
-    return null;
+    return far;
   }
 
   /**

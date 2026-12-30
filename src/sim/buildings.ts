@@ -220,9 +220,16 @@ export interface Building {
   levelPts: number[];
   /** Trees standing on the plot or its walkway (indexes in the tree list): the builders fell them first. */
   readonly trees: number[];
-  /** Step 130: the growth bar (0..BUILD.growTicks[size] x 100) and the birth bar (0..BUILD.birthFull). */
+  /** Step 247: logs a home has taken for its next size (BUILD.hutWood), and the birth bar (0..BUILD.birthFull). */
   growT: number;
   birthT: number;
+  /** Step 247: baskets given for the child it raises now; whether food has opened a small home's other places; and the
+   *  ticks of its last basket, of its last log, and when it last had food in reach. */
+  meals: number;
+  opened: boolean;
+  mealAt: number;
+  logAt: number;
+  fedAt: number;
   /** Logs on their way to the site (counted each tick). */
   incoming: number;
   /** Step 12b: health still to be mended from logs already worked into a repair. */
@@ -894,7 +901,7 @@ export class Buildings {
       fire: 0,
       destroyedTick: -1,
       village: -1, kin: 0, siteWood: 0, woodUsed: 0, woodNeed: 0, levelWork: 0, levelNeed: 0, levelStep: 0, levelSteps: BUILD.levelSteps, work: 0,
-      levelPts, trees: [], growT: 0, birthT: 0, incoming: 0, mend: 0,
+      levelPts, trees: [], growT: 0, birthT: 0, meals: 0, opened: false, mealAt: 0, logAt: 0, fedAt: 0, incoming: 0, mend: 0,
     };
     this.list.push(b);
     this.version++;
@@ -1132,7 +1139,7 @@ export class Buildings {
       mix(b.id); mix(b.type); mix(b.face); mix(b.i); mix(b.j); mix(b.facing); mix(b.levelCm);
       mix(b.size); mix(b.fromSize); mix(b.state); mix(b.progress); mix(b.health); mix(b.fire); mix(b.destroyedTick);
       mix(b.village); mix(b.kin); mix(b.mend); mix(b.siteWood); mix(b.woodUsed); mix(b.woodNeed); mix(b.levelWork); mix(b.levelStep);
-      mix(b.work); mix(b.trees.length); mix(b.growT); mix(b.birthT);
+      mix(b.work); mix(b.trees.length); mix(b.growT); mix(b.birthT); mix(b.meals); mix(b.opened ? 1 : 0); mix(b.mealAt); mix(b.logAt); mix(b.fedAt);
     }
     return h >>> 0;
   }

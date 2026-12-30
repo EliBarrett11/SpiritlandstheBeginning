@@ -5,12 +5,12 @@
  * are placed. Every tribe has one of its own at the same distance from its Spirit Circle; the richer ones lie about as
  * far from every tribe. Kin pick a basket at a time and carry it to the nearest Storehouse, which keeps wood too.
  *
- * - A grove holds so many baskets and grows them back. Picked bare, it grows at half speed until a quarter full again.
- * - Each plant has a place for one picker.
- * - A Storehouse keeps at most FOOD.storeMax baskets. What is stored counts for the whole tribe, wherever it lies.
+ * - Step 247: a grove never runs dry (only while its ground lies under water). Each plant has a place for one picker, and
+ *   a tribe sends at most BUILD.foodHands Kin to one grove at a time.
+ * - A Storehouse keeps at most FOOD.storeMax baskets, for the homes round it.
  */
 import { isqrt } from './cube';
-import { FOOD } from './economy';
+import { BUILD, FOOD } from './economy';
 import { Herds } from './herds';
 import { woodUnits } from './wood';
 
@@ -20,18 +20,6 @@ const d2 = (a: readonly number[], b: readonly number[]): number => {
   return x * x + y * y + z * z;
 };
 const sq = (cm: number): number => woodUnits(cm) * woodUnits(cm);
-
-/** How a village's Kin gather food on their own: not at all, enough to stay content, or as much as keeps everyone well fed. */
-export const GATHER_NONE = 0;
-export const GATHER_ENOUGH = 1;
-export const GATHER_PLENTY = 2;
-export const GATHER_NAMES = ['None', 'Enough', 'Plenty'] as const;
-
-/** Step 145: how a tribe is fed. */
-export const FED_HUNGRY = 0;
-export const FED_CONTENT = 1;
-export const FED_WELL = 2;
-export const FED_NAMES = ['Hungry', 'Content', 'Well fed'] as const;
 
 /** One plant of a grove: where it stands and where its picker stands (sphere positions). */
 export interface Plant {
@@ -48,15 +36,11 @@ export interface Grove {
   readonly point: number;
   /** The terrain it grows in (planetSettings GREENWOOD ..): what kind of plant it is. */
   readonly terrain: number;
-  /** The most baskets it holds, and the ticks one basket takes to grow. */
-  readonly max: number;
-  readonly growTicks: number;
   readonly plants: readonly Plant[];
-  /** Per plant: its picker (unit id, 0 free). */
+  /** Per plant: its picker (unit id, 0 free) and that one's village. */
   readonly pickers: number[];
-  /** Baskets on it now, growth towards the next (half ticks), and whether it was picked bare. */
-  food: number;
-  grow: number;
+  readonly sides: number[];
+  /** Under water (a land spell): nothing to pick until it is dry land again. */
   bare: boolean;
 }
 
@@ -88,9 +72,6 @@ export const HERD_ID = 100;
 /** Step 148: and a heap's of goods on the ground, and a carriers' route's (by the building id it starts from). */
 export const HEAP_ID = 1000;
 export const ROUTE_ID = 1000000;
-
-/** Step 203: the work plan's share of wood that means: idle Kin fill whichever store is lower, food or wood, until both are full. */
-export const STOCK_BOTH = 101;
 
 /** What a route carries (bits). */
 export const CARRY_FOOD = 1;
@@ -144,13 +125,8 @@ export class Food {
   readonly stock = new Map<number, number>();
   /** Baskets ever picked, per village (the interface, the tools). */
   readonly picked = [0, 0, 0, 0, 0, 0, 0, 0];
-  /** Step 145, per village: how it is fed (FED_*), what is left of the last basket (ticks for one person; below 0: what
-   *  those who eat have gone without), and baskets eaten. */
-  readonly fed = [1, 1, 1, 1, 1, 1, 1, 1];
-  readonly meal = [0, 0, 0, 0, 0, 0, 0, 0];
-  readonly eaten = [0, 0, 0, 0, 0, 0, 0, 0];
-  /** The villages that eat: the match's sides. */
-  eaters: number[] = [];
+  /** The villages food is played by: the match's sides. */
+  sides: number[] = [];
   /** Bumped on every change the renderer shows. */
   version = 0;
   /** Whether this match has food at all (matches started without it play as before). */
@@ -165,7 +141,7 @@ export class Food {
     this.on = true;
     this.groves.length = 0;
     this.stock.clear();
-    this.eaters = [...sides];
+    this.sides = [...sides];
     const g = w.graph;
     const at = (p: number): V => [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]];
     const centres = sides.map((v) => w.villagePos(v));
@@ -265,58 +241,48 @@ export class Food {
     if (plants.length < want) return false;
     this.groves.push({
       id: this.groves.length + 1, owner, p: c, point, terrain: w.terrainAt(point),
-      max: owner >= 0 ? FOOD.groveMax : FOOD.sharedMax,
-      growTicks: owner >= 0 ? FOOD.growTicks : FOOD.sharedGrowTicks,
-      plants, pickers: plants.map(() => 0),
-      food: owner >= 0 ? FOOD.groveMax : FOOD.sharedMax, grow: 0, bare: false,
+      plants, pickers: plants.map(() => 0), sides: plants.map(() => -1), bare: false,
     });
     return true;
   }
 
-  /** Each tick: the groves grow. `alive` tells whether a grove's ground is still dry land. */
+  /** Once a second: a grove whose ground went under water has nothing to pick until it is dry again. */
   step(alive: (g: Grove) => boolean): void {
     for (const g of this.groves) {
-      if (g.food >= g.max) continue;
-      g.grow += g.bare ? 1 : 2;
-      if (g.grow < g.growTicks * 2) continue;
-      g.grow = 0;
-      if (!alive(g)) {
-        // Under water (a land spell): nothing grows until it is land again.
-        g.food = 0;
-        g.bare = true;
-        continue;
-      }
-      g.food++;
-      if (g.bare && g.food * 100 >= g.max * FOOD.bareUntilPct) g.bare = false;
+      const bare = !alive(g);
+      if (bare === g.bare) continue;
+      g.bare = bare;
       this.version++;
     }
   }
 
-  /** Pickers at or on their way to a grove. */
-  busy(g: Grove): number {
+  /** Pickers at or on their way to a grove (`v`: a village's only). */
+  busy(g: Grove, v = -1): number {
     let n = 0;
-    for (const id of g.pickers) if (id) n++;
+    for (let k = 0; k < g.pickers.length; k++) if (g.pickers[k] && (v < 0 || g.sides[k] === v)) n++;
     return n;
   }
 
-  /** Whether there is a basket and a place for one more picker. */
-  room(g: Grove): boolean {
-    const n = this.busy(g);
-    return n < g.pickers.length && n < g.food;
+  /** Whether there is a place for one more picker of village v. */
+  room(g: Grove, v: number): boolean {
+    return !g.bare && this.busy(g) < g.pickers.length && this.busy(g, v) < BUILD.foodHands;
   }
 
-  /** Takes the free place nearest to p for a picker: its number, or -1. */
-  claim(g: Grove, id: number, p: readonly number[]): number {
+  /** Takes the free place nearest to p for a picker of village v: its number, or -1. */
+  claim(g: Grove, id: number, p: readonly number[], v: number): number {
     const have = g.pickers.indexOf(id);
     if (have >= 0) return have;
-    if (!this.room(g)) return -1;
+    if (!this.room(g, v)) return -1;
     let best = -1, bd = Infinity;
     for (let k = 0; k < g.plants.length; k++) {
       if (g.pickers[k]) continue;
       const d = d2(g.plants[k].stand, p);
       if (d < bd) { bd = d; best = k; }
     }
-    if (best >= 0) g.pickers[best] = id;
+    if (best >= 0) {
+      g.pickers[best] = id;
+      g.sides[best] = v;
+    }
     return best;
   }
 
@@ -327,16 +293,10 @@ export class Food {
     if (k >= 0) g.pickers[k] = 0;
   }
 
-  /** A basket picked: false if there is none left. */
+  /** A basket picked: false if its ground went under water. */
   pick(g: Grove, village: number): boolean {
-    if (g.food <= 0) return false;
-    g.food--;
-    if (g.food === 0) {
-      g.bare = true;
-      g.grow = 0;
-    }
+    if (g.bare) return false;
     if (village >= 0 && village < this.picked.length) this.picked[village]++;
-    this.version++;
     return true;
   }
 
@@ -388,37 +348,11 @@ export class Food {
     return true;
   }
 
-  /**
-   * Step 145, each tick: a village's meal. `mouths` of its `people` eat; `next` is the Storehouse to eat from (0: no food
-   * anywhere) and `stored` what they hold together.
-   */
-  eat(v: number, people: number, mouths: number, stored: number, next: number): void {
-    const was = this.fed[v];
-    let left = this.meal[v] - mouths, have = stored;
-    if (mouths > 0 && left <= 0 && this.take1(next)) {
-      left += FOOD.basketTicks;
-      this.eaten[v]++;
-      have--;
-    }
-    // What they went without counts up to the point where they are hungry, so a tribe that finds food soon recovers.
-    const least = -mouths * FOOD.hungryTicks;
-    this.meal[v] = Math.max(least, left);
-    let now = was;
-    if (was === FED_HUNGRY) {
-      if (!mouths || left > 0) now = FED_CONTENT;
-    } else if (mouths > 0 && left <= least) now = FED_HUNGRY;
-    else if (was === FED_WELL) {
-      if (have * 100 < people * FOOD.wellEndPct) now = FED_CONTENT;
-    } else if (people > 0 && have * 100 >= people * FOOD.wellPct) now = FED_WELL;
-    this.fed[v] = now;
-  }
-
   checksum(mix: (v: number) => void): void {
     if (!this.on) return;
-    for (const v of this.eaters) { mix(this.fed[v]); mix(this.meal[v]); }
     mix(this.groves.length);
     for (const g of this.groves) {
-      mix(g.point); mix(g.food); mix(g.grow); mix(g.bare ? 1 : 0);
+      mix(g.point); mix(g.bare ? 1 : 0);
       for (const id of g.pickers) mix(id);
     }
     for (const [k, n] of this.stock) { mix(k); mix(n); }

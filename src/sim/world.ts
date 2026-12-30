@@ -221,8 +221,6 @@ export class World {
         this.buildings.clearSites(cmd.villages, (b) => this.units.villageOfSite(b));
         if (cmd.popCap !== undefined) this.units.popCap = Math.max(1, cmd.popCap | 0);
         this.night.on = !!cmd.night;
-        // Step 208: a few Kin of each tribe are at prayer from the start.
-        for (const v of cmd.villages) this.units.prayers[v] = MANA.startPrayers;
         this.units.seenBy = cmd.night ? (tribe, point) => this.vision.sees(tribe, point) : null;
         if (cmd.food) {
           const at = (l: { count: number; pos: Int32Array }): [number, number, number][] => Array.from({ length: l.count }, (_, k): [number, number, number] => [l.pos[k * 3], l.pos[k * 3 + 1], l.pos[k * 3 + 2]]);
