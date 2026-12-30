@@ -4,7 +4,9 @@ Newest entry at the top.
 
 ---
 
-## Step 252: Night Drake's new look (2026-12-30)
+## Step 254: Night Drake's new look (2026-12-30)
+
+(Built as step 252, joined with 253.)
 
 The seventeenth spell of Elliott's round through all the effects; he agreed the plan first. Looks and sounds only: the rules and the mana
 are as they were, and so is the way it hunts.
@@ -28,7 +30,7 @@ are as they were, and so is the way it hunts.
 - Its parts are drawn once behind the loading screen (`prepare`, `prepared`): the first breath stopped the game for a third of a second before that.
 - Tested: `test/drakeLook.test.ts` (in and out through a tear, the burnt grass, the crash, a call broken off).
 
-**Tests:** 1,532 of 1,533 pass. The one that missed is a tick-time test (9a, 6.5 ms with the PC busy); it passes when run alone. **Shaders:** all accepted.
+**Tests:** 1,533 of 1,534 pass, joined with step 253. The one that missed is a tick-time test (9a, 6.5 ms with the PC busy); it passes when run alone. **Shaders:** all accepted.
 
 **Speed** (RTX 4070 Ti Super, 2560 x 1440, Ultra): cast and flight 20 s, a hunt with fire 20 s: 60 fps, 99th 16.8 ms, no slow frame from the drake.
 **Fog of war:** a rival's drake in the fog shows nothing.
@@ -51,6 +53,37 @@ Wasted: a first film after a load that had failed (panels in the picture), a sec
 the picture's depth counts their clear corners. Not from this step.
 
 **Left:** Fire Mountain, Last Gathering; then the mana overhaul.
+
+---
+
+## Step 253: more Food near every start (2026-12-30)
+
+(The code calls it step 251; 252 is a spell being built on its own branch.) Elliott scouted and found no second Food source near the start.
+Measured on 68 planets (all presets, 2 to 4 tribes): there was none for about 200 m on foot, and on some planets one tribe had 400 m
+further to go than the other. Now every start has two more sources of its own, a short walk off, and all distances count by the way on
+foot, not across water or cliffs (`FOOD.nearCm`, `Food.place`; the shared groves and herds too).
+
+| From the Spirit Circle, on foot | Before: middle, worst | Now: middle, worst |
+|---|---|---|
+| Nearest source | 37 m, 40 m | 37 m, 40 m |
+| Second | 179 m, 608 m | 72 m, 80 m |
+| Third | 210 m, 631 m | 103 m, 115 m |
+| Between the tribes, for the second | 43 m, 413 m | 6 m, 18 m |
+| One scouting Shade finds the second within 3 minutes | 28 % of starts | 99 % of starts |
+
+**Pace:** a scripted player has 100 people at 19.5 to 20 minutes on 3 maps (17.4 to 21 in step 250). Placing the food takes about 0.2 s
+more as a match starts. Saved matches from before do not open.
+
+**Tests:** 1,502 of 1,533 tests passed (26 are skipped as always). Three measure how fast this shared cloud machine runs a tick and fail on it as before; one more speed test and one that ran out of its set-up time passed when run by themselves; one trade test had put its Storehouse where the second Food source now grows, and passes since that is taken out of it.
+
+| Time | min |
+|---|---|
+| Measuring, planning | 15 |
+| Coding | 10 |
+| Tests | 45 |
+| **Total** | **70** |
+
+---
 
 ## Step 251: Ember Rain's new look (2026-12-30)
 

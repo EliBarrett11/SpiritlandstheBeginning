@@ -49,8 +49,8 @@ export interface GroveGround {
   readonly graph: { readonly count: number; readonly pos: ArrayLike<number>; nearest(p: readonly number[], near: number): number; locate(p: readonly number[]): number };
   /** Where each village's Spirit Circle area is centred. */
   villagePos(v: number): V;
-  /** Points a walker can get to from a point. */
-  reachFrom(point: number): Uint8Array;
+  /** How long the walk to each point is from one (cm; -1: no way there). */
+  walkFrom(point: number): Int32Array;
   /** Whether a plant and its picker can stand here (dry, no tree or rock in the way, walkable). */
   spotOk(p: readonly number[], roomCm: number): boolean;
   /** Whether p is at least cm from every standing building. */
@@ -66,6 +66,9 @@ export interface GroveGround {
   terrainAt(point: number): number;
   heightAt(point: number): number;
 }
+
+/** Further than any walk (sphere units). */
+export const NO_WAY = 1 << 30;
 
 /** Step 146: a herd's number where a grove's is asked for: this and its id. */
 export const HERD_ID = 100;
@@ -136,7 +139,7 @@ export class Food {
     return id > 0 ? this.groves[id - 1] : undefined;
   }
 
-  /** Puts the groves down at the start of a match: one per side, the rest shared. */
+  /** Puts the groves down at the start of a match: each side's own (one beside its start, more a short walk off), the rest shared. */
   place(sides: readonly number[], w: GroveGround): void {
     this.on = true;
     this.groves.length = 0;
@@ -146,7 +149,8 @@ export class Food {
     const at = (p: number): V => [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]];
     const centres = sides.map((v) => w.villagePos(v));
     // Only where every side can walk to; an own grove, where its side can.
-    const reach = centres.map((c) => w.reachFrom(g.nearest(c, g.locate(c))));
+    // (Step 251: by the way on foot, not across the water or a cliff.)
+    const foot = centres.map((c) => w.walkFrom(g.nearest(c, g.locate(c))).map((cm) => (cm < 0 ? NO_WAY : woodUnits(cm))));
     const dist = centres.map((c) => {
       const out = new Int32Array(g.count);
       for (let p = 0; p < g.count; p++) out[p] = isqrt(d2(at(p), c));
@@ -155,14 +159,14 @@ export class Food {
     const apart = (p: V, cm: number): boolean => this.groves.every((o) => d2(o.p, p) >= sq(cm));
     // 1. Every side's own.
     const bare = new Set<number>(); // (Points tried in vain: no need to ease the ground there again.)
-    const own = (v: number, k: number, rows: readonly (readonly [number, number, number])[]): void => {
+    const own = (v: number, k: number, rows: readonly (readonly [number, number, number])[], dist: readonly Int32Array[], apartCm: number = FOOD.apartCm): boolean => {
       // (Step 204: with room for an outpost beside it if there is such a place, before the next best distance.)
       for (const [lo, hi, ahead, room] of rows.flatMap((r) => FOOD.roomPct.map((x) => [...r, x]))) {
         const l = woodUnits(lo), h = woodUnits(hi), mid = (l + h) >> 1, a = woodUnits(ahead);
         const cand: [number, number][] = [];
         for (let p = 0; p < g.count; p++) {
           const d = dist[k][p];
-          if (d < l || d > h || !reach[k][p] || w.roomAt(p) < room) continue;
+          if (d < l || d > h || foot[k][p] === NO_WAY || w.roomAt(p) < room) continue;
           let other = 1 << 30;
           for (let j = 0; j < sides.length; j++) if (j !== k) other = Math.min(other, dist[j][p]);
           if (other < d + a) continue;
@@ -171,29 +175,33 @@ export class Food {
         }
         cand.sort((x, y) => y[1] - x[1] || x[0] - y[0]);
         for (const [p] of cand) {
-          if (bare.has(p) || !apart(at(p), FOOD.apartCm)) continue;
-          if (this.easePut(p, at(p), v, w)) return;
+          if (bare.has(p) || !apart(at(p), apartCm)) continue;
+          if (this.easePut(p, at(p), v, w)) return true;
           bare.add(p);
         }
       }
+      return false;
     };
-    sides.forEach((v, k) => own(v, k, FOOD.ownCm));
+    sides.forEach((v, k) => own(v, k, FOOD.ownCm, dist));
+    // Step 251 (Elliott: more food should be easy to find nearby): two more for each side, a short walk off, each another way
+    // from the start if there is such a place.
+    for (const rows of FOOD.nearCm) sides.forEach((v, k) => own(v, k, rows, foot, FOOD.nearApartCm) || own(v, k, rows, foot));
+    const mine = this.groves.length;
     // 2. The shared ones: about as far from every side, each as far from the others as can be.
     const total = this.groves.length + (FOOD.shared[Math.max(0, Math.min(FOOD.shared.length - 1, sides.length - 2))] ?? 0);
     const minD = woodUnits(FOOD.sharedMinCm);
     let side = Infinity;
-    centres.forEach((a, k) => { for (const b of centres.slice(0, k)) side = Math.min(side, isqrt(d2(a, b))); });
+    centres.forEach((c, k) => { for (let j = 0; j < k; j++) side = Math.min(side, foot[j][g.nearest(c, g.locate(c))]); });
     for (const [pct, far, room] of [FOOD.sharedFarPct, 1000].flatMap((f) => FOOD.roomPct.flatMap((r) => FOOD.spreadPct.filter((x) => !r || x <= FOOD.fairPct).map((x) => [x, f, r])))) {
       if (this.groves.length >= total || sides.length < 2) break;
       const cand: number[] = [];
       for (let p = 0; p < g.count; p++) {
-        let mn = 1 << 30, mx = 0, all = 1;
+        let mn = NO_WAY, mx = 0;
         for (let k = 0; k < sides.length; k++) {
-          all &= reach[k][p];
-          mn = Math.min(mn, dist[k][p]);
-          mx = Math.max(mx, dist[k][p]);
+          mn = Math.min(mn, foot[k][p]);
+          mx = Math.max(mx, foot[k][p]);
         }
-        if (!all || mn < minD || (mx - mn) * 100 > mx * pct || mx * 100 > side * far || w.roomAt(p) < room) continue;
+        if (mx === NO_WAY || mn < minD || (mx - mn) * 100 > mx * pct || mx * 100 > side * far || w.roomAt(p) < room) continue;
         cand.push(p);
       }
       const near = new Float64Array(g.count).fill(Number.MAX_SAFE_INTEGER);
@@ -213,7 +221,7 @@ export class Food {
       }
     }
     // 3. On islands of their own: more for each, where it can walk.
-    if (sides.length > 1 && this.groves.every((g) => g.owner >= 0)) for (let n = 0; n < FOOD.alone; n++) sides.forEach((v, k) => own(v, k, FOOD.aloneCm));
+    if (sides.length > 1 && this.groves.length === mine) for (let n = 0; n < FOOD.alone; n++) sides.forEach((v, k) => own(v, k, FOOD.aloneCm, dist));
     this.version++;
   }
 

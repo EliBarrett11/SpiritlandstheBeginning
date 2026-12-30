@@ -8,6 +8,7 @@
  */
 import { isqrt, SPHERE_UNITS } from './cube';
 import { FOOD, HERD } from './economy';
+import { NO_WAY } from './food';
 import { woodUnits } from './wood';
 import { EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWOOD, STONECROWN, SUNSCAR } from './planetSettings';
 
@@ -71,7 +72,7 @@ export interface Herd {
 export interface HerdGround {
   readonly graph: { readonly count: number; readonly pos: ArrayLike<number>; readonly nStart: ArrayLike<number>; readonly nList: ArrayLike<number>; nearest(p: readonly number[], near: number): number; locate(p: readonly number[]): number };
   villagePos(v: number): V;
-  reachFrom(point: number): Uint8Array;
+  walkFrom(point: number): Int32Array;
   /** Whether an animal can stand at a point: dry, gentle, no tree, rock or building there. */
   open(point: number): boolean;
   /** Whether one can step from a point to its neighbour. */
@@ -131,19 +132,19 @@ export class Herds {
   /** Herds until there are `want`, where every one of these sides can walk to. */
   private placeFor(centres: readonly V[], want: number, w: HerdGround, groves: readonly { p: readonly number[]; owner: number }[]): void {
     const g = w.graph;
-    const reach = centres.map((c) => w.reachFrom(g.nearest(c, g.locate(c))));
+    // (Step 251: by the way on foot.)
+    const foot = centres.map((c) => w.walkFrom(g.nearest(c, g.locate(c))).map((cm) => (cm < 0 ? NO_WAY : woodUnits(cm))));
     const minD = woodUnits(HERD.minCm);
     // (And 100 more where it is far off, for want of anything nearer: the far side of the planet is no use to anyone.)
     let side = centres.length > 1 ? Infinity : Math.trunc((woodUnits(HERD.aloneCm) * 100) / HERD.farPct);
-    centres.forEach((a, k) => { for (const b of centres.slice(0, k)) side = Math.min(side, isqrt(d2(a, b))); });
+    centres.forEach((c, k) => { for (let j = 0; j < k; j++) side = Math.min(side, foot[j][g.nearest(c, g.locate(c))]); });
     // How unequal its distances to the sides are (per cent of the longest), by point: 1000 where no herd can be.
     const uneven = new Int32Array(g.count).fill(1000);
     for (let p = 0; p < g.count; p++) {
-      if (!reach.every((r) => r[p]) || w.heightAt(p) < HERD.minHeightCm) continue;
-      const at = this.pos(p);
+      if (foot.some((f) => f[p] === NO_WAY) || w.heightAt(p) < HERD.minHeightCm) continue;
       let mn = Infinity, mx = 0;
-      for (const c of centres) {
-        const d = isqrt(d2(at, c));
+      for (const f of foot) {
+        const d = f[p];
         mn = Math.min(mn, d);
         mx = Math.max(mx, d);
       }

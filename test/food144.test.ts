@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PLANET_PRESETS } from '../src/sim/planetSettings';
 import { World } from '../src/sim/world';
 import { FOOD } from '../src/sim/economy';
 import { DESTROYED, PROGRESS_FULL, STOREHOUSE, type Building } from '../src/sim/buildings';
@@ -52,13 +53,15 @@ describe('step 144: groves', () => {
       const w = match(seed);
       const F = w.units.food;
       const c = [0, 1].map((v) => w.units.villagePos(v));
-      expect(F.groves.filter((g) => g.owner >= 0).map((g) => g.owner), `seed ${seed}`).toEqual([0, 1]);
+      // (Step 251: and two more of its own a short walk off, by the way on foot.)
+      expect(F.groves.filter((g) => g.owner >= 0).map((g) => g.owner), `seed ${seed}`).toEqual([0, 1, 0, 1, 0, 1]);
+      const G = w.units.graph, foot = c.map((q) => w.units.paths.walkFrom(G.nearest(q, G.locate(q))));
       const shared = F.groves.filter((g) => g.owner < 0);
       expect(shared.length, `seed ${seed}`).toBeGreaterThanOrEqual(2);
       for (const g of F.groves) {
         if (g.owner >= 0) expect(dist(g.p, c[g.owner])).toBeLessThan(dist(g.p, c[1 - g.owner]));
         else {
-          const d = c.map((q) => dist(g.p, q));
+          const d = foot.map((f) => f[g.point]);
           expect(Math.abs(d[0] - d[1]) / Math.max(...d)).toBeLessThanOrEqual(0.36);
         }
         expect(g.plants.length).toBe(g.owner >= 0 ? FOOD.plants : FOOD.sharedPlants);
@@ -69,11 +72,33 @@ describe('step 144: groves', () => {
     }
   }, 120000);
 
+  it('step 251: on 12 planets every side finds a second and a third source a short walk off, as far for one as for the other', () => {
+    for (const preset of [0, 1, 4, 12]) for (const seed of [1, 2, 3]) {
+      const w = new World(seed, PLANET_PRESETS[preset].settings);
+      for (const village of [0, 1]) w.issue({ kind: 'setupVillage', village, huts: 0, kin: 16, wood: 23 });
+      w.issue({ kind: 'startMatch', villages: [0, 1], food: 1 });
+      w.step();
+      const U = w.units, G = U.graph, far = [0, 1].map((v) => {
+        const c = U.villagePos(v), cm = U.paths.walkFrom(G.nearest(c, G.locate(c)));
+        return U.food.groves.filter((g) => g.owner === v).map((g) => cm[g.point]).slice(0, 3).sort((a, b) => a - b);
+      });
+      const at = `${PLANET_PRESETS[preset].name} ${seed}`;
+      for (const d of far) {
+        expect(d[0], at).toBeLessThan(4500);
+        expect(d[1], at).toBeGreaterThan(5000);
+        expect(d[1], at).toBeLessThan(9500);
+        expect(d[2], at).toBeLessThan(13500);
+      }
+      expect(Math.abs(far[0][1] - far[1][1]), at).toBeLessThan(2500);
+      expect(Math.abs(far[0][2] - far[1][2]), at).toBeLessThan(3500);
+    }
+  }, 120000);
+
   it('a match without food has none, and four tribes get four of their own', () => {
     expect(match(1, [0, 1], 4, 0).units.food.groves).toHaveLength(0);
     const w = match(3, [0, 1, 2, 3], 4);
     // (Step 146: where they can't all walk to one grove, each has two more of its own instead of the shared ones.)
-    const F = w.units.food, more = F.groves.some((g) => g.owner < 0) ? 1 : 1 + FOOD.alone;
+    const F = w.units.food, more = 1 + FOOD.nearCm.length + (F.groves.some((g) => g.owner < 0) ? 0 : FOOD.alone);
     for (const v of [0, 1, 2, 3]) expect(F.groves.filter((g) => g.owner === v)).toHaveLength(more);
   }, 60000);
 

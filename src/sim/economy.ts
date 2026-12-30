@@ -279,6 +279,13 @@ export const FOOD = {
   /** A side's own grove: this far from its Spirit Circle, and further from every other side by the third number (the
    *  first row that finds a place counts). */
   ownCm: [[2600, 3500, 0], [2200, 4200, 0], [2000, 5500, 0], [2000, 9000, 0]] as readonly (readonly [number, number, number])[],
+  /** Step 251: and two more of its own, by the way on foot (cm; bands as ownCm): one just past the start, one a short walk off.
+   *  At least nearApartCm from every other grove, so they lie different ways out of the start, if there is such a place. */
+  nearCm: [
+    [[6000, 8000, 0], [5500, 9500, 0], [5000, 12000, 0], [4500, 16000, 0]],
+    [[9000, 11500, 0], [8000, 13500, 0], [6500, 16000, 0], [4500, 22000, 0]],
+  ] as readonly (readonly (readonly [number, number, number])[])[],
+  nearApartCm: 6000,
   /** Shared groves in a match of 2, 3, 4 sides; at least so far from every Spirit Circle; the distances to the sides within
    *  spreadPct of each other; so far apart. */
   shared: [3, 3, 4] as readonly number[],
