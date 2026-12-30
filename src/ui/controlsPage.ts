@@ -48,7 +48,7 @@ export const CONTROLS: readonly Group[] = [
     ['Shift + any order', 'Add it to the end of their orders'],
     ['M', 'Move'],
     ['H', 'Stop'],
-    ['P', 'Pray at the Spirit Circle (or right-click it, or a Campfire)'],
+    ['P', 'Pray at the Spirit Circle (or right-click it)'],
     ['L', 'Back to village life; in a canoe or balloon: land and get out'],
   ]],
   ['Kin', [
@@ -85,9 +85,9 @@ export const CONTROLS: readonly Group[] = [
     ['Right-click a herd', 'Up to four Kin hunt it together; each animal gives 8 baskets'],
     ['Right-click goods on the ground', 'The selected Kin carry them to the nearest Storehouse, whoever dropped them'],
     ['Storehouse, then right-click another', 'Idle Kin carry food and wood there; click the first again to choose which, or to stop it'],
-    ['Settings: Food', 'How much idle Kin gather on their own (within 40 m of a Storehouse)'],
   ]],
   ['Huts', [
+    ['Right-click a Campfire', 'Anyone selected sits or dances there until called: the more, the faster its homes raise children'],
     ['Right-click a Hut', 'The selected warriors live there and guard it; Kin go inside and stay there'],
     ['Right-click an enemy Hut', 'The selected warriors go in and drive its people out, then tear it down'],
     ['Click a Hut', 'Who lives there, the next child and how it grows; click a figure to go to that person'],

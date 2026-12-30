@@ -5456,7 +5456,7 @@ export class Units {
 
   /** Step 247: whether a home has food: a Storehouse in reach has some, or the child it raises was given its share. */
   homeFed(b: Building, v: number): boolean {
-    return !this.food.on || b.meals * BUILD.birthFull > b.birthT * BUILD.childFood || !!this.homeStore(b, v);
+    return !this.food.on || b.birthT < Math.trunc((b.meals * BUILD.birthFull) / BUILD.childFood) || !!this.homeStore(b, v);
   }
 
   /** Step 247: the Campfire a home is lit by: the fullest of its tribe's in reach (of those, the first built), or null. */
@@ -6362,7 +6362,7 @@ export class Units {
           b.opened = open;
           this.buildings.version++;
         }
-        if (near && this.raises(b, v) && b.meals < BUILD.childFood && b.meals * BUILD.birthFull <= b.birthT * BUILD.childFood) hungry.push(b);
+        if (near && this.raises(b, v) && b.meals < BUILD.childFood && b.birthT >= Math.trunc((b.meals * BUILD.birthFull) / BUILD.childFood)) hungry.push(b);
       }
       if (this.wantsWood(b) && T - b.logAt >= BUILD.logEvery) grows.push(b);
     }
@@ -7181,6 +7181,7 @@ export class Units {
     u.acting = false;
     u.work = 0;
     u.basket = basket;
+    u.load = FOOD.picked;
     u.carrying = true;
     u.job = JOB_STORE;
     u.running = true;

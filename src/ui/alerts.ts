@@ -15,13 +15,12 @@ import { pointIndex } from '../sim/cube';
 import type { Building } from '../sim/buildings';
 import { TRIBE_NAMES } from '../sim/matchOptions';
 import { skyCracked } from '../sim/skystone';
-import { FED_HUNGRY } from '../sim/food';
-import { BUILD, FOOD } from '../sim/economy';
+import { BUILD } from '../sim/economy';
 import { VESSEL_NAMES } from '../sim/vessels';
 import { about, crackSeconds } from './skyText';
 import { secretTitle } from './secrets';
 import { ic, ICON_ATTACK, ICON_BALLOON, ICON_BUILD, ICON_CANOE, ICON_EMBER, ICON_FIRE, ICON_FOOD, ICON_HUT, ICON_MANA, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_TIME } from './icons';
-import { foodInReach, homesLacking, homesState, lackingAt } from './markInfo';
+import { homesLacking, homesState, lackingAt } from './markInfo';
 import { TradeWatch } from './tradeWatch';
 import { bigCast, spellWarning } from './spellWarn';
 import type { EffectName } from './effects';
@@ -34,7 +33,7 @@ const SOUNDS: Readonly<Record<Kind, EffectName>> = { attack: 'warn', good: 'good
 
 /** Step 194: the sign beside a note, by what it speaks of. */
 const SIGNS: readonly [RegExp, string][] = [
-  [/spirit fire/i, ICON_FIRE], [/homes?\b|births|storehouse near/i, ICON_HUT], [/food|hungry/i, ICON_FOOD], [/canoe/i, ICON_CANOE], [/balloon/i, ICON_BALLOON], [/under attack|has fallen/i, ICON_ATTACK],
+  [/no campfire/i, ICON_FIRE], [/homes?\b|births|storehouse near/i, ICON_HUT], [/food|hungry/i, ICON_FOOD], [/canoe/i, ICON_CANOE], [/balloon/i, ICON_BALLOON], [/under attack|has fallen/i, ICON_ATTACK],
   [/shieldbearer/i, ICON_SHIELD], [/emberthrower/i, ICON_EMBER], [/truthsinger/i, ICON_SINGER], [/shade|stolen/i, ICON_SHADE], [/night/i, ICON_TIME],
   [/spiritcaller|mana|sky stone|starwyrm/i, ICON_MANA],
 ];
@@ -76,10 +75,9 @@ export class AlertFeed {
   private skyQuarter = 0;
   private skyHatched = false;
   private wyrmKills = -1;
-  /** Step 145: food: told that it will be needed, that it runs low (the tick), and whether the tribe was hungry. */
-  private foodSoon = false;
+  /** Step 247: Storehouses that have had food in them, and when it was last told that one ran out. */
+  private readonly foodSeen = new Set<number>();
   private foodLowAt = -1e9;
-  private wasHungry = false;
   private nightTold = false;
   /** Step 216: homes told to lack a fire or a Storehouse ('f' or 's' and the id), and when the last such note came. */
   private readonly lacksTold = new Set<string>();
@@ -210,22 +208,19 @@ export class AlertFeed {
     }
   }
 
-  /** Step 145: food: needed soon and no Storehouse, running low, hungry, and fed again. */
+  /** Step 247: the food of a Storehouse that homes live on has run out, so no children come there. */
   private watchFood(me: number, now: number): void {
-    const U = this.world.units;
-    if (!U.food.on || !U.food.eaters.includes(me)) return;
-    const at = U.villagePos(me), T = this.world.tick, hungry = U.food.fed[me] === FED_HUNGRY;
-    if (!this.foodSoon && U.population[me] >= U.selfFed() - FOOD.soonPeople) {
-      this.foodSoon = true;
-      if (!foodInReach(this.world, me)) this.add('Your tribe will soon need food: build a Storehouse by fruit', at, 'caller', now, 'bowl');
-    }
-    if (hungry && !this.wasHungry) this.add(`Your tribe is hungry: fewer children and less mana`, at, 'attack', now, 'bowl');
-    else if (!hungry && this.wasHungry) this.add('Your tribe has food again', at, 'good', now, 'fed');
-    else if (!hungry && U.mouths(me) > 0 && foodInReach(this.world, me) && U.foodLasts(me) < 1200 && T - this.foodLowAt > 3000) {
+    const U = this.world.units, T = this.world.tick;
+    if (!U.food.on || T % 50 > 4) return;
+    for (const st of U.stores[me] ?? []) {
+      if (!st.food) continue;
+      if (U.food.stored(st.id) >= 10) this.foodSeen.add(st.id);
+      if (U.food.stored(st.id) || !this.foodSeen.has(st.id) || T - this.foodLowAt < 3000 || !this.world.buildings.list.some((b) => U.capOf(b) > 0 && U.homeStoreNear(b, me)?.id === st.id && U.raises(b, me))) continue;
+      this.foodSeen.delete(st.id);
       this.foodLowAt = T;
-      this.add('Food is running low', at, 'caller', now, 'bowl');
+      this.add('A Storehouse has run out of food: children come only as fast as it is gathered', st.drop, 'caller', now, 'bowl');
+      return;
     }
-    this.wasHungry = hungry;
   }
 
   /** Step 189: a new canoe or balloon of yours, once its maker has left it: where it is and how to use it. */
@@ -260,7 +255,7 @@ export class AlertFeed {
     else this.add('Every home is full, so no children come: build a Hut', at, 'attack', now, 'homesfull');
   }
 
-  /** Step 216 (Elliott): homes too far from a spirit fire or a Storehouse: said once for each, those found together in one note. */
+  /** Step 216 (Elliott): homes too far from a Campfire or a Storehouse: said once for each, those found together in one note. */
   private watchNeeds(me: number, now: number): void {
     const T = this.world.tick;
     // (Time to put one up beside new homes, and not one note a home.)
@@ -270,12 +265,12 @@ export class AlertFeed {
       const ids = new Set(homes.map((b) => k + b.id));
       for (const id of this.lacksTold) if (id[0] === k && !ids.has(id)) this.lacksTold.delete(id);
       // (Not while one is being built there.)
-      const fresh = homes.filter((b) => !this.lacksTold.has(k + b.id) && lackingAt(this.world, me, this.world.units.info(b).c).includes(k === 'f' ? 'fire' : 'Storehouse'));
+      const fresh = homes.filter((b) => !this.lacksTold.has(k + b.id) && lackingAt(this.world, me, this.world.units.info(b).c).includes(k === 'f' ? 'Campfire' : 'Storehouse'));
       if (!fresh.length) continue;
       for (const b of fresh) this.lacksTold.add(k + b.id);
       this.lacksAt = T;
       const n = fresh.length, who = `${n === 1 ? 'A home has' : `${n} homes have`} no`;
-      this.add(k === 'f' ? `${who} spirit fire: fewer children, and no growing. Build a Campfire ${far}` : `${who} Storehouse near: no food reaches ${n === 1 ? 'it' : 'them'}. Build one ${far}`, this.pos(fresh[0]), 'caller', now, 'bowl');
+      this.add(k === 'f' ? `${who} Campfire near: children come twice as fast round a full one. Build one ${far}` : `${who} Storehouse with food near: no children come. Build one by fruit or a herd, ${far}`, this.pos(fresh[0]), 'caller', now, 'bowl');
       return;
     }
   }

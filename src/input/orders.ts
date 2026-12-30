@@ -781,11 +781,11 @@ export class OrderInput {
       this.world.issue({ kind: 'pray', ids: kinIds, queue });
       if (given(kinIds)) return true;
     }
-    // Step 208: or at a Campfire of yours.
-    const fire = !want && kinIds.length ? this.hooks.fireAt(x, y) : 0;
+    // Step 247 (Elliott): anyone sits or dances at a Campfire of yours, for the homes it lights.
+    const folk = want ? [] : ids.filter((id) => !aboard.includes(id) && this.world.units.byId(id)?.type !== CALLER), fire = folk.length ? this.hooks.fireAt(x, y) : 0;
     if (fire) {
-      this.world.issue({ kind: 'pray', ids: kinIds, at: fire, queue });
-      if (given(kinIds)) return true;
+      this.world.issue({ kind: 'fireside', ids: folk, fire });
+      if (given(folk)) return true;
     }
     // A finished lodge of yours: the Kin go and train there (the warriors walk to it).
     if (!want && kinIds.length) {

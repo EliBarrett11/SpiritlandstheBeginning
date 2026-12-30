@@ -17,7 +17,7 @@ import { groundHeight } from '../render/planet';
 import { budget } from '../ui/budget';
 import { boxTop, PICK_BOXES, pickBuilding, type PickItem } from './buildingPick';
 import {
-  EVE_FIRE, EVE_HOME, EVE_INSIDE, EVE_NONE, EVE_SEAT, EVE_DANCE, JOB_BRING, JOB_FETCH, JOB_GROUND, JOB_HUNT, JOB_PILE, JOB_LEVEL, JOB_TREE, JOB_CUT, JOB_WAIT, JOB_WORK,
+  EVE_HOME, EVE_INSIDE, EVE_NONE, EVE_SEAT, EVE_DANCE, JOB_BRING, JOB_FETCH, JOB_GROUND, JOB_HUNT, JOB_PILE, JOB_LEVEL, JOB_TREE, JOB_CUT, JOB_WAIT, JOB_WORK,
   DO_PRAY, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_WANDER, unitsFromCm, type Unit,
   ORDER_ATTACK, ORDER_AMOVE, ORDER_GUARD, ORDER_STAY, ORDER_TRAIN, KIN, ALIVE, DRILL_PRACTICE, DRILL_SIT, isWarrior, ROLE_SHADE,
 } from '../sim/units';
@@ -79,6 +79,7 @@ export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
   if (u.storm) return 'Driving people out of a home';
   // Step 11a: fights.
   if (u.listen) return 'Listening to a Truthsinger';
+  if (u.hearth) return u.acting ? 'Idle · at the fire' : 'Idle · going to the fire';
   if (u.order === ORDER_ACT && u.act === DO_PRAY) return u.acting ? 'Praying' : 'Going to pray';
   if (u.fireB) return u.errand === ERRAND_STEAL ? (u.acting ? 'Stealing secrets · disguised' : 'Going to steal secrets · disguised') : u.errand === ERRAND_MARK ? 'Getting near enough to mark' : u.acting ? 'Setting a fire' : 'Slipping round behind a building';
   if (u.bolt) return 'Unmasked: running for safety';
@@ -126,7 +127,7 @@ export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
   if (u.order === ORDER_WANDER) {
     if (u.moveIn) return 'Moving into a Hut';
     if (u.eve === EVE_HOME || u.eve === EVE_INSIDE) return 'Home for the night';
-    if (u.eve === EVE_FIRE || u.eve === EVE_SEAT || u.eve === EVE_DANCE) return 'At the fire';
+    if (u.eve === EVE_SEAT || u.eve === EVE_DANCE) return 'At the fire';
     if (u.eve !== EVE_NONE) return 'Evening';
     return u.homeId ? 'Village life' : 'Village life · no home yet';
   }
@@ -342,7 +343,7 @@ export class BuildInput {
     return hit.type === CIRCLE && this.world.units.villageOfSite(hit) === PLAYER_VILLAGE;
   }
 
-  /** Step 208: your finished Campfire under a screen point (its id: Kin right-click it to pray there), or 0. */
+  /** Step 208: your finished Campfire under a screen point (its id: right-click it to send people there), or 0. */
   fireAt(x: number, y: number): number {
     const b = this.buildingAt(x, y);
     return b && b.type === CAMPFIRE && b.progress >= PROGRESS_FULL && this.world.units.villageOfSite(b) === PLAYER_VILLAGE ? b.id : 0;
@@ -836,8 +837,6 @@ export class BuildInput {
   /** Step 216: what the trade routes carry (set by main). */
   trade?: TradeWatch;
 
-  /** Step 208: more or fewer Kin at prayer (set by main: the spells' input does it). */
-  onPray: (by: number) => void = () => {};
 
   /** Step 194: one of the gold rings under a clicked building pressed (markInfo.ts names them). */
   act(id: string): void {
@@ -848,7 +847,6 @@ export class BuildInput {
     else if (id === 'repeat') this.repeat();
     else if (id === 'mana') this.lodgeMana();
     else if (id.startsWith('head') || id === 'hall') this.orders.siteAct(this.site, id);
-    else if (id.startsWith('pray')) this.onPray(Number(id.slice(4)));
     else if (id === 'make' || id === 'make3') this.makeVessels(id === 'make' ? 1 : 3);
     else if (id === 'show') this.showReady();
     else if (id.startsWith('tower')) this.towerAct(id);

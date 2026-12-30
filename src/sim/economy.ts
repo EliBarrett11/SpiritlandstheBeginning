@@ -158,7 +158,7 @@ export const BUILD = {
   /** A home raises a child while at least this many people live there (inside or out) and a place is free. */
   family: 2,
   /** A child takes this long (ticks) with nobody at the fire, and so many baskets, one as each part of it begins. */
-  childTicks: 900,
+  childTicks: 800,
   childFood: 4,
   /** A Hut's birth bar when full (Building.birthT). It stands still, and is kept, while the home raises no child. */
   birthFull: 1000000,
@@ -311,8 +311,9 @@ export const FOOD = {
   plantCm: 40,
   /** Nothing is built within this many cells of a grove's middle. */
   blockCells: 3,
-  /** Ticks to pick a basket. */
-  pickTicks: 40,
+  /** Ticks to pick a load, and the baskets in it (from a plant or an animal). */
+  pickTicks: 120,
+  picked: 2,
   /** Baskets a Storehouse holds. */
   storeMax: 100,
   /** Logs lying this near a Storehouse as it is finished go into it (cm). */
@@ -330,7 +331,7 @@ export const FOOD = {
   heapCm: 250,
   heaps: 60,
   heapPick: 15,
-  /** Baskets one Kin takes at a time from a heap or a Storehouse (from a plant or an animal: one). */
+  /** Baskets one Kin takes at a time from a heap or a Storehouse. */
   load: 3,
   /** Step 148: carriers on a route at most. */
   carriers: 4,

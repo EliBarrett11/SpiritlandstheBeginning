@@ -193,8 +193,6 @@
 /* Step 208: how many Kin are at prayer, with a button either side */
 .mana-pray { display: flex; align-items: center; gap: 5px; margin-top: 8px; font-size: 14.5px; color: #a4f7e4; }
 .mana-pray .pray-n { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.lk .pray-by { width: 26px; height: 26px; padding: 0; flex: none; border-radius: 50%; border: 1px solid rgba(143, 244, 220, 0.45); background: rgba(6, 42, 40, 0.75); color: #c8fff5; font-size: 18px; line-height: 1; cursor: pointer; }
-.lk .pray-by:hover { background: rgba(19, 138, 128, 0.75); border-color: #8ff4dc; }
 .spell-stones { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--spell-cols), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 11px 8px; }
 .spell-stones .gl { flex: 0 1 46px; min-height: 24px; }
 .lk .slab .cost { flex: none; }

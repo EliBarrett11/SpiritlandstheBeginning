@@ -389,11 +389,10 @@ export class LastSeen {
       let s = this.groveSeen[k];
       if (!s) {
         // Found: until then nothing is known of it (it is not drawn, not on the map).
-        s = this.groveSeen[k] = Object.create(g, { food: { value: g.max, writable: true, enumerable: true }, bare: { value: false, writable: true, enumerable: true } }) as Grove;
+        s = this.groveSeen[k] = Object.create(g, { bare: { value: false, writable: true, enumerable: true } }) as Grove;
         changed = true;
       }
-      if (this.sees(g.point) && (s.food !== g.food || s.bare !== g.bare)) {
-        s.food = g.food;
+      if (this.sees(g.point) && s.bare !== g.bare) {
         s.bare = g.bare;
         changed = true;
       }
