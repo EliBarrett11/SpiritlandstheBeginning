@@ -227,16 +227,10 @@ export interface Building {
   levelPts: number[];
   /** Trees standing on the plot or its walkway (indexes in the tree list): the builders fell them first. */
   readonly trees: number[];
-  /** Step 247: what a home's next size costs it (BUILD.growWood; 0: not settled yet), the logs it has taken for it, and the birth bar (0..BUILD.birthFull). */
-  growNeed: number;
-  growT: number;
+  /** Step 247: the birth bar (0..BUILD.birthFull). */
   birthT: number;
-  /** Step 247: baskets given for the child it raises now; whether food has opened a small home's other places; and the
-   *  ticks of its last basket, of its last log, and when it last had food in reach. */
-  meals: number;
+  /** Step 247: whether Food has opened a small home's other places; and the tick it was last fed. */
   opened: boolean;
-  mealAt: number;
-  logAt: number;
   fedAt: number;
   /** Logs on their way to the site (counted each tick). */
   incoming: number;
@@ -275,7 +269,7 @@ export type BuildingCommand =
   | { readonly kind: 'remove'; readonly id: number };
 
 /** Why a plot can't go somewhere ('ok' if it can). */
-export type PlaceResult = 'ok' | 'circle' | 'area' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing' | 'shore' | 'shallow' | 'cliff';
+export type PlaceResult = 'ok' | 'source' | 'taken' | 'circle' | 'area' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing' | 'shore' | 'shallow' | 'cliff';
 
 const N = GRID_N;
 /** Diagonal footprint for facing +i +j: cells (x, y) relative to the point, rows of two stepping up the diagonal. */
@@ -909,7 +903,7 @@ export class Buildings {
       fire: 0,
       destroyedTick: -1,
       village: -1, kin: 0, siteWood: 0, woodUsed: 0, woodNeed: 0, levelWork: 0, levelNeed: 0, levelStep: 0, levelSteps: BUILD.levelSteps, work: 0,
-      levelPts, trees: [], growNeed: 0, growT: 0, birthT: 0, meals: 0, opened: false, mealAt: 0, logAt: 0, fedAt: 0, incoming: 0, mend: 0,
+      levelPts, trees: [], birthT: 0, opened: false, fedAt: 0, incoming: 0, mend: 0,
     };
     this.list.push(b);
     this.version++;
@@ -1147,7 +1141,7 @@ export class Buildings {
       mix(b.id); mix(b.type); mix(b.face); mix(b.i); mix(b.j); mix(b.facing); mix(b.levelCm);
       mix(b.size); mix(b.fromSize); mix(b.state); mix(b.progress); mix(b.health); mix(b.fire); mix(b.destroyedTick);
       mix(b.village); mix(b.kin); mix(b.mend); mix(b.siteWood); mix(b.woodUsed); mix(b.woodNeed); mix(b.levelWork); mix(b.levelStep);
-      mix(b.work); mix(b.trees.length); mix(b.growNeed); mix(b.growT); mix(b.birthT); mix(b.meals); mix(b.opened ? 1 : 0); mix(b.mealAt); mix(b.logAt); mix(b.fedAt);
+      mix(b.work); mix(b.trees.length); mix(b.birthT); mix(b.opened ? 1 : 0); mix(b.fedAt);
     }
     return h >>> 0;
   }

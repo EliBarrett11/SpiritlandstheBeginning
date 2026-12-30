@@ -58,8 +58,8 @@ import { isLookout, isStore, OUTPOST, BUILDING_RULES, byJoin, foldSpot, typeCell
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
 import { BUILD, COMBAT, COMBAT2, EASE, ECONOMY, FOOD, FORMATION, HERD, HOME_WAR, PATHING, START, TRADE, WAR } from './economy';
-import { CARRY_FOOD, CARRY_WOOD, Food, HEAP_ID, HERD_ID, ROUTE_ID, type Grove, type GroveGround, type Heap, type Route, type Trail } from './food';
-import { HERD_GRAZE, Herds, type Herd } from './herds';
+import { CARRY_FOOD, CARRY_TRADE, CARRY_WOOD, Food, HEAP_ID, HERD_ID, ROUTE_ID, type Grove, type GroveGround, type Heap, type Route, type Trail } from './food';
+import { Herds, type Herd } from './herds';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_FULL, T_GONE, Woods } from './wood';
@@ -425,12 +425,14 @@ type UnitOrder =
    * Step 9b: a Hut plot for a village (5 wood, built by Kin). ids: the builders (up to 6, nearest first); none: the 3
    * nearest idle Kin of the village go.
    */
-  | { readonly kind: 'placeHut'; readonly village: number; readonly face: number; readonly i: number; readonly j: number; readonly facing: number; readonly ids: readonly number[]; readonly type?: number }
+  | { readonly kind: 'placeHut'; readonly village: number; readonly face: number; readonly i: number; readonly j: number; readonly facing: number; readonly ids: readonly number[]; readonly type?: number; readonly source?: number }
   /**
-   * Step 251 (Elliott: an Outpost and its route are placed together): an Outpost's plot, and where its goods go: a Storehouse
-   * that stands or is being built (`store`), or a new one's plot (`at`). ids: as placeHut.
+   * Step 254 (Elliott): an Outpost beside a Food source and the Storehouse it feeds are chosen together; that one stands or
+   * is being built (`store`). ids: as placeHut. `source`: the Food source (none: the nearest free one).
    */
-  | { readonly kind: 'placeOutpost'; readonly village: number; readonly face: number; readonly i: number; readonly j: number; readonly facing: number; readonly ids: readonly number[]; readonly store?: number; readonly at?: Plot; readonly queue?: boolean }
+  | { readonly kind: 'placeOutpost'; readonly village: number; readonly face: number; readonly i: number; readonly j: number; readonly facing: number; readonly ids: readonly number[]; readonly store: number; readonly queue?: boolean; readonly source?: number }
+  /** Step 254 (Elliott): a home is made bigger: its people build it, with Wood of the tribe's taken at once. */
+  | { readonly kind: 'growHome'; readonly home: number }
   /** Step 9b: help build a plot or unfinished (or growing) Hut (at most 6 builders a Hut). */
   | { readonly kind: 'build'; readonly ids: readonly number[]; readonly site: number }
   /** Step 9b: cancel a plot or unfinished Hut; its wood is carried back to the woodpile. */
@@ -690,10 +692,6 @@ export interface Unit {
   log: number;
   /** Step 144: the basket it carries (0 none, 1 + the terrain it grew in), the grove it works at (id, 0 none; step 146: HERD_ID + a herd's) and its plant there (or the animal). */
   basket: number;
-  /** Step 148: how many baskets that is (0 or 1: one). */
-  load: number;
-  /** Step 251: logs a trader carries beside the one on its shoulder. */
-  bundle: number;
   grove: number;
   plant: number;
   /** Step 144: the store (woodpile or Storehouse, building id) it is on its way to. */
@@ -971,7 +969,6 @@ interface Job {
   readonly b?: Building;
   readonly st?: Store;
   readonly heap?: Heap;
-  readonly route?: Route;
   readonly what: number;
   readonly want: number;
   readonly p: readonly number[];
@@ -979,6 +976,19 @@ interface Job {
   readonly town: number;
 }
 const handKey = (store: number, what: number): number => store * 4 + what;
+
+/** Step 254: a Storehouse (it stands or is a plot), the homes that belong to it, first built first, and the buildings that feed them: itself, then its Outposts. */
+export interface Settlement {
+  readonly store: Building;
+  readonly homes: Building[];
+  readonly rows: Building[];
+}
+/** The length of a way (whole metres). */
+const wayMetres = (pts: readonly V[]): number => {
+  let n = 0;
+  for (let k = 1; k < pts.length; k++) n += isqrt(dist2(pts[k], pts[k - 1]));
+  return Math.trunc(n / unitsFromCm(100));
+};
 
 /** A talk group (step 7b2). */
 interface TalkGroup {
@@ -4219,7 +4229,7 @@ export class Units {
       state: ALIVE, stateT: 0, from: [0, 0, 0], land: [0, 0, 0], killed: false,
       act: DO_NONE, acting: false, actId: -1, foe: 0, swing: -1, swingKind: 0, react: -1, reactKind: 0, nextSwing: 0, wading: false, nerve: 100, routed: false, hitT: -1, hitKind: 0, hitBy: 0, atSide: -1,
       eve: EVE_NONE, seat: -1, hutId: 0, hearth: 0,
-      path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0, basket: 0, load: 0, bundle: 0, grove: 0, plant: -1, store: 0,
+      path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0, basket: 0, grove: 0, plant: -1, store: 0,
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [], patrol: null,
       lodge: 0, inside: false, stay: 0, shelter: false, storm: 0, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, towerSoak: 0, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
       spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
@@ -4490,6 +4500,9 @@ export class Units {
       case 'gather':
         this.gatherCommand(cmd.ids, cmd.grove);
         break;
+      case 'growHome':
+        this.growHome(cmd.home);
+        break;
       case 'link':
         this.link(cmd.village, cmd.from, cmd.to);
         break;
@@ -4706,40 +4719,23 @@ export class Units {
     u.forSite = 0;
     u.store = 0;
     this.leavePost(u.id);
-    // Step 144: out of its place at the grove. Step 148: what it has not delivered lies where it stood (or landed),
-    // for anyone to take (in deep water it is lost).
+    // Step 144: out of its place at the grove. 
     if (u.grove) {
       this.leaveFood(u);
       u.grove = 0;
       u.plant = -1;
     }
+    // Step 254: a basket it carried is lost: Food is no stock.
     if (u.basket) {
-      const at = u.state === FLYING ? u.land : u.p, pt = this.pointOf(at);
-      if (!this.deep(at, pt)) this.food.spill(at, pt, Math.max(1, u.load), [], this.tickNo);
       u.basket = 0;
-      u.load = 0;
       u.carrying = u.log > 0;
     }
     if (!keepQueue) u.queue.length = 0;
-    if (u.bundle) this.dropBundle(u);
     if (dropLog && u.log) {
       this.woods.drop(u.state === FLYING ? u.land : u.p, u.log - 1);
       u.log = 0;
       u.carrying = false;
     }
-  }
-
-  /** Step 251: a trader's logs, all of them, lie in a heap where it stood, for anyone. */
-  private dropBundle(u: Unit): void {
-    const at = u.state === FLYING ? u.land : u.p, pt = this.pointOf(at), logs: number[] = [], sp = Math.max(0, u.log - 1);
-    for (let k = u.bundle + (u.log ? 1 : 0); k > 0; k--) {
-      this.woods.drop(at, sp);
-      logs.push(this.woods.ground[this.woods.ground.length - 1].id);
-    }
-    if (!this.deep(at, pt)) this.food.spill(at, pt, 0, logs, this.tickNo);
-    u.bundle = 0;
-    u.log = 0;
-    u.carrying = false;
   }
 
   /** Stops waiting for a search (the search is released when nobody waits on it). */
@@ -4819,11 +4815,11 @@ export class Units {
     return false;
   }
 
-  /** Step 144: village v's store nearest to p (of those `ok` takes), or null. With no Storehouse: its woodpile. */
+  /** Step 144: village v's store nearest to p (of those `ok` takes), or null. With no Storehouse: its woodpile. (An Outpost keeps nothing.) */
   private nearStore(v: number, p: readonly number[], ok?: (st: Store) => boolean): Store | null {
     let best: Store | null = null, bd = Infinity;
     for (const st of this.stores[v % Math.max(1, this.stores.length)] ?? []) {
-      if (ok && !ok(st)) continue;
+      if (st.outpost || (ok && !ok(st))) continue;
       const d = dist2(st.drop, p);
       if (d < bd) {
         bd = d;
@@ -4915,7 +4911,7 @@ export class Units {
 
   /** The order is done: the next queued order, else back to village life. */
   private orderDone(u: Unit): void {
-    const post = this.posts.get(u.id), way = this.routeOf(u), last = post ? handKey(post.store, post.what) : way ? handKey(way.from, 0) : 0;
+    const post = this.posts.get(u.id), last = post ? handKey(post.store, post.what) : 0;
     this.clearWork(u, false, true);
     u.act = DO_NONE;
     u.acting = false;
@@ -4926,7 +4922,12 @@ export class Units {
       return;
     }
     // Step 12b: back to the village's work first; village life only when there is none for it.
-    if (this.findJob(u, last)) return;
+    if (this.findJob(u, last)) {
+      // (It goes on with the work it did: it counts there all the while.)
+      const now = this.posts.get(u.id);
+      if (post?.on && now && handKey(now.store, now.what) === last) now.on = true;
+      return;
+    }
     this.goLife(u);
   }
 
@@ -5273,7 +5274,7 @@ export class Units {
       // At the woodpile: a log for the site, if there is one.
       const pile = this.storeById.get(u.store);
       const b = this.byBuilding.get(u.site);
-      if (pile && b && W.take(pile.id, u.tribe)) {
+      if (pile && b && this.takeWood(pile)) {
         u.log = 1 + (u.id & 1);
         u.carrying = true;
         u.dest = b.id;
@@ -5389,14 +5390,18 @@ export class Units {
     return this.buildings.woodReady(b);
   }
 
-  /** Step 12b: logs in a village's stores (step 144: woodpile and Storehouses) not yet promised to a Kin on its way to fetch one. */
+  /** Step 12b: the tribe's logs not yet promised to a Kin on its way to fetch one. Step 254: one number for the whole tribe, wherever they lie. */
   pileFree(v: number): number {
     let n = 0;
-    for (const st of this.stores[v % Math.max(1, this.stores.length)] ?? []) n += this.storeFree(st);
+    for (const st of this.stores[v % Math.max(1, this.stores.length)] ?? []) n += (this.woods.pile.get(st.id) ?? 0) - (this.storeRes.get(st.id) ?? 0);
     return n;
   }
-  private storeFree(st: Store): number {
-    return (this.woods.pile.get(st.id) ?? 0) - (this.storeRes.get(st.id) ?? 0);
+  /** Step 254: a log of the tribe's, taken at this store: off its own pile, or off the tribe's largest; false if there is none. */
+  private takeWood(st: Store): boolean {
+    const W = this.woods, n = (q: Store): number => W.pile.get(q.id) ?? 0;
+    let from = st;
+    if (!n(st)) for (const q of this.stores[st.village]) if (n(q) > n(from)) from = q;
+    return W.take(from.id, st.village & 3);
   }
   /** Per store: Kin on their way to it for a log (recounted each tick, added to as they set out). */
   private readonly storeRes = new Map<number, number>();
@@ -5468,55 +5473,210 @@ export class Units {
   /** Step 247: per home (building id): the light it has (hundredths of a full fire's), as last looked at (once a second). */
   readonly homeLight = new Map<number, number>();
 
-  /** Step 247: whether a Storehouse is supplied: a grove or herd in its reach, food in it, or an Outpost sending to it. Only these serve homes. */
-  supplied(q: Store): boolean {
-    if (q.outpost) return false;
-    if (!this.food.on) return true;
-    if (!q.food) return false;
-    if (this.food.stored(q.id) > 0) return true;
-    const b = this.building(q.id);
-    if (b && this.grovesNear(b).length + this.herdsNear(b).length > 0) return true;
-    // Step 251: or an Outpost that sends to it.
+  // ---------------------------------------------------------------- step 254: Food sources and the homes they feed
+  // (Elliott, https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B.) Every Food source takes one building and feeds FOOD.homes
+  // homes. A home belongs to its nearest Storehouse, however far; that one feeds as many as its own source and the
+  // Outposts linked to it do, the homes built first before the others. No stock of Food: Kin at work there are what counts.
+  /** A Food source's places (a grove's middle; a herd's three grazing places), by its number (a grove's, or HERD_ID and a herd's). */
+  sourceAt(source: number): V[] {
+    const h = this.food.herds.herd(source - HERD_ID), g = h ? undefined : this.food.grove(source);
+    if (g) return [g.p];
+    return h ? h.places.map((p): V => [this.graph.pos[p * 3], this.graph.pos[p * 3 + 1], this.graph.pos[p * 3 + 2]]) : [];
+  }
+  /** Every Food source's number. */
+  sources(): number[] {
+    return [...this.food.groves.map((g) => g.id), ...this.food.herds.list.map((h) => HERD_ID + h.id)];
+  }
+  /** The building that holds a Food source (a plot does too), or undefined. */
+  holder(source: number): Building | undefined {
+    const id = this.food.held.get(source), b = id ? this.building(id) : undefined;
+    return b && b.state !== DESTROYED ? b : undefined;
+  }
+  /** How far p is from a Food source (squared). */
+  private sourceD2(source: number, p: readonly number[]): number {
+    let d = Infinity;
+    for (const q of this.sourceAt(source)) d = Math.min(d, dist2(q, p));
+    return d;
+  }
+  /** The Food source a Storehouse or an Outpost at p would hold: `source` if it is near and free, else the nearest free one; or why there is none. */
+  sourceFor(p: readonly number[], source = 0): number | 'source' | 'taken' {
+    const r = unitsFromCm(FOOD.holdCm) ** 2;
+    let best: number | 'source' | 'taken' = 'source', bd = Infinity;
+    for (const s of source ? [source] : this.sources()) {
+      const d = this.sourceD2(s, p);
+      if (d > r) continue;
+      if (this.holder(s)) {
+        if (best === 'source') best = 'taken';
+      } else if (d < bd) {
+        best = s;
+        bd = d;
+      }
+    }
+    return best;
+  }
+  /** Every plot for a Storehouse or an Outpost beside a Food source, its front to it, the nearest first. */
+  sourcePlots(v: number, source: number, type: number): (Plot & { readonly p: V })[] {
+    const g = this.graph, out: (Plot & { readonly p: V; d: number })[] = [], seen = new Set<number>(), r = unitsFromCm(FOOD.holdCm) ** 2;
+    if (this.holder(source)) return [];
+    const n = Math.trunc(unitsFromCm(FOOD.holdCm) / this.cell) + 1;
+    for (const at of this.sourceAt(source)) {
+      const c = g.nearest(at, g.locate(at)), ci = g.idx[c] % (N + 1), cj = Math.trunc(g.idx[c] / (N + 1));
+      for (let dj = -n; dj <= n; dj++)
+        for (let di = -n; di <= n; di++) {
+          const q = foldSpot(g.face[c], ci + di, cj + dj, nearestFacing(-di, -dj)), id = g.idOf[q.face][pointIndex(q.i, q.j)];
+          if (seen.has(id)) continue;
+          const p: V = [g.pos[id * 3], g.pos[id * 3 + 1], g.pos[id * 3 + 2]], d = dist2(p, at);
+          if (d > r) continue;
+          seen.add(id);
+          if (this.canPlaceHut(v, q.face, q.i, q.j, q.facing, type, source) === 'ok') out.push({ face: q.face, i: q.i, j: q.j, facing: q.facing, p, d });
+        }
+    }
+    return out.sort((a, b) => a.d - b.d);
+  }
+
+  /** The settlements as the buildings stand: per Storehouse (a plot too) its homes, first built first, and what feeds them: itself, then the Outposts linked to it. */
+  private settleKey = '';
+  private readonly settled = new Map<number, Settlement>();
+  private readonly homeOf = new Map<number, Settlement>();
+  private settleUp(): void {
+    const key = `${this.buildings.layoutVersion}.${this.buildings.stateVersion}.${this.food.links}`;
+    if (key === this.settleKey) return;
+    this.settleKey = key;
+    this.settled.clear();
+    this.homeOf.clear();
+    for (const b of this.buildings.list) if (b.type === STOREHOUSE && b.state !== DESTROYED) this.settled.set(b.id, { store: b, homes: [], rows: [b] });
     for (const r of this.food.routes.values()) {
-      const o = r.to === q.id && !r.cut && this.storeById.has(r.from) ? this.building(r.from) : undefined;
-      if (o && (this.food.stored(o.id) > 0 || this.grovesNear(o).length + this.herdsNear(o).length > 0)) return true;
+      const o = this.building(r.from);
+      if (o && o.state !== DESTROYED) this.settled.get(r.to)?.rows.push(o);
     }
-    return false;
-  }
-
-  /** Step 247: the Storehouse a home uses: the nearest of its tribe's in reach that is supplied, or null. */
-  homeStoreNear(b: Building, v: number): Store | null {
-    const c = this.info(b).c, r = unitsFromCm(BUILD.homeReachCm);
-    const st = this.nearStore(v, c, (q) => dist2(q.drop, c) <= r * r && this.supplied(q));
-    return st && dist2(st.drop, c) <= r * r ? st : null;
-  }
-
-  /** Step 247: the Storehouse a home uses, while there is any of `what` (CARRY_*) in it for homes, or null. */
-  homeStore(b: Building, v: number, what = CARRY_FOOD): Store | null {
-    const st = this.homeStoreNear(b, v);
-    return st && (what === CARRY_FOOD ? this.food.stored(st.id) : this.storeFree(st)) > 0 ? st : null;
-  }
-
-  /** Step 247 (Elliott: the first bigger homes at a Storehouse are cheap, and each makes the next dearer): what the next one costs. */
-  growCost(store: number, v: number): number {
-    let steps = 0;
+    if (!this.settled.size) return;
     for (const b of this.buildings.list) {
-      if (b.type !== HUT || b.state === DESTROYED || (!b.size && !b.growNeed) || this.villageOfSite(b) !== v) continue;
-      if (this.homeStoreNear(b, v)?.id === store) steps += b.size + (b.growNeed ? 1 : 0);
+      const S = b.type === HUT && b.state !== DESTROYED ? this.settled.get(this.townAt(this.villageOfSite(b), this.info(b).c)) : undefined;
+      if (!S) continue;
+      S.homes.push(b);
+      this.homeOf.set(b.id, S);
     }
+  }
+  /** A Storehouse's settlement (its building id), or undefined. */
+  settlement(store: number): Settlement | undefined {
+    this.settleUp();
+    return this.settled.get(store);
+  }
+  /** The settlement a home belongs to, or undefined (its tribe has no Storehouse). */
+  settlementOf(home: number): Settlement | undefined {
+    this.settleUp();
+    return this.homeOf.get(home);
+  }
+  /** Which of its Storehouse's homes a home is (0 the first built), or -1. */
+  homeTurn(b: Building): number {
+    return this.settlementOf(b.id)?.homes.indexOf(b) ?? -1;
+  }
+
+  /** The homes a building's Food source should feed: its share (row) of its settlement's; an Outpost nobody is linked to: 0. */
+  private rowNeed(b: Building): number {
+    const S = this.settlement(b.type === OUTPOST ? this.food.routes.get(b.id)?.to ?? 0 : b.id);
+    return S ? Math.max(0, Math.min(FOOD.homes, S.homes.length - FOOD.homes * S.rows.indexOf(b))) : 0;
+  }
+  /** Gatherers it has work for: one for every two homes, and always one. */
+  gatherersWanted(b: Building): number {
+    const s = this.food.sourceOf(b.id), g = this.food.grove(s);
+    if (!s || g?.bare || (b.type === OUTPOST && !this.routeEnd(b.id))) return 0;
+    return Math.max(1, Math.trunc((this.rowNeed(b) + FOOD.homesPerKin - 1) / FOOD.homesPerKin));
+  }
+  /** Traders a route's length asks for, for all its homes. */
+  wayTraders(metres: number): number {
+    return Math.max(1, Math.min(TRADE.carriers, Math.trunc((metres + TRADE.metres - 1) / TRADE.metres)));
+  }
+  tradersWanted(b: Building): number {
+    const r = this.food.routes.get(b.id);
+    if (!r || !this.routeEnd(b.id) || !this.food.sourceOf(b.id)) return 0;
+    return Math.max(1, Math.trunc((this.wayTraders(r.metres) * this.rowNeed(b) + FOOD.homes - 1) / FOOD.homes));
+  }
+  /** Kin at work there now (CARRY_*): those still on their way to their first load do not count yet. */
+  handsAt(store: number, what: number): number {
+    let n = 0;
+    for (const p of this.posts.values()) if (p.on && p.store === store && p.what === what) n++;
+    return n;
+  }
+  /** Homes a building's source feeds, by who works there this moment. */
+  private feedsNow(b: Building): number {
+    if (!this.storeById.has(b.id)) return 0;
+    if (!this.food.on) return 1 << 20;
+    if (!this.gatherersWanted(b)) return 0;
+    const n = Math.min(FOOD.homes, this.handsAt(b.id, CARRY_FOOD) * FOOD.homesPerKin);
+    if (b.type !== OUTPOST) return n;
+    const all = this.wayTraders(this.food.routes.get(b.id)!.metres);
+    return Math.min(n, Math.trunc((FOOD.homes * Math.min(all, this.handsAt(b.id, CARRY_TRADE))) / all));
+  }
+  /** Homes a building's source feeds: 0 to FOOD.homes (as last counted). */
+  feeds(id: number): number {
+    return this.food.fed.get(id)?.n ?? 0;
+  }
+  /** Homes a Storehouse feeds, its Outposts' counted. */
+  fedHomes(store: number): number {
+    let n = 0;
+    for (const b of this.settlement(store)?.rows ?? []) n += this.feeds(b.id);
+    return n;
+  }
+  /** Once a second: what each source feeds. A Kin that falls out is replaced within a while: only then do its homes go without. */
+  private feedTick(): void {
+    const F = this.food.fed;
+    for (const id of F.keys()) if (!this.storeById.has(id)) F.delete(id);
+    for (const list of this.stores)
+      for (const st of list) {
+        const b = st.food ? this.building(st.id) : undefined;
+        if (!b) continue;
+        const n = this.feedsNow(b), f = F.get(b.id);
+        if (!f) F.set(b.id, { n, at: this.tickNo });
+        else if (n >= f.n || this.tickNo - f.at >= FOOD.lapseTicks) {
+          f.n = n;
+          f.at = this.tickNo;
+        }
+      }
+  }
+
+  /** Whether a home is fed: its Storehouse feeds that many homes. */
+  homeFed(b: Building): boolean {
+    if (!this.food.on) return true;
+    const S = this.settlementOf(b.id);
+    return !!S && S.homes.indexOf(b) < this.fedHomes(S.store.id);
+  }
+
+  /** Step 247 (Elliott: the first bigger homes are cheap, and each makes the next dearer), step 254: within its row of FOOD.homes homes, so each Food source starts anew: what making a home bigger costs. */
+  growCost(b: Building): number {
+    const S = this.settlementOf(b.id), row = Math.trunc(Math.max(0, S?.homes.indexOf(b) ?? 0) / FOOD.homes);
+    let steps = 0;
+    for (const h of S ? S.homes.slice(row * FOOD.homes, (row + 1) * FOOD.homes) : [b]) steps += h.size;
     return BUILD.growWood[Math.min(steps, BUILD.growWood.length - 1)];
   }
 
-  /** Step 247: whether a home has food: a Storehouse in reach has some, or the child it raises was given its share. */
-  homeFed(b: Building, v: number): boolean {
-    return !this.food.on || b.birthT < Math.trunc((b.meals * BUILD.birthFull) / BUILD.childFood) || !!this.homeStore(b, v);
+  /** Step 254: why a home cannot be made bigger now ('' : it can): it is large, being built, burning or damaged; not fed; too little Wood. */
+  growBar(b: Building): '' | 'large' | 'busy' | 'food' | 'wood' {
+    if (b.size >= SIZE_LARGE && b.fromSize < 0) return 'large';
+    if (!this.canGrow(b) || b.state !== FINISHED) return 'busy';
+    if (!this.homeFed(b)) return 'food';
+    return this.pileFree(this.villageOfSite(b)) >= this.growCost(b) ? '' : 'wood';
   }
 
-  /** Step 247: the Campfire a home is lit by: the fullest of its tribe's in reach (of those, the first built), or null. */
+  /** Step 254 (Elliott: a click on a home): it is paid for and its people start building. */
+  private growHome(id: number): void {
+    const b = this.building(id);
+    if (!b || b.type !== HUT || this.growBar(b)) return;
+    const v = this.villageOfSite(b), st = this.nearStore(v, this.info(b).c);
+    if (!st) return;
+    const cost = this.growCost(b);
+    for (let k = 0; k < cost; k++) if (this.takeWood(st)) this.woods.builtIn++;
+    if (!this.buildings.startGrowth(b)) return;
+    // It is built with the same wood whatever it cost; what it cost less or more stays counted as built in.
+    b.siteWood = b.woodNeed;
+    this.woods.builtIn -= b.woodNeed;
+  }
+
+  /** Step 247: the Campfire a home is lit by: the fullest of those nearest to the same Storehouse (of these, the first built), or null. */
   homeFire(b: Building, v: number): Hearth | null {
-    const c = this.info(b).c, r = unitsFromCm(BUILD.homeReachCm);
+    const mine = this.settlementOf(b.id)?.store.id ?? 0;
     let best: Hearth | null = null;
-    for (const h of this.hearths.values()) if (h.village === v && (!best || h.folk > best.folk) && dist2(h.centre, c) <= r * r) best = h;
+    for (const h of this.hearths.values()) if (h.village === v && (!best || h.folk > best.folk) && this.townAt(v, h.centre) === mine) best = h;
     return best;
   }
 
@@ -5531,35 +5691,9 @@ export class Units {
     return n >= BUILD.family && n < this.capOf(b) && b.fire === 0 && this.population[v] < this.popCap;
   }
 
-  /** Step 247: whether a home takes wood for its next size: whole, and every place of its size taken. */
-  wantsWood(b: Building): boolean {
-    return this.canGrow(b) && b.state === FINISHED && (this.residents.get(b.id) ?? 0) >= BUILD.houses[b.size];
-  }
-
   /** Step 130: whether a Hut's growth can start (finished, not yet large, not burning). */
   canGrow(b: Building): boolean {
     return b.type === HUT && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && b.fromSize < 0 && b.size < SIZE_LARGE && b.fire === 0;
-  }
-
-  /** Step 247: logs a village's stores have beyond what its new buildings and repairs still need: these its homes may take. */
-  spareWood(v: number): number {
-    let need = 0;
-    for (const b of this.workSites(v)) if (b.fromSize < 0) need += Math.max(0, this.needOf(b));
-    // (Boats and balloons being made come first too.)
-    for (const u of this.list) if (u.craft && u.village === v && u.order === ORDER_NONE) need += VESSEL.wood[this.building(u.craft)?.type === DOCK ? BOAT : BALLOON];
-    for (const [id, n] of this.yardWood) { const b = this.building(id); if (b && this.villageOfSite(b) === v) need -= n; }
-    return this.pileFree(v) - need;
-  }
-
-  /** A home that has all the wood for its next size (counted as built in when it was taken): its people start building. */
-  private startGrowing(b: Building): void {
-    this.woods.builtIn += b.woodUsed;
-    b.woodUsed = 0;
-    b.growT = b.growNeed = 0;
-    if (!this.buildings.startGrowth(b)) return;
-    // It is built with the same wood whatever it cost; what it cost less or more stays counted as built in.
-    b.siteWood = b.woodNeed;
-    this.woods.builtIn -= b.woodNeed;
   }
 
   /**
@@ -5722,7 +5856,7 @@ export class Units {
   }
 
   /** Whether a Hut plot (step 10a: or a lodge's, by type) can go here for village v (the rules' checks, the village area); 'ok' if it can. */
-  canPlaceHut(v: number, face: number, i: number, j: number, facing: number, type = HUT): PlaceResult {
+  canPlaceHut(v: number, face: number, i: number, j: number, facing: number, type = HUT, source = 0): PlaceResult {
     // Step 57 (Elliott): one Spirit Circle a village at a time (standing or being built).
     if (type === CIRCLE && this.buildings.list.some((b) => b.type === CIRCLE && b.state !== DESTROYED && this.villageOfSite(b) === v)) return 'circle';
     const c = this.buildings.check(face, i, j, facing, true, type);
@@ -5738,7 +5872,10 @@ export class Units {
           const z = this.zone[g.at(face, c.cells[k] + di, c.cells[k + 1] + dj)];
           if (z && !(z & (1 << v))) return 'area';
         }
-      return 'ok';
+      // Step 254: only beside a Food source that no building holds.
+      if (!this.food.on) return 'ok';
+      const p = g.at(face, i, j) * 3, s = this.sourceFor([g.pos[p], g.pos[p + 1], g.pos[p + 2]], source);
+      return typeof s === 'string' ? s : 'ok';
     }
     const zone = type === DOCK ? this.dockZone : this.zone;
     const n = type === DOCK ? 8 : c.cells.length;
@@ -5794,32 +5931,34 @@ export class Units {
     return b && b.type === STOREHOUSE && b.state !== DESTROYED && this.villageOfSite(b) === v ? b : null;
   }
 
-  /** Step 251 (Elliott): an Outpost and where its goods go, both or neither; a new Storehouse's Kin are called too. */
+  /** Step 254 (Elliott): an Outpost and the Storehouse it feeds, both or neither. */
   private placeOutpost(cmd: Extract<UnitCommand, { kind: 'placeOutpost' }>): void {
     const v = cmd.village;
     if (!(v >= 0 && v < this.terrain.villages.length)) return;
-    if (this.canPlaceHut(v, cmd.face, cmd.i, cmd.j, cmd.facing, OUTPOST) !== 'ok') return;
-    const had = cmd.store ? this.tradeEnd(v, cmd.store) : null, end: Plot | null | undefined = had ?? cmd.at;
+    const end = this.tradeEnd(v, cmd.store);
     if (!end || !this.tradeApart(cmd, end)) return;
-    if (!had && this.canPlaceHut(v, end.face, end.i, end.j, end.facing, STOREHOUSE) !== 'ok') return;
     const way = this.tradeWay(this.doorPoint(cmd), this.doorPoint(end));
     if (!way) return;
+    const b = this.placeHut({ ...cmd, kind: 'placeHut', type: OUTPOST });
+    if (b) this.setRoute(v, b.id, end.id, way);
+  }
+
+  private setRoute(v: number, from: number, to: number, way: readonly number[]): void {
     const pts = this.wayPts(way);
-    // (The Storehouse first: its homes wait for it. Kin that were chosen for the work share themselves out.)
-    const half = had ? cmd.ids.length : cmd.ids.length >> 1;
-    const st = had ?? this.placeHut({ kind: 'placeHut', village: v, face: end.face, i: end.i, j: end.j, facing: end.facing, ids: cmd.ids.slice(half), type: STOREHOUSE, queue: cmd.queue });
-    const b = this.placeHut({ kind: 'placeHut', village: v, face: cmd.face, i: cmd.i, j: cmd.j, facing: cmd.facing, ids: cmd.ids.slice(0, half), type: OUTPOST, queue: cmd.queue });
-    if (b && st) this.food.routes.set(b.id, { village: v, from: b.id, to: st.id, pts, cut: false, seen: '' });
+    this.food.routes.set(from, { village: v, from, to, pts, metres: wayMetres(pts), cut: false, seen: '' });
+    this.food.links++;
+    this.food.version++;
   }
 
   private placeHut(cmd: Extract<UnitCommand, { kind: 'placeHut' }>): Building | null {
     const v = cmd.village;
     if (!(v >= 0 && v < this.terrain.villages.length)) return null;
     const type = cmd.type ?? HUT;
-    if (this.canPlaceHut(v, cmd.face, cmd.i, cmd.j, cmd.facing, type) !== 'ok') return null;
+    if (this.canPlaceHut(v, cmd.face, cmd.i, cmd.j, cmd.facing, type, cmd.source) !== 'ok') return null;
     const b = this.buildings.placeSite(cmd.face, cmd.i, cmd.j, cmd.facing, v, type);
     if (typeof b === 'string') return null;
     this.building(b.id);
+    this.holdSource(b, cmd.source);
     // Trees standing on the plot or its walkway: marked; the builders fell them first.
     const cells = this.buildings.treeCells(b.face, b.cells);
     if (cells.length) {
@@ -5852,6 +5991,16 @@ export class Units {
     }
     this.sendBuilders(b, us);
     return b;
+  }
+
+  /** Step 254: a Storehouse or an Outpost takes the Food source beside it. */
+  private holdSource(b: Building, source = 0): void {
+    if (!isStore(b.type) || !this.food.on) return;
+    const s = this.sourceFor(this.info(b).c, source);
+    if (typeof s === 'string') return;
+    this.food.held.set(s, b.id);
+    this.food.links++;
+    this.food.version++;
   }
 
   /** Sends Kin to build a site (nearest first, up to the most a Hut, or a lodge, takes). */
@@ -5970,7 +6119,7 @@ export class Units {
   private supplyTrip(u: Unit, b: Building, chop: boolean): boolean {
     const v = u.village % this.terrain.villages.length;
     const c = this.info(b).c;
-    const st = this.nearStore(v, c, (q) => this.storeFree(q) > 0);
+    const st = this.pileFree(v) > 0 ? this.nearStore(v, c) : null;
     if (st) {
       this.storeRes.set(st.id, (this.storeRes.get(st.id) ?? 0) + 1);
       b.incoming++;
@@ -6434,75 +6583,41 @@ export class Units {
       this.settle(u, best);
     }
     for (const b of homes) this.foundFamily(b, homes);
+    this.feedTick();
     this.homesTick(homes);
     if (this.food.on) this.townTick(homes);
   }
 
   /**
-   * Step 247 (Elliott: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B), once a second, every home: food in reach opens a
-   * small home's other places; a home with a family and a free place raises a child, which takes four baskets from its
-   * Storehouse, one at a time; a full home takes wood from there for its next size, a log at a time. Homes take turns (the
-   * one that has waited longest first), so all of them get about the same.
+   * Step 254 (Elliott: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B), once a second, every home: being fed opens a small
+   * home's other places; a fed home with a family and a free place raises a child, faster by a fire. Nobody leaves a home
+   * that goes without; it only stops growing.
    */
   private homesTick(homes: readonly Building[]): void {
     const F = this.food, nv = this.terrain.villages.length, T = this.tickNo;
     for (const id of this.homeLight.keys()) if (!this.building(id)) this.homeLight.delete(id);
     for (const h of this.hearths.values()) h.homes.length = 0;
-    const hungry: Building[] = [], grows: Building[] = [];
     for (const b of homes) {
-      const v = this.villageOfSite(b) % nv, fire = this.homeFire(b, v);
+      const v = this.villageOfSite(b) % nv, fire = this.homeFire(b, v), fed = this.homeFed(b);
       if (fire) fire.homes.push(b.id);
       this.homeLight.set(b.id, fire ? Math.trunc((100 * fire.folk) / BUILD.fireFolk) : 0);
       if (F.on) {
-        const near = this.homeStore(b, v);
-        if (near) b.fedAt = T;
-        const open = !!near || (b.opened && (T - b.fedAt < BUILD.openTicks || (this.residents.get(b.id) ?? 0) > BUILD.basePlaces));
+        if (fed) b.fedAt = T;
+        const open = fed || (b.opened && (T - b.fedAt < BUILD.openTicks || (this.residents.get(b.id) ?? 0) > BUILD.basePlaces));
         if (open !== b.opened) {
           b.opened = open;
           this.buildings.version++;
         }
-        if (near && this.raises(b, v) && b.meals < BUILD.childFood && b.birthT >= Math.trunc((b.meals * BUILD.birthFull) / BUILD.childFood)) hungry.push(b);
       }
-      if (this.wantsWood(b) && T - b.logAt >= BUILD.logEvery) grows.push(b);
-    }
-    hungry.sort((x, y) => x.mealAt - y.mealAt || x.id - y.id);
-    for (const b of hungry) {
-      const st = this.homeStore(b, this.villageOfSite(b));
-      if (!st || !F.take1(st.id)) continue;
-      b.meals++;
-      b.mealAt = T;
-    }
-    for (const b of homes) {
-      const v = this.villageOfSite(b) % nv;
-      if (!this.raises(b, v)) continue;
-      b.birthT = Math.min(b.birthT + this.birthGain(b), F.on ? Math.trunc((b.meals * BUILD.birthFull) / BUILD.childFood) : BUILD.birthFull);
+      if (!fed || !this.raises(b, v)) continue;
+      b.birthT = Math.min(b.birthT + this.birthGain(b), BUILD.birthFull);
       if (b.birthT < BUILD.birthFull) continue;
       b.birthT = 0;
-      b.meals = 0;
       this.birth(b, v).homeId = b.id;
       this.population[v]++;
       this.kinPop[v]++;
       this.housed[v]++;
       this.residents.set(b.id, (this.residents.get(b.id) ?? 0) + 1);
-    }
-    // Wood: new buildings and repairs come first.
-    grows.sort((x, y) => x.logAt - y.logAt || x.id - y.id);
-    const spare = Array.from({ length: grows.length ? nv : 0 }, (_, v) => this.spareWood(v));
-    for (const b of grows) {
-      const v = this.villageOfSite(b) % nv;
-      if (!b.growNeed || b.growT < b.growNeed) {
-        const st = spare[v] > 0 ? this.homeStore(b, v, CARRY_WOOD) : null;
-        if (!st) continue;
-        // What it costs is settled as it takes its first log.
-        const cost = b.growNeed || this.growCost(st.id, v);
-        if (!this.woods.take(st.id, v)) continue;
-        b.growNeed = cost;
-        spare[v]--;
-        this.woods.builtIn++;
-        b.growT++;
-        b.logAt = T;
-      }
-      if (b.growT >= b.growNeed) this.startGrowing(b);
     }
     // A growing home: those who live there and have nothing else to do build it.
     for (const b of homes) {
@@ -6529,10 +6644,18 @@ export class Units {
     return u.homeId ? this.homeTown.get(u.homeId) ?? 0 : 0;
   }
 
-  /** The settlement a place belongs to: that of the nearest Storehouse, if it is near. */
-  private townAt(v: number, p: readonly number[]): number {
-    const r = unitsFromCm(BUILD.homeReachCm), st = this.nearStore(v, p, (q) => q.food && !q.outpost);
-    return st && dist2(st.drop, p) <= r * r ? st.id : 0;
+  /** The settlement a place belongs to (a Storehouse's id): that of the nearest Storehouse that stands or is being built; 0: there is none. */
+  townAt(v: number, p: readonly number[]): number {
+    let best = 0, bd = Infinity;
+    for (const b of this.buildings.list) {
+      if (b.type !== STOREHOUSE || b.state === DESTROYED || this.villageOfSite(b) !== v) continue;
+      const d = dist2(this.info(b).c, p);
+      if (d < bd) {
+        bd = d;
+        best = b.id;
+      }
+    }
+    return best;
   }
 
   /** The settlement a building's work is for. */
@@ -6545,7 +6668,7 @@ export class Units {
     this.homeTown.clear();
     this.towns.clear();
     for (const list of this.stores) for (const st of list) if (st.food && !st.outpost) this.towns.set(st.id, { own: 0, idle: 0, food: 0, wood: 0 });
-    for (const b of homes) this.homeTown.set(b.id, this.homeStoreNear(b, this.villageOfSite(b))?.id ?? this.townAt(this.villageOfSite(b), this.info(b).c));
+    for (const b of homes) this.homeTown.set(b.id, this.settlementOf(b.id)?.store.id ?? 0);
     for (const u of this.list) {
       if (u.type !== KIN || u.role !== ROLE_KIN || u.state !== ALIVE || u.phantomT) continue;
       const mine = this.townOf(u), T = this.towns.get(mine);
@@ -6555,7 +6678,7 @@ export class Units {
       }
       const post = this.posts.get(u.id), at = post ? this.storeById.get(post.store) : undefined;
       const to = at ? this.towns.get(at.outpost ? this.food.routes.get(at.id)?.to ?? 0 : at.id) : undefined;
-      if (to && to !== T) to[post!.what === CARRY_FOOD ? 'food' : 'wood']++;
+      if (to && to !== T) to[post!.what === CARRY_WOOD ? 'wood' : 'food']++;
     }
     for (const v of this.food.sides) {
       const D = (this.dangers[v] ??= []);
@@ -6589,7 +6712,7 @@ export class Units {
     const far = dist2(j.p, u.p) > unitsFromCm(BUILD.nearCm) ** 2;
     if (mine && j.town && j.town !== mine) {
       const T = this.towns.get(j.town);
-      if (j.st && T && (T.idle > 0 || T.own >= BUILD.ownKin || (!this.worksFor(u.id, j.st.id, j.what) && (j.what === CARRY_FOOD ? T.food : T.wood) >= BUILD.helpers))) return false;
+      if (j.st && T && (T.idle > 0 || T.own >= BUILD.ownKin || (!this.worksFor(u.id, j.st.id, j.what) && (j.what === CARRY_WOOD ? T.wood : T.food) >= BUILD.helpers))) return false;
       return !far || this.safeWay(v, u.p, j.p);
     }
     return !far || j.b !== undefined || this.safeWay(v, u.p, j.p);
@@ -6702,13 +6825,13 @@ export class Units {
     if (!this.busy[v]) return false;
     const list: { j: Job; score: number }[] = [], town = this.townOf(u);
     for (const j of this.jobsOf(v)) {
-      const hands = j.b ? this.crewOf(j.b.id) + j.b.incoming : j.route ? this.carriersOn(j.route) : j.heap ? 0 : this.hands.get(handKey(j.st!.id, j.what)) ?? 0;
+      const hands = j.b ? this.crewOf(j.b.id) + j.b.incoming : j.heap ? 0 : this.hands.get(handKey(j.st!.id, j.what)) ?? 0;
       if (!j.b && hands >= j.want) continue;
-      const mine = last !== 0 && (j.st ? handKey(j.st.id, j.what) : j.route ? handKey(j.route.from, 0) : 0) === last, away = town && j.town && j.town !== town ? BUILD.awayScore : 0;
+      const mine = last !== 0 && j.st !== undefined && handKey(j.st.id, j.what) === last, away = town && j.town && j.town !== town ? BUILD.awayScore : 0;
       list.push({ j, score: Math.trunc((1000 * hands) / j.want) + Math.trunc((isqrt(dist2(j.p, u.p)) * BUILD.farScore) / unitsFromCm(10000)) - (mine ? BUILD.staysScore : 0) + away });
     }
     list.sort((a, b) => a.score - b.score);
-    return list.some(({ j }) => this.mayHelp(u, v, j, town) && (j.b ? this.siteJob(u, v, j.b) : j.route ? this.carryGoods(u, j.route) : j.heap ? this.fetchHeap(u, v, j.heap) : this.stockFor(u, v, j.st!, j.what)));
+    return list.some(({ j }) => this.mayHelp(u, v, j, town) && (j.b ? this.siteJob(u, v, j.b) : j.heap ? this.fetchHeap(u, v, j.heap) : this.stockFor(u, j.st!, j.what)));
   }
 
   /** A village's work, looked over again twice a second: what there is, where, and how many hands it could use. */
@@ -6718,21 +6841,16 @@ export class Units {
     const list: Job[] = [];
     for (const b of this.workSites(v)) list.push({ b, what: 0, want: this.maxCrew(b), p: this.info(b).c, town: this.townOfSite(v, b) });
     if (this.food.on) {
-      const reach = unitsFromCm(FOOD.autoCm), n = new Map<Store, number>();
-      const add = (p: readonly number[], ok: (st: Store) => boolean): void => {
-        const st = this.nearStore(v, p, this.wantsFood);
-        if (st && ok(st)) n.set(st, (n.get(st) ?? 0) + BUILD.foodHands);
-      };
-      for (const g of this.food.groves) if (!g.bare) add(g.p, (st) => dist2(st.drop, g.p) <= reach * reach);
-      for (const h of this.food.herds.list) add(h.p, (st) => this.herdBy(h, st.drop));
       const town = (st: Store): number => (st.outpost ? this.food.routes.get(st.id)?.to ?? 0 : st.food ? st.id : 0);
-      for (const [st, want] of n) list.push({ st, what: CARRY_FOOD, want, p: st.drop, town: town(st) });
       for (const h of this.food.heaps) list.push({ heap: h, what: 0, want: 1, p: h.p, town: this.townAt(v, h.p) });
-      for (const r of this.food.routes.values()) {
-        const want = r.village === v ? this.tradersWanted(r) : 0;
-        if (want) list.push({ route: r, what: 0, want, p: this.storeById.get(r.from)!.drop, town: r.to });
+      const logs = this.logHands(v), keeps = this.hasStorehouse(v);
+      for (const st of this.stores[v] ?? []) {
+        const b = st.food ? this.building(st.id) : undefined;
+        for (const [what, want] of b ? [[CARRY_FOOD, this.gatherersWanted(b)], [CARRY_TRADE, st.outpost ? this.tradersWanted(b) : 0]] : [])
+          if (want) list.push({ st, what, want, p: st.drop, town: town(st) });
+        // (Once there is a Storehouse nobody cuts wood for the woodpile.)
+        if (logs && !st.outpost && (st.food || !keeps)) list.push({ st, what: CARRY_WOOD, want: logs, p: st.drop, town: town(st) });
       }
-      for (const st of this.stores[v] ?? []) if (this.wantsLogs(st)) list.push({ st, what: CARRY_WOOD, want: BUILD.woodHands, p: st.drop, town: town(st) });
     }
     this.jobs[v] = { at: this.tickNo, layout: this.buildings.layoutVersion * 65536 + this.buildings.stateVersion, list };
     return list;
@@ -6760,13 +6878,13 @@ export class Units {
     return n;
   }
 
-  /** Step 203: Kin at work for one store of their own accord: which one, and whether for food or wood (CARRY_*). */
-  private readonly posts = new Map<number, { readonly store: number; readonly what: number }>();
+  /** Step 203: Kin at work for one store: which one, and at what (CARRY_*); step 254: `on` once it has its first load. */
+  private readonly posts = new Map<number, { readonly store: number; readonly what: number; on: boolean }>();
   /** Step 247: how many there are, by handKey. */
   private readonly hands = new Map<number, number>();
   private takePost(id: number, store: number, what: number): void {
     this.leavePost(id);
-    this.posts.set(id, { store, what });
+    this.posts.set(id, { store, what, on: false });
     const k = handKey(store, what);
     this.hands.set(k, (this.hands.get(k) ?? 0) + 1);
   }
@@ -6794,11 +6912,12 @@ export class Units {
   }
 
   /** Sends u to gather or chop for one store, if it has room and there is something near it. */
-  private stockFor(u: Unit, v: number, st: Store, what: number): boolean {
+  private stockFor(u: Unit, st: Store, what: number): boolean {
     if (what === CARRY_FOOD) {
-      if (!this.wantsFood(st) || !this.goFood(u, this.nearFood(u, v, st))) return false;
+      if (!this.goFood(u, st)) return false;
+    } else if (what === CARRY_TRADE) {
+      if (!this.carryGoods(u, st)) return false;
     } else {
-      if (!this.wantsLogs(st)) return false;
       const t = this.storeTree(st);
       if (t < 0) return false;
       this.clearWork(u, false);
@@ -6990,6 +7109,24 @@ export class Units {
     }
   }
 
+  /** Step 254: a Storehouse a tribe begins with goes to its nearest Food source: a Storehouse stands beside one. */
+  private moveStart(v: number): void {
+    const old = (this.stores[v] ?? []).filter((q) => q.food && !this.food.sourceOf(q.id)), at = this.villagePos(v);
+    for (const st of old) {
+      const by = this.sources().filter((s) => !this.holder(s)).sort((a, b) => this.sourceD2(a, at) - this.sourceD2(b, at))[0];
+      const q = by && this.sourcePlots(v, by, STOREHOUSE).find((p) => this.buildings.check(p.face, p.i, p.j, p.facing, false, STOREHOUSE, true).result === 'ok');
+      if (!q) continue;
+      const b = this.buildings.place({ kind: 'place', type: STOREHOUSE, face: q.face, i: q.i, j: q.j, facing: q.facing, progress: PROGRESS_FULL });
+      if (typeof b === 'string') continue;
+      b.village = v;
+      this.storeOf.delete(st.id);
+      this.woods.moveStore(st.id, b.id);
+      this.buildings.apply({ kind: 'remove', id: st.id });
+      this.holdSource(b, by);
+      this.refreshHuts();
+    }
+  }
+
   private putHeight(p: number, h: number): void {
     const k = this.graph.idx[p];
     this.terrain.setHeight({ face: this.graph.face[p], i: k % (N + 1), j: Math.trunc(k / (N + 1)) }, h);
@@ -7073,6 +7210,7 @@ export class Units {
       }
     }
     this.paths.refreshPoints(pts);
+    for (const v of sides) this.moveStart(v);
     // Step 247: wood within reach of every start, and beside the food nobody owns.
     const food: V[] = [...this.food.groves.map((o) => o.p), ...this.food.herds.list.flatMap((h) => h.places.map((p): V => [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]]))];
     for (const v of sides) {
@@ -7093,99 +7231,41 @@ export class Units {
     return (this.stores[v] ?? []).some((st) => st.food);
   }
 
-  /** Baskets a village has stored, all its Storehouses together, and the most they hold. */
-  foodOf(v: number): number {
-    let n = 0;
-    for (const st of this.stores[v] ?? []) if (st.food) n += this.food.stored(st.id);
-    return n;
+  /** Step 254: the Food source a store's Kin work at, or undefined. */
+  private sourceThing(store: number): Grove | Herd | undefined {
+    const s = this.food.sourceOf(store);
+    return this.food.herds.herd(s - HERD_ID) ?? this.food.grove(s);
   }
-  foodRoom(v: number): number {
-    let n = 0;
-    for (const st of this.stores[v] ?? []) if (st.food) n += FOOD.storeMax;
-    return n;
-  }
-
-  /** The groves idle Kin gather from into this Storehouse (the interface). */
-  grovesNear(b: Building): Grove[] {
-    const c = this.info(b).c, r = unitsFromCm(FOOD.autoCm);
-    return this.food.groves.filter((g) => dist2(g.p, c) <= r * r);
-  }
-
-  /** Step 216: the herds its Kin hunt from this Storehouse. */
-  herdsNear(b: Building): Herd[] {
-    return this.food.herds.list.filter((h) => this.herdBy(h, this.info(b).drop));
-  }
-
-  private readonly foodSpace = (st: Store): boolean => st.food && this.food.stored(st.id) < FOOD.storeMax;
-  /** Step 251: where an Outpost's goods go now: a Storehouse that stands, with a way to it, or undefined. */
+  /** Step 251: the Storehouse an Outpost feeds now: one that stands, with a way to it, or undefined. */
   private routeEnd(from: number): Store | undefined {
     const r = this.food.routes.get(from);
     return r && !r.cut ? this.storeById.get(r.to) : undefined;
   }
-  /** Step 251: whether Kin of their own mind bring food or wood to a store: an Outpost only gathers for its Storehouse. */
-  private readonly wantsFood = (st: Store): boolean => {
-    if (!st.outpost) return this.foodSpace(st);
-    const to = this.routeEnd(st.id);
-    return !!to && this.food.stored(st.id) < TRADE.keep && this.foodSpace(to);
-  };
-  private wantsLogs(st: Store): boolean {
-    const n = this.woods.pile.get(st.id) ?? 0;
-    if (!st.outpost) return n < FOOD.woodFull;
-    const to = this.routeEnd(st.id);
-    return !!to && n < TRADE.keep && (this.woods.pile.get(to.id) ?? 0) < TRADE.woodLow;
+  /** Step 254: Kin at wood for each Storehouse: fewer once there is plenty of it. */
+  private logHands(v: number): number {
+    const n = this.woods.wood[v & 3];
+    return n < BUILD.woodPlenty[0] ? BUILD.woodHands : n < BUILD.woodPlenty[1] ? BUILD.woodHands >> 1 : 0;
   }
 
   /** Grove places a Kin could not get to, and the tick until which that grove is left alone (by village and grove). */
   private readonly badGroves = new Map<number, number>();
 
-  /** The grove or herd with the shortest round for a Kin of village v: from here to it, and on to the Storehouse `only` near it. */
-  private nearFood(u: Unit, v: number, only: Store): Grove | Herd | null {
-    const reach = unitsFromCm(FOOD.autoCm);
-    let best: Grove | null = null, bd = Infinity;
-    for (const g of this.food.groves) {
-      if (!this.food.room(g, v) || (this.badGroves.get(v * 16777216 + g.id) ?? 0) > this.tickNo) continue;
-      const st = this.nearStore(v, g.p, this.wantsFood);
-      if (!st || st.id !== only.id) continue;
-      const back = isqrt(dist2(st.drop, g.p));
-      if (back > reach) continue;
-      const d = back + isqrt(dist2(u.p, g.p));
-      if (d < bd) {
-        bd = d;
-        best = g;
-      }
-    }
-    // Step 146: or a herd grazing near one, while there are enough of it (or meat lying there).
-    let hunt: Herd | null = null;
-    for (const h of this.food.herds.list) {
-      if ((this.badGroves.get(v * 16777216 + HERD_ID + h.id) ?? 0) > this.tickNo || !this.food.herds.room(h, v)) continue;
-      const meat = this.food.herds.fallen(h, u.p);
-      if (!meat && (Herds.live(h) <= HERD.keep || h.mode !== HERD_GRAZE)) continue;
-      const at = meat?.p ?? h.p, st = this.nearStore(v, at, this.wantsFood);
-      if (!st || st.id !== only.id) continue;
-      const back = isqrt(dist2(st.drop, at));
-      if (back > reach && !this.herdBy(h, st.drop)) continue;
-      const d = back + isqrt(dist2(u.p, at));
-      if (d < bd) {
-        bd = d;
-        hunt = h;
-      }
-    }
-    return hunt ?? best;
-  }
-
-  /** Step 216: whether one of a herd's grazing places lies in reach of a Storehouse at `p`: its Kin then hunt it at all three. */
-  herdBy(h: Herd, p: readonly number[]): boolean {
-    const r = unitsFromCm(FOOD.autoCm) ** 2;
-    return h.places.some((x) => this.graph.d2(x, p) <= r);
-  }
-
-  /** A Kin of its own mind goes for food there; false with nowhere to go. */
-  private goFood(u: Unit, at: Grove | Herd | null): boolean {
-    if (!at) return false;
-    if ('plants' in at) this.startGather(u, at, false);
-    else this.startHunt(u, at, false);
+  /** A Kin of its own mind goes for food for a store, at the source beside it; false with nowhere to go. */
+  private goFood(u: Unit, st: Store): boolean {
+    const at = this.sourceThing(st.id);
+    if (!at || (this.badGroves.get(st.village * 16777216 + this.food.sourceOf(st.id)) ?? 0) > this.tickNo) return false;
+    if ('plants' in at) {
+      if (at.bare) return false;
+      this.startGather(u, at, false);
+    } else this.startHunt(u, at, false);
     u.self = 1;
     return true;
+  }
+
+  /** Step 254: the building of village v that stands at a Food source, or undefined: only there its Kin gather. */
+  private gathersTo(v: number, source: number): Store | undefined {
+    const b = this.holder(source);
+    return b && this.villageOfSite(b) === v ? this.storeById.get(b.id) : undefined;
   }
 
   /** The Gather command: Kin to a grove, those it has no place for to others near it. */
@@ -7193,9 +7273,9 @@ export class Units {
     const herd = this.food.herds.herd(grove - HERD_ID), heap = this.food.heap(grove - HEAP_ID);
     const g = heap ?? herd ?? this.food.grove(grove);
     if (!g) return;
-    const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && u.role !== ROLE_WANDERER && !isWarrior(u) && this.hasStorehouse(u.village));
+    const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && u.role !== ROLE_WANDERER && !isWarrior(u) && !!(heap ? this.nearStore(u.village, g.p) : this.gathersTo(u.village, grove)));
     us.sort((a, b) => dist2(a.p, g.p) - dist2(b.p, g.p) || a.id - b.id);
-    for (const u of us) if (heap) { this.beginFood(u, true); this.toHeap(u, heap); } else if (herd) this.startHunt(u, herd, true); else this.startGather(u, g as Grove, true);
+    for (const u of us) if (heap) { this.beginFood(u, true); this.toHeap(u, heap); } else { if (herd) this.startHunt(u, herd, true); else this.startGather(u, g as Grove, true); this.takePost(u.id, this.gathersTo(u.village, grove)!.id, CARRY_FOOD); }
   }
 
   private beginFood(u: Unit, keepLook: boolean): void {
@@ -7242,9 +7322,15 @@ export class Units {
     const joined = H.join(h, u.id, u.village);
     const b = joined ? H.fallen(h, u.p) ?? (Herds.live(h) <= HERD.keep ? undefined : H.quarry(h, u.p, this.tickNo)) : undefined;
     if (!b) {
-      if (u.self) return this.orderDone(u);
+      if (!joined) return this.orderDone(u);
+      // Nothing to hunt just now: it stays with the herd.
       u.job = JOB_WAIT;
       u.speed = 0;
+      if (dist2(u.p, h.p) > unitsFromCm(1800) * unitsFromCm(1800)) {
+        u.job = JOB_PICK;
+        this.setTarget(u, this.spotNear(h.p, 8 + (u.id % 8), 130));
+        this.seek(u, u.target);
+      }
       return;
     }
     u.plant = b.id;
@@ -7268,13 +7354,16 @@ export class Units {
     const H = this.food.herds, near = unitsFromCm(HERD.reachCm);
     if (u.job === JOB_WAIT) {
       u.work++;
-      if (u.self || u.queue.length || u.work >= FOOD.waitTicks) this.orderDone(u);
-      else if ((this.tickNo + u.id) % 10 === 0 && (Herds.live(h) || Herds.meat(h))) this.toHerd(u, h);
+      // (Step 254: watching the herd is work too.)
+      this.atPost(u);
+      if (u.queue.length || u.work >= FOOD.waitTicks) this.orderDone(u);
+      else if ((this.tickNo + u.id) % 10 === 0) this.toHerd(u, h);
       return;
     }
     if (u.job !== JOB_HUNT && u.job !== JOB_PICK) return;
     const b = h.beasts.find((x) => x.id === u.plant);
     // Gone, or fallen since: whatever there is now.
+    if (!b && u.plant < 0) return; // (On its way to the herd.)
     if (!b || (u.job === JOB_HUNT) !== b.meat < 0) return this.toHerd(u, h);
     if (dist2(u.p, b.p) > near * near) {
       u.acting = false;
@@ -7301,22 +7390,28 @@ export class Units {
       u.acting = true;
       u.work = 0;
       u.act = u.job === JOB_HUNT ? DO_HUNT : DO_GATHER;
+      this.atPost(u);
     }
     u.face[0] = b.p[0]; u.face[1] = b.p[1]; u.face[2] = b.p[2];
     if (u.job === JOB_HUNT) return H.strike(h, this.tickNo);
     if (++u.work < HERD.cutTicks) return;
-    const st = H.cut(h, b.id) ? this.nearStore(u.village, u.p, this.foodSpace) : undefined;
+    const st = H.cut(h, b.id) ? this.gathersTo(u.village, u.grove) : undefined;
     if (!st) return this.orderDone(u);
     this.food.picked[u.village]++;
     this.carryBasket(u, st, 1 + h.terrain);
   }
 
-  private carryBasket(u: Unit, st: Store, basket: number, load: number = FOOD.picked): void {
+  /** Step 254: it has come to its work: from now on it counts there. */
+  private atPost(u: Unit): void {
+    const p = this.posts.get(u.id);
+    if (p) p.on = true;
+  }
+
+  private carryBasket(u: Unit, st: Store, basket: number): void {
     u.act = DO_NONE;
     u.acting = false;
     u.work = 0;
     u.basket = basket;
-    u.load = load;
     u.carrying = true;
     u.job = JOB_STORE;
     u.running = true;
@@ -7365,41 +7460,30 @@ export class Units {
       u.act = DO_GATHER;
       u.acting = true;
       u.work = 0;
+      if (this.food.grove(u.grove)) this.atPost(u);
       return;
     }
     if (u.job !== JOB_STORE) return;
     this.wearTrail(u);
     const g = this.food.grove(u.grove), h = this.huntOf(u);
     if (u.log) {
-      // Step 148: a log from a heap or a route.
+      // Step 148: a log from a heap.
       if (!this.storeById.has(u.store)) {
         const st = this.nearStore(u.village, u.p);
         if (st) return this.toStore(u, st);
-        if (u.bundle) this.dropBundle(u);
-        else this.woods.drop(u.p, u.log - 1);
-      } else for (let k = 0; k <= u.bundle; k++) this.woods.deliver(u.store, u.tribe);
+        this.woods.drop(u.p, u.log - 1);
+      } else this.woods.deliver(u.store, u.tribe);
       u.log = 0;
-      u.bundle = 0;
-    }
-    let left = u.basket ? Math.max(1, u.load) : 0;
-    while (left && this.food.put1(u.store)) left--;
-    if (left) {
-      u.load = left;
-      // Full (or gone): another one, else the basket is lost and the work is over.
-      const st = this.nearStore(u.village, u.p, this.foodSpace);
-      if (st) return this.toStore(u, st);
-      return this.orderDone(u);
     }
     u.basket = 0;
-    u.load = 0;
     u.carrying = false;
     // Step 148: back to the heap while there is something on it.
     const heap = this.food.heap(u.grove - HEAP_ID);
     if (heap && !u.queue.length) return this.toHeap(u, heap);
     // Its own idea: it looks at the village's work again. Your order: back for more, unless something waits behind it.
     // (Step 146: Kin of their own mind too fetch the rest of what they brought down.)
-    if (h && u.self && !u.queue.length && Herds.meat(h) > 0 && this.nearStore(u.village, u.p, this.foodSpace)) return this.toHerd(u, h);
-    if ((!g && !h) || u.self || u.queue.length || !this.nearStore(u.village, u.p, this.foodSpace)) return this.orderDone(u);
+    if (h && u.self && !u.queue.length && Herds.meat(h) > 0 && this.gathersTo(u.village, u.grove)) return this.toHerd(u, h);
+    if ((!g && !h) || u.self || u.queue.length || !this.gathersTo(u.village, u.grove)) return this.orderDone(u);
     if (h) this.toHerd(u, h);
     else this.toPlant(u, g!);
   }
@@ -7428,12 +7512,12 @@ export class Units {
           // Someone else took the last one.
           this.food.release(g.id, u.id);
           u.plant = -1;
-          this.nothingHere(u, g);
+          this.orderDone(u);
           continue;
         }
         this.food.release(g.id, u.id);
         u.plant = -1;
-        const st = this.nearStore(u.village, u.p, this.foodSpace);
+        const st = this.gathersTo(u.village, g.id);
         if (st) this.carryBasket(u, st, 1 + g.terrain);
         else this.orderDone(u);
       } else if (u.job === JOB_PICK && u.plant >= 0) {
@@ -7447,7 +7531,7 @@ export class Units {
         this.orderDone(u);
       } else if (u.job === JOB_WAIT) {
         u.work++;
-        if (u.self || u.queue.length || u.work >= FOOD.waitTicks) this.orderDone(u);
+        if (u.self || u.queue.length || u.work >= 50) this.orderDone(u);
         else if ((this.tickNo + u.id) % 10 === 0 && this.food.room(g, u.village)) this.toPlant(u, g);
       }
     }
@@ -7465,7 +7549,7 @@ export class Units {
 
   /** How many more loads there are on a heap for village v than Kin of it on their way there. */
   private heapLoads(h: Heap, v: number, but: Unit): number {
-    let n = (this.nearStore(v, h.p, this.foodSpace) ? Math.trunc((h.food + FOOD.load - 1) / FOOD.load) : 0) + h.logs.length;
+    let n = h.logs.length;
     for (const w of this.list) if (w !== but && w.village === v && w.job === JOB_PICK && w.grove === HEAP_ID + h.id && w.order === ORDER_GATHER) n--;
     return n;
   }
@@ -7473,7 +7557,7 @@ export class Units {
   /** A Kin with nothing to do fetches goods lying near one of its stores; false if there is nothing for it. */
   private fetchHeap(u: Unit, v: number, h: Heap): boolean {
     if ((this.badGroves.get(v * 16777216 + HEAP_ID + h.id) ?? 0) > this.tickNo || !this.food.heaps.includes(h)) return false;
-    const st = this.nearStore(v, h.p), reach = unitsFromCm(FOOD.autoCm);
+    const st = this.nearStore(v, h.p), reach = unitsFromCm(FOOD.heapReachCm);
     if (!st || dist2(st.drop, h.p) > reach * reach || this.heapLoads(h, v, u) <= 0) return false;
     this.beginFood(u, false);
     u.self = 1;
@@ -7483,7 +7567,7 @@ export class Units {
 
   /** To a heap for a load, whoever else is on the way (it is nearer); nothing it could take: done. */
   private toHeap(u: Unit, h: Heap): void {
-    if (!h.logs.length && !(h.food && this.nearStore(u.village, h.p, this.foodSpace))) return this.orderDone(u);
+    if (!h.logs.length) return this.orderDone(u);
     this.toLoad(u, HEAP_ID + h.id, h.p);
   }
 
@@ -7500,60 +7584,22 @@ export class Units {
     this.toBeast(u, p);
   }
 
-  /** Step 251: what lies at an Outpost that its Storehouse has room for (baskets, logs), what is on the way there counted. */
-  private routeGoods(r: Route): { food: number; wood: number } {
-    const to = this.routeEnd(r.from);
-    if (!to || !this.storeById.has(r.from)) return { food: 0, wood: 0 };
-    let food = FOOD.storeMax - this.food.stored(to.id), wood = FOOD.woodFull - (this.woods.pile.get(to.id) ?? 0);
-    for (const w of this.list) {
-      if (w.store !== to.id || w.job !== JOB_STORE) continue;
-      if (w.basket) food -= Math.max(1, w.load);
-      if (w.log) wood -= 1 + w.bundle;
-    }
-    return { food: Math.max(0, Math.min(food, this.food.stored(r.from))), wood: Math.max(0, Math.min(wood, this.storeFree(this.storeById.get(r.from)!))) };
-  }
-
-  /** What a trader takes next (a CARRY_* bit, 0: nothing): first what the Storehouse is shorter of. */
-  private routeLoad(r: Route): number {
-    const g = this.routeGoods(r);
-    if (!g.food || !g.wood) return g.food ? CARRY_FOOD : g.wood ? CARRY_WOOD : 0;
-    return this.food.stored(r.to) <= (this.woods.pile.get(r.to) ?? 0) ? CARRY_FOOD : CARRY_WOOD;
-  }
-
-  /** Step 251: traders an Outpost has work for: those under way with a load, and one for each full load that lies there. */
-  private tradersWanted(r: Route): number {
-    if (!this.storeById.has(r.from)) return 0;
-    const g = this.routeGoods(r), loads = Math.trunc(g.food / TRADE.load) + Math.trunc(g.wood / TRADE.load);
-    let laden = 0;
-    if (loads) for (const w of this.list) if (w.job === JOB_STORE && w.order === ORDER_GATHER && w.grove === ROUTE_ID + r.from && w.state === ALIVE) laden++;
-    return loads ? Math.min(TRADE.carriers, laden + loads) : 0;
-  }
-
-  /** Traders on a route now. */
-  carriersOn(r: Route): number {
-    let n = 0;
-    for (const w of this.list) if (w.order === ORDER_GATHER && w.grove === ROUTE_ID + r.from && w.village === r.village && w.state === ALIVE) n++;
-    return n;
-  }
-
-  /** A Kin with nothing to do carries goods on a route of its village; false if it needs nobody. */
-  private carryGoods(u: Unit, r: Route): boolean {
-    const from = this.storeById.get(r.from);
-    if (!from || this.food.routes.get(r.from) !== r || (this.badGroves.get(r.village * 16777216 + ROUTE_ID + r.from) ?? 0) > this.tickNo || this.carriersOn(r) >= this.tradersWanted(r)) return false;
+  /** A Kin of its own mind trades: a basket at the Outpost, the way to its Storehouse, over and over; false if it cannot. */
+  private carryGoods(u: Unit, st: Store): boolean {
+    if (!this.routeEnd(st.id) || (this.badGroves.get(st.village * 16777216 + ROUTE_ID + st.id) ?? 0) > this.tickNo) return false;
     this.beginFood(u, false);
     u.self = 1;
-    this.toLoad(u, ROUTE_ID + r.from, from.drop);
+    this.toLoad(u, ROUTE_ID + st.id, st.drop);
     return true;
   }
 
-  /** The Link command (step 251): an Outpost sends to another Storehouse from now on, if there is a way to it. */
+  /** The Link command (step 251): an Outpost feeds another Storehouse from now on, if there is a way to it. */
   private link(v: number, from: number, to: number): void {
     const a = this.building(from), b = this.tradeEnd(v, to);
     if (!a || a.type !== OUTPOST || a.state === DESTROYED || this.villageOfSite(a) !== v || !b || !this.tradeApart(a, b)) return;
     const way = this.tradeWay(this.doorPoint(a), this.doorPoint(b));
     if (!way) return;
-    this.food.routes.set(from, { village: v, from, to, pts: this.wayPts(way), cut: false, seen: '' });
-    this.food.version++;
+    this.setRoute(v, from, to, way);
   }
 
   /** Step 251: routes whose ends fell; and, one now and then, whether the land still lets traders by. */
@@ -7564,11 +7610,13 @@ export class Units {
       const a = this.building(r.from), b = this.tradeEnd(r.village, r.to);
       if (!a || a.state === DESTROYED) {
         F.routes.delete(r.from);
+        F.links++;
         F.version++;
         continue;
       }
       if (r.to && !b) {
         r.to = 0;
+        F.links++;
         F.version++;
       }
       if (!b || !this.storeById.has(r.from) || !this.storeById.has(r.to)) continue;
@@ -7577,7 +7625,7 @@ export class Units {
         r.seen = land;
         const way = this.tradeWay(this.doorPoint(a), this.doorPoint(b));
         // (As long as the old way can be walked the trail stays where it is.)
-        if (way && !this.wayOpen(r.pts)) r.pts = this.wayPts(way);
+        if (way && !this.wayOpen(r.pts)) { r.pts = this.wayPts(way); r.metres = wayMetres(r.pts); }
         if (r.cut !== !way) F.version++;
         r.cut = !way;
       }
@@ -7603,12 +7651,20 @@ export class Units {
       const h = F.heaps[k];
       for (let n = h.logs.length - 1; n >= 0; n--) if (!this.woods.ground.some((g) => g.id === h.logs[n])) h.logs.splice(n, 1);
       const gone = this.tickNo >= h.until || k < F.heaps.length - FOOD.heaps || this.deep(h.p, h.point);
-      if (!gone && (h.food > 0 || h.logs.length)) continue;
+      if (!gone && h.logs.length) continue;
       for (const id of h.logs) if (!this.woods.ground.find((g) => g.id === id)!.claim && this.woods.pickUp(id) >= 0) this.woods.lostWood++;
       F.heaps.splice(k, 1);
       F.version++;
     }
     this.routeTick();
+    // Step 254: a source whose building is gone is free again.
+    for (const [s, id] of F.held) {
+      const b = this.building(id);
+      if (b && b.state !== DESTROYED) continue;
+      F.held.delete(s);
+      F.links++;
+      F.version++;
+    }
   }
 
   /** Each tick: one on its way to a heap or a route's store, or taking its load there. */
@@ -7621,15 +7677,16 @@ export class Units {
       const moved = dist2(u.p, u.stallP) >= unitsFromCm(200) * unitsFromCm(200);
       u.stall = 0;
       if (moved) return;
+      // Something in the way (a building that went up on its path): it looks for a way from here, once.
+      if (!u.plant) {
+        u.plant = 1;
+        return this.seek(u, u.target);
+      }
       this.badGroves.set(u.village * 16777216 + u.grove, this.tickNo + BUILD.badTreeTicks);
       return this.orderDone(u);
     }
     if (++u.work < FOOD.heapPick) return;
     if (h) {
-      const st = h.food > 0 ? this.nearStore(u.village, u.p, this.foodSpace) : null;
-      if (st) {
-        return this.carryBasket(u, st, 1, this.food.takeHeap(h, FOOD.load));
-      }
       const pile = this.nearStore(u.village, u.p);
       const id = pile ? h.logs.find((x) => !this.woods.ground.find((g) => g.id === x)?.claim) : undefined;
       if (!pile || id === undefined) return this.orderDone(u);
@@ -7638,39 +7695,15 @@ export class Units {
       if (s < 0) return this.orderDone(u);
       return this.carryLog(u, pile, s);
     }
-    const what = this.routeLoad(r!), to = this.storeById.get(r!.to);
-    if (!what || !to) return this.orderDone(u);
-    if (what === CARRY_WOOD) {
-      let n = 0;
-      const most = Math.min(TRADE.load, this.routeGoods(r!).wood);
-      while (n < most && this.woods.take(r!.from, u.tribe)) n++;
-      if (!n) return this.orderDone(u);
-      this.carryLog(u, to, 0);
-      u.bundle = n - 1;
-      return;
-    }
-    u.load = 0;
-    while (u.load < TRADE.load && this.food.take1(r!.from)) u.load++;
-    if (!u.load) return this.orderDone(u);
-    this.carryBasket(u, to, 1, u.load);
+    const to = this.routeEnd(r!.from);
+    if (!to) return this.orderDone(u);
+    this.atPost(u);
+    this.carryBasket(u, to, 1);
   }
 
   private carryLog(u: Unit, st: Store, species: number): void {
     this.carryBasket(u, st, 0);
     u.log = species + 1;
-  }
-
-  /** Nothing left on this grove: another near it with something, else wait here. */
-  private nothingHere(u: Unit, g: Grove): void {
-    const r = unitsFromCm(FOOD.autoCm);
-    let best: Grove | null = null, bd = r * r;
-    for (const o of this.food.groves) {
-      if (o === g || !this.food.room(o, u.village)) continue;
-      const d = dist2(o.p, g.p);
-      if (d <= bd) { bd = d; best = o; }
-    }
-    if (u.self) return this.orderDone(u);
-    this.toPlant(u, best ?? g);
   }
 
   /** Step 12b: whether a log can be got for site b: a free one on village v's woodpile, a loose one, or a tree near it. */
@@ -10003,7 +10036,7 @@ export class Units {
           this.stores[v].push(st);
           if (!st.outpost) this.piles[v] ??= st;
           this.storeById.set(b.id, st);
-          if (!this.woods.pile.has(b.id)) {
+          if (!st.outpost && !this.woods.pile.has(b.id)) {
             // Just finished: the logs laid round it go in.
             this.woods.pile.set(b.id, 0);
             const r = unitsFromCm(FOOD.logsRoundCm);
@@ -10027,13 +10060,11 @@ export class Units {
   /** Step 144: Storehouses that stood (building id), to notice one that was destroyed. */
   private readonly storeOf = new Map<number, Store>();
 
-  /** Step 144: a destroyed Storehouse: part of its wood lies about in front of it as logs (step 148: and of its food in baskets), the rest is lost. */
+  /** Step 144: a destroyed Storehouse: part of the wood that lay there lies about in front of it as logs, the rest is lost. */
   private lostStores(): void {
     for (const [id, st] of this.storeOf) {
       if (this.storeById.has(id)) continue;
       this.storeOf.delete(id);
-      const food = this.food.stored(id);
-      this.food.stock.delete(id);
       this.food.version++;
       const n = this.woods.lose(id, st.village & 3);
       const lie = Math.min(FOOD.spillMax, Math.trunc((n * FOOD.spillPct) / 100));
@@ -10044,8 +10075,8 @@ export class Units {
         this.woods.drop(this.offset(st.drop, e, unitsFromCm(95) * ((k % 6) - 2), unitsFromCm(60) * (Math.trunc(k / 6) - 1)), k & 1);
         logs.push(this.woods.ground[this.woods.ground.length - 1].id);
       }
-      // Step 148: and the same share of its food, in a heap with them: anyone's.
-      this.food.spill(st.drop, this.pointOf(st.drop), Math.trunc((food * FOOD.spillPct) / 100), logs, this.tickNo);
+      // Step 148: in a heap: anyone's.
+      this.food.spill(st.drop, this.pointOf(st.drop), logs, this.tickNo);
     }
   }
 
@@ -10968,8 +10999,8 @@ export class Units {
     let makers = 0;
     for (const u of this.list) if (u.craft === b.id && u.order === ORDER_NONE) makers++;
     if (has >= makers * each) return;
-    const st = this.nearStore(v, this.info(b).c, (q) => (this.woods.pile.get(q.id) ?? 0) > 0);
-    if (!st || !this.woods.take(st.id, v & 3)) return;
+    const st = this.nearStore(v, this.info(b).c);
+    if (!st || !this.takeWood(st)) return;
     this.woods.builtIn++;
     this.yardWood.set(b.id, has + 1);
   }
@@ -13517,7 +13548,7 @@ export class Units {
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.errand); if (u.lookout) { mix(u.lookT); mix(u.noticed); } if (u.scout) { mix(u.scoutTo); mix(u.scoutTries); } mix(u.bolt); mix(u.douse); mix(u.backB); mix(u.guardSlot); mix(u.backIn); mix(u.castU); mix(u.hitV); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
       mix(u.ownThrow ? 1 : 0); mix(u.later.length); mix(u.steadyT); mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.sickPow); mix(u.sickN); mix(u.sickBy); mix(u.sickImm); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.wildSit ? 1 : 0); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
-      if (u.order === ORDER_GATHER || u.basket) { mix(u.basket); mix(u.load); mix(u.bundle); mix(u.grove); mix(u.plant); mix(u.store); }
+      if (u.order === ORDER_GATHER || u.basket) { mix(u.basket); mix(u.grove); mix(u.plant); mix(u.store); }
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
       mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);
     }
