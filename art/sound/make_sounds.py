@@ -1368,6 +1368,107 @@ def mothwake(r):
     return far(add((fl * np.linspace(1, 0, len(fl)), 0, 0.8), (swish(r, 0.9, 350, 2100, 0.25, 1.5), 0.1, 0.6), (swish(r, 1.1, 3000, 8000, 0.3, 1.8), 0.4, 0.14), (np.zeros(int(d * SR)), 0, 0)), r, 1.6, 3400, 0.36)
 
 
+def darkbreath(r):
+    # Shadow Host's cast: one long breath drawn in, dark and close, and a deep rumble that grows under it and stops with it. (Room is left for her word.)
+    d = 3.0
+    t = secs(d)
+    n = len(t)
+    u = np.clip(t / 2.75, 0, 1)
+    env = u ** 1.7 * np.clip((2.9 - t) / 0.22, 0, 1)
+    air = throat(r, white(r, n) * slow(r, d, 0.09, 0.7, 1)[:n], ((480, 1.5, 0.9), (1250, 1.35, 0.7), (2700, 1.3, 0.35))) * env
+    low = band(pink(r, n), 24, 95) * slow(r, d, 0.16, 0.4, 1)[:n] * u ** 1.2 * np.clip((3.0 - t) / 0.25, 0, 1)
+    ink = add(*[(swish(r, r.uniform(0.35, 0.7), 260, 1500, 0.7, 1.6), r.uniform(0.6, 2.1), r.uniform(0.12, 0.3)) for _ in range(9)])
+    return far(add((air / np.abs(air).max(), 0, 0.8), (low / np.abs(low).max(), 0, 1.25), (ink, 0, 0.5)), r, 2.4, 2200, 0.32)
+
+
+def hostclimb(r):
+    # They climb out: the ground gives a deep heave, nails and shields scrape over stone, one after another, and the dark runs off them.
+    d = 3.4
+    t = secs(d)
+    n = len(t)
+    low = band(pink(r, n), 26, 110) * slow(r, d, 0.13, 0.3, 1)[:n] * np.clip(t / 0.12, 0, 1) * np.exp(-t / 1.1)
+    parts = [(low / np.abs(low).max(), 0, 1.3)]
+    for i in range(11):  # (scrapes: noise that catches and slips)
+        m = r.uniform(0.28, 0.6)
+        k = len(secs(m))
+        catch = np.abs(slow(r, m, 0.013, -1, 1)[:k]) ** 1.6
+        c = r.uniform(420, 1300)
+        parts.append((band(white(r, k), c * 0.6, c * 2.1) * catch * np.sin(np.pi * np.linspace(0, 1, k)) ** 0.7, 0.12 + 1.5 * r.random(), r.uniform(0.25, 0.6)))
+        parts.append((band(pink(r, k), 90, 320) * np.sin(np.pi * np.linspace(0, 1, k)) ** 2, 0.12 + 1.5 * r.random(), r.uniform(0.2, 0.45)))
+    parts.append((grains(r, 1.9, 40, 140, 900, 0.5), 0.25, 0.5))
+    parts += [(swish(r, r.uniform(0.4, 0.7), 180, 1300, 0.3, 1.6), at, 0.4) for at in (1.2, 1.5, 1.75)]
+    return far(add(*parts), r, 2.2, 2600, 0.3)
+
+
+def emptycloak(r):
+    # One of them struck: cloth that splits with nobody in it, and dry ash that sinks away.
+    k = len(secs(0.24))
+    rip = band(white(r, k), 500, 2600) * np.abs(slow(r, 0.24, 0.006, -1, 1)[:k]) * np.linspace(1, 0, k) ** 1.3
+    return far(add((swish(r, 0.34, 110, 900, 0.18, 1.5), 0, 1.3), (rip, 0.01, 0.55), (swish(r, 0.9, 700, 3600, 0.15, 1.8), 0.1, 0.3), (grains(r, 0.9, 60, 900, 3200, 0.8), 0.12, 0.22)), r, 0.9, 3000, 0.22)
+
+
+def split(r, big=1.0):
+    # Rock that breaks: a dry crack that runs, tearing from break to break, with the weight of it under it.
+    m = r.uniform(0.35, 0.6)
+    k = len(secs(m))
+    run = np.zeros(k)
+    at = 0.0
+    while at < m * 0.8:
+        i = int(at * SR)
+        w = len(secs(r.uniform(0.006, 0.03)))
+        run[i: i + w] += (white(r, w) * np.linspace(1, 0, w) ** 2)[: k - i] * r.uniform(0.3, 1) * (1 - at / m)
+        at += r.exponential(0.028)
+    t = secs(0.7)
+    body = band(pink(r, len(t)), 34, 210) * np.minimum(1, t / 0.006) * np.exp(-t / 0.15)
+    return add((band(run, 380, 2600), 0, 0.9), (body / np.abs(body).max(), 0, 1.1 * big))
+
+
+def deepgroan(r):
+    # Earthshake's cast: far below something turns over: a long slow groan of rock on rock, pebbles that tremble, and her staff's blow (1.4 s).
+    d = 2.9
+    t = secs(d)
+    n = len(t)
+    slip = np.abs(slow(r, d, 0.05, -1, 1)[:n]) ** 0.7 * (0.35 + 0.65 * np.abs(slow(r, d, 0.011, -1, 1)[:n]))
+    groan = (band(pink(r, n), 42, 150) + 0.55 * band(pink(r, n), 180, 420)) * slip * np.clip(t / 0.9, 0, 1) ** 1.3 * np.clip((d - t) / 1.2, 0, 1)
+    rattle = grains(r, 1.35, 60, 1100, 4200, 0.4)
+    rattle = rattle * np.linspace(0.1, 1, len(rattle))
+    k = secs(1.0)
+    blow = band(pink(r, len(k)), 30, 190) * np.minimum(1, k / 0.005) * np.exp(-k / 0.17)
+    return far(add((groan / np.abs(groan).max(), 0, 1.2), (rattle, 0.1, 0.16), (blow / np.abs(blow).max(), 1.4, 1.5), (split(r, 0.6), 1.42, 0.35), (grains(r, 0.9, 50, 300, 1800), 1.5, 0.35)), r, 2.4, 2200, 0.3)
+
+
+def landbreak(r):
+    # The land breaks into plates: crack after crack running outward over a rolling roar, plates that knock and grind.
+    d = 3.6
+    t = secs(d)
+    n = len(t)
+    roar_ = band(pink(r, n), 24, 120) * slow(r, d, 0.1, 0.4, 1)[:n] * np.minimum(1, t / 0.05) * np.clip((d - t) / 1.4, 0, 1)
+    parts = [(roar_ / np.abs(roar_).max(), 0, 1.3), (split(r, 1.4), 0, 1.0)]
+    for at in np.cumsum(r.uniform(0.09, 0.34, 11)):
+        parts.append((split(r, 0.8), at, r.uniform(0.3, 0.75) * (1 - 0.18 * at)))
+    k = len(secs(2.6))
+    drag = band(white(r, k), 160, 900) * np.abs(slow(r, 2.6, 0.02, -1, 1)[:k]) ** 1.5 * np.sin(np.pi * np.linspace(0, 1, k))
+    parts += [(drag, 0.5, 0.4), (grains(r, 2.6, 60, 180, 1300, 0.6), 0.3, 0.55)]
+    return far(add(*parts), r, 2.6, 2600, 0.3)
+
+
+def riftopen(r):
+    # The rifts: one tearing split, the bottom falls out of it, then earth and stones pour down for a long time.
+    d = 6.4
+    t = secs(d)
+    n = len(t)
+    deep = band(pink(r, n), 22, 90) * slow(r, d, 0.14, 0.45, 1)[:n] * np.minimum(1, t / 0.03) * (0.35 + 0.65 * np.exp(-t / 1.3)) * np.clip((d - t) / 2.2, 0, 1)
+    k = len(secs(5.4))
+    u = np.linspace(0, 1, k)
+    pour = band(pink(r, k), 200, 1500) * (0.4 + 0.6 * np.abs(slow(r, 5.4, 0.07, -1, 1)[:k])) * np.minimum(1, u / 0.09) * (1 - u) ** 1.5
+    parts = [(deep / np.abs(deep).max(), 0, 1.6), (split(r, 1.8), 0, 1.2), (split(r, 1.3), 0.11, 0.9), (split(r, 1.3), 0.3, 0.7), (pour / np.abs(pour).max(), 0.25, 0.5), (grains(r, 5.0, 45, 220, 1700, 0.9), 0.4, 0.7)]
+    parts += [(split(r, 1.0), at, 0.3) for at in r.uniform(0.7, 3.2, 5)]
+    for at in r.uniform(0.9, 4.2, 7):  # (slabs that land far down: soft and low)
+        q = secs(0.6)
+        parts.append((band(pink(r, len(q)), 30, 140) * np.minimum(1, q / 0.02) * np.exp(-q / 0.14), at, r.uniform(1.5, 3)))
+    return far(add(*parts), r, 3.0, 2300, 0.34)
+
+
 EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber", timber, 2), ("step", step, 5), ("wade", wade, 3), ("cut", cut, 4), ("thump", thump, 4), ("shield", shield, 3), ("hew", hew, 3),
            ("body", body, 3), ("splash", splash, 3), ("hurl", hurl, 3), ("blast", blast, 4), ("raised", raised, 1), ("collapse", collapse, 2), ("alight", alight, 1), ("call", call, 2), ("earth", earth, 2),
            ("water", water, 2), ("twister", twister, 2), ("embers", embers, 1), ("swarm", swarm, 2), ("bolt", bolt, 2), ("spear", spear, 2), ("star", star, 1), ("bless", bless, 2), ("curse", curse, 2), ("leap", leap, 1),
@@ -1378,7 +1479,9 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("dustblow", dustblow, 2), ("plague", plague, 2), ("cough", cough, 5), ("lastdust", lastdust, 2), ("stillpool", stillpool, 2), ("upwater", upwater, 2),
            ("windrise", windrise, 2), ("windtear", windtear, 3), ("windfall", windfall, 2),
            ("deepcall", deepcall, 2), ("seabite", seabite, 2), ("seaswirl", seaswirl, 2),
-           ("mothsong", mothsong, 2), ("mothwings", mothwings, 2), ("mothwake", mothwake, 2))
+           ("mothsong", mothsong, 2), ("mothwings", mothwings, 2), ("mothwake", mothwake, 2),
+           ("darkbreath", darkbreath, 2), ("hostclimb", hostclimb, 2), ("emptycloak", emptycloak, 3),
+           ("deepgroan", deepgroan, 2), ("landbreak", landbreak, 2), ("riftopen", riftopen, 2))
 
 
 def level(x, struck=False):

@@ -36,6 +36,8 @@ import { StormView } from './render/stormFx';
 import { coverAt, fallAt, frontAt, skyState, stormAt as thunderAt, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU } from './render/clouds';
 import { ghosts, gradeSun } from './render/mistLight';
+import { shadeNow } from './render/hostRun';
+import { duskOver } from './render/eclipse';
 import { RainView } from './render/rainFx';
 import { LeafView, PeakCloudView, PuffView, SandView, SnowView, SparkView } from './render/airFx';
 import { shareOf, weightsAt, type Share } from './render/weatherKinds';
@@ -103,6 +105,8 @@ import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
+import { GroundPhoto } from './render/groundPhoto';
+import { plateAt } from './render/quakeGround';
 import { swellAt } from './render/swell';
 import { CUTOUT_LAYER, TreeView, uWind, WIND } from './render/trees';
 import { FellView } from './render/felling';
@@ -305,7 +309,7 @@ async function boot(): Promise<void> {
       }
     : (x: number, y: number, z: number): number => heightField.groundDir(x, y, z);
   // (Level Ground's swells carry people up and down.)
-  const standGround = (x: number, y: number, z: number): number => { const g = firmGround(x, y, z); return g + swellAt(x, y, z, R + g); };
+  const standGround = (x: number, y: number, z: number): number => { const g = firmGround(x, y, z), p = plateAt(x, y, z, R + g); return p > R + g ? p - R : g + swellAt(x, y, z, R + g); }; // (and an Earthshake's plates)
   // Steps 65-66: the inland water's level for the ground shader (lake and river beds drawn like the sea bed).
   const inlandMap = new InlandWaterMap(shown.terrain.lakes, shown.terrain.heights, world.terrain.rivers);
   setInlandWater(inlandMap);
@@ -1775,6 +1779,7 @@ async function boot(): Promise<void> {
   const hearing = new Hearing(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z)), rightV = new THREE.Vector3();
   let soundAt = -1e9;
   const tellSound = (now: number): void => {
+    sound.quieten(duskOver(cam.rig.focus));
     if (now - soundAt < 300 || loading.shown || net?.replaying) return;
     soundAt = now;
     const w = airNow.here, others = w.sand + w.jungle + w.savanna + w.ash + w.mire * w.land + w.ember + w.stone, cold = Math.max(0, Math.min(w.snow, w.land - others));
@@ -2476,7 +2481,7 @@ async function boot(): Promise<void> {
         }
         return out;
       },
-      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, call: spellView.call.counts, hunger: { ...spellView.hunger.counts, morphs: world.units.spells.morphs.length }, wind: spellView.wind.counts, ward: { on: world.units.list.filter((u) => u.wardT > world.tick).length, hits: world.units.wardHits.length }, mountain: { eruptions: world.units.spells.eruptions.length, bombs: world.units.spells.bombs.length, lava: world.units.spells.lava.active.length, shake: +spellView.mountain.shake.toFixed(2), gloom: +spellView.mountain.gloom.toFixed(2), seg: spellView.mountain.counts.seg, light: Math.round(spellView.mountain.counts.light), fx: spellView.mountain.group.visible }, quake: { quakes: world.units.spells.quakes.length, glow: spellView.quake.counts.glow, scar: spellView.quake.counts.scar, shake: +quakeShake.toFixed(2) } }),
+      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, call: spellView.call.counts, hunger: { ...spellView.hunger.counts, morphs: world.units.spells.morphs.length }, wind: spellView.wind.counts, ward: { on: world.units.list.filter((u) => u.wardT > world.tick).length, hits: world.units.wardHits.length }, mountain: { eruptions: world.units.spells.eruptions.length, bombs: world.units.spells.bombs.length, lava: world.units.spells.lava.active.length, shake: +spellView.mountain.shake.toFixed(2), gloom: +spellView.mountain.gloom.toFixed(2), seg: spellView.mountain.counts.seg, light: Math.round(spellView.mountain.counts.light), fx: spellView.mountain.group.visible }, quake: { ...spellView.quake.counts, shake: +quakeShake.toFixed(2) } }),
       /** Step 31 (tools): Fire Mountain's look on or off. */
       mountainFx: (on: boolean) => { spellView.mountain.group.visible = on; },
       select: (v = 0) => {
@@ -3605,6 +3610,7 @@ async function boot(): Promise<void> {
   await loading.stage('light');
   // Step 14a: pipelines built during load, not on the first flight (not on the software GPU: minutes there).
   if (!software && params.get('warmup') !== '0') {
+    spellView.quake.photo = new GroundPhoto(renderer, terrain.group);
     spellView.prepare();
     tideWater.prepare();
     veil();
@@ -3768,7 +3774,7 @@ async function boot(): Promise<void> {
       }
       kin.held.clear();
       for (const [id, b] of spellView.drake.held) kin.held.set(id, b);
-      for (const u of world.units.list) if (u.phantomT && u.type !== CALLER) kin.shades.set(u.id, { own: u.village === PLAYER_VILLAGE, t: (world.tick + alpha - (u.phantomT - LAND.host.ticks)) / 10 });
+      for (const u of world.units.list) if (u.phantomT && u.type !== CALLER) { const own = u.village === PLAYER_VILLAGE, t = (world.tick + alpha - (u.phantomT - LAND.host.ticks)) / 10; kin.shades.set(u.id, { own, t, ...shadeNow(u.id, own, t, LAND.host.ticks / 10 - t) }); }
       // Step 14c: people the player cannot see now are not drawn.
       if (fogMap) {
         const tribe = PLAYER_VILLAGE % 4;
@@ -3804,7 +3810,7 @@ async function boot(): Promise<void> {
           seeThrough.gain.value = 0.9 / Math.max(0.5, renderer.toneMappingExposure);
           seeThrough.pixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, innerHeight);
           // Only people the player can see now (those in the fog are left out by the views' own lists).
-          kin.forShown((id, feet, tribe) => !spellView.stepping.get(id)?.y && seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.85));
+          kin.forShown((id, feet, tribe) => !spellView.stepping.get(id)?.y && !kin.shades.get(id)?.y && seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.85));
           for (const u of callerUnits) {
             if (u.state !== ALIVE || callers.hidden.has(u.id)) continue;
             const f = callers.feetOf(u.id);

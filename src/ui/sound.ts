@@ -238,6 +238,14 @@ class Sound {
     this.stepMusic(now);
   }
 
+  private hushed = 0;
+  /** The world's own sounds hold their breath (0..1). */
+  quieten(k: number): void {
+    if (!this.ctx || Math.abs(k - this.hushed) < 0.01) return;
+    this.hushed = k;
+    this.world.gain.setTargetAtTime(settings.sound ? sliderGain(settings.worldLevel) * (1 - 0.85 * k) : 0, this.ctx.currentTime, 0.3);
+  }
+
   private mood(k: Call | Bed, now: number, low: number, quiet: number): number {
     let m = this.moods.get(k);
     if (!m || now > m.until) this.moods.set(k, (m = { until: now + 12 + Math.random() * 30, level: Math.random() < quiet ? 0 : low + (1 - low) * Math.random() }));

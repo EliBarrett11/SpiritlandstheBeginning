@@ -324,35 +324,29 @@ export const MOUNTAIN_LOOK: LookValues = {
 export const QUAKE_LOOK: LookValues = {
   // Colours.
   amberColour: '#ffb040', // her bead as she raises the staff, and the grit at the slam
-  glowColour: '#ff7a24', // the faint glow from under the web of cracks
-  riftColour: '#ff5a14', // the hot glow down in the rifts as they tear open
-  scarColour: '#1a130d', // the dark scars the cracks leave
+  riftColour: '#ff5410', // the heat far down in the rifts
   // The cast.
   beadGlow: 2,
   slamLight: 14, // the flash at her bead as the staff strikes
   slamAt: 1.4, // s into the cast the staff's foot strikes (the clip's cue)
   slamShake: 0.45,
   // The quake.
-  rollShake: 0.55, // the rolling camera shake (fades with distance)
-  webArms: 9, // cracks out from the middle
-  webCross: 7, // short cracks across the web
-  webWidth: 0.16, // m
-  webGrow: 2.5, // s for the web to spread
-  webGlow: 0.9,
-  crackLift: 0.06, // m over the ground
-  waveRate: 160, // dust puffs a second on each rolling ring
-  dustRate: 40, // dust jumps a second over the whole quake
-  stoneRate: 60, // small stones a second
+  rollShake: 0.5, // the rolling camera shake (fades with distance)
+  reach: 1, // how far the land breaks into plates, of the rules' reach
+  backHigh: 0.95, // m: the back that rolls through the land from her to the spot
+  waveHigh: 0.55, // m: the shocks' crests
+  whip: 0.75, // how far the trees whip
+  lean: 0.17, // how far the plates lean (m a metre)
+  dustRate: 44, // puffs a second along the crests
+  stoneRate: 30, // hops a second
   shedBits: 10, // thatch/plank bits a building sheds each wave
   // The rifts (3 s in).
+  riftWide: 1.5, // m from a rift's line: plates this near fall in
   riftShake: 1.1,
-  riftGlow: 1.6,
-  riftWidth: 0.9, // m
-  riftLight: 26,
-  // After.
-  scarDark: 0.85,
-  scarLast: 50, // s the scars stay at full darkness after the shaking
-  scarFade: 15, // s they take to fade (the rifts stay in the ground for good)
+  riftGlow: 1.9,
+  riftLight: 22,
+  dustGlow: 0.35, // the glow on the dust from below
+  plumeRate: 22, // puffs a second out of the rifts
 };
 
 /** Level Ground: src/render/levelFx.ts, the rolling ground in swell.ts, the cast's bead in caller.ts. Peaceful and heavy: no shake. */
@@ -756,8 +750,8 @@ export const WAR_LOOK: LookValues = {
   lamp: 1.3, // their light on the ground by night
 };
 
-/** Shadow Host (step 165): src/render/hostFx.ts (the pool, the threads, the smoke), the shadows' own look in people.ts,
- *  the cast in caller.ts. */
+/** Shadow Host (steps 165, 245): src/render/hostFx.ts (what happens), hostGround.ts, hostShapes.ts, eclipse.ts, the
+ *  shadows' own look in people.ts, the cast in caller.ts. When: hostRun.ts. */
 export const HOST_LOOK: LookValues = {
   // Colours.
   beadColour: '#7f8cc4', // her bead: a cold dusk
@@ -765,13 +759,24 @@ export const HOST_LOOK: LookValues = {
   lightColour: '#93a8ff', // the cold light in it
   smokeColour: '#14141f', // its smoke where it thins
   shadeColour: '#050509', // what their own side sees them as
-  rimColour: '#4a62d6', // the cold light at their edges
+  rimColour: '#5f78cf', // the cold light at their edges
+  coreColour: '#eef4ff', // the white fire round the black moon, and their eyes
   beadGlow: 1.2,
-  pool: 5, // m across its middle
-  vein: 0.25,
+  pool: 5.2, // how far out it reaches (m)
+  brim: 0.75, // the cold fire round it
+  // The black moon: how big (m), how high over the place and how far behind it as the player looks, its fire, the dusk under it.
+  moon: 4.4,
+  high: 5.5,
+  behind: 5,
+  corona: 1.05,
+  dusk: 0.86,
+  duskReach: 30, // m
+  nightGlow: 0.5, // how bright its own light is by night
   // The shadows.
-  shade: 0.985, // how far their colours sink into the dark
-  shadeRim: 0.3, // the cold light at their edges
+  shade: 0.998, // how far their colours sink into the dark
+  shadeRim: 0.55, // the cold light at their edges
+  within: 0.0035, // the cold smoke moving inside them
+  eyes: 4, // their eyes
   trail: 7, // smoke a second off a runner
 };
 
