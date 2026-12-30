@@ -3667,7 +3667,7 @@ async function boot(): Promise<void> {
   await loading.stage('light');
   // Step 14a: pipelines built during load, not on the first flight (not on the software GPU: minutes there).
   if (!software && params.get('warmup') !== '0') {
-    spellView.quake.photo = new GroundPhoto(renderer, terrain.group);
+    spellView.quake.photo = spellView.mountain.photo = new GroundPhoto(renderer, terrain.group);
     spellView.prepare();
     tideWater.prepare();
     veil();

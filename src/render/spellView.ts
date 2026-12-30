@@ -183,7 +183,7 @@ export class SpellView {
     this.bolts.group.add(this.call.group);
     this.ward = new WardFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, GUARDIANS.map((k, i) => (d.tribes.includes(i) ? shape(k) : null)), (p) => this.dayAt(p));
     this.bolts.group.add(this.ward.group);
-    this.mountain = new MountainFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.mountain = new MountainFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p), (at, r) => this.standing(at, r).filter((s) => !s.high && s.r === 0.35).map((s) => s.at), (key, mid, p, wide) => this.embers.scorch(key, mid, p, wide));
     this.bolts.group.add(this.mountain.group);
     this.quake = new QuakeFx(d.fire, d.ground, (p) => this.dayAt(p), (at, r) => this.standing(at, r).filter((s) => !s.high && s.r === 0.35).map((s) => s.at));
     this.bolts.group.add(this.quake.group);
@@ -225,8 +225,9 @@ export class SpellView {
   prepare(): void {
     this.first.push(...this.drake.prepare(this.d.camera), ...this.gather.prepare());
     this.host.prepare(true);
-    this.quake.prepare(true, this.d.camera);
+    this.quake.prepare(true);
     this.embers.prepare(true);
+    this.mountain.prepare(true);
     this.ward.prepare(true);
     this.trance.prepare(true);
     this.fever.prepare(true);
@@ -244,6 +245,7 @@ export class SpellView {
     this.host.prepare(false);
     this.quake.prepare(false);
     this.embers.prepare(false);
+    this.mountain.prepare(false);
     this.fever.prepare(false);
     this.step.prepare(false);
     this.wind.prepare(false);
@@ -403,7 +405,7 @@ export class SpellView {
       this.morphSeen.add(m.id);
       // (Level Ground's own ring: levelFx.ts.)
       if (m.spell === SPELL_LEVEL) continue;
-      if (m.spell === SPELL_BRIDGE || m.spell === SPELL_HUNGER || m.spell === SPELL_QUAKE) continue;
+      if (m.spell === SPELL_BRIDGE || m.spell === SPELL_HUNGER || m.spell === SPELL_QUAKE || m.spell === SPELL_MOUNTAIN) continue;
       this.pulses.push({ at: this.dirAt(m.at, new THREE.Vector3()).clone(), t: 0, r: RING_M[m.spell] });
     }
     this.pulseFx(dt, fireSrc);
@@ -948,7 +950,6 @@ export class SpellView {
       last: (LAND.lava.pourTicks * e.pct) / 1000,
     }));
     const mBombs: MountainBomb[] = U.spells.bombs.map((b) => ({ id: b.id, from: this.dirAt(b.from, new THREE.Vector3()), to: this.dirAt(b.at, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - b.t0) / Math.max(1, b.lands - b.t0))), fly: (b.lands - b.t0) / 10 }));
-    this.mountain.update(dt * this.fxRate, this.d.camera, mCasts, mounts, mBombs, fireSrc, dt);
     // Earthshake (step 32): dust at her staff's slam; the waves, cracks and rifts; buildings shedding thatch.
     const qCasts: QuakeCast[] = [];
     for (const u of U.list)
@@ -975,6 +976,8 @@ export class SpellView {
       return out;
     };
     this.quake.update(dt * this.fxRate, this.d.camera, qCasts, qNow, near, fireSrc);
+    // (After the Earthshake's, which clears the list of swells both write to.)
+    this.mountain.update(dt * this.fxRate, this.d.camera, mCasts, mounts, mBombs, fireSrc, dt);
     // Level Ground: the light from her staff, the rolling swells, the hanging stones, the pattern after.
     const LV = LAND.level;
     const lNow: LevelNow[] = [];
@@ -1136,7 +1139,7 @@ export class SpellView {
       const at = this.pointAt(m.pts[i], this.w, 0.1);
       const h = (m.h0[i] + ((m.h1[i] - m.h0[i]) * (t - m.delay[i])) / m.dur[i]) / 100;
       if (Math.random() > 0.45) continue;
-      if (m.spell === SPELL_QUAKE) continue; // (Earthshake's own dust: quakeFx.ts.)
+      if (m.spell === SPELL_QUAKE || m.spell === SPELL_MOUNTAIN) continue; // (They have their own dust: quakeFx.ts, mountainFx.ts.)
       if (m.spell === SPELL_MIRE) {
         fire.puffs(at, 1, 0.5, 0.3, 1.2, MUD0, MUD1, 0.15, 0.25);
       } else if (!rise) {
@@ -1246,9 +1249,10 @@ export class SpellView {
         continue;
       }
       const up = c.at.clone().normalize();
-      // A rising column (the puffs climb and spread), not a ball sitting on the crater.
-      if (Math.random() < dt * 7 * k) fire.puffs(c.at.clone().addScaledVector(up, 1.5), 1, 1.2, 0.9, 7, SMOKE0, SMOKE1, 2.2, 3.5);
-      if (Math.random() < dt * 4 * k) fire.puffs(c.at.clone().addScaledVector(up, 3), 1, 2, 0.4, 5, ASH0, SMOKE1, 0.6, 2);
+      // (While it erupts its column is mountainFx.ts's; this is what the crater breathes out after it.)
+      const late = Math.min(1, Math.max(0, (c.t - 24) / 8));
+      if (Math.random() < dt * 4 * k * late) fire.puffs(c.at.clone().addScaledVector(up, 1.5), 1, 1.2, 0.9, 7, SMOKE0, SMOKE1, 2.2, 3.5);
+      if (Math.random() < dt * 2 * k * late) fire.puffs(c.at.clone().addScaledVector(up, 3), 1, 2, 0.4, 5, ASH0, SMOKE1, 0.6, 2);
       if (Math.random() < dt * 3 * k) fire.sparks(c.at.clone().addScaledVector(up, 0.8), 6, 7, 1.6);
       const s = 14 * k;
       fireSrc.push({ x: c.at.x + up.x * 0.5, y: c.at.y + up.y * 0.5, z: c.at.z + up.z * 0.5, r: 1.0 * s, g: 0.35 * s, b: 0.07 * s, range: 22, flicker: 0.2, seed: i * 3.1 });

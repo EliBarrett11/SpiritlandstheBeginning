@@ -191,6 +191,26 @@ function noise3(p: N): N {
   return mix(x0, x1, u.z);
 }
 
+/** (Real functions in the shader: nested noise written out in full made the builder's work, and its memory, explode.) */
+const meltNoise: N = Fn(([q]: N[]) => noise3(q)).setLayout({ name: 'meltNoise', type: 'float', inputs: [{ name: 'q', type: 'vec3' }] });
+/**
+ * Step 256: a Fire Mountain's lava runs downhill: dark plates of skin that drift, fold and crack over the melt, slower and
+ * darker as it cools, until only thin red lines are left in black rock. at: the place; n, u: the ground's own way up and
+ * the planet's; h: heat; t: seconds. Its glow, and how pale the skin is.
+ */
+const TRY: N = ((globalThis as Record<string, unknown>).__lava ??= uniform(new THREE.Vector4(0.75, 0.015, 0.36, 0.045)));
+const meltAt: N = Fn(([at, n, u, h, t, TK]: N[]) => {
+  const down: N = n.sub(u.mul(dot(n, u))).toVar(), steep: N = length(down).toVar(), way: N = down.div(steep.max(0.002)).toVar();
+  const speed: N = steep.mul(4.2).add(0.3).mul(smoothstep(0.35, 0.95, h)).toVar(), a: N = fract(t.div(3)).toVar(), b: N = fract(a.add(0.5)).toVar();
+  const skin = (k: N, from: number): N => { const q: N = at.sub(way.mul(speed.mul(k).mul(3))).add(from).toVar(), n1: N = meltNoise(q.mul(TK.z)).toVar(), n2: N = meltNoise(q.mul(TK.z.mul(3)).add(n1.mul(1.5))).toVar(); return vec2(n1.sub(0.5).add(n2.sub(0.5).mul(0.55)), n2).toVar(); };
+  const s1: N = skin(a, 0), s2: N = skin(b, 37), s: N = mix(s1, s2, abs(a.mul(2).sub(1))).toVar();
+  const young: N = smoothstep(0.62, 0.99, h).toVar(), wide: N = young.mul(TK.w).add(h.mul(0.035)).add(0.012).toVar();
+  const vein: N = smoothstep(wide, wide.mul(0.12), abs(s.x)).toVar(), pool: N = smoothstep(0.2, 0.42, s.x).mul(young).toVar();
+  const g: N = max(vein, pool.mul(0.85)).mul(h.mul(0.75).add(0.25)).mul(smoothstep(0.015, 0.12, h)).toVar();
+  const c: N = mix(mix(vec3(0.36, 0.008, 0.0006), vec3(0.95, 0.075, 0.004), smoothstep(0.05, 0.6, g)), vec3(1, 0.3, 0.03), smoothstep(0.75, 1.1, g)).toVar();
+  return vec4(c.mul(g).mul(g.mul(0.75).add(0.42)).mul(TK.x).add(vec3(1, 0.06, 0.004).mul(TK.y).mul(young)), s.y);
+}).setLayout({ name: 'meltAt', type: 'vec4', inputs: [{ name: 'at', type: 'vec3' }, { name: 'n', type: 'vec3' }, { name: 'u', type: 'vec3' }, { name: 'h', type: 'float' }, { name: 't', type: 'float' }, { name: 'TK', type: 'vec4' }] });
+
 /**
  * Per-material constants, looked up by a (dynamic) material index from a small constant array in the shader. (Until
  * step 5b this was a chain of selects at every use; with 8 materials the ground shader then took Chrome ~9-20 s to
@@ -852,12 +872,20 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Times the texture's own colour, so the crust plates stay dark and only the channels burn (no white-out).
   const glow = col.mul(glowCol).mul(lavaShare.mul(smoothstep(0.3, 0.85, hLow).mul(2.6).add(0.25)).mul(pulse)
     .add(crustShare.mul(smoothstep(0.55, 0.9, hLow)).mul(heat.mul(4)))).toVar('lavaGlow');
-  mat.emissiveNode = glow;
+  // Step 256: a Fire Mountain's lava (meltAt).
+  const melt: N = Fn(() => {
+    const o: N = vec4(0).toVar();
+    If(heat.greaterThan(0.015), () => { o.assign(meltAt(p, nGeom, up, heat, seaTime, TRY)); });
+    return o;
+  })().toVar('melt');
+  const melted: N = smoothstep(0.015, 0.1, heat).toVar('melted');
+  col = mix(col, vec3(0.017, 0.015, 0.014).mul(melt.w.mul(1.5).add(0.45)), melted.mul(0.9));
+  mat.emissiveNode = mix(glow, melt.xyz, melted);
   // Step 92: the Ashlands' lava crust burns in its cracks (where the texture is orange), slowly breathing.
   const ashGlow: N = ashOn
     ? col.mul(ASH_GLOW).mul(shareOf(aBase + A_LAVACRUST)).mul(smoothstep(0.06, 0.3, col.r.sub(col.b.mul(1.6)))).mul(noise3(p.mul(0.22).add(vec3(seaTime.mul(0.07), 0, seaTime.mul(0.05)))).mul(0.6).add(0.6)).toVar('ashGlow')
     : float(0);
-  if (ashOn) mat.emissiveNode = glow.add(ashGlow);
+  if (ashOn) mat.emissiveNode = (mat.emissiveNode as N).add(ashGlow);
   let pert: N = mix(A.nrm, B.nrm, tb);
   let rough: N = mix(A.rough, B.rough, tb);
 
@@ -1009,7 +1037,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   if (mireOn) {
     const fm = fenMist(p, h, dist).mul(fen).toVar('fenMist');
     col = col.mul(float(1).sub(fm));
-    mat.emissiveNode = glow.add(ashGlow).add(fenMistU.colour.mul(fm));
+    mat.emissiveNode = (mat.emissiveNode as N).add(fenMistU.colour.mul(fm));
   }
   // Step 101: rain (Greenwood's weather): the ground turns dark and shiny, water stands in small puddles where it is
   // level, and both dry behind the front. (Worked out, not looked up: this shader has no texture to spare.)

@@ -1476,6 +1476,89 @@ def riftopen(r):
     return far(add(*parts), r, 3.0, 2300, 0.34)
 
 
+def firecrack(r):
+    # Fire Mountain's cast: her palm meets the earth (1.15 s) and the crack races away, tearing, over a rumble that wakes far below.
+    d = 3.0
+    t = secs(d)
+    n = len(t)
+    low = (band(pink(r, n), 24, 95) * 1.4 + band(pink(r, n), 95, 260) * 0.35) * slow(r, d, 0.07, 0.45, 1)[:n] * np.clip((t - 0.5) / 2.0, 0, 1) ** 1.6 * np.clip((d - t) / 0.35, 0, 1)
+    parts = [(low / np.abs(low).max(), 0, 1.2), (thud(r, 44, 0.12), 1.15, 0.9), (split(r, 0.9), 1.16, 0.5)]
+    for k, at in enumerate(np.cumsum(r.uniform(0.07, 0.17, 9))):
+        parts.append((split(r, 0.5), 1.2 + at, 0.22 + 0.05 * k))
+    parts += [(crackle(r, 1.5, lambda u: 30 + 50 * u, 900, 4600), 1.2, 0.25), (grains(r, 1.6, 60, 220, 1800, 0.3), 1.2, 0.4)]
+    return far(add(*parts), r, 1.8, 2500, 0.28)
+
+
+def landbirth(r):
+    # The land splits and a mountain shoulders out of it (3 s); everything stops at 2.45 s and only a breath is left before the blast.
+    d = 3.3
+    t = secs(d)
+    n = len(t)
+    stop = np.where(t < 2.42, 1, np.exp(-np.maximum(0, t - 2.42) / 0.06))
+    x = (band(pink(r, n), 22, 105) * 1.6 + band(pink(r, n), 105, 420) * 0.5) * slow(r, d, 0.08, 0.5, 1)[:n] * np.minimum(1, t / 0.06) * (0.5 + 0.5 * np.clip(t / 2.2, 0, 1))
+    x = x / np.abs(x).max() * 1.25
+    put(x, split(r, 1.6), 0, 1.0)
+    for at in np.cumsum(r.uniform(0.08, 0.3, 11)):
+        if at < 2.3:
+            put(x, split(r, r.uniform(0.7, 1.3)), at, r.uniform(0.35, 0.8))
+    put(x, grains(r, 2.4, 70, 150, 1400, 0.3), 0.1, 0.6)
+    k = len(secs(2.3))
+    drag = band(white(r, k), 130, 800) * np.abs(slow(r, 2.3, 0.025, -1, 1)[:k]) ** 1.4 * np.linspace(0.3, 1, k)
+    put(x, drag, 0.1, 0.45)
+    x = x[:n] * stop
+    put(x, band(pink(r, len(secs(0.55))), 200, 1500) * np.linspace(0, 1, len(secs(0.55))) ** 2.5, 2.55, 0.35)
+    return far(x, r, 0.9, 2400, 0.12)
+
+
+def skyblast(r):
+    # The top blows off: one enormous blow without any note, air torn open, then it rolls away over the land while stones come down.
+    d = 7.5
+    t = secs(d)
+    n = len(t)
+    blow = band(pink(r, n), 20, 85) * np.minimum(1, t / 0.006) * (np.exp(-t / 0.55) + 0.32 * np.exp(-t / 2.2))
+    tear = (band(white(r, n), 180, 2600) * 0.8 + band(white(r, n), 2600, 7000) * 0.25) * np.minimum(1, t / 0.003) * np.exp(-t / 0.2)
+    roll = band(pink(r, n), 30, 240) * slow(r, d, 0.13, 0.2, 1)[:n] ** 1.5 * np.clip((t - 0.15) / 0.5, 0, 1) * np.exp(-t / 2.3)
+    parts = [(np.tanh(blow / np.abs(blow).max() * 2.2), 0, 1.7), (tear / np.abs(tear).max(), 0, 0.95), (roll / np.abs(roll).max(), 0, 1.0), (split(r, 2.0), 0.0, 1.1), (split(r, 1.6), 0.07, 0.8)]
+    parts += [(grains(r, 5.0, 50, 140, 1500, 0.7), 1.0, 0.6), (crackle(r, 4.5, lambda u: 40 * (1 - u) + 4, 800, 4200), 0.5, 0.3)]
+    for at in r.uniform(1.4, 4.6, 7):
+        parts.append((thud(r, r.uniform(36, 52), 0.12), at, r.uniform(0.25, 0.55)))
+    return far(add(*parts) , r, 3.2, 2300, 0.32)
+
+
+def fireroar(r):
+    # It pours: a steady roar from the crater that heaves, gusts of fire, lava that slaps and bubbles, thunder in the ash.
+    d = 7.0
+    t = secs(d)
+    n = len(t)
+    gust = 0.45 + 0.55 * np.abs(slow(r, d, 0.32, -1, 1)[:n])
+    x = (band(pink(r, n), 24, 130) * 1.6 + band(pink(r, n), 130, 700) * 0.75 + band(pink(r, n), 700, 2600) * 0.2) * gust * (0.78 + 0.22 * np.abs(slow(r, d, 0.04, -1, 1)[:n]))
+    x = x / np.abs(x).max()
+    for at in r.uniform(0.2, d - 0.9, 17):  # (thick bubbles that burst: soft slaps, no note)
+        q = secs(0.26)
+        put(x, band(pink(r, len(q)), 90, r.uniform(420, 900)) * np.minimum(1, q / 0.012) * np.exp(-q / r.uniform(0.03, 0.07)), at, r.uniform(0.6, 1.5))
+    for at in r.uniform(0.6, 5.0, 2):
+        put(x, split(r, 0.6), at, 0.4)
+        put(x, thud(r, 40, 0.3), at + 0.03, 0.35)
+    put(x, crackle(r, d - 0.4, lambda u: 16, 900, 4800), 0.1, 0.22)
+    return far(x[:n] * np.clip(t / 0.7, 0, 1) * np.clip((d - t) / 0.9, 0, 1), r, 1.8, 2400, 0.26, 0.6)
+
+
+def rockcool(r):
+    # It is over: the roar sinks away, and the black rock ticks and cracks as it cools, steam sighing out of it.
+    d = 8.0
+    t = secs(d)
+    n = len(t)
+    x = band(pink(r, n), 24, 150) * np.exp(-t / 1.6) * 1.2
+    x = x / np.abs(x).max() * 0.8 + band(pink(r, n), 900, 4200) * np.abs(slow(r, d, 0.4, -1, 1)[:n]) ** 1.6 * 0.1 * np.clip(t / 1.5, 0, 1)
+    at = 0.4
+    while at < d - 1.2:
+        put(x, tick(r, r.uniform(500, 1100), r.uniform(2400, 5200), r.uniform(0.004, 0.018), 0.12), at, r.uniform(0.15, 0.8))
+        if r.random() < 0.14:
+            put(x, split(r, 0.35), at, 0.3)
+        at += r.exponential(0.13)
+    return far(x[:n] * np.clip((d - t) / 2.0, 0, 1), r, 1.8, 3200, 0.28, 0.6)
+
+
 def hearthbreath(r):
     # Ember Rain's cast: a great fire draws breath and is blown on: air pulled in, then it takes, with sparks that race up.
     d = 3.4
@@ -1619,7 +1702,7 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("darkbreath", darkbreath, 2), ("hostclimb", hostclimb, 2), ("emptycloak", emptycloak, 3),
            ("deepgroan", deepgroan, 2), ("landbreak", landbreak, 2), ("riftopen", riftopen, 2),
            ("hearthbreath", hearthbreath, 2), ("coalburst", coalburst, 4), ("ashfall", ashfall, 1),
-           ("nighttear", nighttear, 2), ("drakeroar", drakeroar, 2), ("drakewings", drakewings, 2), ("drakefire", drakefire, 2), ("drakebite", drakebite, 2), ("drakefall", drakefall, 1), ("nightshut", nightshut, 1))
+           ("firecrack", firecrack, 2), ("landbirth", landbirth, 1), ("skyblast", skyblast, 1), ("fireroar", fireroar, 2), ("rockcool", rockcool, 1), ("nighttear", nighttear, 2), ("drakeroar", drakeroar, 2), ("drakewings", drakewings, 2), ("drakefire", drakefire, 2), ("drakebite", drakebite, 2), ("drakefall", drakefall, 1), ("nightshut", nightshut, 1))
 
 
 def level(x, struck=False):

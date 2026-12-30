@@ -152,10 +152,9 @@ export class QuakeFx {
     this.group.add(...this.slabs.map((s) => s.mesh), this.birds.mesh, this.roots.mesh, this.debris.group);
   }
   /** While the game loads: everything of it drawn once, so that the first quake does not wait for its shaders. */
-  prepare(on: boolean, camera?: THREE.Camera): void {
+  prepare(on: boolean): void {
     this.warm = on;
     for (const s of this.slabs) s.mesh.visible = on;
-    if (on && camera) { const at = this.onGround(camera.position, 0); this.photo?.take(this.slabs[0].photo, at, across(at.clone().normalize())[0], 60); }
     for (const m of this.debris.group.children) m.visible = on;
     this.birds.mesh.visible = this.roots.mesh.visible = on;
   }
@@ -177,6 +176,7 @@ export class QuakeFx {
   /** dt: effect time (slowed with the game). */
   update(dt: number, camera: THREE.Camera, casts: QuakeCast[], quakes: QuakeNow[], buildings: (at: THREE.Vector3, r: number) => QuakeBuilding[], fireSrc: FireSource[]): void {
     this.time += dt;
+    if (this.warm) this.photo?.ahead(this.slabs[0].photo);
     this.eye.copy(camera.position);
     this.shakers.length = 0;
     otherSwells.length = 0;

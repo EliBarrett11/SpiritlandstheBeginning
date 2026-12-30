@@ -23,7 +23,7 @@ type P = readonly number[];
 
 /** What a spell sounds like as it lands. The rest are heard by what they bring (bolts, storms, falling fire). */
 export const LANDS: Readonly<Record<number, EffectName>> = {
-  [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'seabite', [SPELL_MOUNTAIN]: 'earth', [SPELL_QUAKE]: 'landbreak', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
+  [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'seabite', [SPELL_MOUNTAIN]: 'landbirth', [SPELL_QUAKE]: 'landbreak', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
   [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'warroar', [SPELL_WARD]: 'guardian', [SPELL_VEIL]: 'hush', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
   [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'plague', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'choir', [SPELL_TRANCE]: 'mothwings', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'hostclimb',
   [SPELL_STEP]: 'upwater', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
@@ -35,9 +35,9 @@ export const SPELL_WORDS: Readonly<Record<number, Word>> = {
   [SPELL_TRANCE]: 'trance', [SPELL_FEVER]: 'fever', [SPELL_DRAKE]: 'drake', [SPELL_HOST]: 'host', [SPELL_STEP]: 'step', [SPELL_GATHER]: 'gather',
 };
 /** What a spell sounds like as she begins it (the others have her word alone). */
-export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_EMBERS]: 'hearthbreath', [SPELL_QUAKE]: 'deepgroan', [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow', [SPELL_HUNGER]: 'deepcall', [SPELL_TRANCE]: 'mothsong', [SPELL_HOST]: 'darkbreath', [SPELL_DRAKE]: 'nighttear' };
+export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_MOUNTAIN]: 'firecrack', [SPELL_EMBERS]: 'hearthbreath', [SPELL_QUAKE]: 'deepgroan', [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow', [SPELL_HUNGER]: 'deepcall', [SPELL_TRANCE]: 'mothsong', [SPELL_HOST]: 'darkbreath', [SPELL_DRAKE]: 'nighttear' };
 /** What goes on for a while is sounded again this often (ticks; its files are a little longer). */
-const AGAIN = { drakeroar: 170, drakewings: 36, earth: 60, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
+const AGAIN = { drakeroar: 170, drakewings: 36, fireroar: 62, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
 /** Step 215: the same for what people, herds and vessels go on doing (ticks). */
 const EVERY = { pluck: 24, make: 17, paddle: 11, burner: 75, chant: 46, spar: 23, prayer: 50, dance: 32, camp: 95, hooves: 32 } as const;
 /** Step 233: how often one about to fall creaks (ticks). */
@@ -332,7 +332,7 @@ export class Happenings {
     for (const s of S.stars) { once('star', s.id, s.t0, s.at); once('blast', `s${s.id}`, s.lands - 1, s.at); }
     for (const s of S.spears) once('spear', s.id, s.tick, s.at);
     for (const s of S.stones) once('coalburst', `r${s.id}`, s.lands - 1, s.at);
-    for (const s of S.bombs) once('blast', `m${s.id}`, s.lands - 1, s.at);
+    for (const s of S.bombs) once('coalburst', `m${s.id}`, s.lands - 1, s.at);
     for (const s of S.rains) { goesOn('embers', s.id, s.t0, s.until, s.at); once('ashfall', s.id, s.until - 2, s.at); }
     for (const m of S.morphs) if (m.spell === SPELL_LEVEL) once('bedded', m.id, m.t0 + LAND.level.ticks - 1, m.at); // (all its earth drops at once)
     for (const m of S.morphs) if (m.spell === SPELL_HUNGER) once('seaswirl', m.id, m.t0 + LAND.hunger.ticks - 2, m.at);
@@ -344,7 +344,7 @@ export class Happenings {
       once('slam', m.id, m.t0 + LAND.bridge.riseTicks - 1, m.at);
     }
     for (const s of S.quakes) if (T >= s.t0 + LAND.quake.riftTick) once('riftopen', s.id, s.t0 + LAND.quake.riftTick, s.at);
-    for (const s of S.eruptions) if (s.t0 > 0) goesOn('earth', s.id, s.t0, s.until, s.at);
+    for (const s of S.eruptions) if (s.t0 > 0) { once('skyblast', s.id, s.t0, s.at); goesOn('fireroar', s.id, s.t0 + 8, s.until, s.at); once('rockcool', s.id, s.until + 4, s.at); }
     if (this.told.size > 400) for (const k of [...this.told]) if (!live.has(k)) this.told.delete(k);
   }
 }

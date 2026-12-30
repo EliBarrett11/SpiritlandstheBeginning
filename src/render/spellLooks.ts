@@ -272,49 +272,40 @@ export const WARD_LOOK: LookValues = {
 /** Fire Mountain (step 31): src/render/mountainFx.ts, plus the cast's bead and cracks in caller.ts. */
 export const MOUNTAIN_LOOK: LookValues = {
   // Colours.
-  crackColour: '#ff2a06', // the glowing cracks (deep red-orange, hot white-orange down the middle)
   hotColour: '#ffc46a', // the hottest light: blast, bombs' cores, thrown rock
   lavaColour: '#ff5a10', // lava thrown up, bombs' skins, the lit underside of the ash column
   beadColour: '#ff2a08', // her bead burning deep red as she casts
   // The cast.
   beadGlow: 2.2,
-  castKneel: 1.1, // s into the cast her palm meets the ground: the cracks start from it
-  castReach: 30, // m the cracks run toward the target (at most)
-  castWidth: 0.16, // m
-  castGlow: 1.3,
+  castWidth: 0.3, // m, half its width
+  crackGlow: 1.7,
+  castDusk: 0.55, // how far the daylight sinks round her as she calls
+  castEmbers: 150, // embers a second drawn into her hand
   castDust: 40, // dust jumps a second at the target (at the end)
   castDustR: 9, // m round the target
   castShake: 0.12, // the rumble
   // The rising.
-  starArms: 9, // cracks in the star
-  starRadius: 21, // m
-  starWidth: 0.5, // m
-  starGrow: 1.6, // s to spread
-  starGlow: 1.5,
-  crackLift: 0.12, // m over the ground
-  riseRocks: 40, // hot rocks a second flung off it
-  riseDust: 14, // dust clouds a second rolling out from its foot
+  riseDust: 30, // dust clouds a second rolling out from its foot
+  riseLight: 26,
+  splitGlow: 1.5, // the light between the slabs
   riseShake: 0.35,
-  heaveAt: 0.8, // s: everyone thrown off (the rules' heave tick)
   heaveShake: 0.9,
   // The eruption.
   blastShake: 1.4,
   eruptShake: 0.12, // the steady tremble while it pours
   blastLight: 160,
   craterLight: 30,
-  waveRadius: 36, // m the shockwave ring races out to (in 1 s)
-  waveRate: 260, // dust puffs a second on the ring
-  columnRate: 34, // ash puffs a second
-  columnSpeed: 9, // m/s they climb
-  canopyRate: 3, // wide ash clouds a second high over it
-  canopyHeight: 38, // m
   fountainRate: 45, // lava blobs a second out of the crater
   ashRate: 45, // ash flakes a second falling round it
   ashRadius: 45, // m
   haze: 0.9,
-  gloom: 0.4, // how much the light dims near it
+  gloom: 0.18, // how much the light dims near it
+  dusk: 0.42, // the copper day under its roof
+  columnFire: 1.5, // the fire in the pillar's folds
+  strokeGlow: 2.4, // its lightning
   // Lava bombs.
-  bombSize: 0.55, // m
+  bombSize: 1.05, // m
+  bombFlag: 3.4, // m of fire behind it
   bombArc: 10, // m (plus a third of the distance)
   trailRate: 30, // smoke puffs a second behind each
   bombLight: 45,
