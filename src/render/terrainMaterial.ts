@@ -18,6 +18,7 @@ import { fenMist, fenMistU, terrainKinds, washWet } from './terrainKinds';
 import { swellGround, swellLift } from './swell';
 import { biteGround } from './hungerGround';
 import { pathGround } from './pathGround';
+import { quakeGround } from './quakeGround';
 import { fixedArray, uniform } from './sharedUniforms';
 
 /** Step 12a: texture layers of the volcanic ground (after the boulder stone, layer 8). */
@@ -1057,7 +1058,12 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   mat.colorNode = mix(mat.colorNode as N, bg.earth, bg.soil).mul(bg.wet.mul(0.5).oneMinus()).mul(bg.light.clamp(0, 1).mul(0.6).oneMinus());
   mat.emissiveNode = (mat.emissiveNode as N).add(bg.glow.mul(bg.light));
   mat.roughnessNode = mix(mat.roughnessNode as N, float(0.32), bg.wet.mul(0.85));
-  const nFinal = normalize(mix(nWet, up, pg.stone.mul(0.35)).add(sw.lean).add(pg.lean).add(bg.lean));
+  // Earthshake: broken earth between the plates, cracks past them, the heat down in the rifts.
+  const qg = quakeGround(p);
+  mat.colorNode = mix(mat.colorNode as N, qg.earth, qg.soil).mul(qg.light.clamp(0, 1).mul(0.7).oneMinus());
+  mat.emissiveNode = (mat.emissiveNode as N).add(qg.glow.mul(qg.light));
+  mat.roughnessNode = mix(mat.roughnessNode as N, float(0.95), qg.soil);
+  const nFinal = normalize(mix(nWet, up, pg.stone.mul(0.35)).add(sw.lean).add(pg.lean).add(bg.lean).add(qg.lean));
   mat.normalNode = transformNormalToView(nFinal).normalize();
   return mat;
 }

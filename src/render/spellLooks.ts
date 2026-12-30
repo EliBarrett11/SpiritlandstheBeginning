@@ -324,35 +324,29 @@ export const MOUNTAIN_LOOK: LookValues = {
 export const QUAKE_LOOK: LookValues = {
   // Colours.
   amberColour: '#ffb040', // her bead as she raises the staff, and the grit at the slam
-  glowColour: '#ff7a24', // the faint glow from under the web of cracks
-  riftColour: '#ff5a14', // the hot glow down in the rifts as they tear open
-  scarColour: '#1a130d', // the dark scars the cracks leave
+  riftColour: '#ff5410', // the heat far down in the rifts
   // The cast.
   beadGlow: 2,
   slamLight: 14, // the flash at her bead as the staff strikes
   slamAt: 1.4, // s into the cast the staff's foot strikes (the clip's cue)
   slamShake: 0.45,
   // The quake.
-  rollShake: 0.55, // the rolling camera shake (fades with distance)
-  webArms: 9, // cracks out from the middle
-  webCross: 7, // short cracks across the web
-  webWidth: 0.16, // m
-  webGrow: 2.5, // s for the web to spread
-  webGlow: 0.9,
-  crackLift: 0.06, // m over the ground
-  waveRate: 160, // dust puffs a second on each rolling ring
-  dustRate: 40, // dust jumps a second over the whole quake
-  stoneRate: 60, // small stones a second
+  rollShake: 0.5, // the rolling camera shake (fades with distance)
+  reach: 1, // how far the land breaks into plates, of the rules' reach
+  backHigh: 0.95, // m: the back that rolls through the land from her to the spot
+  waveHigh: 0.55, // m: the shocks' crests
+  whip: 0.75, // how far the trees whip
+  lean: 0.17, // how far the plates lean (m a metre)
+  dustRate: 44, // puffs a second along the crests
+  stoneRate: 30, // hops a second
   shedBits: 10, // thatch/plank bits a building sheds each wave
   // The rifts (3 s in).
+  riftWide: 1.5, // m from a rift's line: plates this near fall in
   riftShake: 1.1,
-  riftGlow: 1.6,
-  riftWidth: 0.9, // m
-  riftLight: 26,
-  // After.
-  scarDark: 0.85,
-  scarLast: 50, // s the scars stay at full darkness after the shaking
-  scarFade: 15, // s they take to fade (the rifts stay in the ground for good)
+  riftGlow: 1.9,
+  riftLight: 22,
+  dustGlow: 0.35, // the glow on the dust from below
+  plumeRate: 22, // puffs a second out of the rifts
 };
 
 /** Level Ground: src/render/levelFx.ts, the rolling ground in swell.ts, the cast's bead in caller.ts. Peaceful and heavy: no shake. */

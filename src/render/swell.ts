@@ -48,7 +48,14 @@ const A = zeros(), B = zeros(), C = zeros(), D = zeros(), E = zeros();
 export const pathRows = Array.from({ length: PATHS * 4 }, () => new THREE.Vector4());
 /** And Sea's Hunger's (hungerGround.ts): six for each bite; the fourth and fifth are the shape that runs under the turf. */
 export const biteRows = Array.from({ length: BITES * 6 }, () => new THREE.Vector4());
-const uAll: N = uniformArray([...A, ...B, ...C, ...D, ...E, ...pathRows, ...biteRows], 'vec4');
+/** And Earthshake's (quakeGround.ts): three for each quake and one for each of its plates; then where the plates lie, the same for all. */
+export const QUAKES = 3, PLATES = 62;
+const V4 = (n: number): THREE.Vector4[] => Array.from({ length: n }, () => new THREE.Vector4());
+export const quakeRows = V4(QUAKES * (3 + PLATES)), quakeSeed = V4(PLATES);
+const uAll: N = uniformArray([...A, ...B, ...C, ...D, ...E, ...pathRows, ...biteRows, ...quakeRows, ...quakeSeed], 'vec4');
+const Q0 = 5 * SWELLS + PATHS * 4 + BITES * 6;
+export const quakeRow = (quake: number, k: number, plate?: N): N => uAll.element(plate ? plate.add(Q0 + quake * (3 + PLATES) + k) : Q0 + quake * (3 + PLATES) + k);
+export const quakeSeedRow = (plate: N): N => uAll.element(plate.add(Q0 + quakeRows.length));
 export const biteRow = (bite: number, k: number): N => uAll.element(5 * SWELLS + PATHS * 4 + bite * 6 + k);
 export const pathRow = (path: number, k: number): N => uAll.element(5 * SWELLS + path * 4 + k);
 const part = (k: number): { element: (i: number) => N } => ({ element: (i) => uAll.element(k * SWELLS + i) });
@@ -60,8 +67,10 @@ let on = 0;
 /** A swell is steeper in front than behind (m from its crest to its foot). */
 export const FRONT = 1.7, BACK = 3;
 
-export function setSwells(all: readonly Swell[], time: number, glow: THREE.Color, soil: THREE.Color): void {
-  const list = all.filter((s) => spellSight.sees(s.at)), from = Math.max(0, list.length - SWELLS);
+/** Swells of other spells (Earthshake's shocks and the back that rolls to it), drawn with Level Ground's. */
+export const otherSwells: Swell[] = [];
+export function setSwells(own: readonly Swell[], time: number, glow: THREE.Color, soil: THREE.Color): void {
+  const all = [...own, ...otherSwells], list = all.filter((s) => spellSight.sees(s.at)), from = Math.max(0, list.length - SWELLS);
   on = 0;
   for (let i = 0; i < SWELLS; i++) {
     const s = list[from + i];
@@ -79,6 +88,9 @@ export function setSwells(all: readonly Swell[], time: number, glow: THREE.Color
   (uGlow.value as THREE.Color).copy(glow);
   (uSoil.value as THREE.Color).copy(soil);
 }
+
+/** For a picture of the ground as it lies (groundPhoto.ts). */
+export function swellsOff(off: boolean): void { uOn.value = off || !on ? 0 : 1; }
 
 const VX = 0.83, VY = 1.21, VZ = 0.97;
 /** How much the swells lift the ground at a direction from the planet's centre (m); radius: about how far out it is. */

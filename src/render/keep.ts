@@ -4,6 +4,8 @@
  * Without this every update to the site meant downloading everything again: GitHub Pages dates all files with the update.
  * No three.js here (the title uses this).
  */
+import { fetchPacked, isPacked } from './packed';
+
 const STORE = 'spiritlands-files';
 const BASE = import.meta.env.BASE_URL;
 
@@ -45,11 +47,17 @@ function open(): Promise<Kept | null> {
   })().catch(() => null));
 }
 
+/** From the site: the big data files are published packed (step 249); what is kept here is the plain file, as before. */
+function download(url: string, query: string, init?: RequestInit): Promise<Response> {
+  const path = url.startsWith(BASE) ? url.slice(BASE.length) : '';
+  return import.meta.env.PROD && isPacked(path) ? fetchPacked(BASE, path, query, init) : fetch(url + query, init);
+}
+
 /** fetch() for the game's own files: from this computer when it has this very version, else downloaded and kept. */
 export async function fetchKept(url: string, init?: RequestInit): Promise<Response> {
   const kept = await open();
   const mark = kept && url.startsWith(BASE) ? kept.marks[url.slice(BASE.length)] : undefined;
-  if (!kept || !mark) return fetch(url, init);
+  if (!kept || !mark) return download(url, '', init);
   // The mark in the address also gets past the browser's and the server's own older copies.
   const at = `${url}?v=${mark}`;
   const range = new Headers(init?.headers).get('Range');
@@ -57,8 +65,8 @@ export async function fetchKept(url: string, init?: RequestInit): Promise<Respon
   const hit = await kept.store.match(key).catch(() => undefined);
   // (Cache Storage takes no partial answers, so a part is kept as a whole file with a note.)
   if (hit) return hit.headers.has('x-part') ? new Response(hit.body, { status: 206, headers: hit.headers }) : hit;
-  if (full) return fetch(at, init);
-  const r = await fetch(at, { ...init, cache: 'no-store' }); // kept here: not in the browser's own cache as well
+  if (full) return download(url, `?v=${mark}`, init);
+  const r = await download(url, `?v=${mark}`, { ...init, cache: 'no-store' }); // kept here: not in the browser's own cache as well
   if (!r.ok) return r;
   const body = await r.blob();
   const headers = { 'content-type': r.headers.get('content-type') ?? '' };

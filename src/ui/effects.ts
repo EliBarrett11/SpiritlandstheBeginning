@@ -58,6 +58,7 @@ export const EFFECTS = {
   mothsong: e(2, -1, 150, 0.4, 2), mothwings: e(2, 0, 190, 0.5, 2), mothwake: e(2, -8, 80, 0.4, 2),
   // Shadow Host: the breath and the rumble, the climb out of the pool, and one struck.
   darkbreath: e(2, 0, 190, 0.4, 2), hostclimb: e(2, 0, 190, 0.5, 2), emptycloak: e(3, -4, 100, 0.12, 3),
+  deepgroan: e(2, 1, 220, 0.4, 2), landbreak: e(2, 3, 260, 0.5, 2), riftopen: e(2, 4, 280, 0.6, 2),
   curse: e(2, -2, 150, 0.3, 2), leap: e(1, -3, 140, 0.3, 2), roar: e(2, 0, 220, 1, 2), great: e(1, 2, 0, 4, 1), swayed: e(1, -2, 90, 0.4, 2), swoop: e(1, 1, 220, 0.6, 2),
   // The player's own hand, and news.
   click: e(2, -16, 0, 0.04, 2), pick: e(2, -14, 0, 0.08, 1), go: e(2, -9, 0, 0.1, 1), fight: e(2, -11, 0, 0.1, 1), work: e(2, -9, 0, 0.1, 1), place: e(1, -6, 0, 0.1, 1), nope: e(1, -4, 0, 0.25, 1), charged: e(1, -17, 0, 1.5, 1), greatready: e(1, -9, 0, 2, 1),

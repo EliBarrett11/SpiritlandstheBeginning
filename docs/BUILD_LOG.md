@@ -4,7 +4,9 @@ Newest entry at the top.
 
 ---
 
-## Step 247: homes, Food, Wood, jobs, light and mana, made anew (2026-12-30)
+## Step 250: homes, Food, Wood, jobs, light and mana, made anew (2026-12-30)
+
+Built as step 247 (the code and tests call it that); numbered 250 because 248 and 249 went live first.
 
 The first part of Elliott's overhaul of settlements (the approved design: https://claude.ai/artifact/73pLXjjmFA166fgwZp7c7B). It replaces
 the tribe-wide meals, hungry and well-fed tribes, homes growing with time, the bonus beside food, and the settings for wood, food, free
@@ -42,6 +44,68 @@ Kin and prayer. Outposts and trade routes, spear-fishing and the food setting ar
 | Browser look and full tests | @MIN@ |
 
 Wasted time: the cloud machine takes minutes to open the game's page, and the full tests take about an hour.
+## Step 249: room on the site (2026-12-30)
+
+GitHub Pages takes 1,000 MB for the whole site and it was at 972. It is 660 MB now. Nothing looks, sounds or plays any different.
+
+- **What filled it:** ground, building, tree and unit textures 506 MB, people 390 MB (164 MB of it shapes and movements), old figures
+  39 MB, sound 9 MB. Nothing was published twice. The last spells added only 0.1 to 0.5 MB each; the Wanderers (209) added 25 MB.
+- **Packing:** the 710 MB of data files (`.bc1/3/5`, `.json`, `.bin`, `.txt` in `people`, `textures`, `units`) are packed with gzip when
+  the site is built and unpacked by the game as they arrive: 400 MB. The build unpacks each one again and stops if a byte differs.
+  Pictures and sounds are left as they are. `src/render/packed.ts` (the rule and the unpacking), `pack()` in `vite.config.ts`.
+- **Lowest** reads only the smaller sizes of the ground, building and unit textures. Those files are packed in two pieces, cut there,
+  so it still downloads no more than that.
+- **Files kept on the player's computer** stay valid: they are kept unpacked, under the same marks as before.
+- **Left out too:** eight single feathers nobody wears and a list only the tools read (under 1 MB). They stay in the repositories.
+- **New check:** `npm run check:packed` loads four matches and compares every file the game got with the original.
+
+**Tests:** joined with 245, 246 and 248: 1,538 of 1,538 pass; two (the 30-minute duel in `rival15a`, the tick time in `wood`) missed
+their time limits while other checks ran beside them and passed alone. The three tick-time tests (10a, 10b, 12a) miss on the cloud
+machine, as in step 246. All shaders accepted, the online check passes, and all files are the same as before in four matches
+(Ultra with every tribe, ten terrains on Ultra and on Lowest). New: `test/packed249.test.ts`.
+**Loading time:** no difference seen on the cloud machine (first match, no graphics card).
+**Pictures:** none: nothing to see.
+
+| Time | Minutes |
+|---|---|
+| Reading, measuring | about 5 |
+| Coding | about 5 |
+| Checks in Chrome and tests | about 70 |
+| **Total** | **about 80** |
+
+Wasted: about 12 minutes on the new check, which first ran four matches at once and used up the memory, then would not end.
+
+## Step 248: Earthshake's new look (2026-12-30)
+
+The fifteenth spell of Elliott's round through all the effects. He agreed the plan first. Looks and sounds only: the rules and the
+mana are the same.
+
+- **The cast:** pebbles lift and tremble round her, birds leave the trees, and a long bulge rolls through the ground from her to the
+  target. Her staff's strike wakes it.
+- **The breaking:** each shock runs out as a swell of real ground; the land splits into 62 plates with thickness that tilt and grind.
+  Each wears the turf, path or rock it broke off from (the ground is pictured from above as the quake begins), and plants and people
+  ride on them.
+- **The rifts:** at 3 s they tear open; slabs topple in, roots snap over the gaps, dust pours out, lit red from far below.
+- **After:** the plates settle and sink back, the dark lines fade; the rifts stay, as before.
+- **Sounds:** a groan from below, the land cracking, the rifts with earth pouring down (`deepgroan`, `landbreak`, `riftopen`).
+- **Fog of war:** a rival's Earthshake under the fog shows nothing.
+- Up to three quakes are shown broken at once; a fourth takes the place of the oldest.
+- Files: `quakeRun.ts` (its timing: pure, tested), `quakeGround.ts`, `quakePlates.ts`, `quakeBits.ts`, `quakeFx.ts`,
+  `groundPhoto.ts`; its numbers sit in `swell.ts` with the other swells.
+
+**Tests:** 1,524 of 1,527 pass. The three that miss are the tick-time tests (10a, 10b, 12a; 5.4 to 6.6 ms), as in step 245. New: `test/quakeLook.test.ts`. The most all sounds may weigh went from 8 to 9 MB in `test/sound197.test.ts`.
+All shaders accepted.
+**Speed:** on Elliott's PC at 2560 x 1440 on Ultra: 60 fps, no slow frame in 28 s of casting it again and again.
+**Pictures:** none in the repo; the film is in the project (`spiritlands-earthshake.mp4`).
+
+**Left:** Ember Rain, Night Drake, Fire Mountain, Last Gathering.
+
+| Time | Minutes |
+|---|---|
+| Building, looking and tuning, with film and checks | about 90 |
+| **Total** | **about 90** |
+
+Wasted time: a fourth quake pushed out the oldest, which began again on the next frame, over and over; found from the first film.
 
 ## Step 246: Auto-Scout for Shades (2026-12-29)
 
