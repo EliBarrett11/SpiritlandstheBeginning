@@ -843,9 +843,15 @@ export const GATHER_LOOK: LookValues = {
   beadGlow: 1.8,
   core: 1.1,
   glow: 0.6,
-  curtain: 0.85,
-  stoneGlow: 2.6,
-  embers: 34, // a second, off the curtain
+  curtain: 1.15,
+  stoneGlow: 3.4,
+  stoneSize: 1.32, // times a man-high stone and a half
+  floorGlow: 1.5, // the signs burnt into the ground
+  beam: 0.42, // the light that falls out of the eye
+  embers: 40, // a second, off the curtain
+  callShake: 0.05, // m
+  slamShake: 0.42,
+  stoneShake: 0.12,
   gloom: 0.5, // how far the day darkens
 };
 

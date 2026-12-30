@@ -61,6 +61,8 @@ export const EFFECTS = {
   hearthbreath: e(2, 1, 220, 0.4, 2), coalburst: e(4, 0, 220, 0.12, 3), ashfall: e(1, -5, 150, 0.5, 2),
   // Night Drake: the dark torn open, its voice, wings, breath and bite, its fall, and the dark drawn shut.
   firecrack: e(2, 2, 240, 0.4, 2), landbirth: e(1, 4, 320, 0.6, 2), skyblast: e(1, 7, 420, 0.6, 2), fireroar: e(2, 3, 300, 0.6, 2), rockcool: e(1, -1, 180, 0.6, 2),
+  // Last Gathering: the call, everyone torn away, the stones, the wall of fire, the end.
+  skypull: e(2, 2, 240, 0.4, 2), tornaway: e(1, 4, 0, 0.6, 1), stonerise: e(1, 4, 320, 0.6, 1), ringfire: e(2, -2, 170, 0.6, 2), lightburst: e(1, 6, 420, 0.6, 1),
   nighttear: e(2, 3, 260, 0.6, 2), drakeroar: e(2, 1, 240, 1, 2), drakewings: e(2, -3, 140, 0.5, 2), drakefire: e(2, 3, 230, 0.3, 2), drakebite: e(2, 2, 200, 0.3, 2), drakefall: e(1, 4, 280, 0.6, 2), nightshut: e(1, 0, 220, 0.6, 2),
   deepgroan: e(2, 1, 220, 0.4, 2), landbreak: e(2, 3, 260, 0.5, 2), riftopen: e(2, 4, 280, 0.6, 2),
   curse: e(2, -2, 150, 0.3, 2), leap: e(1, -3, 140, 0.3, 2), roar: e(2, 0, 220, 1, 2), great: e(1, 2, 0, 4, 1), swayed: e(1, -2, 90, 0.4, 2), swoop: e(1, 1, 220, 0.6, 2),

@@ -26,7 +26,7 @@ export const LANDS: Readonly<Record<number, EffectName>> = {
   [SPELL_LEVEL]: 'earth', [SPELL_HUNGER]: 'seabite', [SPELL_MOUNTAIN]: 'landbirth', [SPELL_QUAKE]: 'landbreak', [SPELL_MIRE]: 'water', [SPELL_WALL]: 'earth',
   [SPELL_TIDE]: 'water', [SPELL_WILD]: 'timber', [SPELL_FEVER]: 'warroar', [SPELL_WARD]: 'guardian', [SPELL_VEIL]: 'hush', [SPELL_SWIFT]: 'bless', [SPELL_MEND]: 'bless', [SPELL_HAVEN]: 'bless',
   [SPELL_HUSH]: 'curse', [SPELL_SICK]: 'plague', [SPELL_HOWL]: 'roar', [SPELL_CALL]: 'choir', [SPELL_TRANCE]: 'mothwings', [SPELL_MIRROR]: 'leap', [SPELL_BIND]: 'curse', [SPELL_HOST]: 'hostclimb',
-  [SPELL_STEP]: 'upwater', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'great', [SPELL_SUN]: 'great',
+  [SPELL_STEP]: 'upwater', [SPELL_GATE]: 'leap', [SPELL_FEATHER]: 'bless', [SPELL_GATHER]: 'tornaway', [SPELL_SUN]: 'great',
 };
 /** Step 214: the word she calls as she casts (ui/voices.ts). A spell without one is heard by her plain call. */
 export const SPELL_WORDS: Readonly<Record<number, Word>> = {
@@ -35,9 +35,9 @@ export const SPELL_WORDS: Readonly<Record<number, Word>> = {
   [SPELL_TRANCE]: 'trance', [SPELL_FEVER]: 'fever', [SPELL_DRAKE]: 'drake', [SPELL_HOST]: 'host', [SPELL_STEP]: 'step', [SPELL_GATHER]: 'gather',
 };
 /** What a spell sounds like as she begins it (the others have her word alone). */
-export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_MOUNTAIN]: 'firecrack', [SPELL_EMBERS]: 'hearthbreath', [SPELL_QUAKE]: 'deepgroan', [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow', [SPELL_HUNGER]: 'deepcall', [SPELL_TRANCE]: 'mothsong', [SPELL_HOST]: 'darkbreath', [SPELL_DRAKE]: 'nighttear' };
+export const CAST_SOUNDS: Readonly<Record<number, EffectName>> = { [SPELL_GATHER]: 'skypull', [SPELL_MOUNTAIN]: 'firecrack', [SPELL_EMBERS]: 'hearthbreath', [SPELL_QUAKE]: 'deepgroan', [SPELL_VEIL]: 'whisper', [SPELL_STEP]: 'stillpool', [SPELL_SWARM]: 'stir', [SPELL_FEVER]: 'warbeat', [SPELL_SPEAR]: 'skycall', [SPELL_WARD]: 'beadring', [SPELL_SICK]: 'dustblow', [SPELL_HUNGER]: 'deepcall', [SPELL_TRANCE]: 'mothsong', [SPELL_HOST]: 'darkbreath', [SPELL_DRAKE]: 'nighttear' };
 /** What goes on for a while is sounded again this often (ticks; its files are a little longer). */
-const AGAIN = { drakeroar: 170, drakewings: 36, fireroar: 62, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
+const AGAIN = { drakeroar: 170, drakewings: 36, fireroar: 62, ringfire: 62, twister: 60, embers: 60, swarm: 45, roar: 90, burning: 46 } as const;
 /** Step 215: the same for what people, herds and vessels go on doing (ticks). */
 const EVERY = { pluck: 24, make: 17, paddle: 11, burner: 75, chant: 46, spar: 23, prayer: 50, dance: 32, camp: 95, hooves: 32 } as const;
 /** Step 233: how often one about to fall creaks (ticks). */
@@ -149,7 +149,7 @@ export class Happenings {
     if (p.cast >= 0 && p.spell >= 0 && T - p.cast >= SPELLS[p.spell].castTicks) {
       const what = LANDS[p.spell];
       // (The great spells are everyone's: the whole world hears them.)
-      if (what) tell(what, p.at, what === 'great' || this.seesAt(p.at));
+      if (what) tell(what, p.at, what === 'great' || what === 'tornaway' || this.seesAt(p.at));
     }
     if (u.castTick >= 0) {
       // Her spoken word, and with it (they leave room for it) what the spell itself sounds like as she begins.
@@ -345,6 +345,8 @@ export class Happenings {
     }
     for (const s of S.quakes) if (T >= s.t0 + LAND.quake.riftTick) once('riftopen', s.id, s.t0 + LAND.quake.riftTick, s.at);
     for (const s of S.eruptions) if (s.t0 > 0) { once('skyblast', s.id, s.t0, s.at); goesOn('fireroar', s.id, s.t0 + 8, s.until, s.at); once('rockcool', s.id, s.until + 4, s.at); }
+    const G = U.gathering;
+    if (G) { once('stonerise', G.t0, G.t0 + 4, G.at); if (G.winner === -1) goesOn('ringfire', G.t0, G.t0 + 18, G.t0 + 9000, G.at); else once('lightburst', G.t0, G.ended, G.at); }
     if (this.told.size > 400) for (const k of [...this.told]) if (!live.has(k)) this.told.delete(k);
   }
 }

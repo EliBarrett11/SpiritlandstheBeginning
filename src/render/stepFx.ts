@@ -23,7 +23,7 @@ const FAR_M = 320;
 /** Seconds a streak takes to reach the other ring, and how long it is (of the way). */
 export const STEP_FLY = 0.45;
 /** The same for those torn away by a Last Gathering (step 167): from all over the planet. */
-export const GATHER_FLY = 1.25;
+export const GATHER_FLY = 1.7;
 const TAIL = 0.42;
 /** One who is stepping: how far they are light, how much of them is there, and whether it is a Last Gathering's ember light. */
 export interface Stepping { light: number; there: number; ember?: boolean; /** Over the ground (m; under it: negative). */ y?: number; /** Leaping up out of the water. */ leap?: boolean }
@@ -48,7 +48,7 @@ export class StepFx {
   private readonly S: Strands;
   private t = 0;
 
-  constructor(private readonly spawn: Spawn, private readonly ground: (x: number, y: number, z: number) => number, private readonly ringM: number, private readonly look: LookValues = STEP_LOOK, private readonly fly = STEP_FLY) {
+  constructor(private readonly spawn: Spawn, private readonly ground: (x: number, y: number, z: number) => number, private readonly ringM: number, private readonly look: LookValues = STEP_LOOK, private readonly fly = STEP_FLY, /** They go up this high (m) into the sky, and come down out of it. */ private readonly sky = 0) {
     this.group.name = 'spirit-step';
     this.S = new Strands('spirit-step', { core: lookColour(look.coreColour), glow: lookColour(look.lightColour), deep: lookColour(look.deepColour), coreK: this.num('core'), glowK: this.num('glow'), pace: 1.6 }, 9000);
     this.group.add(this.S.mesh);
@@ -124,19 +124,34 @@ export class StepFx {
       if (this.ringM && near(j.to)) this.ring(j.to, 1, end < 0 ? 0.75 : 1 - smooth(0.1, 1.1, end), 0.7, 1 + 0.18 * smooth(0, 0.5, end));
       // The streaks: up, over and down.
       const head = j.t / this.fly, tail = head - TAIL;
+      const mid = new THREE.Vector3();
+      if (this.sky && j.ways.length) { for (const w of j.ways) mid.add(w.b); mid.divideScalar(j.ways.length); }
       if (tail < 1) j.ways.forEach((w, q) => {
         this.counts.ways++;
-        const d = w.a.distanceTo(w.b), high = Math.min(16, 3 + d * 0.22), n = 40;
+        const d = w.a.distanceTo(w.b), high = Math.min(16, 3 + d * 0.22), n = 40, own = (q * 0.618) % 1, own2 = (q * 0.7549) % 1, // (they set out one after another and land together)
+           wide = this.sky ? 0.3 + 0.25 * own : 0.42;
+        if (this.sky && !near(w.b) && !near(w.a)) return;
         for (let i = 0; i < n; i++) {
-          const f = Math.min(1, Math.max(0, tail + (head - tail) * (i / (n - 1)))), p = S.pts[i].copy(w.a).lerp(w.b, f), l = p.length();
+          const f0 = Math.min(1, Math.max(0, tail + (head - tail) * (i / (n - 1)))), f = this.sky ? f0 ** (1 + 0.45 * own2) : f0, g = this.sky ? (f < 0.5 ? 0 : 1) : f, p = S.pts[i].copy(w.a).lerp(w.b, g);
           const la = w.a.length(), lb = w.b.length();
-          p.multiplyScalar((la + (lb - la) * f + 1 + high * 4 * f * (1 - f)) / l);
+          // (Torn away by a Last Gathering: up into the sky where they stood, gone, and down out of its eye, fanning out to their places.)
+          let up = high * 4 * f * (1 - f), seen = 1;
+          if (this.sky) {
+            const u = f < 0.5 ? f * 2 : 0, q2 = f < 0.5 ? 0 : f * 2 - 1;
+            up = this.sky * (f < 0.5 ? 1.25 * u ** 1.5 : 1 - q2 ** 1.45);
+            seen = f < 0.5 ? 1 - smooth(0.7, 0.96, u) : smooth(0.03, 0.16, q2);
+            if (f >= 0.5) p.lerp(mid, 0.93 * (1 - q2) ** 1.15);
+          }
+          const l = p.length();
+          p.multiplyScalar((la + (lb - la) * g + 1 + up) / l);
           // (Its head round, not cut square.)
           const e = i / (n - 1), h = Math.max(0, (e - 0.82) / 0.18);
-          S.wid[i] = 0.42 * (0.25 + 0.75 * e) * Math.sqrt(Math.max(0, 1 - h * h));
-          S.str[i] = Math.min(1, (i / (n - 1)) * 1.6) * (1 - smooth(1, 1 + TAIL, head) * 0.6);
+          S.wid[i] = wide * (0.25 + 0.75 * e) * Math.sqrt(Math.max(0, 1 - h * h));
+          S.str[i] = Math.min(1, (i / (n - 1)) * 1.6) * (1 - smooth(1, 1 + TAIL, head) * 0.6) * seen;
         }
         S.ribbon(n, q * 0.173);
+        // A comet sheds sparks.
+        if (this.sky && head < 1 && near(S.pts[n - 1]) && Math.random() < dt * 30) this.spawn(S.pts[n - 1].clone(), new THREE.Vector3(rnd(1.4), rnd(1.4), rnd(1.4)), 0.7 + Math.random() * 0.6, 0.05, 0, core.clone().multiplyScalar(2), 0.8, -2);
       });
       // Coming down: a splash of light round each.
       if (end >= 0 && end - dt < 0) for (const w of j.ways) {

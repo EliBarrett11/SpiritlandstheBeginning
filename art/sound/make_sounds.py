@@ -1525,6 +1525,77 @@ def skyblast(r):
     return far(add(*parts) , r, 3.2, 2300, 0.32)
 
 
+def skypull(r):
+    # Last Gathering's call (5 s): the land breathes in. Air is drawn up past her, faster and faster, stones leave the ground; then the staff comes down.
+    d = 5.6
+    t = secs(d)
+    n = len(t)
+    up = np.clip(t / 4.9, 0, 1) ** 2.1 * np.where(t < 4.86, 1, np.exp(-np.maximum(0, t - 4.86) / 0.03))
+    deep = band(pink(r, n), 22, 90) * 1.5 * slow(r, d, 0.12, 0.5, 1)[:n]
+    wind = np.zeros(n)
+    for k, (lo, hi) in enumerate(((160, 420), (380, 1000), (900, 2600), (2200, 6500))):  # (it climbs: each higher breath comes in later)
+        wind += band(pink(r, n), lo, hi) * np.clip((t - 0.9 * k) / 2.2, 0, 1) * slow(r, d, 0.18, 0.35, 1)[:n] * (0.9, 0.8, 0.6, 0.35)[k]
+    x = (deep / np.abs(deep).max() * 0.9 + wind / np.abs(wind).max()) * up
+    put(x, grains(r, 3.6, 34, 160, 1500, 0.1)[::-1] * np.linspace(0.2, 1, int(3.6 * SR)), 1.1, 0.5)
+    put(x, crackle(r, 3.4, lambda u: 8 + 30 * u, 900, 4200), 1.4, 0.16)
+    put(x, thud(r, 38, 0.3), 5.0, 1.5)
+    put(x, split(r, 1.4), 5.0, 0.8)
+    return far(x, r, 2.4, 2300, 0.28)
+
+
+def tornaway(r):
+    # Everyone is torn off the face of the land: one blow, a great rush up into the sky, and 1.7 s later they come down like hail.
+    d = 4.2
+    t = secs(d)
+    n = len(t)
+    blow = band(pink(r, n), 20, 90) * np.minimum(1, t / 0.006) * np.exp(-t / 0.5)
+    rush = (band(pink(r, n), 250, 1200) + band(white(r, n), 1200, 5200) * 0.3) * np.exp(-((t - 0.55) / 0.42) ** 2) * slow(r, d, 0.05, 0.4, 1)[:n]
+    fall = (band(pink(r, n), 200, 900) + band(white(r, n), 900, 3800) * 0.25) * np.exp(-((t - 1.55) / 0.2) ** 2)
+    parts = [(np.tanh(blow / np.abs(blow).max() * 2), 0, 1.5), (rush / np.abs(rush).max(), 0, 0.9), (fall / np.abs(fall).max(), 0, 0.6), (split(r, 1.6), 0, 0.8)]
+    for at in 1.7 + np.abs(r.normal(0, 0.16, 22)):
+        parts.append((thud(r, r.uniform(36, 62), 0.09), at, r.uniform(0.2, 0.6)))
+    return far(add(*parts), r, 3.0, 2500, 0.32)
+
+
+def stonerise(r):
+    # Great stones shoulder out of the ground one after another (2 s): each a crack, a grind and the weight as it stands.
+    x = np.zeros(int(3.6 * SR))
+    for k, at in enumerate(np.linspace(0.05, 1.6, 12) + r.uniform(0, 0.08, 12)):
+        v = r.uniform(0.5, 1)
+        put(x, split(r, r.uniform(0.8, 1.3)), at, 0.55 * v)
+        m = secs(0.5)
+        put(x, band(pink(r, len(m)), 60, 520) * np.abs(slow(r, 0.5, 0.02, -1, 1)[:len(m)]) * np.sin(np.pi * m / 0.5) ** 0.7, at, 0.55 * v)
+        put(x, thud(r, r.uniform(34, 46), 0.16), at + 0.5, 0.8 * v)
+    put(x, grains(r, 3.0, 60, 130, 1300, 0.5), 0.2, 0.6)
+    return far(x, r, 2.2, 2300, 0.28)
+
+
+def ringfire(r):
+    # The wall of fire between the stones: broad and low, it breathes, and spits now and then.
+    d = 7.0
+    t = secs(d)
+    n = len(t)
+    x = (band(pink(r, n), 30, 150) * 1.1 + band(pink(r, n), 150, 800) * 0.9 + band(pink(r, n), 800, 3000) * 0.22) * (0.6 + 0.4 * slow(r, d, 0.5, 0, 1)[:n]) * (0.75 + 0.25 * np.abs(slow(r, d, 0.05, -1, 1)[:n]))
+    x = x / np.abs(x).max()
+    put(x, crackle(r, d - 0.4, lambda u: 22, 1000, 5200), 0.1, 0.25)
+    return far(x[:n] * np.clip(t / 0.8, 0, 1) * np.clip((d - t) / 0.9, 0, 1), r, 1.6, 2600, 0.24, 0.6)
+
+
+def lightburst(r):
+    # It is decided: the light runs in over the ground (0.7 s), holds its breath, and goes up through the sky; the air falls back slowly after it.
+    d = 6.5
+    t = secs(d)
+    n = len(t)
+    rush = band(pink(r, n), 180, 3200) * np.clip(t / 0.64, 0, 1) ** 2.4 * np.where(t < 0.64, 1, np.exp(-np.maximum(0, t - 0.64) / 0.02))
+    u = np.maximum(0, t - 0.7)
+    on = (t >= 0.7) * 1.0
+    blow = band(pink(r, n), 20, 88) * on * (np.exp(-u / 0.6) + 0.3 * np.exp(-u / 2))
+    tear = (band(white(r, n), 200, 2800) * 0.8 + band(white(r, n), 2800, 8000) * 0.3) * on * np.exp(-u / 0.32)
+    air = band(pink(r, n), 500, 4200) * on * np.clip(u / 0.7, 0, 1) * np.exp(-u / 1.7) * slow(r, d, 0.2, 0.4, 1)[:n]
+    parts = [(rush / np.abs(rush).max(), 0, 0.6), (np.tanh(blow / np.abs(blow).max() * 2.2), 0, 1.7), (tear / np.abs(tear).max(), 0, 0.9), (air / np.abs(air).max(), 0, 0.5), (split(r, 1.6), 0.7, 0.8), (grains(r, 3.4, 40, 130, 1200, 0.6), 2.0, 0.6)]
+    return far(add(*parts), r, 3.4, 2600, 0.34)
+
+
 def fireroar(r):
     # It pours: a steady roar from the crater that heaves, gusts of fire, lava that slaps and bubbles, thunder in the ash.
     d = 7.0
@@ -1702,7 +1773,7 @@ EFFECTS = (("chop", chop, 4), ("hammer", hammer, 4), ("dig", dig, 3), ("timber",
            ("darkbreath", darkbreath, 2), ("hostclimb", hostclimb, 2), ("emptycloak", emptycloak, 3),
            ("deepgroan", deepgroan, 2), ("landbreak", landbreak, 2), ("riftopen", riftopen, 2),
            ("hearthbreath", hearthbreath, 2), ("coalburst", coalburst, 4), ("ashfall", ashfall, 1),
-           ("firecrack", firecrack, 2), ("landbirth", landbirth, 1), ("skyblast", skyblast, 1), ("fireroar", fireroar, 2), ("rockcool", rockcool, 1), ("nighttear", nighttear, 2), ("drakeroar", drakeroar, 2), ("drakewings", drakewings, 2), ("drakefire", drakefire, 2), ("drakebite", drakebite, 2), ("drakefall", drakefall, 1), ("nightshut", nightshut, 1))
+           ("skypull", skypull, 2), ("tornaway", tornaway, 1), ("stonerise", stonerise, 1), ("ringfire", ringfire, 2), ("lightburst", lightburst, 1), ("firecrack", firecrack, 2), ("landbirth", landbirth, 1), ("skyblast", skyblast, 1), ("fireroar", fireroar, 2), ("rockcool", rockcool, 1), ("nighttear", nighttear, 2), ("drakeroar", drakeroar, 2), ("drakewings", drakewings, 2), ("drakefire", drakefire, 2), ("drakebite", drakebite, 2), ("drakefall", drakefall, 1), ("nightshut", nightshut, 1))
 
 
 def level(x, struck=False):

@@ -27,6 +27,7 @@ import { DrakeFx, type DrakeCast, type DrakeNow } from './drakeFx';
 import { TranceFx, type HeadPose, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
 import { WarFx, type EachWeapon, type WarCast, type WarHit, type WarLand, type WarOne } from './warFx';
 import { paintAt } from './warRun';
+import { HIGH } from './gatherRun';
 import { GatherFx, type GatherCast } from './gatherFx';
 import type { TerrainTextures } from './terrainTextures';
 import { GATHER_LOOK } from './spellLooks';
@@ -206,8 +207,8 @@ export class SpellView {
     this.bolts.group.add(this.host.group);
     this.step = new StepWorld(LAND.step.takeCm / 100 + 0.3, d.ground, d.callers.people?.a ?? null, (p) => this.dayAt(p));
     this.bolts.group.add(this.step.group);
-    this.torn = new StepFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, 0, GATHER_LOOK, GATHER_FLY);
-    this.gather = new GatherFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, d.textures);
+    this.torn = new StepFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, 0, GATHER_LOOK, GATHER_FLY, HIGH);
+    this.gather = new GatherFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, d.textures, (p) => this.dayAt(p));
     this.bolts.group.add(this.torn.group, this.gather.group);
     this.bolts.group.add(this.swarm.group);
     const sp = d.world.units.spells.spears;
@@ -239,6 +240,7 @@ export class SpellView {
     this.first.length = 0;
     this.drake.prepared();
     this.ward.prepare(false);
+    this.gather.ready(false);
     this.trance.prepare(false);
     this.host.prepare(false);
     this.quake.prepare(false);
@@ -870,7 +872,7 @@ export class SpellView {
       const byId = new Map(U.jumps.length ? U.list.map((u) => [u.id, u] as const) : []);
       for (let i = U.jumps.length - 1; i >= 0; i--) { // (the newest first: one step of hers at a time)
         const j = U.jumps[i], t = Math.max(0, (now - j.at) / 10), far = j.spell === SPELL_GATHER;
-        if (!j.who.length || t > (far ? 2.6 : STEP_GONE)) continue;
+        if (!j.who.length || t > (far ? GATHER_FLY + 1.35 : STEP_GONE)) continue;
         if (far) {
           const b: Stepping = { ...stepBody(t, GATHER_FLY), ember: true };
           for (const w of j.who) this.stepping.set(w.id, b);
@@ -894,7 +896,9 @@ export class SpellView {
         gCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), t, k: Math.min(1, t / gt) });
       }
       const on = !!G && (G.winner === -1 || now - G.ended < 60);
-      this.gather.update(dt * this.fxRate, this.d.camera, gCasts, on ? { id: G.t0, at: this.dirAt(G.at, new THREE.Vector3()), r: G.ringCm / 100, t: (now - G.t0) / 10, ended: G.winner === -1 ? -1 : (now - G.ended) / 10, wear: Math.min(1, Math.max(0, (now - G.t0 - LAND.gather.fightTicks) / 30)) } : null);
+      this.gather.update(dt * this.fxRate, this.d.camera, gCasts, on ? { id: G.t0, at: this.dirAt(G.at, new THREE.Vector3()), r: G.ringCm / 100, t: (now - G.t0) / 10, ended: G.winner === -1 ? -1 : (now - G.ended) / 10, wear: Math.min(1, Math.max(0, (now - G.t0 - LAND.gather.fightTicks) / 30)) } : null, fireSrc);
+      if (this.gather.blasts.length) this.bolts.others = [...this.bolts.others, ...this.gather.blasts];
+      this.mountain.shake = Math.max(this.mountain.shake, this.gather.shake); // (one shake for the picture)
     }
     // Whirlwinds: the storm, the dancer in it and all it carries (windWorld.ts).
     const tw: WindNow[] = U.winds.map((w) => ({
