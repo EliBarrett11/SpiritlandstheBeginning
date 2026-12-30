@@ -22,7 +22,15 @@ The nineteenth and last spell of Elliott's round through all the effects; they a
 - **Sounds:** `skypull`, `tornaway`, `stonerise`, `ringfire`, `lightburst`, none with a note in it. `great` is Swallowed Sun's alone now.
 - When everything happens is in `gatherRun.ts`; `test/gatherLook.test.ts` holds it to the rules.
 
-TESTS_AND_SPEED
+**Checked:** full tests together with Fire Mountain on this PC: 1,564, two failed. All sounds came to 9.18 MB over the limit of 9 (now 9.5: the five new ones are 0.26 MB),
+and `wood.test.ts` measured 7.3 ms a tick over its 6 while other tests ran; both pass run again. All shaders accepted (ground 16 textures, no more). Speed at 2560x1440 Ultra through the whole
+spell, by day and by night: mean 16.7 ms, 99 in 100 frames within 16.8, worst 33.6 (four each time). Fog: a rival's call in the dark shows nothing of the light; the warning in words comes as before.
+Film and pictures are on this PC, `VideoRecorder/spells` (`last-gathering.mp4`, `gath.mjs`), not in the repository.
+
+| Part | Time |
+|---|---|
+| Code, sounds, tests | not measured apart |
+| First look in the game to the film | about 1 h |
 
 ## Step 256: Fire Mountain's new look (2026-12-30)
 
@@ -48,7 +56,12 @@ Looks and sounds only: the rules and the mana are as they were. The site calls i
   moment, so the first spell that broke the ground stood still for up to 8 s. It is now taken in the first drawn frames (`GroundPhoto.ahead`).
   Not with `compileAsync`: with that the land was missing.
 
-TESTS_AND_SPEED
+**Checked:** full tests on this PC: 1,557, one failed (`wood.test.ts` measured speed while the game ran beside it: 9.3 ms a tick over its 6; passes alone). All shaders accepted.
+Speed at 2560x1440 Ultra, before the steam and the bare rock were added: still 16.7 ms, casts mean 17.0, 99 in 100 frames within 16.8; one frame of 784 ms fell between two scenes, as the film tool set the next.
+Fog: a rival's real eruption in the dark showed, lit and dimmed nothing. Film on this PC, `VideoRecorder/spells`.
+
+**Mended with it:** Call of Kin's ancestors had 48 broken corners (feathers hanging on a joint the game does not have, `ancestors.ts`), and Spirit Step's light bodies never
+shimmered (a slip in `stepShades.ts`, which also logged the `vec3()` warning four times).
 
 ## Step 258: deaths that mean something (2026-12-30)
 
