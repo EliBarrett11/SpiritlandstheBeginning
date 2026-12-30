@@ -1,32 +1,36 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ERRAND_MARK, ERRAND_STEAL, SCOUT } from '../sim/scouting';
-import { STOREHOUSE, BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER, maxBuildersOf, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
+import { isStore, OUTPOST, STOREHOUSE, BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER, maxBuildersOf, typeCells, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
 import { BALLOON, VESSEL } from '../sim/vessels';
 import { boarding } from './vesselPick';
-import { BUILD, COMBAT, FOOD } from '../sim/economy';
+import { COMBAT, FOOD, TRADE } from '../sim/economy';
 import type { Herd } from '../sim/herds';
-import { CARRY_FOOD, CARRY_WOOD, HEAP_ID, HERD_ID, ROUTE_ID, type Grove, type Heap } from '../sim/food';
+import { HEAP_ID, HERD_ID, ROUTE_ID, type Grove, type Heap } from '../sim/food';
 import { GROVE_LOOKS } from '../render/groveView';
 import { LAND } from '../sim/spells';
 import { VISION } from '../sim/vision';
 import { T_FALLEN } from '../sim/wood';
-import type { SpellGhost } from '../render/spellGhost';
+import { GHOST_BAD, type SpellGhost } from '../render/spellGhost';
 import { queueMaxOf } from '../sim/lodgeLine';
 import { groundHeight } from '../render/planet';
 import { budget } from '../ui/budget';
 import { boxTop, PICK_BOXES, pickBuilding, type PickItem } from './buildingPick';
 import {
   EVE_HOME, EVE_INSIDE, EVE_NONE, EVE_SEAT, EVE_DANCE, JOB_BRING, JOB_FETCH, JOB_GROUND, JOB_HUNT, JOB_PILE, JOB_LEVEL, JOB_TREE, JOB_CUT, JOB_WAIT, JOB_WORK,
-  DO_PRAY, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_WANDER, unitsFromCm, type Unit,
+  unitsFromCm, DO_PRAY, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_WANDER, type Unit,
   ORDER_ATTACK, ORDER_AMOVE, ORDER_GUARD, ORDER_STAY, ORDER_TRAIN, KIN, ALIVE, DRILL_PRACTICE, DRILL_SIT, isWarrior, ROLE_SHADE,
 } from '../sim/units';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import type { GameCamera } from '../render/camera';
+import { trailLine } from '../render/trails';
+import { OutpostPlan, type PlanWay } from '../ui/outpostPlan';
+import { d2, feedOf, homeAt, litFrom, nearestFree, straight } from '../ui/settling';
 import { hutFrame, type PlacementGhost } from '../render/hutGame';
 import type { KinView } from '../render/kin';
 import { R } from '../render/terrainMath';
-import { buildingMark, foreignMark, groveMark, hallMark, headMark, heapMark, herdMark, treeMark, vesselMark } from '../ui/markInfo';
+import { buildingMark, foreignMark, hallMark, headMark, heapMark, sourceMark, treeMark, vesselMark } from '../ui/markInfo';
+import { ICON_GOODS, ICON_NO_FOOD } from '../ui/icons';
 import type { TradeWatch } from '../ui/tradeWatch';
 import type { MarkSpec, MarkWant } from '../ui/marks';
 import { TRIBE_DYES } from '../render/buildings';
@@ -34,8 +38,12 @@ import { readyVessels, yardInfo } from '../ui/yardInfo';
 import { PLAYER_VILLAGE, type OrderInput } from './orders';
 
 const REACH_FIRE = new THREE.Color(1.0, 0.55, 0.2);
-/** Step 194: a Storehouse's reach for food. */
-const REACH_FOOD = new THREE.Color(1.0, 0.62, 0.22);
+/** Step 254: the thread from a home being placed to the Storehouse that will feed it. */
+const THREAD = new THREE.Color(1.0, 0.72, 0.3);
+/** Step 254: with no source chosen, a Storehouse or an Outpost goes beside the free one within this of the mouse (m). */
+const SOURCE_NEAR_M = 45;
+/** Step 251: an Outpost's path while it is being chosen. */
+const PATH_OK = new THREE.Color(1.0, 0.52, 0.14);
 const REACH_SIGHT = new THREE.Color(0.95, 0.92, 0.8);
 
 /** What a plot that can't go somewhere says (the ghost's tooltip). */
@@ -54,8 +62,12 @@ const REASONS: Record<Exclude<PlaceResult, 'ok'>, string> = {
   shallow: 'The pier end needs deeper water',
   cliff: 'The shore is too high above the water',
   facing: 'Turn the plot',
+  source: 'It must stand beside Food: the light shows where',
+  taken: 'This Food already has a building',
 };
 
+/** Step 251: why Food can't go somewhere from an Outpost. */
+const NO_ROUTE = { near: `Too close to the Outpost: at least ${TRADE.leastCm / 100} m away`, way: 'No way to walk there from the Outpost' } as const;
 
 /** Step 10a: the four warrior lodges (rules types 4-7): name, what each trains (one line). Step 10b: the role lines. */
 export const LODGES: readonly { type: number; name: string; trains: string; one: string; many: string }[] = [
@@ -68,7 +80,7 @@ export const LODGES: readonly { type: number; name: string; trains: string; one:
 export const WARRIOR_NAMES = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade'] as const;
 /** A building's name in a sentence ('a Hut', 'the Shade lodge'). */
 export function siteName(type: number): string {
-  return isLodge(type) ? `the ${LODGES[type - LODGE_SHIELD].name}` : type === TOWER ? 'the Watch Tower' : type === DOCK ? 'the Dock' : type === BALLOON_HUT ? 'the Balloon Hut' : type === CAMPFIRE ? 'a Campfire' : type === CIRCLE ? 'the Spirit Circle' : type === STOREHOUSE ? 'the Storehouse' : 'a Hut';
+  return isLodge(type) ? `the ${LODGES[type - LODGE_SHIELD].name}` : type === TOWER ? 'the Watch Tower' : type === DOCK ? 'the Dock' : type === BALLOON_HUT ? 'the Balloon Hut' : type === CAMPFIRE ? 'a Campfire' : type === CIRCLE ? 'the Spirit Circle' : type === STOREHOUSE ? 'the Storehouse' : type === OUTPOST ? 'the Outpost' : 'a Hut';
 }
 
 /** A Kin's doing in a few words (the portrait's caption); `site` names what they build (default a Hut). */
@@ -117,7 +129,7 @@ export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
     if (u.job === JOB_TREE || u.job === JOB_CUT) return 'Clearing a tree off a plot';
     return 'Going to build';
   }
-  if (u.order === ORDER_GATHER && u.grove >= ROUTE_ID) return u.basket || u.log ? `Carrying ${u.basket ? 'food' : 'wood'} to another store` : 'Fetching goods to carry';
+  if (u.order === ORDER_GATHER && u.grove >= ROUTE_ID) return u.basket || u.log ? `Trader · taking Food to the Storehouse` : 'Trader · fetching Food from the Outpost';
   if (u.order === ORDER_GATHER && u.grove >= HEAP_ID) return u.basket || u.log ? 'Taking goods to a Storehouse' : 'Fetching goods off the ground';
   if (u.order === ORDER_GATHER && u.grove > HERD_ID && !u.basket) return u.job === JOB_WAIT ? 'Waiting to hunt' : u.job === JOB_HUNT ? 'Hunting' : 'Fetching meat';
   if (u.order === ORDER_GATHER) return u.basket ? 'Carrying food to a Storehouse' : u.job === JOB_WAIT ? 'Waiting for fruit to ripen' : u.acting ? 'Gathering food' : 'Going to gather food';
@@ -147,6 +159,31 @@ export class BuildInput {
   placing = false;
   /** Step 10a: what is being placed: HUT or a lodge type. */
   placeType = HUT;
+  /**
+   * Step 251 (Elliott): an Outpost is placed in two steps: its own plot, then the Storehouse its Food goes to (`plan.from` is set by
+   * then): the one nearest the mouse (`end`). Step 254: `relink`: a standing Outpost that is given another Storehouse.
+   */
+  readonly plan: OutpostPlan;
+  private end: Building | null = null;
+  private way: PlanWay | null = null;
+  private relink = 0;
+  /** Step 254 (Elliott): the Food source that was clicked (a grove's number, or HERD_ID and a herd's; 0 none), and the one being built beside. */
+  source = 0;
+  private beside = 0;
+  /** Step 254: the Food sources the player has found (set by main). */
+  knownSources: () => number[] = () => [];
+  private plots: { key: string; list: ReturnType<World['units']['sourcePlots']> } = { key: '', list: [] };
+  /** Step 254: the Food source a Storehouse or an Outpost would take now, 0 none. */
+  get taking(): number {
+    return this.placing && isStore(this.placeType) && !this.plan.from ? this.beside : 0;
+  }
+  /** The plot being placed now, null while an Outpost's Storehouse is chosen. */
+  get laying(): number {
+    return this.placeType;
+  }
+  get linking(): boolean {
+    return this.placing && !!this.plan.from;
+  }
   /** The build bar is open without a selection (B). */
   barOpen = false;
   hutId = -1;
@@ -163,8 +200,11 @@ export class BuildInput {
   wants: readonly MarkWant[] = [];
   extra: (() => MarkWant[]) | null = null;
   seen: (b: Building) => boolean = () => true;
-  /** Step 194: a few more words for the plot's tip (a Storehouse: the food in reach). */
-  tipMore: () => string = () => '';
+  /** Step 254: a few more words for the plot's tip: the homes a Campfire here would light. */
+  private tipMore(): string {
+    const at = this.placeType === CAMPFIRE ? this.ghostAt() : null, n = at ? litFrom(this.world, PLAYER_VILLAGE, at).length : 0;
+    return at ? ` · lights ${n || 'no'} ${n === 1 ? 'home' : 'homes'}` : '';
+  }
   private shownYard = 0;
   private readonly _g = new THREE.Vector3();
   private readonly _n = new THREE.Vector3();
@@ -183,7 +223,7 @@ export class BuildInput {
   /** Step 217: the ancient site that was clicked, and the one under the mouse: 'w' and a Watcher Head's id, 'hall', or ''. */
   site = '';
   hoverPlace = '';
-  hoverOrder: '' | 'Be blessed' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Climb in' | 'Go inside' | 'Guard this home' | 'Gather food' | 'Hunt' | 'Fetch' | 'Send goods here' = '';
+  hoverOrder: '' | 'Be blessed' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Climb in' | 'Go inside' | 'Guard this home' | 'Gather food' | 'Hunt' | 'Fetch' | 'Send its Food here' = '';
   private readonly tag = document.createElement('div');
   private hoverTree = -1;
   private hoverGrove: Grove | null = null;
@@ -208,6 +248,7 @@ export class BuildInput {
     private readonly settings: { open: boolean; show(on: boolean): void },
   ) {
     this.asSeen = world;
+    this.plan = new OutpostPlan(world);
     this.tip.className = 'plot-tip';
     this.tip.style.display = 'none';
     document.body.appendChild(this.tip);
@@ -232,7 +273,7 @@ export class BuildInput {
     canvas.addEventListener('pointerup', (e) => {
       if (!this.placing || this.orders.debug) return;
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
-      if (e.button === 2) this.stop();
+      if (e.button === 2) this.back();
       else if (e.button === 0) this.place(e.shiftKey);
     });
     // Keys first (capture): the build keys win over the orders' and the debug keys.
@@ -243,9 +284,13 @@ export class BuildInput {
     });
   }
 
-  /** The build bar's Hut button (and B with the bar open); step 10a: a lodge's button (its type). */
-  startHut(type = HUT): void {
+  /** The build bar's Hut button (and B with the bar open); step 10a: a lodge's button (its type). Step 254: `source`: beside this Food source. */
+  startHut(type = HUT, source = 0): void {
     this.placing = true;
+    this.plan.clear();
+    this.relink = 0;
+    this.source = source;
+    this.beside = source;
     this.placeType = type;
     this.ghost.type = type;
     this.multi = 0;
@@ -253,8 +298,24 @@ export class BuildInput {
     this.orders.mode = null;
   }
 
+  /** Step 254: which Storehouse an Outpost that stands sends its Food to is chosen anew. */
+  private startLink(o: Building): void {
+    this.startHut(OUTPOST);
+    this.relink = o.id;
+    this.plan.begin(o);
+  }
+
+  /** Esc and right-click: a step back (an Outpost's plot is chosen anew), or placing ends. */
+  private back(): void {
+    if (!this.plan.from || this.relink) return this.stop();
+    this.plan.clear();
+  }
+
   stop(): void {
     this.placing = false;
+    this.plan.clear();
+    this.end = this.way = null;
+    this.relink = this.beside = 0;
     this.multi = 0;
     this.ghost.update(this.world, null);
     this.tip.style.display = 'none';
@@ -264,17 +325,73 @@ export class BuildInput {
     this.ghost.facing = (this.ghost.facing + d + 8) % 8;
   }
 
-  private check = (face: number, i: number, j: number, facing: number): PlaceResult => this.world.units.canPlaceHut(PLAYER_VILLAGE, face, i, j, facing, this.placeType);
+  private check = (face: number, i: number, j: number, facing: number): PlaceResult => this.world.units.canPlaceHut(PLAYER_VILLAGE, face, i, j, facing, this.laying);
+
+  /** Step 254: puts the ghost where the mouse is; a Storehouse or an Outpost beside its Food source, on the plot nearest the mouse. */
+  private aim(at: THREE.Vector3 | null): void {
+    const U = this.world.units;
+    if (!at || this.plan.from) return this.ghost.update(this.world, null);
+    if (isStore(this.placeType) && U.food.on) {
+      const k = SPHERE_UNITS / at.length(), p = [at.x * k, at.y * k, at.z * k];
+      this.beside = this.source || nearestFree(this.world, this.knownSources(), p, unitsFromCm(SOURCE_NEAR_M * 100) ** 2);
+      if (this.beside) {
+        const key = `${this.beside}:${this.placeType}:${this.world.buildings.version}:${this.world.terrain.version}`;
+        if (key !== this.plots.key) this.plots = { key, list: U.sourcePlots(PLAYER_VILLAGE, this.beside, this.placeType) };
+        let best = this.plots.list[0], bd = Infinity;
+        for (const q of this.plots.list) {
+          const d = d2(q.p, p);
+          if (d < bd) {
+            bd = d;
+            best = q;
+          }
+        }
+        if (best) return this.ghost.put(best);
+      }
+    }
+    this.ghost.update(this.world, at, this.check);
+  }
+
+  /** Step 254: where the ghost stands (sphere position), or null. */
+  private ghostAt(): readonly number[] | null {
+    const g = this.ghost.last, G = this.world.units.graph;
+    if (!g) return null;
+    const k = G.at(g.face, g.i, g.j) * 3;
+    return [G.pos[k], G.pos[k + 1], G.pos[k + 2]];
+  }
 
   private place(shift: boolean): void {
-    const g = this.ghost.last;
-    if (!g || g.result !== 'ok') return void (g && this.orders.refused?.());
+    const g = this.ghost.last, from = this.plan.from, end = this.end;
+    if (from) {
+      if (!end || this.plan.fits(end) !== 'ok') return void this.orders.refused?.();
+    } else if (!g || g.result !== 'ok') return void (g && this.orders.refused?.());
+    if (this.placeType === OUTPOST && !from) {
+      if (!this.nearestHeart(this.ghostAt()!)) {
+        this.orders.say('An Outpost sends its Food to a Storehouse: build that first');
+        return void this.orders.refused?.();
+      }
+      this.source = this.beside;
+      this.plan.begin(g!);
+      return;
+    }
     // Step 102: the selected Kin build every plot placed with Shift, one after another (none selected: the nearest idle Kin).
     const ids = this.orders.own();
-    const queue = shift || this.multi > 0;
-    this.world.issue({ kind: 'placeHut', village: PLAYER_VILLAGE, face: g.face, i: g.i, j: g.j, facing: g.facing, ids, type: this.placeType, queue });
+    const queue = shift || this.multi > 0, source = this.beside || undefined;
+    if (from) {
+      if (this.relink) this.world.issue({ kind: 'link', village: PLAYER_VILLAGE, from: this.relink, to: end!.id });
+      else this.world.issue({ kind: 'placeOutpost', village: PLAYER_VILLAGE, ...from, ids, queue, store: end!.id, source });
+      return this.stop();
+    }
+    this.world.issue({ kind: 'placeHut', village: PLAYER_VILLAGE, face: g!.face, i: g!.i, j: g!.j, facing: g!.facing, ids, type: this.placeType, queue, source: isStore(this.placeType) ? source : undefined });
     this.multi++;
+    // (A source takes one building: the next goes beside another.)
+    this.source = 0;
     if (!shift) this.stop();
+  }
+
+  /** Step 254: the player's Storehouse nearest to a place, standing or being built. */
+  private nearestHeart(p: readonly number[]): Building | null {
+    const id = this.world.units.townAt(PLAYER_VILLAGE, p);
+    return id ? this.world.units.tradeEnd(PLAYER_VILLAGE, id) : null;
   }
 
   /**
@@ -362,11 +479,25 @@ export class BuildInput {
     this.hutId = b ? b.id : -1;
     this.foeId = b ? -1 : (this.foeAt(x, y)?.id ?? -1);
     this.site = b || this.foeId >= 0 ? '' : this.placeAt(x, y);
+    // Step 254 (Elliott): a Food source; one that has a building of yours stands for that building.
+    this.source = b || this.foeId >= 0 || this.site ? 0 : this.sourceUnder(x, y);
+    const by = this.source ? this.world.units.holder(this.source) : undefined;
+    if (by && this.world.units.villageOfSite(by) === PLAYER_VILLAGE) {
+      this.source = 0;
+      this.hutId = by.id;
+    }
+  }
+
+  /** Step 254: the found Food source under a screen point, or 0. */
+  private sourceUnder(x: number, y: number): number {
+    const g = this.orders.groveAt(x, y), h = g ? null : this.orders.herdAt(x, y);
+    return g ? g.id : h ? HERD_ID + h.id : 0;
   }
 
   /** Step 212: no building is chosen (a canoe or balloon was clicked). */
   unpick(): void {
     this.site = '';
+    this.source = 0;
     this.hutId = this.foeId = -1;
   }
 
@@ -463,32 +594,38 @@ export class BuildInput {
     if (b) this.world.issue({ kind: 'cancelTrain', lodge: b.id, id });
   }
 
-  /** Step 148: the selected Storehouse of the player's, finished, or 0. */
+  /** Step 148: the selected Storehouse of the player's, finished, or 0; step 251: or Outpost, whose route is drawn. */
   store(): number {
     const b = this.world.buildings.byId(this.hutId);
-    return b && b.type === STOREHOUSE && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && this.world.units.villageOfSite(b) === PLAYER_VILLAGE ? b.id : 0;
+    return b && isStore(b.type) && b.state !== DESTROYED && (b.type === OUTPOST || b.progress >= PROGRESS_FULL) && this.world.units.villageOfSite(b) === PLAYER_VILLAGE ? b.id : 0;
   }
 
-  /** Step 148: right-click with a Storehouse selected: carriers take its goods to the store there (false: none selected). */
+  /** Step 251: one of the player's Storehouses, standing or being built, under a screen point. */
+  private endAt(x: number, y: number): Building | null {
+    const b = this.hutAt(x, y);
+    return b && this.world.units.tradeEnd(PLAYER_VILLAGE, b.id);
+  }
+
+  /** Step 251: right-click with an Outpost selected: it sends its goods to the Storehouse there (false: no Outpost selected). */
   private storeRight(x: number, y: number): boolean {
-    const from = this.store();
-    if (!from) return false;
-    const hit = this.hutAt(x, y), g = this.cam.screenToGround(x, y, this._g);
-    const at = g ? g.clone().normalize().multiplyScalar(SPHERE_UNITS) : null, near = unitsFromCm(500) ** 2;
-    const to = this.world.units.stores[PLAYER_VILLAGE].find((s) => s.id !== from && (hit?.id === s.id || (at && (s.centre[0] - at.x) ** 2 + (s.centre[1] - at.y) ** 2 + (s.centre[2] - at.z) ** 2 < near)));
+    const o = this.world.buildings.byId(this.store());
+    if (o?.type !== OUTPOST) return false;
+    const to = this.endAt(x, y);
     if (!to) {
-      this.orders.say('Right-click another of your Storehouses to send goods there');
+      this.orders.say('Right-click one of your Storehouses to send its Food there');
       return true;
     }
-    this.world.issue({ kind: 'link', village: PLAYER_VILLAGE, from, to: to.id, what: CARRY_FOOD | CARRY_WOOD });
-    this.orders.say(to.food ? 'Idle Kin will carry food and wood there' : 'Idle Kin will carry wood there');
+    const plan = new OutpostPlan(this.world);
+    plan.begin(o);
+    const fits = plan.fits(to);
+    if (fits === 'ok') {
+      this.world.issue({ kind: 'link', village: PLAYER_VILLAGE, from: o.id, to: to.id });
+      this.orders.say('Its Food goes to this Storehouse now');
+    } else {
+      this.orders.say(NO_ROUTE[fits]);
+      this.orders.refused?.();
+    }
     return true;
-  }
-
-  /** Step 148: what the selected Storehouse's carriers take (0: they stop). */
-  private routeOrder(what: number): void {
-    const r = this.world.units.food.routes.get(this.store());
-    if (r) this.world.issue({ kind: 'link', village: PLAYER_VILLAGE, from: r.from, to: r.to, what });
   }
 
   /**
@@ -585,7 +722,7 @@ export class BuildInput {
     if (e.code === 'Escape') {
       if (this.closeMap()) take();
       else if (this.placing) {
-        this.stop();
+        this.back();
         take();
       } else if (this.settings.open) {
         this.settings.show(false);
@@ -595,6 +732,9 @@ export class BuildInput {
         take();
       } else if (this.foeId >= 0) {
         this.foeId = -1;
+        take();
+      } else if (this.source) {
+        this.source = 0;
         take();
       } else if (this.barOpen && !this.kin.selected.size) {
         this.barOpen = false;
@@ -658,20 +798,37 @@ export class BuildInput {
     if (this.kin.selected.size || this.placing) this.foeId = -1;
     if (this.kin.selected.size) this.hutId = -1;
     if (this.hutId >= 0) this.foeId = -1;
-    if (this.kin.selected.size || this.placing || this.hutId >= 0 || this.foeId >= 0 || this.orders.vessel) this.site = '';
+    if (this.kin.selected.size || this.placing || this.hutId >= 0 || this.foeId >= 0 || this.orders.vessel) {
+      this.site = '';
+      if (!this.placing) this.source = 0;
+    }
     if (this.placing) {
-      this.ghost.update(this.world, pointer.x >= 0 ? this.cam.screenToGround(pointer.x, pointer.y) : null, this.check);
-      const g = this.ghost.last;
-      if (g) {
+      const two = !!this.plan.from, at = pointer.x >= 0 ? this.cam.screenToGround(pointer.x, pointer.y) : null;
+      this.aim(at);
+      if (two) {
+        const k = at ? SPHERE_UNITS / at.length() : 0, to = pointer.x >= 0 ? (this.endAt(pointer.x, pointer.y) ?? (at ? this.nearestHeart([at.x * k, at.y * k, at.z * k]) : null)) : null;
+        this.end = to ?? this.end;
+      } else this.end = null;
+      const g = this.ghost.last, to = this.end;
+      this.way = two && to ? this.plan.way(to) : null;
+      if (two && to) {
+        const fits = this.plan.fits(to), ok = fits === 'ok', text = ok ? 'Send its Food here' : NO_ROUTE[fits];
+        if (this.tip.textContent !== text) this.tip.textContent = text;
+        this.tip.classList.toggle('ok', ok);
+        this.tip.style.display = '';
+        this.tip.style.left = `${pointer.x}px`;
+        this.tip.style.top = `${pointer.y}px`;
+      } else if (g) {
         const ok = g.result === 'ok';
         const own = this.orders.own().length;
         const t = this.placeType;
-        const name = isLodge(t) ? LODGES[t - LODGE_SHIELD].name : t === TOWER ? 'Watch Tower' : t === DOCK ? 'Dock' : t === BALLOON_HUT ? 'Balloon Hut' : t === CAMPFIRE ? 'Campfire' : t === CIRCLE ? 'Spirit Circle' : t === STOREHOUSE ? 'Storehouse' : 'Hut';
+        const name = isLodge(t) ? LODGES[t - LODGE_SHIELD].name : t === TOWER ? 'Watch Tower' : t === DOCK ? 'Dock' : t === BALLOON_HUT ? 'Balloon Hut' : t === CAMPFIRE ? 'Campfire' : t === CIRCLE ? 'Spirit Circle' : t === STOREHOUSE ? 'Storehouse' : t === OUTPOST ? 'Outpost' : 'Hut';
         const most = maxBuildersOf(t, 0);
         const where = g.snapped ? ' · moved to the nearest spot that fits' : '';
         const slope = ok && this.world.units.slopeAt(g.face, g.i, g.j, g.facing, t) ? ' · the Kin flatten the slope first' : '';
+        const next = t === OUTPOST && ok ? ' · then choose its Storehouse' : '', feeds = isStore(t) && ok && this.world.units.food.on ? ` · feeds ${FOOD.homes} homes` : '';
         const why = t === DOCK && !ok ? ' · no Dock spot near: look along the coast' : '';
-        const text = ok ? `${name} · ${woodNeedOf(t, 0)} wood · ${own ? `${Math.min(own, most)} selected Kin build it` : 'the 3 nearest idle Kin build it'}${slope}${this.tipMore()}${where}` : REASONS[g.result as Exclude<PlaceResult, 'ok'>] + why;
+        const text = ok ? `${name} · ${woodNeedOf(t, 0)} wood${t === OUTPOST ? '' : ` · ${own ? `${Math.min(own, most)} selected Kin build it` : 'the 3 nearest idle Kin build it'}`}${feeds}${slope}${this.tipMore()}${next}${where}` : REASONS[g.result as Exclude<PlaceResult, 'ok'>] + why;
         if (this.tip.textContent !== text) this.tip.textContent = text;
         this.tip.classList.toggle('ok', ok);
         this.tip.style.display = '';
@@ -680,7 +837,8 @@ export class BuildInput {
       } else this.tip.style.display = 'none';
     }
     const b = this.hutId >= 0 ? this.world.units.building(this.hutId) : undefined;
-    if (!b) {
+    if (this.placing && this.end) this.ring.showBuilding(this.end, this.way?.open ? [0.3, 0.9, 0.4] : [1, 0.35, 0.25]);
+    else if (!b) {
       this.hutId = -1;
       const foe = this.foeId >= 0 ? this.asSeen.buildings.byId(this.foeId) : undefined;
       if (foe && foe.state !== DESTROYED) this.ring.showBuilding(foe, [1, 0.35, 0.25]);
@@ -732,8 +890,8 @@ export class BuildInput {
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.heapAt(pointer.x, pointer.y)) order = 'Fetch';
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.groveAt(pointer.x, pointer.y)) order = 'Gather food';
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.herdAt(pointer.x, pointer.y)) order = 'Hunt';
-    // Step 148: a Storehouse selected, the pointer on another store.
-    if (!order && b && mine && b.id !== this.hutId && !this.orders.own().length && this.store() && U.stores[PLAYER_VILLAGE].some((s) => s.id === b.id)) order = 'Send goods here';
+    // Step 251: an Outpost selected, the pointer on a Storehouse.
+    if (!order && b && mine && !this.orders.own().length && U.tradeEnd(PLAYER_VILLAGE, b.id) && this.world.buildings.byId(this.store())?.type === OUTPOST) order = 'Send its Food here';
     // Step 189: a canoe or balloon your selected people can climb into, with its free seats.
     let label: string = order;
     if (order === 'Make a canoe' || order === 'Make a balloon') label = b && U.yardRoom(b) > 0 ? `${order} · ${VESSEL.wood[b.type === DOCK ? 0 : 1]} wood` : `No room to make more now`;
@@ -751,7 +909,10 @@ export class BuildInput {
     this.hover = b;
     this.hoverOrder = order;
     // Step 22: the building itself is outlined now (main.ts, hover outline); the ground rectangle is no longer shown.
-    this.hoverRing.hide();
+    // (Step 251: it shows an Outpost's plot while its Storehouse is being chosen.)
+    const from = this.placing ? this.plan.from : null;
+    if (from) this.hoverRing.show(from.face, typeCells(OUTPOST, from.i, from.j, from.facing), from.facing, [1, 0.82, 0.45]);
+    else this.hoverRing.hide();
     if (order) {
       if (this.tag.textContent !== label) this.tag.textContent = label;
       this.tag.style.left = `${pointer.x}px`;
@@ -816,7 +977,14 @@ export class BuildInput {
         if (h) add(s, p(h.p), 5.6, 3.9, pinned, () => headMark(w, v, h, seen(h.point)));
         else if (H && s === 'hall') add(s, p(H.p), 6.6, 7.4, pinned, () => hallMark(w, v, H, seen(H.point)));
       };
+      // Step 254: a Food source, clicked or under the mouse.
+      const source = (id: number, pinned: boolean): void => {
+        const g = U.food.grove(id), h = U.food.herds.herd(id - HERD_ID);
+        if (g) add(`g${id}`, p(g.p), 4.4, 4, pinned, () => sourceMark(w, v, GROVE_LOOKS[g.terrain]?.name ?? 'Fruit', id, pinned));
+        else if (h) add(`g${id}`, p(h.p), 3, 6, pinned, () => sourceMark(w, v, 'Herd', id, pinned));
+      };
       if (this.site) site(this.site, true);
+      if (this.source) source(this.source, true);
       if (this.hoverVessel && !this.settings.open && !this.orders.mode) vessel(this.hoverVessel, false);
       else if (this.hover && !this.settings.open && !this.orders.mode) building(this.hover, false);
       else if (this.hoverPlace && !this.settings.open && !this.orders.mode) site(this.hoverPlace, false);
@@ -824,15 +992,43 @@ export class BuildInput {
         const [title, ...rest] = this.hoverSite.split(/: | · /);
         add('sky', p(U.sky.p), 7, 5, false, () => ({ title, foot: rest.join('. ') }));
       } else if (heap) add(`k${heap.id}`, p(heap.p), 1.6, 1.6, false, () => heapMark(w, heap));
-      else if (grove) add(`g${grove.id}`, p(grove.p), 4.4, 4, false, () => groveMark(w, v, GROVE_LOOKS[grove.terrain]?.name ?? 'Fruit', this.asSeen.units.food.groves[grove.id - 1] ?? grove));
-      else if (herd) add(`h${herd.id}`, p(herd.p), 3, 6, false, () => herdMark(w, v, herd));
+      else if (grove) source(grove.id, false);
+      else if (herd) source(HERD_ID + herd.id, false);
       else if (this.hoverTree >= 0) {
         const t = this.hoverTree;
         add(`t${t}`, this._g.set(w.trees.pos[t * 3], w.trees.pos[t * 3 + 1], w.trees.pos[t * 3 + 2]), this.asSeen.woods.state[t] === T_FALLEN ? 1.5 : 7, 1.6, false, () => treeMark(this.asSeen, t));
       }
       if (this.extra) next.push(...this.extra());
-    }
+    } else if (this.placing) this.placeMarks((key, at, up, r, spec) => add(key, this._g.set(at[0], at[1], at[2]), up, r, true, spec));
     this.wants = next;
+  }
+
+  /** Step 254: what floats while placing: over the Storehouse a home would join its lights, over the home whether it will grow; an Outpost's: what its Storehouse gains, and its traders. */
+  private placeMarks(add: (key: string, at: readonly number[], up: number, r: number, spec: () => MarkSpec) => void): void {
+    const w = this.world, U = w.units, v = PLAYER_VILLAGE, g = this.ghost.last, at = this.ghostAt(), over = (b: Building, spec: () => MarkSpec): void => add(`p${b.id}`, U.info(b).c, boxTop(PICK_BOXES[STOREHOUSE], PROGRESS_FULL) + 0.3, 4, spec);
+    if (!U.food.on) return;
+    if (this.plan.from) {
+      const end = this.end, way = this.way;
+      if (!end || !way?.open || this.plan.fits(end) !== 'ok') return;
+      const joined = U.food.routes.get(this.relink)?.to === end.id;
+      over(end, () => {
+        const f = feedOf(w, end.id), more = joined ? 0 : FOOD.homes;
+        return { title: '', feed: { v: `${f.homes} of ${f.of}`, then: more ? `${f.homes} of ${f.of + more}` : undefined, on: f.fed, low: Math.min(f.homes, f.of) - f.fed, soon: more ? f.of + more - Math.min(f.homes, f.of) : 0, of: f.of + more } };
+      });
+      const n = U.wayTraders(Math.round(way.metres)), mid = way.pts[way.pts.length >> 1];
+      add('way', mid, 2, 1, () => ({ title: '', needs: [{ icon: ICON_GOODS, on: true, l: `${n} ${n === 1 ? 'trader' : 'traders'}`, tip: '' }] }));
+      return;
+    }
+    if (this.placeType !== HUT || !at || g?.result !== 'ok') return;
+    const h = homeAt(w, v, at);
+    if (h.store) over(h.store, () => ({ title: '', feed: { v: `${h.fed ? h.homes + 1 : h.homes} of ${h.of}`, on: Math.min(h.homes, h.of), soon: h.fed ? 1 : 0, of: h.of } }));
+    if (!h.fed) add('ghost', at, 4.6, 2.5, () => ({ title: '', needs: [{ icon: ICON_NO_FOOD, on: false, l: h.store ? "won't grow" : "won't grow: no Storehouse", tip: '' }] }));
+  }
+
+  /** Step 254: the homes a Campfire being placed would light, and where it is (for the threads of light; main draws them). */
+  fireThreads(): { from: readonly number[]; to: readonly number[]; food: boolean }[] {
+    const at = this.placing && this.placeType === CAMPFIRE && this.ghost.last?.result === 'ok' ? this.ghostAt() : null;
+    return at ? litFrom(this.world, PLAYER_VILLAGE, at).map((b) => ({ from: at, to: this.world.units.info(b).c, food: false })) : [];
   }
 
   /** Step 216: what the trade routes carry (set by main). */
@@ -842,6 +1038,12 @@ export class BuildInput {
   /** Step 194: one of the gold rings under a clicked building pressed (markInfo.ts names them). */
   act(id: string): void {
     if (id === 'cancel') this.cancel();
+    else if (id === 'settle' || id === 'outpost') this.buildBeside(id === 'settle' ? STOREHOUSE : OUTPOST);
+    else if (id === 'grow') this.world.issue({ kind: 'growHome', home: this.hutId });
+    else if (id === 'link') {
+      const o = this.world.buildings.byId(this.hutId);
+      if (o?.type === OUTPOST) this.startLink(o);
+    }
     else if (id === 'out') this.allOut();
     else if (id.startsWith('person')) this.toPerson(Number(id.slice(6)));
     else if (id === 'train' || id === 'train5') this.train(id === 'train' ? 1 : 5);
@@ -851,7 +1053,17 @@ export class BuildInput {
     else if (id === 'make' || id === 'make3') this.makeVessels(id === 'make' ? 1 : 3);
     else if (id === 'show') this.showReady();
     else if (id.startsWith('tower')) this.towerAct(id);
-    else if (id.startsWith('route')) this.routeOrder(Number(id.slice(5)));
+  }
+
+  /** Step 254 (Elliott): one of the choices over a Food source pressed: the game finds the plots beside it. */
+  private buildBeside(type: number): void {
+    const s = this.source;
+    if (!s) return;
+    if (!this.world.units.sourcePlots(PLAYER_VILLAGE, s, type).length) {
+      this.orders.say('There is no room to build beside this Food');
+      return void this.orders.refused?.();
+    }
+    this.startHut(type, s);
   }
 
   /** Step 241 (Elliott): the selected Watch Tower calls the nearest of a kind, brings whoever is there down, or chooses the one up. */
@@ -873,45 +1085,41 @@ export class BuildInput {
     }
   }
 
-  /** Step 102: rings on the ground for a Watch Tower: how far an Emberthrower on it throws (amber) and how far it sees (pale). */
+  /**
+   * Step 102: rings on the ground for a Watch Tower: how far an Emberthrower on it throws (amber) and how far it sees (pale).
+   * Step 254 (Elliott: no reach to guess at): a home's thread to its Storehouse, an Outpost's path to the one it feeds.
+   */
   private towerReach(selected: Building | null): void {
     const g = this.reach;
     if (!g) return;
-    let at: { face: number; i: number; j: number } | null = null;
-    const store = this.placing && this.placeType === STOREHOUSE, fire = this.placing && (this.placeType === CAMPFIRE || this.placeType === CIRCLE);
-    if (this.placing) at = (this.placeType === TOWER || store || fire) && this.ghost.last ? this.ghost.last : null;
-    else {
+    const G = this.world.units.graph, way = this.placing && this.plan.from ? this.way : null;
+    let at: { face: number; i: number; j: number } | null = null, home: readonly number[] | null = null, heart: Building | null = null;
+    if (this.placing) {
+      if (this.placeType === TOWER) at = this.ghost.last;
+      else if (this.placeType === HUT && this.ghost.last?.result === 'ok') {
+        home = this.ghostAt();
+        const h = home && homeAt(this.world, PLAYER_VILLAGE, home);
+        heart = h && h.fed && this.world.units.food.on ? h.store : null;
+      }
+    } else {
       const b = selected ?? this.hover;
       if (b && b.type === TOWER && b.state !== DESTROYED && this.world.units.villageOfSite(b) === PLAYER_VILLAGE) at = b;
     }
-    const key = at ? `${store}:${fire}:${at.face}:${at.i}:${at.j}:${this.world.terrain.version}` : '';
+    const key = at ? `${at.face}:${at.i}:${at.j}:${this.world.terrain.version}` : way ? `w${this.plan.from!.face}:${this.plan.from!.i}:${this.plan.from!.j}:${this.end?.id}:${way.open}:${this.world.terrain.version}` : home && heart ? `h${home}:${heart.id}` : '';
     if (key === this.reachKey) return;
     this.reachKey = key;
-    if (!at) {
-      g.hide();
-      return;
-    }
-    const G = this.world.units.graph, p = G.idOf[at.face][pointIndex(at.i, at.j)];
-    const c = this._g.set(G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]).normalize().multiplyScalar(R).clone();
-    const throws = (COMBAT.fireRangeCm * LAND.perchRangePct) / 10000;
+    if (!key) return g.hide();
     g.begin();
-    if (store || fire) {
-      // Step 216: the homes it feeds or lights.
-      const home = BUILD.homeReachCm / 100;
-      g.ring(c, home - 0.25, home + 0.25, REACH_SIGHT, 0.8, 0.8, 200);
-      if (fire) return g.end();
+    if (way) g.path(trailLine(way.pts), 1.0, way.open ? PATH_OK : GHOST_BAD, 0.85);
+    else if (home && heart) g.path(straight(this.world.units.info(heart).c, home), 0.22, THREAD, 0.95);
+    else if (at) {
+      const p = G.idOf[at.face][pointIndex(at.i, at.j)];
+      const c = this._g.set(G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]).normalize().multiplyScalar(R).clone();
+      const throws = (COMBAT.fireRangeCm * LAND.perchRangePct) / 10000;
+      g.ring(c, throws - 0.22, throws + 0.22, REACH_FIRE, 0.75, 0.75, 120);
+      g.ring(c, throws - 3, throws - 0.22, REACH_FIRE, 0, 0.14, 120);
+      g.ring(c, VISION.towerM - 0.18, VISION.towerM + 0.18, REACH_SIGHT, 0.5, 0.5, 160);
     }
-    if (store) {
-      // Step 194: how far its Kin gather food by themselves.
-      const far = FOOD.autoCm / 100;
-      g.ring(c, far - 0.35, far + 0.35, REACH_FOOD, 0.95, 0.95, 200);
-      g.ring(c, far - 6, far - 0.35, REACH_FOOD, 0, 0.2, 200);
-      g.end();
-      return;
-    }
-    g.ring(c, throws - 0.22, throws + 0.22, REACH_FIRE, 0.75, 0.75, 120);
-    g.ring(c, throws - 3, throws - 0.22, REACH_FIRE, 0, 0.14, 120);
-    g.ring(c, VISION.towerM - 0.18, VISION.towerM + 0.18, REACH_SIGHT, 0.5, 0.5, 160);
     g.end();
   }
 

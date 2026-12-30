@@ -5,6 +5,7 @@ import { HEAP_ID, HERD_ID, type Route } from '../sim/food';
 import { ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_GUARD, ORDER_MOVE, ORDER_STAY, ORDER_TRAIN, type QueuedOrder, type Unit } from '../sim/units';
 import { CUTOUT_LAYER, type TreeView } from './trees';
 import { R } from './terrainMath';
+import { trailLine } from './trails';
 
 /**
  * Step 9a, order markers: a gentle warm ring round the foot of a tree when it is ordered chopped (fading over 2 s),
@@ -152,9 +153,9 @@ export class OrderMarkers {
         this.dot(this._a);
         this.dot(this._p);
       }
-    // Step 148: the carriers' routes from and to the selected Storehouse, laid along the ground.
+    // Step 148: the routes from and to the selected Outpost or Storehouse, laid along the ground.
     if (store)
-      for (const r of world.units.food.routes.values()) if (r.from === store || r.to === store) this.route(world, r);
+      for (const r of world.units.food.routes.values()) if (r.from === store || r.to === store) this.route(r);
     this.dots.count = this.nDots;
     if (this.nDots) this.dots.instanceMatrix.needsUpdate = true;
     const g = this.lines.geometry;
@@ -169,22 +170,24 @@ export class OrderMarkers {
     this.dots.visible = this.nDots > 0;
   }
 
-  private route(world: World, r: Route): void {
-    const stores = world.units.stores[r.village] ?? [];
-    const from = stores.find((s) => s.id === r.from)?.drop, to = stores.find((s) => s.id === r.to)?.drop;
-    if (!from || !to) return;
-    const a = this._a, b = this._p, l0 = Math.hypot(from[0], from[1], from[2]), l1 = Math.hypot(to[0], to[1], to[2]);
-    const n = Math.max(2, Math.min(96, Math.ceil((Math.hypot(from[0] / l0 - to[0] / l1, from[1] / l0 - to[1] / l1, from[2] / l0 - to[2] / l1) * R) / 2)));
-    // Dots walk along it, the way the goods go.
-    const walk = Math.floor(performance.now() / 160) % 6;
-    this.at(from[0], from[1], from[2], a);
+  /** Step 251: along the way its traders walk. */
+  private readonly routeLines = new WeakMap<object, readonly (readonly number[])[]>();
+  private route(r: Route): void {
+    if (!r.to || r.pts.length < 2) return;
+    let line = this.routeLines.get(r.pts);
+    if (!line) this.routeLines.set(r.pts, (line = trailLine(r.pts)));
+    // Dots walk along it, the way the goods go; they stand still where the way is cut.
+    const n = line.length - 1, walk = r.cut ? 0 : Math.floor(performance.now() / 320) % 3, a = this._a, b = this._p;
+    this.at(line[0][0], line[0][1], line[0][2], a);
     this.dot(a);
     for (let k = 1; k <= n; k++) {
-      const t = k / n;
-      this.at((from[0] / l0) * (1 - t) + (to[0] / l1) * t, (from[1] / l0) * (1 - t) + (to[1] / l1) * t, (from[2] / l0) * (1 - t) + (to[2] / l1) * t, b);
-      this.seg(a, b);
-      if (k === n || k % 6 === walk) this.dot(b);
-      a.copy(b);
+      const p = line[k], q = line[k - 1];
+      for (const t of [0.5, 1]) {
+        this.at(q[0] * (1 - t) + p[0] * t, q[1] * (1 - t) + p[1] * t, q[2] * (1 - t) + p[2] * t, b);
+        if (!r.cut || k % 2) this.seg(a, b);
+        a.copy(b);
+      }
+      if (k === n || k % 3 === walk) this.dot(b);
     }
   }
 

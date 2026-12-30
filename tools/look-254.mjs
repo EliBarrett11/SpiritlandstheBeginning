@@ -1,0 +1,134 @@
+// Step 254: the first steps of a match (the Food source, its Storehouse, Huts and their thread), then a second source: the two
+// choices, an Outpost and its link, and what floats over them (software GPU).
+// SOFTWARE_GPU=1 xvfb-run -a node tools/look-254.mjs (after npm run build); pictures in OUT (default /tmp/look-254).
+import { mkdirSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { launchBrowser, startPreview, BASE_URL } from './launch.mjs';
+const out = process.env.OUT || '/tmp/look-254';
+mkdirSync(out, { recursive: true });
+const preview = await startPreview();
+const { browser } = await launchBrowser();
+try {
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  page.on('pageerror', (e) => console.log('pageerror', String(e.stack ?? e).slice(0, 500)));
+  page.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 300)));
+  page.setDefaultTimeout(900000);
+  const t0 = Date.now(), say = (s) => console.log(Math.round((Date.now() - t0) / 1000), s);
+  await page.goto(`${BASE_URL}?start=match&perf=0&edge=0&fog=0&gfx=low&seed=${process.env.SEED ?? 1}&rivals=1`);
+  await page.waitForFunction(() => window.__game?.ready === true, null, { polling: 500 });
+  say('ready');
+  await page.evaluate(() => window.__game.setTimeOfDay(10));
+  const G = (f, a) => page.evaluate(([f, a]) => new Function('g', 'a', `return (${f})(g, a)`)(window.__game, a), [f.toString(), a]);
+  const list = () => G((g) => g.homes.list()), view = (dir, altitude) => G((g, [dir, altitude]) => g.setView({ dir, altitude }), [dir, altitude]);
+  const screen = (dir) => G((g, d) => g.spells.toScreen(d), dir), unit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+  const tip = () => page.evaluate(() => [...document.querySelectorAll('.plot-tip')].filter((e) => e.style.display !== 'none').map((e) => `${e.classList.contains('ok') ? 'ok' : 'no'}: ${e.textContent}`).join());
+  const shot = async (name) => { await page.screenshot({ path: `${out}/${name}.png` }); say(`${name}: ${await tip()} || ${await page.evaluate(() => [...document.querySelectorAll('.world-marks .mk')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | '))} || ${await page.evaluate(() => [...document.querySelectorAll('.world-stock .stock')].filter((e) => e.style.display !== 'none').map((e) => e.innerText.trim() || 'icon').join(','))}`); };
+  const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 200, mix = (a, b, t) => unit(a.map((x, k) => x * (1 - t) + b[k] * t));
+  const sources = async () => (await G((g) => g.food.sources())).map((s) => ({ ...s, dir: unit(s.dir) })).filter((s) => s.id < 100);
+  const skip = (n) => G((g, n) => g.homes.skip(n), n), done = (id) => G((g, id) => { g.kin.issue({ kind: 'advance', id, amount: 1000 }); g.homes.skip(5); }, id);
+  const press = (id) => page.evaluate((id) => { const b = document.querySelector(`.mk.pinned [data-act="${id}"]`); if (!b) throw new Error(`no ${id}`); b.click(); }, id);
+  const circle = (await list()).find((b) => b.type === 2), first = (await sources()).sort((a, b) => far(a.dir, circle.dir) - far(b.dir, circle.dir))[0];
+  await view(mix(circle.dir, first.dir, 0.6), 55);
+  await sleep(8000);
+  await shot('1-start');
+  let [x, y] = await screen(first.dir);
+  await page.mouse.click(x, y);
+  await sleep(6000);
+  await shot('2-source');
+  await press('settle');
+  await page.mouse.move(x + 60, y - 30);
+  await sleep(5000);
+  await shot('3-store-plot');
+  await page.mouse.click(x + 60, y - 30);
+  await skip(5);
+  const store = (await list()).find((b) => b.type === 11);
+  say(`store ${JSON.stringify(store)}`);
+  await done(store.id);
+  await page.mouse.move(640, 700);
+  await sleep(5000);
+  await shot('4-hut-next');
+  const hut = async (n) => {
+    // (The first B opens the build bar, the next one takes a Hut.)
+    await page.keyboard.press('b');
+    await page.mouse.move(x + 1, y + 1);
+    await sleep(1500);
+    if (!(await tip())) await page.keyboard.press('b');
+    for (const [dx, dy] of [[-150, -40], [150, 60], [-150, 90], [180, -60], [0, 150], [-230, 30], [260, 20], [-60, 190], [90, 190], [240, 120], [-260, 130], [320, -40], [-320, -20]].slice(n)) {
+      await page.mouse.move(x + dx, y + dy);
+      await sleep(1800);
+      if ((await tip()).startsWith('ok')) return [x + dx, y + dy];
+    }
+    throw new Error('no plot');
+  };
+  for (let n = 0; n < 6; n++) {
+    const p = await hut(n);
+    if (n === 0 || n === 5) { await sleep(2500); await shot(`5-hut-${n + 1}`); }
+    await page.mouse.click(...p);
+    await skip(3);
+    await page.keyboard.press('Escape');
+    if (!n) await sleep(500);
+  }
+  await page.keyboard.press('Escape');
+  await hut(6);
+  await sleep(2500);
+  await shot('6-hut-too-many');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  for (const b of (await list()).filter((b) => b.type === 0)) await done(b.id);
+  await skip(2400);
+  const home = (await list()).find((b) => b.type === 0);
+  await G((g, id) => g.food.logs(id, 60), store.id);
+  await view(home.dir, 24);
+  await sleep(5000);
+  let [hx, hy] = await screen(home.dir);
+  await page.mouse.click(hx, hy - 12);
+  await sleep(6000);
+  await shot('7-home');
+  await press('grow').catch((e) => say(String(e)));
+  await skip(5);
+  await sleep(3000);
+  await shot('8-home-growing');
+  await page.mouse.move(640, 700);
+  await page.mouse.click(640, 690);
+  const next = (await sources()).filter((s) => !s.held).sort((a, b) => far(a.dir, store.dir) - far(b.dir, store.dir))[0];
+  say(`next source ${Math.round(far(next.dir, store.dir))} m off`);
+  await view(mix(next.dir, store.dir, 0.3), 60);
+  await sleep(8000);
+  [x, y] = await screen(next.dir);
+  await page.mouse.click(x, y);
+  await sleep(6000);
+  await shot('9-two-choices');
+  await press('outpost');
+  await page.mouse.move(x + 30, y + 30);
+  await sleep(5000);
+  await shot('10-outpost-plot');
+  await page.mouse.click(x + 30, y + 30);
+  await view(mix(next.dir, store.dir, 0.5), 95);
+  await sleep(6000);
+  const s = await screen(store.dir);
+  await page.mouse.move(s[0], s[1] - 6);
+  await sleep(6000);
+  await shot('11-link');
+  await page.mouse.click(s[0], s[1] - 6);
+  await skip(5);
+  const post = (await list()).find((b) => b.type === 12);
+  say(`outpost ${JSON.stringify(post)}`);
+  await done(post.id);
+  await skip(1500);
+  await view(post.dir, 30);
+  await sleep(6000);
+  [x, y] = await screen(post.dir);
+  await page.mouse.click(x, y - 12);
+  await sleep(6000);
+  await shot('12-outpost');
+  await view(mix(post.dir, store.dir, 0.4), 45);
+  await sleep(8000);
+  await shot('13-path');
+  await view(store.dir, 35);
+  await sleep(6000);
+  [x, y] = await screen(store.dir);
+  await page.mouse.click(x, y - 12);
+  await sleep(6000);
+  await shot('14-store');
+  say(JSON.stringify(await list()));
+} finally { await browser.close(); preview.kill(); }

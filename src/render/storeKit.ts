@@ -137,29 +137,35 @@ export function buildStoreLogs(L: LodOpts, seed: number): HutModel {
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [0, 0.5, 0] };
 }
 
+/** One basket of fruit, the b-th to be revealed. */
+export function basketAt(O: Builder, L: LodOpts, at: V3, b: number, seed: number, r: () => number): void {
+  const tIn = b * WOODPILE_STEP;
+  const segs = [12, 8, 6, 5][L.lod], loose = [9, 5, 0, 0][L.lod];
+  const tones: V3[] = [[0.95, 0.2, 0.14], [1.2, 0.5, 0.14], [0.62, 0.14, 0.26], [1.1, 0.72, 0.2]];
+  const w = 0.2 + r() * 0.025, h = 0.24 + r() * 0.05;
+  O.begin(`basket ${b}`, { layer: KL.basket, kind: KIND.solid, tIn, tint: [0.9 + r() * 0.2, 0.86 + r() * 0.2, 0.8 + r() * 0.2] });
+  lathe(O, at, [[w * 0.66, 0], [w * 0.92, h * 0.45], [w, h], [w * 0.86, h - 0.01], [w * 0.8, h - 0.06]], segs, at);
+  // The heap of fruit (a low dome), and close up single fruit on it.
+  const tone = tones[Math.floor(r() * tones.length)];
+  O.begin(`basket fruit ${b}`, { layer: KL.daub, kind: KIND.solid, tIn, tint: tone });
+  lathe(O, [at[0], at[1] + h - 0.05, at[2]], [[w * 0.84, 0], [w * 0.62, 0.07], [w * 0.3, 0.11], [0.005, 0.12]], segs, at);
+  for (let f = 0; f < loose; f++) {
+    const a = f * 2.4 + b, d = w * 0.68 * Math.sqrt((f + 0.3) / loose), v = 0.8 + 0.4 * ((f * 0.618) % 1);
+    O.begin(`fruit ${b}`, { layer: KL.daub, kind: KIND.solid, tIn, tint: [tone[0] * v, tone[1] * v, tone[2] * v] });
+    stone(O, [at[0] + Math.cos(a) * d, at[1] + h + 0.075 - d * d * 3, at[2] + Math.sin(a) * d], 0.05, 0.05, 0.05, seed + b * 11 + f, 0, a);
+  }
+}
+
 /** The baskets on the shelf, front step first; each is revealed at its own progress (WOODPILE_STEP each). */
 export function buildFoodPile(L: LodOpts, seed: number): HutModel {
   const parts: PartInfo[] = [];
   const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
   const r = rng(seed);
   const per = FOODPILE_BASKETS / SHELF.length;
-  const segs = [12, 8, 6, 5][L.lod], loose = [9, 5, 0, 0][L.lod];
-  const tones: V3[] = [[0.95, 0.2, 0.14], [1.2, 0.5, 0.14], [0.62, 0.14, 0.26], [1.1, 0.72, 0.2]];
   for (let b = 0; b < FOODPILE_BASKETS; b++) {
-    const sh = SHELF[Math.floor(b / per)], i = b % per, tIn = b * WOODPILE_STEP;
+    const sh = SHELF[Math.floor(b / per)], i = b % per;
     const at: V3 = [-2.2 + (4.4 * i) / (per - 1), sh.y + 0.05, sh.z - 0.02 + (r() - 0.5) * 0.06];
-    const w = 0.2 + r() * 0.025, h = 0.24 + r() * 0.05;
-    O.begin(`basket ${b}`, { layer: KL.basket, kind: KIND.solid, tIn, tint: [0.9 + r() * 0.2, 0.86 + r() * 0.2, 0.8 + r() * 0.2] });
-    lathe(O, at, [[w * 0.66, 0], [w * 0.92, h * 0.45], [w, h], [w * 0.86, h - 0.01], [w * 0.8, h - 0.06]], segs, at);
-    // The heap of fruit (a low dome), and close up single fruit on it.
-    const tone = tones[Math.floor(r() * tones.length)];
-    O.begin(`basket fruit ${b}`, { layer: KL.daub, kind: KIND.solid, tIn, tint: tone });
-    lathe(O, [at[0], at[1] + h - 0.05, at[2]], [[w * 0.84, 0], [w * 0.62, 0.07], [w * 0.3, 0.11], [0.005, 0.12]], segs, at);
-    for (let f = 0; f < loose; f++) {
-      const a = f * 2.4 + b, d = w * 0.68 * Math.sqrt((f + 0.3) / loose), v = 0.8 + 0.4 * ((f * 0.618) % 1);
-      O.begin(`fruit ${b}`, { layer: KL.daub, kind: KIND.solid, tIn, tint: [tone[0] * v, tone[1] * v, tone[2] * v] });
-      stone(O, [at[0] + Math.cos(a) * d, at[1] + h + 0.075 - d * d * 3, at[2] + Math.sin(a) * d], 0.05, 0.05, 0.05, seed + b * 11 + f, 0, a);
-    }
+    basketAt(O, L, at, b, seed, r);
   }
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [0, 0.5, 0] };
 }

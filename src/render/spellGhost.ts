@@ -117,6 +117,30 @@ export class SpellGhost {
     }
   }
 
+  /** Step 251: a path through these directions, 2 w metres wide, with arrows along it that point the way goods go. */
+  path(line: readonly (readonly number[])[], w: number, c: THREE.Color, alpha: number): void {
+    const at = line.map((p) => new THREE.Vector3(p[0], p[1], p[2]).normalize().multiplyScalar(R));
+    if (at.length < 2) return;
+    const side = at.map((p, k) => at[Math.min(k + 1, at.length - 1)].clone().sub(at[Math.max(0, k - 1)]).cross(p).normalize());
+    const P = (k: number, t: number, o: number): THREE.Vector3 => this.drape(at[k].clone().lerp(at[k + 1], t).addScaledVector(side[k].clone().lerp(side[k + 1], t), o));
+    for (let k = 0; k + 1 < at.length; k++) {
+      const steps = Math.max(1, Math.ceil(at[k].distanceTo(at[k + 1]) / 2));
+      for (let n = 0; n < steps; n++) {
+        const s0 = n / steps, s1 = (n + 1) / steps, m0 = P(k, s0, 0), m1 = P(k, s1, 0);
+        for (const o of [-w, w]) {
+          const e0 = P(k, s0, o), e1 = P(k, s1, o);
+          this.vert(m0, c, alpha); this.vert(e0, c, alpha * 0.25); this.vert(m1, c, alpha);
+          this.vert(m1, c, alpha); this.vert(e0, c, alpha * 0.25); this.vert(e1, c, alpha * 0.25);
+        }
+      }
+      if (k % 2) {
+        const tip = P(k, 0.75, 0);
+        this.vert(tip, c, 0.95); this.vert(P(k, 0.4, w * 1.6), c, 0.95); this.vert(P(k, 0.52, 0), c, 0.95);
+        this.vert(tip, c, 0.95); this.vert(P(k, 0.4, -w * 1.6), c, 0.95); this.vert(P(k, 0.52, 0), c, 0.95);
+      }
+    }
+  }
+
   /** Small soft squares at points (world), side m. */
   dots(points: readonly THREE.Vector3[], side: number, c: THREE.Color, alpha: number): void {
     for (const q of points) {

@@ -14,7 +14,7 @@
  */
 import { foldPoint, pointIndex, SPHERE_UNITS } from './cube';
 import { PLANET_RADIUS_M } from './planetConstants';
-import { BALLOON_HUT, CAMPFIRE, DESTROYED, DAMAGED, FACING_DIRS, FINISHED, HUT, isLodge, TOWER, type Building, type Buildings } from './buildings';
+import { BALLOON_HUT, CAMPFIRE, DESTROYED, DAMAGED, FACING_DIRS, FINISHED, HUT, isLodge, isLookout, type Building, type Buildings } from './buildings';
 import { ALIVE, ROLE_KIN, ROLE_WANDERER, type Unit, type Units } from './units';
 import type { Terrain } from './terrain';
 
@@ -54,7 +54,7 @@ export interface TorchPost {
   outTick: number;
 }
 
-const torchKinds = (type: number): boolean => type === HUT || isLodge(type) || type === TOWER || type === BALLOON_HUT;
+const torchKinds = (type: number): boolean => type === HUT || isLodge(type) || isLookout(type) || type === BALLOON_HUT;
 
 /** Integer sphere units of m metres. */
 const unitsOfM = (m: number): number => Math.trunc((SPHERE_UNITS * m) / PLANET_RADIUS_M);
@@ -152,7 +152,7 @@ export class Torches {
 
   /** A brazier half-way between a building and its village's Campfire (same face only), if the spot suits. */
   private pathBrazier(b: Building, v: number, buildings: Buildings, units: Units): void {
-    if (b.type === TOWER) return;
+    if (isLookout(b.type)) return;
     let fire: Building | null = null;
     for (const c of buildings.list) if (c.type === CAMPFIRE && c.state !== DESTROYED && c.face === b.face && units.villageOfSite(c) === v) { fire = c; break; }
     if (!fire) return;

@@ -4,21 +4,21 @@
  * is damaged or burning (Elliott 2026-12-27). Reads the rules, changes nothing.
  */
 import type { World } from '../sim';
-import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, DESTROYED, HUT, isKinBuilt, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
+import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, HUT, isKinBuilt, isKinMade, isLodge, isYard, woodNeedOf, LODGE_SHADE, LODGE_SHIELD, OUTPOST, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { secretOf } from '../sim/scouting';
-import { BUILD, FOOD, HERD, WAR } from '../sim/economy';
-import { CARRY_FOOD, CARRY_WOOD, HERD_ID, type Grove, type Heap } from '../sim/food';
-import { Herds, type Herd } from '../sim/herds';
+import { BUILD, FOOD, TRADE, WAR } from '../sim/economy';
+import { CARRY_FOOD, CARRY_TRADE, type Heap } from '../sim/food';
 import { HALL_RULES, isBlessed, type Hall } from '../sim/hall';
 import { HEAD_RULES, prayerNeed, prayerSeconds, type WatcherHead } from '../sim/heads';
 import { isGreat, MANA, Spells, SPELLS } from '../sim/spells';
-import { ALIVE, CALLER, DEAD, DO_PRAY, DROWNED, EVE_INSIDE, KIN, ORDER_ACT, ORDER_CHOP, unitsFromCm, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DEAD, DO_PRAY, DROWNED, EVE_INSIDE, KIN, ORDER_ACT, ORDER_CHOP, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
-import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CALLER, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_HUT, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
+import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CALLER, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HUT, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_NO_FOOD, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_STORE, ICON_TIME, ICON_TRADE, ICON_TRAIN, ICON_WOOD } from './icons';
 import { buildingInfo, unitInfo } from './inspect';
 import { spellGlyph } from './spellBar';
 import type { MarkAction, MarkSpec } from './marks';
-import { tradeText, type TradeWatch } from './tradeWatch';
+import type { TradeWatch } from './tradeWatch';
+import { feedOf, hasHeart } from './settling';
 import { yardInfo } from './yardInfo';
 import { boarding } from '../input/vesselPick';
 import { BALLOON, VESSEL, VESSEL_NAMES, type Vessel } from '../sim/vessels';
@@ -53,20 +53,19 @@ function siteMark(w: World, b: Building): MarkSpec {
     title: b.fromSize >= 0 ? `Hut, growing to ${SIZES[b.size]}` : BUILDING_TYPE_NAMES[b.type],
     left: { icon: ICON_KIN, v: String(crew), l: 'building' },
     ring: { icon: ICON_BUILD, v: `${part}%`, part, tint: 'gold' },
-    right: { icon: ICON_WOOD, v: `${b.woodUsed + b.siteWood} of ${b.woodNeed}`, l: 'wood here' },
+    // (Step 254: a bigger home is paid for with the click.)
+    right: b.fromSize >= 0 ? undefined : { icon: ICON_WOOD, v: `${b.woodUsed + b.siteWood} of ${b.woodNeed}`, l: 'wood here' },
     foot: work.text, tone: work.short ? 'bad' : crew ? undefined : 'warn',
     actions: [{ id: 'cancel', label: b.fromSize >= 0 ? 'Stop growing' : 'Cancel', face: ICON_STOP, key: 'Delete', tip: 'The wood goes back to your stores, the Kin to village life' }],
   };
 }
 
-/** Step 247 (Elliott): a home: who lives there, its free places and what opens the locked ones, the next child, the wood for its next size. */
+/** Step 247 (Elliott), step 254 in signs: a home: who lives there, its free places and what opens the locked ones, the next child, and the wood that makes it bigger. */
 function hutMark(w: World, b: Building): MarkSpec {
   const U = w.units, v = U.villageOfSite(b), cap = U.capOf(b), size = b.fromSize >= 0 ? b.fromSize : b.size;
   const folk = U.list.filter((u) => u.homeId === b.id && u.type === KIN && u.state !== DEAD && u.state !== DROWNED).sort((x, y) => x.role - y.role || x.id - y.id);
-  const near = U.food.on ? U.homeStoreNear(b, v) : null, fed = U.homeFed(b, v), fire = U.homeFire(b, v), free = Math.max(0, cap - folk.length), raises = U.raises(b, v), staying = U.staying(b.id);
-  const secs = Math.max(0, Math.ceil((BUILD.birthFull - b.birthT) / Math.max(1, U.birthGain(b)))), next = SIZES[size + 1];
-  const cost = !next ? 0 : b.growNeed || (near ? U.growCost(near.id, v) : 0), light = U.homeLight.get(b.id) ?? 0, metres = BUILD.homeReachCm / 100;
-  const work = workLine(w, b), guards = U.guards(b.id);
+  const fed = U.homeFed(b), free = Math.max(0, cap - folk.length), raises = U.raises(b, v), light = U.homeLight.get(b.id) ?? 0, bar = U.growBar(b), cost = U.growCost(b);
+  const secs = Math.max(0, Math.ceil((BUILD.birthFull - b.birthT) / Math.max(1, U.birthGain(b)))), work = workLine(w, b), guards = U.guards(b.id);
   let foot = '', tone: MarkSpec['tone'];
   if (U.storms.get(b.id)?.by) {
     foot = 'Enemies are inside, driving your people out';
@@ -74,66 +73,31 @@ function hutMark(w: World, b: Building): MarkSpec {
   } else if (work.text) {
     foot = work.text;
     tone = b.fire > 0 || work.short ? 'bad' : 'warn';
-  } else if (!near && U.food.on) {
-    foot = `Build a Storehouse by food, within ${metres} m, and children come`;
-    tone = 'warn';
-  } else if (free && U.population[v] >= U.popCap) foot = 'The tribe is as large as it can be';
-  else if (!fed && free) {
-    foot = 'Its Storehouse has no food left: no child comes until there is';
-    tone = 'warn';
-  } else if (raises) foot = 'Raising a child';
-  else if (free) {
-    foot = 'A child needs two people living here';
-    tone = 'warn';
-  } else if (!next) foot = 'Full, and as large as a home gets';
-  else foot = near && U.homeStore(b, v, CARRY_WOOD) ? `Full: it takes wood to grow ${next}` : `Full: it waits for wood to grow ${next}`;
-  const actions: MarkAction[] = staying ? [{ id: 'out', label: 'All out', face: ICON_KIN, tip: guards ? 'Its guards and everyone you sent inside come out' : 'Everyone you sent inside comes out' }] : [];
-  // What opens each place still locked: food the first two, wood the rest.
+  }
+  const actions: MarkAction[] = [];
+  if (bar === '' || bar === 'wood') actions.push({ id: 'grow', pill: true, label: `+${BUILD.houses[size + 1] - BUILD.houses[size]}`, face: ICON_KIN, wood: cost, off: bar === 'wood', tip: bar ? `Your tribe has too little Wood: it takes ${cost}` : `Make it bigger with ${cost} Wood: places for ${BUILD.houses[size + 1] - BUILD.houses[size]} more` });
+  if (U.staying(b.id)) actions.push({ id: 'out', label: 'All out', face: ICON_KIN, tip: guards ? 'Its guards and everyone you sent inside come out' : 'Everyone you sent inside comes out' });
+  // What opens each place still locked: Food the first two, Wood the rest.
   const hungry = size === 0 ? Math.max(0, BUILD.houses[0] - cap) : 0;
+  const child = !fed ? { icon: ICON_NO_FOOD, on: false, l: "won't grow", tip: hasHeart(w, v) ? 'Every Food source of its Storehouse feeds other homes, or lacks gatherers or traders' : 'Select a Food source and build a Storehouse there' }
+    : raises ? { icon: ICON_BIRTH, on: true, l: clock(secs), tip: 'Until the next child' }
+      : free ? { icon: ICON_BIRTH, on: false, l: U.population[v] >= U.popCap ? 'tribe is full' : 'waits', tip: U.population[v] >= U.popCap ? 'The tribe is as large as it can be' : 'A child needs two people living here' } : null;
   return {
-    title: `${['Small', 'Medium', 'Large'][size]} home`,
-    left: { icon: ICON_KIN, v: `${folk.length} of ${cap}`, l: 'live here' },
-    ring: { icon: ICON_BIRTH, v: raises && fed ? clock(secs) : free ? 'waits' : 'full', part: free ? (b.birthT * 100) / BUILD.birthFull : 100, tint: free && !(raises && fed) ? 'bad' : 'gold' },
-    right: { icon: ICON_WOOD, v: next ? (cost ? `${b.growT} of ${cost}` : 'none') : 'Large', l: next ? `to ${next}` : 'fully grown' },
+    title: size === 2 ? 'Large home' : 'Home',
     folk: folk.map((u) => ({ id: u.id, role: u.role, tribe: u.tribe, name: ROLE_ONE[u.role] ?? 'Kin', inside: u.inside || (u.eve === EVE_INSIDE && u.hutId === b.id) })),
     free, foot, tone, actions,
     locked: [
-      ...Array.from({ length: hungry }, () => ({ icon: ICON_FOOD, tip: `Opened by a Storehouse with food within ${metres} m` })),
-      ...Array.from({ length: BUILD.houses[2] - Math.max(cap, BUILD.houses[0]) }, () => ({ icon: ICON_WOOD, tip: 'Opened with wood, once every other place is taken' })),
+      ...Array.from({ length: hungry }, () => ({ icon: ICON_FOOD, tip: 'Opens when a Food source feeds this home' })),
+      ...Array.from({ length: BUILD.houses[2] - Math.max(cap, BUILD.houses[0]) }, () => ({ icon: ICON_WOOD, tip: 'Opened with Wood, once this home is fed' })),
     ],
-    needs: [
-      { icon: ICON_FOOD, on: fed, l: fed ? 'Fed' : 'No food', tip: `Food and wood come from the nearest Storehouse within ${metres} m that has a food source` },
-      { icon: ICON_FIRE, on: light > 0, l: light ? `+${light}%` : fire ? 'Nobody at the fire' : 'No fire', tip: `The more people sit at a Campfire within ${metres} m, the faster children come: twice as fast with ${BUILD.fireFolk}` },
-    ],
+    needs: [...(child ? [child] : []), ...(light > 0 ? [{ icon: ICON_FIRE, on: true, l: `+${light}%`, tip: 'Children come faster: people sit at the Campfire of its settlement' }] : [])],
   };
 }
 
-/** Step 201: how many of a tribe's homes a building at a place would serve, or serves (Storehouse, Campfire, Spirit Circle). */
-/** Step 216 (Elliott): which of a tribe's homes have no Campfire in reach, and which no supplied Storehouse (step 247). */
-export function homesLacking(w: World, v: number): { fire: Building[]; store: Building[] } {
+/** Step 254: homes that want something: no Food reaches them, or they are full and can be made bigger now. */
+export function homesWanting(w: World, v: number): { food: Building[]; grow: Building[] } {
   const U = w.units, homes = w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v);
-  return { fire: homes.filter((h) => !U.homeFire(h, v)), store: U.food.on ? homes.filter((h) => !U.homeStoreNear(h, v)) : [] };
-}
-
-/** Step 247: where the Storehouse and the Campfire stand that a home at a place would use (null: none in reach). */
-export function servesAt(w: World, v: number, p: readonly number[]): { store: readonly number[] | null; fire: readonly number[] | null } {
-  const U = w.units, r = unitsFromCm(BUILD.homeReachCm) ** 2, d = (c: readonly number[]): number => c.reduce((n, x, k) => n + (x - p[k]) ** 2, 0);
-  const store = (U.stores[v] ?? []).filter((s) => s.food && d(s.drop) <= r && U.supplied(s)).sort((a, b) => d(a.drop) - d(b.drop))[0];
-  const fire = [...U.hearths.values()].filter((h) => h.village === v && d(h.centre) <= r).sort((a, b) => b.folk - a.folk || a.id - b.id)[0];
-  return { store: store?.drop ?? null, fire: fire?.centre ?? null };
-}
-
-/** Step 216: what a home built at a place would lack: '' if nothing. */
-export function lackingAt(w: World, v: number, p: readonly number[]): string {
-  const U = w.units, r = unitsFromCm(BUILD.homeReachCm) ** 2;
-  const near = (t: (b: Building) => boolean): boolean => w.buildings.list.some((b) => t(b) && b.state !== DESTROYED && U.villageOfSite(b) === v && U.info(b).c.reduce((n, x, k) => n + (x - p[k]) ** 2, 0) <= r);
-  const fire = near((b) => b.type === CAMPFIRE), store = !U.food.on || near((b) => b.type === STOREHOUSE);
-  return fire && store ? '' : `no ${[fire ? '' : 'Campfire', store ? '' : 'Storehouse'].filter(Boolean).join(' or ')} within ${BUILD.homeReachCm / 100} m`;
-}
-
-export function homesInReach(w: World, v: number, p: readonly number[]): number {
-  const U = w.units, r = unitsFromCm(BUILD.homeReachCm) ** 2;
-  return w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v && U.info(h).c.reduce((n, x, k) => n + (x - p[k]) ** 2, 0) <= r).length;
+  return { food: U.food.on ? homes.filter((h) => !U.homeFed(h)) : [], grow: homes.filter((h) => (U.residents.get(h.id) ?? 0) >= U.capOf(h) && !U.growBar(h)) };
 }
 
 function lodgeMark(w: World, b: Building): MarkSpec {
@@ -166,38 +130,44 @@ function lodgeMark(w: World, b: Building): MarkSpec {
   };
 }
 
+/** Step 254: gatherers or traders at work: "3 of 3". */
+const crew = (icon: string, on: number, want: number, tip: string): { icon: string; on: boolean; l: string; tip: string } => ({ icon, on: on >= want, l: `${on} of ${want}`, tip });
+
+/** Step 251, 254: an Outpost: how many homes it feeds, who gathers, who trades, who keeps watch. */
+function outpostMark(w: World, b: Building, trade?: TradeWatch): MarkSpec {
+  const U = w.units, F = U.food, r = F.routes.get(b.id), to = r?.to ? w.buildings.byId(r.to) : undefined, raided = !!r && !!trade?.raided(w, r), work = workLine(w, b);
+  const foot = work.text || (raided ? 'Its traders are under attack' : !r?.to ? 'Its Food goes nowhere' : r.cut ? 'Its path is cut' : to && U.siteOpen(to) ? 'Its Storehouse is still being built' : F.on && !F.sourceOf(b.id) ? 'It has no Food source' : F.grove(F.sourceOf(b.id))?.bare ? 'Its Food is under water' : '');
+  const folk = U.towerFolk(b.id), up = folk.find((u) => u.onTower), coming = folk.find((u) => !u.onTower), v = U.villageOfSite(b), hearts = (U.stores[v] ?? []).filter((s) => U.tradeEnd(v, s.id)).length;
+  return {
+    title: 'Outpost',
+    feed: F.on ? { v: `${U.feeds(b.id)} of ${FOOD.homes}`, on: U.feeds(b.id), of: FOOD.homes } : undefined,
+    needs: [
+      ...(F.on && r?.to ? [crew(ICON_KIN, U.handsAt(b.id, CARRY_FOOD), U.gatherersWanted(b), `Gatherers: each feeds ${FOOD.homesPerKin} homes`), crew(ICON_GOODS, U.handsAt(b.id, CARRY_TRADE), U.tradersWanted(b), `Traders: the path is ${r.metres} m, one for each ${TRADE.metres} m, up to ${TRADE.carriers}`)] : []),
+      ...(up || coming ? [{ icon: ICON_LOOKOUT, on: !!up, l: up ? '' : 'coming', tip: 'One person can keep watch on top and sees 45 m round' }] : []),
+    ],
+    foot, tone: work.text ? (work.short ? 'bad' : 'warn') : foot ? 'bad' : undefined,
+    actions: [
+      ...(!r?.to || hearts > 1 ? [{ id: 'link', label: r?.to ? 'Feed another' : 'Send its Food', face: ICON_TRADE, tip: 'Then click one of your Storehouses' }] : []),
+      ...(U.towerReady(b) ? towerActions(U, b, up, coming) : []),
+    ],
+  };
+}
+
+/** Step 254: a Storehouse: its homes and how many its Food sources feed, gatherers and traders. */
 function storeMark(w: World, b: Building, trade?: TradeWatch): MarkSpec {
-  const U = w.units, v = U.villageOfSite(b), food = U.food.stored(b.id), wood = w.woods.pile.get(b.id) ?? 0, work = workLine(w, b);
-  const herds = U.herdsNear(b), near = [...U.grovesNear(b), ...herds], ids = new Set([...U.grovesNear(b).map((g) => g.id), ...herds.map((h) => HERD_ID + h.id)]);
-  const hands = U.list.filter((u) => u.village === v && u.grove > 0 && ids.has(u.grove)).length;
-  const r = U.food.routes.get(b.id), stores = U.stores[v] ?? [], to = r && stores.find((s) => s.id === r.to);
-  let foot = work.text;
-  // Step 216: what goes out, or else what comes in.
-  const comes = [...U.food.routes.values()].find((q) => q.to === b.id && q.village === v), way = r ?? comes, t = way && trade?.trade(w, way);
-  if (!foot && way && t) foot = t.raided ? 'Its carriers are under attack' : `${r ? 'Sends' : 'Receives'} ${tradeText(way, t)}, by ${some(t.carriers, 'carrier')}`;
-  if (!foot && r) foot = `${U.carriersOn(r)} ${r.auto ? 'Kin carry' : 'carry'} ${r.what === (CARRY_FOOD | CARRY_WOOD) ? 'food and wood' : r.what === CARRY_FOOD ? 'food' : 'wood'} to ${r.auto ? 'where it is needed' : 'another Storehouse'}`;
-  const st = stores.find((s) => s.id === b.id), served = w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v && U.homeStoreNear(h, v)?.id === b.id).length;
-  const cut = U.list.filter((u) => u.village === v && U.worksFor(u.id, b.id, CARRY_WOOD)).length, fetch = U.list.filter((u) => u.village === v && U.worksFor(u.id, b.id, CARRY_FOOD)).length;
-  const ok = !U.food.on || (!!st && U.supplied(st));
-  if (!foot && U.food.on) foot = !ok ? 'No fruit or herd in reach: homes here have no food' : !food ? 'No food left: no children come until there is' : near.length ? `${some(near.length, 'food source')} in reach` : 'Its food comes from your other Storehouses';
-  const route: MarkAction[] = r ? [
-    { id: `route${CARRY_FOOD | CARRY_WOOD}`, label: 'Send both', face: ICON_GOODS, on: r.what === (CARRY_FOOD | CARRY_WOOD), off: !to?.food },
-    { id: `route${CARRY_FOOD}`, label: 'Only food', face: ICON_FOOD, on: r.what === CARRY_FOOD, off: !to?.food },
-    { id: `route${CARRY_WOOD}`, label: 'Only wood', face: ICON_WOOD, on: r.what === CARRY_WOOD },
-    { id: 'route0', label: 'Stop', face: ICON_STOP },
-  ] : [];
+  const U = w.units, F = U.food, work = workLine(w, b), rows = U.settlement(b.id)?.rows ?? [], { homes, of, fed } = feedOf(w, b.id), posts = rows.filter((r) => r.type === OUTPOST);
+  const sum = (n: (r: Building) => number): number => rows.reduce((k, r) => k + n(r), 0);
+  const raided = posts.some((o) => { const r = F.routes.get(o.id); return !!r && !!trade?.raided(w, r); });
+  const foot = work.text || (raided ? 'Traders on the way here are under attack' : F.on && F.grove(F.sourceOf(b.id))?.bare ? 'Its Food is under water' : '');
   return {
     title: 'Storehouse',
-    left: { icon: ICON_HUT, v: String(served), l: served === 1 ? 'home shares it' : 'homes share it' },
-    ring: { icon: ICON_FOOD, v: String(food), part: (food * 100) / FOOD.storeMax, tint: 'food' },
-    right: { icon: ICON_WOOD, v: `${wood} of ${FOOD.woodFull}`, l: 'wood' },
-    needs: [
-      { icon: ICON_FOOD, on: hands > 0, l: `${Math.max(hands, fetch)} gather`, tip: `Up to ${BUILD.foodHands} Kin at each food source, while there is room` },
-      { icon: ICON_CHOP, on: cut > 0, l: `${cut} of ${BUILD.woodHands} cut wood`, tip: 'Kin do this by themselves until the store is full' },
-      ...(served ? [{ icon: ICON_BUILD, on: true, l: `${U.growCost(b.id, v)} wood`, tip: 'What the next bigger home here costs. Each one makes the next dearer' }] : []),
-    ],
-    sub: stores.length > 1 && !r ? 'Click it, then right-click another Storehouse to send goods there' : undefined,
-    foot, tone: work.text ? (work.short ? 'bad' : 'warn') : t?.raided ? 'bad' : !ok || (U.food.on && !food) ? 'warn' : undefined, actions: route,
+    feed: F.on ? { v: `${homes} of ${of}`, on: fed, low: Math.min(homes, of) - fed, of } : undefined,
+    needs: F.on ? [
+      crew(ICON_KIN, sum((r) => U.handsAt(r.id, CARRY_FOOD)), sum((r) => U.gatherersWanted(r)), `Gatherers: each feeds ${FOOD.homesPerKin} homes`),
+      ...(posts.length ? [crew(ICON_GOODS, sum((r) => U.handsAt(r.id, CARRY_TRADE)), sum((r) => U.tradersWanted(r)), 'Traders on the paths from its Outposts')] : []),
+      ...(homes > of ? [{ icon: ICON_NO_FOOD, on: false, l: String(homes - of), tip: `${some(homes - of, 'home')} with no Food: link an Outpost here` }] : []),
+    ] : undefined,
+    foot, tone: work.text ? (work.short ? 'bad' : 'warn') : foot ? 'bad' : undefined,
   };
 }
 
@@ -275,6 +245,7 @@ export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWa
   if (b.type === HUT && U.capOf(b)) return hutMark(w, b);
   if (isLodge(b.type)) return lodgeMark(w, b);
   if (b.type === STOREHOUSE) return storeMark(w, b, trade);
+  if (b.type === OUTPOST) return outpostMark(w, b, trade);
   if (isYard(b.type)) return yardMark(w, b, dye);
   const work = workLine(w, b);
   const spec: MarkSpec = { title: BUILDING_TYPE_NAMES[b.type] ?? 'Building', foot: work.text, tone: work.text ? (work.short ? 'bad' : 'warn') : undefined };
@@ -296,7 +267,7 @@ export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWa
     spec.ring = { icon: ICON_FIRE, v: `${n} of ${BUILD.fireFolk}`, part: light, tint: 'spirit' };
     spec.left = { icon: ICON_BIRTH, v: `+${light}%`, l: 'faster growth' };
     spec.right = { icon: ICON_HUT, v: String(homes), l: homes === 1 ? 'home lit' : 'homes lit' };
-    spec.foot ||= n >= BUILD.fireFolk ? 'Full: homes grow twice as fast' : homes ? 'Idle Kin come by themselves. Right-click it with anyone else' : `Homes within ${BUILD.homeReachCm / 100} m will have its light`;
+    spec.foot ||= n >= BUILD.fireFolk ? 'Full: homes grow twice as fast' : homes ? 'Idle Kin come by themselves. Right-click it with anyone else' : 'It lights the homes of the Storehouse nearest to it';
   } else if (b.type === WOODPILE) spec.ring = { icon: ICON_WOOD, v: String(w.woods.pile.get(b.id) ?? 0), part: 100, tint: 'wood' };
   return spec;
 }
@@ -383,30 +354,29 @@ export function personMark(u: Unit): MarkSpec {
   return { title: i.title, sub: i.owner, foot: i.about };
 }
 
-/** Whether a Storehouse of the tribe has a food source in reach (step 194: the one it starts with seldom has). */
-export const foodInReach = (w: World, v: number): boolean => (w.units.stores[v] ?? []).some((s) => {
-  const b = s.food && w.units.building(s.id);
-  return !!b && w.units.grovesNear(b).length + w.units.herdsNear(b).length > 0;
-});
-
-export function groveMark(w: World, v: number, name: string, g: Grove): MarkSpec {
-  const reach = (w.units.stores[v] ?? []).some((s) => s.food && w.units.building(s.id) && w.units.grovesNear(w.units.building(s.id)!).some((o) => o.id === g.id));
+/**
+ * Step 254 (Elliott: select the Food source itself): a grove or a herd: the homes it can feed and what may be built there
+ * (`chosen`); the first one only takes a Storehouse. Once it is held it tells of that building.
+ */
+export function sourceMark(w: World, v: number, name: string, source: number, chosen: boolean): MarkSpec {
+  const U = w.units, by = U.holder(source), feeds = [{ icon: ICON_HUT, on: true, l: `feeds ${FOOD.homes} homes`, tip: `Enough Food for ${FOOD.homes} homes, for ever` }];
+  if (U.food.grove(source)?.bare) return { title: name, foot: 'Under water: nothing grows here now', tone: 'warn' };
+  if (by) {
+    if (U.villageOfSite(by) !== v) return { title: name, foot: `${TRIBE_NAMES[U.villageOfSite(by) % 4]} tribe holds it`, tone: 'bad' };
+    return { title: name, feed: { v: `${U.feeds(by.id)} of ${FOOD.homes}`, on: U.feeds(by.id), of: FOOD.homes }, needs: [crew(ICON_KIN, U.handsAt(by.id, CARRY_FOOD), U.gatherersWanted(by), 'Gatherers')] };
+  }
+  const more = hasHeart(w, v);
   return {
-    title: name, ring: { icon: ICON_FOOD, v: `${g.pickers.filter((id) => w.units.byId(id)?.village === v).length} of ${BUILD.foodHands}`, part: g.bare ? 0 : 100, tint: 'food' },
-    foot: g.bare ? 'Under water: nothing grows here now' : reach ? 'Kin gather it for your Storehouse. It never runs out' : w.units.hasStorehouse(v) ? 'Right-click it with Kin, or build a Storehouse close by' : 'Build a Storehouse close by to gather it',
-    tone: g.bare ? 'warn' : undefined,
-  };
-}
-export function herdMark(w: World, v: number, h: Herd): MarkSpec {
-  const live = Herds.live(h), meat = Herds.meat(h);
-  return {
-    title: 'Herd', left: { icon: ICON_HERD, v: String(live), l: 'animals' }, right: { icon: ICON_FOOD, v: String(meat || HERD.baskets), l: meat ? 'baskets to fetch' : 'baskets each' },
-    foot: !w.units.hasStorehouse(v) ? 'Build a Storehouse to hunt' : live >= 2 ? 'Right-click it with up to four Kin to hunt' : live ? 'Too few to grow back' : 'Hunted out: another will come', tone: live < 2 ? 'warn' : undefined,
+    title: name, needs: feeds, foot: chosen ? undefined : 'Click it to build here',
+    actions: chosen ? [
+      { id: 'settle', label: 'Storehouse', sub: more ? 'settle here' : undefined, face: ICON_STORE, wood: woodNeedOf(STOREHOUSE, 0), tip: more ? 'The heart of a new settlement: homes built near it eat from here' : 'The heart of your settlement: homes built near it eat from here' },
+      ...(more ? [{ id: 'outpost', label: 'Outpost', sub: 'feed home', face: ICON_LOOKOUT, wood: woodNeedOf(OUTPOST, 0), tip: 'Traders carry its Food to a Storehouse you have' }] : []),
+    ] : [],
   };
 }
 export function heapMark(w: World, h: Heap): MarkSpec {
   return {
-    title: 'Goods on the ground', left: { icon: ICON_FOOD, v: String(h.food), l: 'food' }, right: { icon: ICON_WOOD, v: String(h.logs.length), l: 'wood' },
+    title: 'Wood on the ground', right: { icon: ICON_WOOD, v: String(h.logs.length), l: 'wood' },
     foot: `Anyone can take them. Gone in ${some(Math.max(1, Math.ceil((h.until - w.tick) / 600)), 'minute')}`,
   };
 }

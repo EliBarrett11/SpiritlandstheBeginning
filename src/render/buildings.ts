@@ -8,7 +8,7 @@ import { takeShape } from './shapesAhead';
 import { CUTOUT_LAYER, gustAt, uWind } from './trees';
 import { dusted, wetColour, wetRough } from './weather';
 import { FIRE_SHADOW_LAYER, type FireSource } from './fireLight';
-import { STOREHOUSE } from '../sim/buildings';
+import { isLookout, isStore, OUTPOST, STOREHOUSE } from '../sim/buildings';
 import type { CampfireSpot } from './campfireFx';
 import { seaTime } from './sea';
 import { R } from './terrainMath';
@@ -115,6 +115,7 @@ export const SITEPILE_T = 99;
 /** Step 16a: render-only vessel types (the rules' Vessels draw through the kit like buildings). */
 export const CANOE_T = 20;
 export const BALLOON_T = 21;
+const isTower = (s: { type?: number }): boolean => s.type !== undefined && isLookout(s.type);
 const isLodgeT = (t: number | undefined): boolean => t !== undefined && t >= 4 && t <= 7;
 
 const uNightDir = uniform(new THREE.Vector3(0, 1, 0));
@@ -467,6 +468,12 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
     if (s.shownP >= 1 && (s.ruinS ?? -1) < 0) out.push({ model: MODEL.storelogs, p: s.shownLogs ?? 0, down: false }, { model: MODEL.foodpile, p: s.shownFood ?? 0, down: false });
     return out;
   }
+  // Step 251: the Outpost (rules type 12), the same way.
+  if (s.type === OUTPOST) {
+    const out = [{ model: tribeModel(MODEL.outpost, s.tribe), p: s.shownP, down: false }];
+    if (s.shownP >= 1 && (s.ruinS ?? -1) < 0) out.push({ model: MODEL.storelogs, p: s.shownLogs ?? 0, down: false }, { model: MODEL.outpostfood, p: s.shownFood ?? 0, down: false });
+    return out;
+  }
   if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
   if (s.type === BALLOON_T) return [{ model: MODEL.balloon, p: FINISHED_P, down: false }];
   const draws = hutDraws(s.shownSize, s.fromSize, s.shownP);
@@ -683,7 +690,7 @@ export class BuildingView {
 
   /** Half its plot, about where its wall stands (m). */
   private half(s: Shown): number {
-    return s.type === 8 ? 1.5 : s.type === 2 ? 3.6 : isLodgeT(s.type) ? (s.type === 7 ? 2.6 : 4.4) : s.type === 1 ? 1 : (s.type ?? 0) === 0 && s.size === 0 ? 2.4 : 3.2;
+    return s.type === 8 ? 1.5 : s.type === OUTPOST ? 3.4 : s.type === 2 ? 3.6 : isLodgeT(s.type) ? (s.type === 7 ? 2.6 : 4.4) : s.type === 1 ? 1 : (s.type ?? 0) === 0 && s.size === 0 ? 2.4 : 3.2;
   }
 
   /** Step 233: what gave way since it was last asked (razeFx.ts): a stage of damage reached, a fall begun, or the crash. */
@@ -692,12 +699,12 @@ export class BuildingView {
     if (s.out && what !== 'stage') return; // (the water takes it: no dust)
     if (this.broke.length > 40) this.broke.shift();
     const r = this.half(s);
-    this.broke.push({ what, stage: s.raze.stage, at: s.origin, up: s.up, x: s.x, z: s.z, key: s.key, r, tall: s.type === 8 ? 6.5 : s.type === 2 ? 2.5 : 2.2 + r * 0.45, type: s.type ?? 0, lean: { x: s.raze.leanX, z: s.raze.leanZ }, burnt: s.raze.burnt });
+    this.broke.push({ what, stage: s.raze.stage, at: s.origin, up: s.up, x: s.x, z: s.z, key: s.key, r, tall: isTower(s) ? 6.5 : s.type === 2 ? 2.5 : 2.2 + r * 0.45, type: s.type ?? 0, lean: { x: s.raze.leanX, z: s.raze.leanZ }, burnt: s.raze.burnt });
   }
 
   private razeStep(s: Shown, dt: number): void {
     const r = s.raze;
-    stepRaze(r, dt, Math.min(3.99, s.damage), s.ruinS, s.type === 8 ? FALLS.tower : s.type === 2 ? FALLS.stones : FALLS.home);
+    stepRaze(r, dt, Math.min(3.99, s.damage), s.ruinS, isTower(s) ? FALLS.tower : s.type === 2 ? FALLS.stones : FALLS.home);
     if (s.moving) return;
     if (s.ruinS < 0) {
       const now = RAZE_STAGES.filter((k) => r.damage >= k).length;
@@ -738,7 +745,7 @@ export class BuildingView {
       }
       const target = s.finished ? FINISHED_P : s.progress;
       s.shownP = s.shownP < target ? Math.min(target, s.shownP + (s.type === 3 || s.type === SITEPILE_T ? WOODPILE_RATE : SHOW_RATE) * dt) : target;
-      if (s.type === STOREHOUSE) {
+      if (s.type !== undefined && isStore(s.type)) {
         const ease = (shown: number | undefined, to: number): number => (shown === undefined || shown > to ? to : Math.min(to, shown + WOODPILE_RATE * dt));
         s.shownLogs = ease(s.shownLogs, s.logs ?? 0);
         s.shownFood = ease(s.shownFood, s.food ?? 0);

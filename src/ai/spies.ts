@@ -5,7 +5,7 @@
  * set one building alight before they leave (step 234: still in disguise). Unmasked, they run for home and rest before the next trip. Everything goes
  * through the same commands as a player's; where there is no way over land they keep a lookout at home.
  */
-import { DESTROYED, HUT, PROGRESS_FULL, STOREHOUSE, TOWER, LODGE_SHADE, LODGE_SHIELD, type Building } from '../sim/buildings';
+import { DESTROYED, HUT, isStore, PROGRESS_FULL, TOWER, LODGE_SHADE, LODGE_SHIELD, type Building } from '../sim/buildings';
 import { ALIVE, isWarrior, ORDER_ATTACK, ORDER_GUARD, unitsFromCm, type Unit } from '../sim/units';
 import { SCOUT, SECRET_ARMY, SECRET_SPELLS, SECRET_STORES, secretOf } from '../sim/scouting';
 import type { World } from '../sim';
@@ -207,7 +207,7 @@ export class Spies {
     }
     // All it could learn: Hard lights a building nobody armed stands by.
     const prize = this.fires && [SECRET_ARMY, SECRET_SPELLS, SECRET_STORES].some(knows)
-      ? near.find((b) => (b.type === HUT || b.type === STOREHOUSE || (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE)) && b.progress >= PROGRESS_FULL && !b.fire && !H.enemiesIn(H.pos(b), 1500).some((x) => x.state === ALIVE && isWarrior(x)))
+      ? near.find((b) => (b.type === HUT || isStore(b.type) || (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE)) && b.progress >= PROGRESS_FULL && !b.fire && !H.enemiesIn(H.pos(b), 1500).some((x) => x.state === ALIVE && isWarrior(x)))
       : undefined;
     if (!prize) return this.leave(u, t, T);
     t.target = prize.id;
