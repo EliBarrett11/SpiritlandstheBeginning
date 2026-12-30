@@ -1039,7 +1039,9 @@ export class Rival {
     // (Step 247: no more at once than its Kin can build beside the food and the wood.)
     const most = Math.min(this.tune.sites, 1 + Math.trunc(m.kin.length / 10)) + (m.kin.length >= 30 ? 1 : 0);
     if (m.kin.length < 2 || this.storehouse(m, own, sites < most)) return;
-    this.growHomes(own);
+    // Step 254: a home where Food feeds one more; the row is filled before the homes in it are made bigger, as every fed home raises children.
+    const room = this.roomyStore(own);
+    if (!room) this.growHomes(own);
     if (sites >= most) return;
     const count = (t: number): number => own.filter((b) => b.type === t).length;
     const huts = count(HUT);
@@ -1052,14 +1054,14 @@ export class Rival {
     const full = free < (this.tune.freeHomes + 1) >> 1 && !capped;
     // Full homes that wait for wood to grow want it before another small one, while that is cheap (each next one costs more).
     const ripe = own.filter((b) => this.fullHome(b) && U.growBar(b) === 'wood' && U.growCost(b) < RIPE_WOOD).length >= 3;
-    // Step 254: a home where Food feeds one more; with none it builds one more only for those who have no home at all.
-    const room = this.roomyStore(own), homes = !U.food.on || !!room || !this.heart(own) || U.population[v] > U.housing[v] + coming;
+    // (With none it builds one more only for those who have no home at all.)
+    const homes = !U.food.on || !!room || !this.heart(own) || U.population[v] > U.housing[v] + coming;
     let type = -1;
     let anchor: Building | null = null;
     // Step 201: homes no Campfire lights get one.
     const bare = this.bareHomes(own);
     if (bare) [type, anchor] = bare;
-    else if (full && homes && !ripe && huts < this.tune.maxHuts) type = HUT;
+    else if ((full || (room && !coming && !capped && count(this.tune.lodges[0]) > 0)) && homes && !ripe && huts < this.tune.maxHuts) type = HUT;
     else {
       // Step 130: the first lodge at once, each other one as the tribe grows (early wood goes into growing the Huts).
       for (const [k, t] of this.tune.lodges.entries()) if (count(t) === 0 && U.population[v] >= LODGE_PEOPLE * k && !(k && ripe)) { type = t; break; }
