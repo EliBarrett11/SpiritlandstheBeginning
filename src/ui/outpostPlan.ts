@@ -1,6 +1,6 @@
 /**
- * Step 251 (Elliott: placing an Outpost chooses its trade route too): the way from an Outpost being placed to wherever the
- * mouse is, as its traders will walk it. One search from the Outpost finds the way from everywhere; it asks the rules' own
+ * Step 251, 254 (Elliott: placing an Outpost chooses its trade route too): the way from an Outpost being placed to a
+ * Storehouse, as its traders will walk it. One search from the Outpost finds the way from everywhere; it asks the rules' own
  * path finder and leaves nothing behind in them.
  */
 import type { World } from '../sim';
@@ -11,14 +11,6 @@ import { PLANET_RADIUS_M as R } from '../sim/planetConstants';
 export type V3 = readonly [number, number, number];
 /** The way to a plot: along these places (`open`: all the way; else as far as it goes), and how long it is in metres. */
 export interface PlanWay { readonly pts: V3[]; readonly open: boolean; readonly metres: number }
-
-/** Kin walk so far in a second, and a trader's stops at both ends take this long. */
-const SPEED = 3.3, STOPS_S = 8, SOURCE_A_MINUTE = 13;
-
-/** Baskets a minute four traders carry over a route this long, when that many food sources fill the Outpost. */
-export function routeRate(metres: number, sources = Infinity): number {
-  return Math.round(Math.min((TRADE.carriers * TRADE.load * 60) / ((2 * metres) / SPEED + STOPS_S), sources * SOURCE_A_MINUTE));
-}
 
 export function wayMetres(pts: readonly V3[]): number {
   let m = 0;
@@ -33,17 +25,14 @@ type Survey = ReturnType<World['units']['paths']['survey']>;
 
 export class OutpostPlan {
   from: Plot | null = null;
-  /** Food sources in the Outpost's reach. */
-  sources = 0;
   private search: Survey | null = null;
   private land = '';
   private last: { key: string; way: PlanWay } | null = null;
 
   constructor(private readonly world: World) {}
 
-  begin(from: Plot, sources: number): void {
+  begin(from: Plot): void {
     this.from = { face: from.face, i: from.i, j: from.j, facing: from.facing };
-    this.sources = sources;
     this.land = '';
   }
 

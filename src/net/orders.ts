@@ -14,7 +14,7 @@ const TO_PEOPLE: ReadonlySet<string> = new Set([
 const TO_ONE: ReadonlySet<string> = new Set(['disguise', 'cast', 'hallPray', 'setFire']);
 /** Orders to a building, and the field that names it. */
 const TO_BUILDING: Readonly<Record<string, string>> = {
-  cancelSite: 'id', leaveHut: 'hut', trainCall: 'lodge', repeatTrain: 'lodge', lodgeMana: 'lodge', cancelTrain: 'lodge', rally: 'lodge', towerCall: 'tower', towerOut: 'tower', yardCall: 'building', yardCancel: 'building',
+  cancelSite: 'id', growHome: 'home', leaveHut: 'hut', trainCall: 'lodge', repeatTrain: 'lodge', lodgeMana: 'lodge', cancelTrain: 'lodge', rally: 'lodge', towerCall: 'tower', towerOut: 'tower', yardCall: 'building', yardCancel: 'building',
 };
 /** Orders that name the village they are for. */
 const FOR_VILLAGE: ReadonlySet<string> = new Set(['placeHut', 'placeOutpost', 'setBusy', 'link', 'spellCharge', 'sail', 'land']);

@@ -15,13 +15,11 @@ import { pointIndex } from '../sim/cube';
 import type { Building } from '../sim/buildings';
 import { TRIBE_NAMES } from '../sim/matchOptions';
 import { skyCracked } from '../sim/skystone';
-import { BUILD } from '../sim/economy';
 import { VESSEL_NAMES } from '../sim/vessels';
 import { about, crackSeconds } from './skyText';
 import { secretTitle } from './secrets';
 import { ic, ICON_ATTACK, ICON_BALLOON, ICON_BUILD, ICON_CANOE, ICON_EMBER, ICON_FIRE, ICON_FOOD, ICON_HUT, ICON_MANA, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_TIME } from './icons';
-import { homesLacking, homesState, lackingAt } from './markInfo';
-import { TradeWatch } from './tradeWatch';
+import { homesState, homesWanting } from './markInfo';
 import { bigCast, spellWarning } from './spellWarn';
 import type { EffectName } from './effects';
 import { BUILDING_TYPE_NAMES, DESTROYED, isStore, PROGRESS_FULL } from '../sim/buildings';
@@ -78,11 +76,9 @@ export class AlertFeed {
   private skyHatched = false;
   private wyrmKills = -1;
   /** Step 247: Storehouses that have had food in them, and when it was last told that one ran out. */
-  private readonly foodSeen = new Set<number>();
-  private foodLowAt = -1e9;
   private nightTold = false;
   /** Step 216: homes told to lack a fire or a Storehouse ('f' or 's' and the id), and when the last such note came. */
-  private readonly lacksTold = new Set<string>();
+  private readonly lacksTold = new Set<number>();
   private lacksAt = -1e9;
   /** Step 194: the tick the homes were last told to be nearly full (or full), and which of the two. */
   private homesAt = -1e9;
@@ -226,21 +222,6 @@ export class AlertFeed {
     }
   }
 
-  /** Step 247: the food of a Storehouse that homes live on has run out, so no children come there. */
-  private watchFood(me: number, now: number): void {
-    const U = this.world.units, T = this.world.tick;
-    if (!U.food.on || T % 50 > 4) return;
-    for (const st of U.stores[me] ?? []) {
-      if (!st.food) continue;
-      if (U.food.stored(st.id) >= 10) this.foodSeen.add(st.id);
-      if (U.food.stored(st.id) || !this.foodSeen.has(st.id) || T - this.foodLowAt < 3000 || !this.world.buildings.list.some((b) => U.capOf(b) > 0 && U.homeStoreNear(b, me)?.id === st.id && U.raises(b, me))) continue;
-      this.foodSeen.delete(st.id);
-      this.foodLowAt = T;
-      this.add('A Storehouse has run out of food: children come only as fast as it is gathered', st.drop, 'caller', now, 'bowl');
-      return;
-    }
-  }
-
   /** Step 189: a new canoe or balloon of yours, once its maker has left it: where it is and how to use it. */
   private watchVessels(me: number, now: number): void {
     for (const v of this.world.units.vessels.list) {
@@ -273,24 +254,18 @@ export class AlertFeed {
     else this.add('Every home is full, so no children come: build a Hut', at, 'attack', now, 'homesfull');
   }
 
-  /** Step 216 (Elliott): homes too far from a Campfire or a Storehouse: said once for each, those found together in one note. */
+  /** Step 216 (Elliott), step 254: homes no Food reaches: said once for each, those found together in one note. */
   private watchNeeds(me: number, now: number): void {
     const T = this.world.tick;
-    // (Time to put one up beside new homes, and not one note a home.)
+    // (Time to put one up, and not one note a home.)
     if (T < 900 || T - this.lacksAt < 300) return;
-    const lack = homesLacking(this.world, me), far = `within ${BUILD.homeReachCm / 100} m`;
-    for (const [k, homes] of [['s', lack.store], ['f', lack.fire]] as const) {
-      const ids = new Set(homes.map((b) => k + b.id));
-      for (const id of this.lacksTold) if (id[0] === k && !ids.has(id)) this.lacksTold.delete(id);
-      // (Not while one is being built there.)
-      const fresh = homes.filter((b) => !this.lacksTold.has(k + b.id) && lackingAt(this.world, me, this.world.units.info(b).c).includes(k === 'f' ? 'Campfire' : 'Storehouse'));
-      if (!fresh.length) continue;
-      for (const b of fresh) this.lacksTold.add(k + b.id);
-      this.lacksAt = T;
-      const n = fresh.length, who = `${n === 1 ? 'A home has' : `${n} homes have`} no`;
-      this.add(k === 'f' ? `${who} Campfire near: children come twice as fast round a full one. Build one ${far}` : `${who} Storehouse with food near: no children come. Build one by fruit or a herd, ${far}`, this.pos(fresh[0]), 'caller', now, 'bowl');
-      return;
-    }
+    const homes = homesWanting(this.world, me).food, ids = new Set(homes.map((b) => b.id));
+    for (const id of this.lacksTold) if (!ids.has(id)) this.lacksTold.delete(id);
+    const fresh = homes.filter((b) => !this.lacksTold.has(b.id));
+    if (!fresh.length) return;
+    for (const b of fresh) this.lacksTold.add(b.id);
+    this.lacksAt = T;
+    this.add(`${fresh.length === 1 ? 'A home has' : `${fresh.length} homes have`} no Food and won't grow`, this.pos(fresh[0]), 'caller', now, 'bowl');
   }
 
   /** Step 251: an Outpost whose Storehouse is gone, or whose path is cut; told once each time. */
@@ -306,7 +281,7 @@ export class AlertFeed {
       const b = w.buildings.byId(r.from);
       if (!b || this.routesTold.has(r.from)) continue;
       this.routesTold.add(r.from);
-      if (this.primed) this.add(r.to ? 'The path from your Outpost is cut: its goods wait there' : 'Your Outpost has no Storehouse to send to: click it, then right-click one', this.pos(b), 'caller', now, 'bowl');
+      if (this.primed) this.add(r.to ? 'The path from your Outpost is cut: its Food waits there' : 'Your Outpost feeds nobody: click it and choose a Storehouse', this.pos(b), 'caller', now, 'bowl');
     }
   }
 
@@ -346,7 +321,7 @@ export class AlertFeed {
     };
     for (const u of units.list) {
       if (u.village !== me || u.state !== ALIVE || u.role === ROLE_WANDERER) continue;
-      if (u.hurt >= 0 && T - u.hurt <= 5) attacked(u.p, u.type === CALLER ? 'Your Spiritcaller is under attack' : isWarrior(u) ? 'Your warriors are under attack' : units.routeOf(u) ? `Your trade route is under attack: ${TradeWatch.ladenOn(w, u) ? 'a load dropped is anyone\'s to take' : 'its carriers need help'}` : u.basket ? 'Your carriers are under attack' : 'Your Kin are under attack');
+      if (u.hurt >= 0 && T - u.hurt <= 5) attacked(u.p, u.type === CALLER ? 'Your Spiritcaller is under attack' : isWarrior(u) ? 'Your warriors are under attack' : units.routeOf(u) ? 'Your traders are under attack' : u.basket ? 'Your carriers are under attack' : 'Your Kin are under attack');
     }
     for (const [id, hit] of units.buildingHurt) {
       if (T - hit > 5) continue;
@@ -361,7 +336,6 @@ export class AlertFeed {
       if (this.primed) this.add(`Your ${BUILDING_TYPE_NAMES[b.type]} has fallen${left}`, this.pos(b), 'attack', now);
     }
     this.watchSky(me, now);
-    this.watchFood(me, now);
     this.watchNight(me, now);
     this.watchHomes(me, now);
     this.watchNeeds(me, now);

@@ -87,6 +87,8 @@ export class OrderInput {
     /** Step 10a: a lodge's button (rules type 4-7). */
     lodge: (_type: number): void => {},
     placeType: (): number => 0,
+    /** Step 254: the building the player should place next (its rules type; -1 none). */
+    hint: (): number => -1,
     settings: (): void => {},
     /** A site under a screen point (right-click = help build), or -1. */
     siteAt: (_x: number, _y: number): number => -1,
@@ -843,10 +845,9 @@ export class OrderInput {
     if (heap || grove || herd) {
       const U = this.world.units;
       if (!U.hasStorehouse(PLAYER_VILLAGE)) {
-        this.no('Build a Storehouse first: that is where Kin carry food');
+        this.no('Build a Storehouse first: click the Food source');
         return true;
       }
-      if (U.foodOf(PLAYER_VILLAGE) >= U.foodRoom(PLAYER_VILLAGE)) this.no('Your Storehouses are full of food: build another one');
       this.world.issue({ kind: 'gather', ids: kinIds, grove: heap ? HEAP_ID + heap.id : grove ? grove.id : HERD_ID + herd!.id, queue });
       if (given(kinIds)) return true;
     }
@@ -1354,7 +1355,7 @@ export class OrderInput {
       this.canvas.style.cursor = want;
     }
     if (this.bannerFrame++ % 6 === 0) this.countBanners();
-    this.hud.update({ wood: this.world.woods.wood[PLAYER_VILLAGE], build: this.hooks.barOpen() || this.hooks.placing(), placing: this.hooks.placing(), placeType: this.hooks.placeType() });
+    this.hud.update({ wood: this.world.woods.wood[PLAYER_VILLAGE], hint: this.hooks.hint(), build: this.hooks.barOpen() || this.hooks.placing() || this.hooks.hint() >= 0, placing: this.hooks.placing(), placeType: this.hooks.placeType() });
   }
 
   /** The ground point (world) under the cursor, for tools. */

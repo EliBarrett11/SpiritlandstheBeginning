@@ -4,7 +4,7 @@
  * hairlines, a notched ring with what matters most, a figure on each side, a row of diamonds, one line under them, a
  * thread of light down to the roof and an arc of light on the ground. They come after a short rest and go softly. A
  * building that was clicked keeps its mark, with its few things to do as gold rings below (`actions`).
- * A Storehouse always shows its food and wood (`StockSigns`). What the marks say is worked out in markInfo.ts.
+ * Small signs float over homes and routes that need something (`StockSigns`). What the marks say is worked out in markInfo.ts.
  */
 import * as THREE from 'three/webgpu';
 import { fit } from './fit';
@@ -24,6 +24,9 @@ export interface MarkAction {
   on?: boolean;
   off?: boolean;
   tip?: string;
+  /** Step 254: a quiet line under its label; `pill`: one low bar of its cost and what it brings, shown when hovered over too. */
+  sub?: string;
+  pill?: boolean;
 }
 export interface MarkSpec {
   title: string;
@@ -40,6 +43,8 @@ export interface MarkSpec {
   locked?: { icon: string; tip: string }[];
   /** Step 201: what a home needs, each with its light on or out. */
   needs?: { icon: string; on: boolean; l: string; tip: string }[];
+  /** Step 254: how many homes are fed: "5 of 6" (`then`: what it would become), and a light for each, six in a row: lit, waiting for Food, new. */
+  feed?: { v: string; then?: string; on: number; low?: number; soon?: number; of: number };
   foot?: string;
   tone?: 'warn' | 'bad';
   /** A Dock's canoe or a Balloon Hut's balloon, drawn in light up to `part` (0..100). */
@@ -73,7 +78,7 @@ function vehicle(boat: boolean, dye: string): string {
 }
 
 /** The parts a mark has: it is built again only when these change, so its light can run on while the figures do. */
-const shapeOf = (s: MarkSpec): string => [s.sub !== undefined, s.ring && `${s.ring.icon}${s.ring.tint}`, s.left?.icon, s.right?.icon, s.pips && `${s.pips.icon}${s.pips.of}`, s.folk?.map((f) => `${f.id}.${f.role}`).join(), s.free, s.locked?.map((l) => l.icon).join(), s.needs?.length, s.art && `${s.art.boat}${s.art.dye}`, s.actions?.map((a) => `${a.id}${a.face}`).join()].join('|');
+const shapeOf = (s: MarkSpec): string => [!s.title, s.feed && `${s.feed.of}${!!s.feed.then}`, s.sub !== undefined, s.ring && `${s.ring.icon}${s.ring.tint}`, s.left?.icon, s.right?.icon, s.pips && `${s.pips.icon}${s.pips.of}`, s.folk?.map((f) => `${f.id}.${f.role}`).join(), s.free, s.locked?.map((l) => l.icon).join(), s.needs?.map((n) => n.icon).join(), s.art && `${s.art.boat}${s.art.dye}`, s.actions?.map((a) => `${a.id}${a.face}`).join()].join('|');
 
 /** The face on each unit banner's picture (352 x 374): its middle, and how much round it shows. By role. */
 const FACES = [['kin', 176, 112, 150], ['shield', 194, 100, 180], ['ember', 180, 130, 215], ['singer', 176, 115, 180], ['shade', 188, 125, 180]] as const;
@@ -140,6 +145,12 @@ class Mark {
       this.parts.get('arc')!.style.strokeDasharray = `${Math.max(0, Math.min(100, s.ring.part))} 100`;
     }
     if (s.pips) this.el.querySelectorAll('.dt').forEach((d, k) => { d.className = `dt${k < s.pips!.on ? ' on' : k < s.pips!.on + (s.pips!.soon ?? 0) ? ' soon' : ''}`; });
+    if (s.feed) {
+      const { v, then, on, low = 0, soon = 0 } = s.feed;
+      text('fv', v);
+      text('fn', then ?? '');
+      this.el.querySelectorAll('.pp').forEach((d, k) => { d.className = `pp${k < on ? ' on' : k < on + low ? ' low' : k < on + low + soon ? ' new' : ''}`; });
+    }
     s.folk?.forEach((f) => {
       const e = this.parts.get(`p-${f.id}`)!;
       e.classList.toggle('in', f.inside);
@@ -161,6 +172,7 @@ class Mark {
     for (const a of s.actions ?? []) {
       const b = this.parts.get(`a-${a.id}`) as HTMLButtonElement;
       text(`al-${a.id}`, a.label);
+      text(`as-${a.id}`, a.sub ?? '');
       text(`aw-${a.id}`, a.wood ? String(a.wood) : '');
       text(`at-${a.id}`, a.time ?? '');
       b.classList.toggle('has-wood', !!a.wood);
@@ -178,8 +190,10 @@ class Mark {
     const pips = s.pips ? `<div class="ds">${ic(s.pips.icon, 20)}${'<span class="dt"></span>'.repeat(s.pips.of)}<span class="lb" data-k="pl"></span></div>` : '';
     const folk = s.folk ? `<div class="folk of${s.folk.length + (s.free ?? 0) + (s.locked?.length ?? 0)}">${s.folk.map((f) => `<button class="fk" data-k="p-${f.id}" data-act="person${f.id}"><i style="${faceStyle(f.tribe, f.role)}"></i></button>`).join('')}${'<span class="fk none" title="A free place"></span>'.repeat(s.free ?? 0)}${(s.locked ?? []).map((l) => `<span class="fk lock" title="${l.tip}">${ic(l.icon, 24)}</span>`).join('')}</div>` : '';
     const needs = s.needs ? `<div class="needs">${s.needs.map((n, k) => `<span class="nd" data-k="n${k}">${ic(n.icon, 20)}<span data-k="nl${k}"></span></span>`).join('')}</div>` : '';
-    const acts = s.actions?.length ? `<div class="mk-acts">${s.actions.map((a) => `<button class="wb" data-k="a-${a.id}" data-act="${a.id}"><span class="plus">${a.face && a.face !== '+' ? ic(a.face, 25) : '+'}</span><span class="wl"><span data-k="al-${a.id}"></span><small class="num"><i>${ic(ICON_WOOD, 18)}</i><span data-k="aw-${a.id}"></span><span data-k="at-${a.id}"></span></small></span></button>`).join('')}</div>` : '';
-    this.el.innerHTML = `<span class="veil"></span><div class="mk-in">${s.art ? vehicle(s.art.boat, s.art.dye) : ''}${row}<div class="nm"><i></i><span class="sc" data-k="title"></span><i class="b"></i></div>${s.sub !== undefined ? '<div class="lb mk-sub" data-k="sub"></div>' : ''}${folk}${needs}${pips}<div class="ft" data-k="foot"></div>${acts}</div><span class="thread"><i></i><i></i><i></i></span>`;
+    const feed = s.feed ? `<div class="feed"><div class="fv num">${ic(ICON_FOOD, 26)}<b data-k="fv"></b>${s.feed.then ? `<svg width="24" height="16" viewBox="0 0 26 18"><path d="M2 9h20M15 3l7 6-7 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b class="then" data-k="fn"></b>` : ''}</div>${Array.from({ length: Math.ceil(s.feed.of / 6) }, () => `<div class="fr">${'<i class="pp"></i>'.repeat(6)}</div>`).join('')}</div>` : '';
+    const pill = (a: MarkAction): string => `<button class="grow" data-k="a-${a.id}" data-act="${a.id}">${ic(ICON_WOOD, 22)}<b class="num" data-k="aw-${a.id}"></b><i></i>${ic(a.face!, 23)}<b class="num" data-k="al-${a.id}"></b></button>`;
+    const acts = s.actions?.length ? `<div class="mk-acts${s.actions.every((a) => a.pill) ? ' pills' : ''}">${s.actions.map((a) => a.pill ? pill(a) : `<button class="wb" data-k="a-${a.id}" data-act="${a.id}"><span class="plus">${a.face && a.face !== '+' ? ic(a.face, 25) : '+'}</span><span class="wl"><span data-k="al-${a.id}"></span><span class="as" data-k="as-${a.id}"></span><small class="num"><i>${ic(ICON_WOOD, 18)}</i><span data-k="aw-${a.id}"></span><span data-k="at-${a.id}"></span></small></span></button>`).join('')}</div>` : '';
+    this.el.innerHTML = `<span class="veil"></span><div class="mk-in">${s.art ? vehicle(s.art.boat, s.art.dye) : ''}${row}${s.title ? '<div class="nm"><i></i><span class="sc" data-k="title"></span><i class="b"></i></div>' : ''}${s.sub !== undefined ? '<div class="lb mk-sub" data-k="sub"></div>' : ''}${feed}${folk}${needs}${pips}<div class="ft" data-k="foot"></div>${acts}</div><span class="thread"><i></i><i></i><i></i></span>`;
     this.parts.clear();
     this.el.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => this.parts.set(e.dataset.k!, e));
     this.el.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => b.addEventListener('click', (e) => {
