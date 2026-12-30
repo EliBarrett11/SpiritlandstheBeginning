@@ -84,7 +84,7 @@ export class FireColumn {
             const low: N = exp(p.y.max(0).div(-5)).mul(u.h.x).toVar(), hot: N = smoothstep(0.45, 1, fold).mul(low).mul(1.1).add(smoothstep(0.75, 1.3, low).mul(0.3)).toVar();
             col.addAssign(emberColour(hot).mul(hot).mul(lookNum(MOUNTAIN_LOOK, 'columnFire')));
             const below: N = smoothstep(1.5, -5, p.y.sub(TOP)).mul(lid).mul(exp(length(p.xz).div(-9))).mul(1.5).add(exp(p.y.max(0).div(-9)).mul(0.55)).mul(u.h.x);
-            col.addAssign(vec3(0.3, 0.052, 0.011).mul(below).mul(smoothstep(0.3, 0.72, fine).mul(1.15).add(0.06)).mul(u.h.y.mul(-0.42).add(0.7)));
+            col.addAssign(vec3(0.3, 0.052, 0.011).mul(below).mul(smoothstep(0.3, 0.72, fine).mul(1.15).add(0.06)).mul(u.h.y.mul(-0.1).add(0.38)));
             // Lightning inside it.
             const z: N = p.sub(u.flash.xyz);
             col.addAssign(vec3(0.62, 0.55, 1).mul(u.flash.w).mul(exp(dot(z, z).div(-46))).mul(fine.mul(0.9).add(0.3)));

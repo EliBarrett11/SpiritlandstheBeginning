@@ -55,7 +55,7 @@ const V = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
 const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
 const ASH0 = new THREE.Color(0.035, 0.03, 0.028), ASH1 = new THREE.Color(0.12, 0.11, 0.1), FLAKE = new THREE.Color(0.2, 0.19, 0.18), FLAKE1 = new THREE.Color(0.32, 0.3, 0.29);
 /** How far out the slabs lie (m). */
-const REACH = 20;
+export const REACH = 20;
 
 export class MountainFx {
   readonly group = new THREE.Group();
@@ -119,7 +119,7 @@ export class MountainFx {
   private away(m: Mount, p: THREE.Vector3): THREE.Vector3 { const d = p.clone().sub(m.base); return d.addScaledVector(m.up, -d.dot(m.up)).normalize(); }
   private felt(p: THREE.Vector3): number { return Math.max(0, Math.min(1, (200 - this.cam.distanceTo(p)) / 120)) * shakeGate.felt(p); }
   private light(src: FireSource[], p: THREE.Vector3, k: number, range: number, flicker: number, seed: number, g = 0.33, b = 0.06): void {
-    if (k < 0.05) return;
+    if (k < 0.05 || !spellSight.sees(p)) return;
     src.push({ x: p.x, y: p.y, z: p.z, r: k, g: g * k, b: b * k, range, flicker, seed });
     this.counts.light += k;
   }
@@ -152,7 +152,8 @@ export class MountainFx {
       if (!mounts.some((z) => z.id === m.id)) { m.t += dt; if (m.erupt >= 0) m.erupt += dt; }
       if (m.t > RISE_S + m.last + AFTER) { if (m.plates) { m.plates.mesh.visible = false; m.plates = null; } this.mounts.splice(i, 1); }
     }
-    const near = [...this.mounts].sort((a, b) => a.base.distanceTo(this.cam) - b.base.distanceTo(this.cam));
+    // (Who gets a pillar: those still at work before those that are going out, then the nearest.)
+    const far = (m: Mount): number => m.base.distanceTo(this.cam) + 400 * thin(m.erupt, m.last), near = [...this.mounts].sort((a, b) => far(a) - far(b));
     for (const m of this.mounts) gloom = Math.max(gloom, this.one(m, near.indexOf(m), dt, Math.min(realDt, 0.1), fireSrc));
     this.stones(bombs, dt, Math.min(realDt, 0.1), fireSrc);
     this.coals.update(dt, this.warm, () => undefined);
@@ -233,6 +234,7 @@ export class MountainFx {
     }
     // Flames stand in the fresh tear behind its tip.
     f.licks += dt * 60 * smooth(0.03, 0.15, k);
+    if (!spellSight.sees(f.from)) f.licks = 0;
     for (; f.licks > 1; f.licks--) { const p = f.lines[0].pts, i = Math.min(p.length - 1, Math.floor(p.length * k * Math.sqrt(Math.random()))); this.fire.licks(put(p[i], V()), 1, 0.12, 0.42 + 0.3 * Math.random()); }
     // The ground at the spot jumps, harder and harder, and lifts a little.
     const j = jumps(f.t);
@@ -292,7 +294,9 @@ export class MountainFx {
     const land = landUnder(this.ground, up);
     this.debris.colour(new THREE.Color(land.dust[0], land.dust[1], land.dust[2]));
     // Slabs of the land as it lies now, if it is seen from its start.
-    if (z.t < 0.6 && !this.mounts.some((o) => o.plates)) {
+    const old = this.mounts.find((o) => o.plates);
+    if (z.t < 0.6 && (!old || old.t > 6)) {
+      if (old) old.plates = null;
       m.plates = this.slabs;
       if (this.taken.distanceTo(base) > 1.5) this.portrait(base);
       this.taken.set(0, 0, 0);
@@ -313,6 +317,12 @@ export class MountainFx {
   private one(m: Mount, rank: number, dt: number, real: number, src: FireSource[]): number {
     const t = m.t, e = m.erupt, d = this.cam.distanceTo(m.base), day = this.dayAt(m.base), h = heat(t, m.last), quiet = 1 - hush(t);
     const lip = m.base.clone().setLength(this.high(m.base) + (e >= 0 ? 4.4 : 0.6)), flow = e >= 0 ? pour(e, m.last) : 0, seen = spellSight.sees(m.base);
+    // Nothing of it under the fog, not even black against the sky (what has gone by unseen does not happen later).
+    if (!seen) {
+      m.heaved ||= t > HEAVE_S; m.blown ||= e > 0.3;
+      if (m.plates) m.plates.mesh.visible = false;
+      return 0;
+    }
     if (rank < this.splits.length) this.splits[rank].put(this.onGround(m.base, 0), split(t), h * quiet, day, m.seed * 40, this.time);
     this.lay(m);
     if (d > 280) return 0;
@@ -338,7 +348,7 @@ export class MountainFx {
     this.light(src, lip.clone().addScaledVector(m.up, 5), glare, 50 + 14 * (1 - day), 0.35, m.id * 2.7, 0.32, 0.06);
     this.shake = Math.max(this.shake, this.felt(m.base) * (this.n('blastShake') * Math.exp(-e / 0.55) + this.n('eruptShake') * flow));
     // The shell of air, and the wind that lays the grass flat as it goes by.
-    if (e < 0.6 && seen) this.shell.put(lip, 3 + 110 * (1 - Math.exp(-e * 2.6)), 0.3 * (1 - smooth(0.05, 0.6, e)));
+    if (e < 0.6) this.shell.put(lip, 3 + 110 * (1 - Math.exp(-e * 2.6)), 0.3 * (1 - smooth(0.05, 0.6, e)));
     if (e < 3) otherWhirls.push({ at: m.base, out: 12 + 46 * (1 - Math.exp(-e * 2)), push: (1 - smooth(0.7, 3, e)) * smooth(0, 0.1, e), spin: -0.01 });
     const gone = thin(e, m.last);
     if (rank < COLUMNS) {
@@ -346,7 +356,7 @@ export class MountainFx {
       this.column.put(rank, { at: lip, up: m.up, e1: m.e1, t: e, head: head(e), roof: roof(e), foot: foot(e, m.last) - 3, thin: gone, heat: Math.min(1.5, flow + 0.9 * b), light: 0.045 + 0.955 * day, seed: m.seed, flash: this._f.set(m.flashAt.x, m.flashAt.y, m.flashAt.z, m.flash) });
     }
     const dim = roof(e) * (1 - gone);
-    if (seen && dim > 0.01) otherDusks.push({ at: m.base, r: 44, deep: dim * this.n('dusk') * (0.25 + 0.75 * day), copper: true });
+    if (dim > 0.01) otherDusks.push({ at: m.base, r: 44, deep: dim * this.n('dusk') * (0.25 + 0.75 * day), copper: true });
     const near = Math.max(0, Math.min(1, (110 - d) / 60)) * flow * this.n('haze');
     if (near > this.haze.strength) { this.haze.strength = near; this.haze.at.copy(lip); }
     if (d < 230) this.pouring(m, lip, e, flow, dt, real, flame, hot);
@@ -425,7 +435,7 @@ export class MountainFx {
       const nx = lim(gx) * 0.92 + kick * own - ux * 0.16 * free + shiver * Math.sin(t * 37 + i * 4.7), nz = lim(gz) * 0.92 + kick * own2 - uz * 0.16 * free + shiver * Math.sin(t * 41 + i * 1.3);
       const h = h0 + (0.12 + 0.45 * ((i * 0.37) % 1)) * free + shiver * Math.sin(t * 47 + i * 2.1) - sunk * 2.2;
       const w = this._p.copy(m.base).addScaledVector(m.e1, a).addScaledVector(m.e2, b).setLength(h).sub(m.base);
-      P.at[i].set(w.dot(m.e1), w.dot(m.up), w.dot(m.e2), REACH * (0.97 - 0.17 * free - 0.2 * sunk));
+      P.at[i].set(w.dot(m.e1), w.dot(m.up), w.dot(m.e2), REACH * (1.01 - 0.21 * free - 0.2 * sunk));
       const n = Math.hypot(nx, nz);
       if (n > 1e-4) P.tip[i].set(-nz / n, 0, nx / n, Math.atan(n)); else P.tip[i].set(0, 1, 0, 0);
     });
@@ -446,7 +456,7 @@ export class MountainFx {
       }
       f.k = Math.max(f.k, b.k);
       const x = this.along(f, f.k, V());
-      if (this.cam.distanceTo(x) > 240) continue;
+      if (this.cam.distanceTo(x) > 240 || !spellSight.sees(x)) continue;
       const back = this.along(f, Math.max(0, f.k - 0.03), V()).sub(x);
       if (back.lengthSq() < 1e-6) back.copy(x).normalize().negate();
       back.normalize();
@@ -474,7 +484,7 @@ export class MountainFx {
       const d = this.away(m, at), quarter = Math.floor(((Math.atan2(d.dot(m.e2), d.dot(m.e1)) + Math.PI) / 6.2832) * 4) % 4, a = -Math.PI + (quarter + 0.5) * (Math.PI / 2);
       this.scorch(7e5 + m.id * 4 + quarter, this.spot(m, Math.cos(a) * 30, Math.sin(a) * 30, 0), at, 1.3);
     }
-    if (this.cam.distanceTo(at) > 230) return;
+    if (this.cam.distanceTo(at) > 230 || !spellSight.sees(at)) return;
     this.flashes.push({ at: at.clone().addScaledVector(up, 1), t: 0 });
     this.shake = Math.max(this.shake, this.n('bombShake') * Math.max(0, 1 - this.cam.distanceTo(at) / 60) * shakeGate.felt(at));
     const flame = lookColour(MOUNTAIN_LOOK.lavaColour);

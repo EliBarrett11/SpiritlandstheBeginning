@@ -7,9 +7,12 @@
  * Its texel layout matches sea.ts's bakeHeightCube (the same direction for each texel), so cubeTexture(p) finds it.
  */
 import * as THREE from 'three/webgpu';
+import { PLANET_RADIUS_M } from '../sim/planetConstants';
 
 export const VOLC_N = 256;
 const PAINT_MS = 200;
+/** The same while a mountain breaks through, and how far from its middle that counts (m). */
+const RISE_MS = 66, RISE_FAR = 34;
 
 /** Face and texel (fractional) of a unit direction, in bakeHeightCube's layout. */
 export function cubeTexel(x: number, y: number, z: number, n = VOLC_N): [number, number, number] {
@@ -29,6 +32,13 @@ export class VolcanicMap {
   readonly cube: THREE.CubeTexture;
   private readonly faces: Uint8Array[] = [];
   private readonly images: THREE.DataTexture[] = [];
+  /**
+   * Step 256: where a Fire Mountain breaks through just now: its middle (unit), and how far out (m) the turf has split.
+   * The rules make all of it rock at once; new rock farther out is painted only when the crack gets there.
+   */
+  rising: { x: number; y: number; z: number; out: number }[] = [];
+  private readonly shown = new Set<number>();
+  private held = false;
   private seen = -1;
   private at = -1e9;
   /** Points painted last time (cleared before the next paint). */
@@ -61,7 +71,9 @@ export class VolcanicMap {
    * (sphere units); rock / heat per point (heatMax = fresh).
    */
   update(now: number, version: number, pos: Int32Array, rock: Uint8Array, heat: Int16Array, heatMax: number, pts: readonly number[], mire?: Int32Array, mirePts: readonly number[] = []): boolean {
-    if (version === this.seen || now - this.at < PAINT_MS) return false;
+    const up = this.rising.length > 0;
+    if (!((up || this.held) && now - this.at >= RISE_MS) && (version === this.seen || now - this.at < PAINT_MS)) return false;
+    this.held = up;
     const t0 = performance.now();
     this.seen = version;
     this.at = now;
@@ -82,6 +94,8 @@ export class VolcanicMap {
       n++;
       const x = pos[p * 3], y = pos[p * 3 + 1], z = pos[p * 3 + 2];
       const l = Math.hypot(x, y, z);
+      if (up && !this.shown.has(p) && this.rising.some((m) => { const d = Math.hypot(x / l - m.x, y / l - m.y, z / l - m.z) * PLANET_RADIUS_M; return d < RISE_FAR && d > m.out; })) continue;
+      this.shown.add(p);
       const [f, ti, tj] = cubeTexel(x / l, y / l, z / l);
       const d = this.faces[f];
       const r = rock[p] ? 255 : 0;

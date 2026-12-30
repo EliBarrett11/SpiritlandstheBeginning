@@ -198,18 +198,17 @@ const meltNoise: N = Fn(([q]: N[]) => noise3(q)).setLayout({ name: 'meltNoise', 
  * darker as it cools, until only thin red lines are left in black rock. at: the place; n, u: the ground's own way up and
  * the planet's; h: heat; t: seconds. Its glow, and how pale the skin is.
  */
-const TRY: N = ((globalThis as Record<string, unknown>).__lava ??= uniform(new THREE.Vector4(0.75, 0.015, 0.36, 0.045)));
-const meltAt: N = Fn(([at, n, u, h, t, TK]: N[]) => {
+const meltAt: N = Fn(([at, n, u, h, t]: N[]) => {
   const down: N = n.sub(u.mul(dot(n, u))).toVar(), steep: N = length(down).toVar(), way: N = down.div(steep.max(0.002)).toVar();
   const speed: N = steep.mul(4.2).add(0.3).mul(smoothstep(0.35, 0.95, h)).toVar(), a: N = fract(t.div(3)).toVar(), b: N = fract(a.add(0.5)).toVar();
-  const skin = (k: N, from: number): N => { const q: N = at.sub(way.mul(speed.mul(k).mul(3))).add(from).toVar(), n1: N = meltNoise(q.mul(TK.z)).toVar(), n2: N = meltNoise(q.mul(TK.z.mul(3)).add(n1.mul(1.5))).toVar(); return vec2(n1.sub(0.5).add(n2.sub(0.5).mul(0.55)), n2).toVar(); };
+  const skin = (k: N, from: number): N => { const q: N = at.sub(way.mul(speed.mul(k).mul(3))).add(from).toVar(), n1: N = meltNoise(q.mul(0.36)).toVar(), n2: N = meltNoise(q.mul(1.08).add(n1.mul(1.5))).toVar(); return vec2(n1.sub(0.5).add(n2.sub(0.5).mul(0.55)), n2).toVar(); };
   const s1: N = skin(a, 0), s2: N = skin(b, 37), s: N = mix(s1, s2, abs(a.mul(2).sub(1))).toVar();
-  const young: N = smoothstep(0.62, 0.99, h).toVar(), wide: N = young.mul(TK.w).add(h.mul(0.035)).add(0.012).toVar();
+  const young: N = smoothstep(0.62, 0.99, h).toVar(), wide: N = young.mul(0.045).add(h.mul(0.035)).add(0.012).toVar();
   const vein: N = smoothstep(wide, wide.mul(0.12), abs(s.x)).toVar(), pool: N = smoothstep(0.2, 0.42, s.x).mul(young).toVar();
   const g: N = max(vein, pool.mul(0.85)).mul(h.mul(0.75).add(0.25)).mul(smoothstep(0.015, 0.12, h)).toVar();
   const c: N = mix(mix(vec3(0.36, 0.008, 0.0006), vec3(0.95, 0.075, 0.004), smoothstep(0.05, 0.6, g)), vec3(1, 0.3, 0.03), smoothstep(0.75, 1.1, g)).toVar();
-  return vec4(c.mul(g).mul(g.mul(0.75).add(0.42)).mul(TK.x).add(vec3(1, 0.06, 0.004).mul(TK.y).mul(young)), s.y);
-}).setLayout({ name: 'meltAt', type: 'vec4', inputs: [{ name: 'at', type: 'vec3' }, { name: 'n', type: 'vec3' }, { name: 'u', type: 'vec3' }, { name: 'h', type: 'float' }, { name: 't', type: 'float' }, { name: 'TK', type: 'vec4' }] });
+  return vec4(c.mul(g).mul(g.mul(0.75).add(0.42)).mul(0.75).add(vec3(0.015, 0.0009, 0.00006).mul(young)), s.y);
+}).setLayout({ name: 'meltAt', type: 'vec4', inputs: [{ name: 'at', type: 'vec3' }, { name: 'n', type: 'vec3' }, { name: 'u', type: 'vec3' }, { name: 'h', type: 'float' }, { name: 't', type: 'float' }] });
 
 /**
  * Per-material constants, looked up by a (dynamic) material index from a small constant array in the shader. (Until
@@ -875,7 +874,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Step 256: a Fire Mountain's lava (meltAt).
   const melt: N = Fn(() => {
     const o: N = vec4(0).toVar();
-    If(heat.greaterThan(0.015), () => { o.assign(meltAt(p, nGeom, up, heat, seaTime, TRY)); });
+    If(heat.greaterThan(0.015), () => { o.assign(meltAt(p, nGeom, up, heat, seaTime)); });
     return o;
   })().toVar('melt');
   const melted: N = smoothstep(0.015, 0.1, heat).toVar('melted');

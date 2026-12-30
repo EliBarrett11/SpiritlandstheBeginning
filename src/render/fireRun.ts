@@ -18,6 +18,8 @@ export const run = (c: number): number => { const x = Math.min(1, Math.max(0, (c
 export const jumps = (c: number): number => smooth(PALM, CAST_S, c);
 /** How far out the land has split (0..1.1), and how loose a slab is that lies f of the way out. */
 export const split = (t: number): number => 1.1 * smooth(-0.1, 1.5, t);
+/** How far out the turf is broken (0..; everything once it is past 1.6 s): the bare rock shows up to there. */
+export const bare = (t: number): number => (t >= 1.6 ? 9 : Math.max(0, (t - 0.08) / 0.85));
 export const loose = (f: number, t: number): number => smooth(0.1 + 0.9 * f, 0.7 + 1.1 * f, t);
 /** The moment of silence before the blast: 1 as everything holds its breath. */
 export const hush = (t: number): number => smooth(RISE_S - 0.62, RISE_S - 0.4, t) * (t < RISE_S ? 1 : 0);

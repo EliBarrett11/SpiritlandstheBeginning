@@ -17,7 +17,8 @@ import { ZAP_S, zapAt } from './spearRun';
 import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
 import { type CallCast, CallFx, type CallOrb, type Called } from './callFx';
 import { WindWorld, type WindCast, type WindHurt, type WindNow, type WindThrown } from './windWorld';
-import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
+import { bare } from './fireRun';
+import { MountainFx, REACH as MOUNTAIN_REACH, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
 import { LevelFx, type LevelCast, type LevelNow } from './levelFx';
 import { RiseFx, type RiseCast, type RiseNow } from './riseFx';
 import { gradeSun } from './mistLight';
@@ -416,6 +417,7 @@ export class SpellView {
     // ---- lava
     const t0 = performance.now();
     const L = this.d.lava;
+    volcanic.rising = S.eruptions.map((e) => ({ at: this.dirAt(e.at, new THREE.Vector3()).normalize(), out: bare((tick + alpha - (e.heave - LAND.mountain.heaveTick)) / 10) * MOUNTAIN_REACH })).filter((m) => m.out < 9 * MOUNTAIN_REACH).map((m) => ({ x: m.at.x, y: m.at.y, z: m.at.z, out: m.out }));
     if (L) volcanic.update(now, L.version, W.units.graph.pos, L.rock, L.heat, LAND.lava.heat, L.rockPts, L.mire, L.mirePts);
     else volcanic.update(now, S.lavaVersion, W.units.graph.pos, S.rock, S.lava.heat, LAND.lava.heat, S.rockPts, S.mire, S.mirePts);
     this.lavaWorst = Math.max(this.lavaWorst, performance.now() - t0);

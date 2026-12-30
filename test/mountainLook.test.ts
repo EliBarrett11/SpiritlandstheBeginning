@@ -7,6 +7,8 @@ import { AFTER, CAST_S, PALM, RISE_S, ash, buried, foot, head, heat, hush, pour,
 import { MountainFx, type MountainBomb, type MountainNow } from '../src/render/mountainFx';
 import type { FireFx } from '../src/render/fire';
 import type { FireSource } from '../src/render/fireLight';
+import { VolcanicMap } from '../src/render/volcanic';
+import { spellSight } from '../src/render/spellSight';
 
 const LAST = 20;
 const fire = new Proxy({}, { get: () => () => undefined }) as unknown as FireFx;
@@ -62,6 +64,26 @@ describe('Fire Mountain: what is drawn', () => {
     expect(fx.counts.mounts).toBe(0);
     expect(fx.counts.seg).toBe(0);
   }, 20000);
+  it('turns the land to rock only as far as it has broken', () => {
+    const map = new VolcanicMap(), pos = new Int32Array([1e6, 0, 0, 1e6, 1e5, 0]), rock = new Uint8Array([1, 1]), heat = new Int16Array(2), red = (): number[] => (map as unknown as { images: { image: { data: unknown } }[] }).images.map((t) => (t.image.data as Uint8Array).reduce((n, v, i) => n + (i % 4 === 0 && v > 0 ? 1 : 0), 0));
+    const paint = (now: number, out: number | null): number => { map.rising = out === null ? [] : [{ x: 1, y: 0, z: 0, out }]; map.update(now, 1, pos, rock, heat, 100, [0, 1]); return red().reduce((a, b) => a + b, 0); };
+    const first = paint(1000, 5), all = paint(1100, 25);
+    expect(first).toBeGreaterThan(0);
+    expect(all).toBeGreaterThan(first);
+    expect(paint(1200, 5)).toBe(all); // (what is bare stays bare)
+    expect(paint(1300, null)).toBe(all);
+  });
+  it('shows nothing, lights nothing and dims nothing where the player does not see', () => {
+    const { fx, step } = made(), was = spellSight.sees;
+    spellSight.sees = () => false;
+    try {
+      for (const e of [-1, 0.2, 5, 12]) expect(step([], [{ id: 5, at, t: e < 0 ? 1 : 3 + e, erupt: e, last: LAST }], [{ id: 9, from: at, to: spot(20, 0), k: 0.5, fly: 2 }])).toEqual([]);
+      expect(fx.gloom).toBe(0);
+      const drawn: string[] = [];
+      fx.group.traverseVisible((o) => { if ('geometry' in o && /split|column|shell|plate|slab/.test(o.name)) drawn.push(o.name); });
+      expect(drawn).toEqual([]);
+    } finally { spellSight.sees = was; }
+  });
   it('its burning rocks set the grass alight where they land, in four places at most', () => {
     const { burnt, step } = made(), m: MountainNow = { id: 5, at, t: 8, erupt: 5, last: LAST };
     for (let k = 0; k < 12; k++) {
