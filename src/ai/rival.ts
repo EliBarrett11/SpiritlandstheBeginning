@@ -1127,7 +1127,8 @@ export class Rival {
     }
     // (Step 194: the one it started with, at home, only counts when it has a grove in reach.)
     const fed = stores.filter((b) => this.hasFood(b)).length, at = this.tune.storesAt[fed];
-    if (at === undefined || U.population[v] < at - SCOUT_AHEAD || !more) return false;
+    // (The first goes up beside its first homes, whatever else is being built: without it no child comes.)
+    if (at === undefined || U.population[v] < at - SCOUT_AHEAD || (!more && (fed || own.filter((b) => b.type === HUT).length < 2))) return false;
     const near = r2(FOOD.autoCm);
     const served = (g: Grove): boolean => stores.some((b) => d2(this.bPos(b), g.p) <= near);
     const home = U.villagePos(v), foe = U.villagePos(this.foe);
