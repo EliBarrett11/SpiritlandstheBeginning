@@ -1562,7 +1562,7 @@ function swung(p0: N, rest: N, sw: N, lean: N, phase: N, t: N, C: { legs: N[]; c
  *  the way it faces and its radius, at rest). */
 interface Cloth { legs: { col: number; rest: THREE.Vector3 }[]; clock: N; shield: { col: number; at: THREE.Vector3; out: THREE.Vector3; r: number } | null }
 
-interface Skinned { pos: N; nrm: N; fade: N; tribe: N; tint: N; hair: N; hl: N; veil: N }
+interface Skinned { pos: N; nrm: N; fade: N; tribe: N; tint: N; hair: N; hl: N; veil: N; drain: N }
 /** The shared vertex part: skin from the bone pass, scale, turn onto the planet, stand on the feet. */
 function skinned(read: N, cols: number, cloth: Cloth | null = null): Skinned {
   const iP = attribute('iP', 'vec4'), iQ = attribute('iQ', 'vec4'), iS = attribute('iS', 'vec4'), iL = attribute('iL', 'vec4');
@@ -1596,7 +1596,8 @@ function skinned(read: N, cols: number, cloth: Cloth | null = null): Skinned {
     normalLocal.assign(wn);
     return iP.xyz.add(rotQ(iQ, p.mul(iP.w)));
   })();
-  return { pos, nrm: vN, fade: varying(iS.w, 'vPeopleFade'), tribe: varying(iS.y, 'vPeopleTribe'), tint: varying(iS.z, 'vPeopleTint'), hair: hv.x, hl: hv.y, veil: hv.z };
+  const tint: N = varying(iS.z, 'vPeopleTint');
+  return { pos, nrm: vN, fade: varying(iS.w, 'vPeopleFade'), tribe: varying(iS.y, 'vPeopleTribe'), tint: tint.mod(2), drain: floor(tint.div(2)).div(DRAIN_STEPS), hair: hv.x, hl: hv.y, veil: hv.z };
 }
 /** Step 178: how sick they look (0..1): the part of the number over 5. */
 /** Spirit Step: the stars that cling to someone who has been in the water, sliding down off them. */
@@ -1713,6 +1714,14 @@ function torn(mist: N): N {
 /** Step 159: someone under a Mist Veil: their colours wash out into the mist, most at the edges of the body. */
 /** war: War Fever's paint (warPaintOn), dark under its own light; it stays as ash when it has cooled, and flakes off. */
 /** flesh: where it is bare skin (0..1), which shows a fever's veins. */
+/** Step 258: the spirit gone out of the dead: how far their colour has drained away (0..1), sent along with the skin's tint. */
+const DRAIN_STEPS = 30;
+export const packDrain = (tint: number, drain: number): number => tint + 2 * Math.round(Math.min(1, Math.max(0, drain)) * DRAIN_STEPS);
+function drained(m: N, drain: N): void {
+  const c: N = m.colorNode, grey = dot(c, vec3(0.3, 0.59, 0.11)).mul(vec3(0.72, 0.76, 0.84)).add(vec3(0.012, 0.013, 0.016));
+  m.colorNode = mix(c, grey, drain.mul(0.88));
+  if (m.emissiveNode) m.emissiveNode = (m.emissiveNode as N).mul(drain.oneMinus());
+}
 function veiled(col: N, mist: N, n: N | null, war: N | null = null, flesh: N | null = null): N {
   const veil = veilOf(mist);
   if (war) { const a = lookColour(WAR_LOOK.ashColour); col = mix(col, vec3(a.r, a.g, a.b), war.x.mul(0.85).mul(smoothstep(1, 0.86, warOf(mist).cool))); }
@@ -1840,6 +1849,8 @@ export interface PeopleItem {
   scale: number;
   tribe: number;
   tint: number;
+  /** Step 258: how far the colour has drained out of the dead (0..1). */
+  drain?: number;
   hair: number;
   /** 0..1 near detail (1 = fully near), and the hut-door fade. */
   near: number;
@@ -2045,6 +2056,7 @@ export class PeopleView {
     m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(worn(sk.veil)).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5))).and(torn(sk.veil).or(pid.lessThan(3.5)));
     m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm, war, step(pid, float(1.5)));
     m.emissiveNode = A.glow ? (m.emissiveNode as N).add(fevered(sk.veil, sk.nrm, war)) : fevered(sk.veil, sk.nrm, war);
+    drained(m, sk.drain);
     ghostly(m, sk.veil, sk.nrm);
     m.name = `people-crowd-${w}-${o}`;
     return m;
@@ -2084,6 +2096,7 @@ export class PeopleView {
       m.roughnessNode = max(wetRough(fixedArray(A.rough, 'float').element(int(cell)), 0.45), hostOf(sk.veil, false).own);
       m.maskNode = keepF.and(c.a.greaterThan(0.45)).and(torn(sk.veil));
       m.alphaToCoverage = true;
+      drained(m, sk.drain);
       ghostly(m, sk.veil, sk.nrm);
     }
     m.name = `people-near-${w}-${o}-${which}`;
@@ -2128,6 +2141,7 @@ export class PeopleView {
     // Skin that lies well under the close-up clothes is not drawn (it can never poke through them).
     const hide = orm.b;
     m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(hide.greaterThan(0.5).or(isBody.lessThan(0.5)).or(zapOf(sk.veil).greaterThan(0.12)));
+    drained(m, sk.drain);
     ghostly(m, sk.veil, sk.nrm);
     m.name = `people-near-${w}${kind === 'kin' ? '' : '-' + kind}${spiritTribe >= 0 ? '-spirit' + spiritTribe : ''}-skin`;
     return m;
@@ -2153,6 +2167,7 @@ export class PeopleView {
     m.roughnessNode = float(0.82);
     m.maskNode = keep(sk.fade).and(seenThrough(sk.veil, sk.nrm)).and(worn(sk.veil)).and(smoothstep(0.04, 0.45, t.a).max(solid).greaterThan(0.3));
     m.alphaToCoverage = true;
+    drained(m, sk.drain);
     ghostly(m, sk.veil, sk.nrm);
     m.name = `people-near-${w}-hair`;
     return m;
@@ -2385,7 +2400,7 @@ export class PeopleView {
     const o = b.n * INST_STRIDE;
     A[o] = it.feet.x; A[o + 1] = it.feet.y; A[o + 2] = it.feet.z; A[o + 3] = it.scale;
     A[o + 4] = it.q.x; A[o + 5] = it.q.y; A[o + 6] = it.q.z; A[o + 7] = it.q.w;
-    A[o + 8] = it.slot; A[o + 9] = it.tribe; A[o + 10] = it.tint; A[o + 11] = fade;
+    A[o + 8] = it.slot; A[o + 9] = it.tribe; A[o + 10] = it.drain ? packDrain(it.tint, it.drain) : it.tint; A[o + 11] = fade;
     A[o + 12] = it.hair; A[o + 13] = (it.hl ?? 0) + 2 * Math.round((it.veil ?? 0) * 50); A[o + 14] = this.lean.x; A[o + 15] = this.lean.y;
     b.n++;
   }

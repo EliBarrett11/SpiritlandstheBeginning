@@ -67,10 +67,15 @@ export const EFFECTS = {
   // The player's own hand, and news.
   click: e(2, -16, 0, 0.04, 2), pick: e(2, -14, 0, 0.08, 1), go: e(2, -9, 0, 0.1, 1), fight: e(2, -11, 0, 0.1, 1), work: e(2, -9, 0, 0.1, 1), place: e(1, -6, 0, 0.1, 1), nope: e(1, -4, 0, 0.25, 1), charged: e(1, -17, 0, 1.5, 1), greatready: e(1, -9, 0, 2, 1),
   // News, each to be known without reading it (step 213). Horns are for an attack (warn) and for victory alone.
-  good: e(1, -11, 0, 2, 1), note: e(1, -6, 0, 2, 1), warn: e(2, -2, 0, 5, 1), siege: e(2, -1, 0, 5, 1), omen: e(1, 0, 0, 5, 1), herfall: e(1, 0, 0, 2, 1), herback: e(1, -2, 0, 2, 1), shehere: e(1, -2, 0, 5, 1),
+  good: e(1, -11, 0, 2, 1), note: e(1, -6, 0, 2, 1), warn: e(2, -2, 0, 5, 1), siege: e(2, -1, 0, 5, 1), omen: e(1, 0, 0, 5, 1),
+  // Step 258: a Spiritcaller's end: her staff, her spirit (heard from far), a slayer's drum and horn, and the horn of a death nobody of yours saw; the light of her return.
+  staffbreak: e(2, 3, 260, 0.5, 2), spiritout: e(2, 3, 420, 0.8, 2), triumph: e(1, 0, 0, 2, 1), farhorn: e(1, -5, 0, 3, 1), descend: e(1, 0, 260, 1, 2),
+  herfall: e(1, 0, 0, 2, 1), herback: e(1, -2, 0, 2, 1), shehere: e(1, -2, 0, 5, 1),
   homesfull: e(1, -9, 0, 2, 1), bowl: e(1, -8, 0, 2, 1), fed: e(1, -6, 0, 2, 1), dusk: e(1, -4, 0, 5, 1), arms: e(1, -6, 0, 1, 1), craft: e(1, -3, 0, 1, 1), skycrack: e(2, -3, 0, 2, 1), hatch: e(1, -3, 0, 5, 1), won: e(1, 0, 0, 5, 1), lost: e(1, -2, 0, 5, 1),
 } satisfies Record<string, Effect>;
 export type EffectName = keyof typeof EFFECTS;
+/** Step 258: these are heard through the hush of the moment, which holds all else back (sound.ts). */
+export const THROUGH: ReadonlySet<EffectName> = new Set<EffectName>(['staffbreak', 'spiritout', 'triumph', 'herfall', 'farhorn']);
 export const EFFECT_NAMES = Object.keys(EFFECTS) as EffectName[];
 /** The most of them at once, whatever happens. */
 export const AT_ONCE = 22;

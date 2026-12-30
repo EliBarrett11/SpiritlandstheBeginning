@@ -5,6 +5,7 @@ import { drawFall, fallsAgain, poseOf, startFall, stepFall, type Fall } from '..
 import { PLANET_RADIUS_M as R } from '../src/sim/planetConstants';
 import { ALIVE, CALLER, DEAD, DOWN, FLYING, ROLE_SHIELD, unitsFromCm, type Unit } from '../src/sim/units';
 import { World } from '../src/sim/world';
+import { Passings } from '../src/render/passing';
 import { AlertFeed } from '../src/ui/alerts';
 import { livingCaller, ownCaller } from '../src/ui/ownCaller';
 import { assets } from './falls.helpers';
@@ -64,7 +65,16 @@ describe('step 257: news of your Spiritcaller', () => {
     const her = w.units.list.find((u) => u.type === CALLER && u.village === 0)!;
     let now = 0;
     const alerts = new AlertFeed(w, () => 0, () => true, () => {}, () => {});
-    const look = (): string => { said.length = 0; alerts.update((now += 1)); return said.join('|'); };
+    // (Step 258: the feed is told by passing.ts.)
+    const passings = new Passings(w, () => 0, () => true);
+    const look = (): string => {
+      said.length = 0;
+      alerts.update((now += 1));
+      const p = passings.update();
+      for (const f of p.fallen) alerts.fallen(f, now);
+      for (const b of p.returned) alerts.returned(b.at, now);
+      return said.join('|');
+    };
     look();
     const from = [her.p[0] + unitsFromCm(200), her.p[1], her.p[2]];
     rules.knock(her, from, unitsFromCm(250));
@@ -78,6 +88,7 @@ describe('step 257: news of your Spiritcaller', () => {
     expect([...states].sort()).toEqual([ALIVE, FLYING, DOWN]);
     rules.hurtUnit(her, 1e6, null, from);
     expect(her.state).toBe(DEAD);
+    w.step();
     expect(look()).toMatch(/Your Spiritcaller has fallen/);
     expect(look()).not.toMatch(/has fallen/);
     expect(livingCaller(w.units.list, 0)).toBeNull();

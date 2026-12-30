@@ -16,6 +16,8 @@ import { ERRAND_FIRE } from '../sim/scouting';
 import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import { footShift, gaitOf, hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stride';
 import { poseCut } from './deadBlend';
+import { CHEER_S, deadS, GRIEF_S, MOVED_M, remains } from './passing';
+import { WISP_S, type Wisp } from './passingFx';
 import { breakWorship, facesHer, followsTribe, kneels, leavesIn, mayWorship, newWorship, PRAY_S, stepWorship, WORSHIP_ALARM_M, WORSHIP_END_M, WORSHIP_M, worshipPose, type Worship } from './worship';
 import { sway } from './tranceRun';
 import type { HeadPose } from './tranceFx';
@@ -25,7 +27,7 @@ import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT } from '../sim/units';
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
 import { SKY_RULES } from '../sim/skystone';
 import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_GATHER, DO_HUNT, DO_LEVEL, DO_PRAY, DO_SIT, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, REACT_BLOCK, type Unit } from '../sim/units';
-import { drawFall, fallsAgain, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
+import { drawFall, drivenBy, fallsAgain, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
 import { KinFx } from './kinFx';
@@ -33,7 +35,7 @@ import { FireFx } from './fire';
 import { SPHERE_UNITS } from '../sim/cube';
 import { COMBAT, ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
-import { NEAR_M, NEAR_MAX, FADE_M, GREY_HAIR, SPIRIT_SCALE, type PeopleView, type Posed, type Sex } from './people';
+import { NEAR_M, NEAR_MAX, FADE_M, GREY_HAIR, SPIRIT_SCALE, type PeopleItem, type PeopleView, type Posed, type Sex } from './people';
 import type { Fighter, Fighters } from './callerFight';
 import { BLOW_S, CAST_S, FIGHT_STAND, SHIELD_FRONT, STRIKES, blowOf, fightGait, hurtBy, lowBlow } from './brawl';
 import { nudgeTumble } from './tumble';
@@ -786,6 +788,12 @@ interface Person {
   inFight: boolean;
   /** Step 207: how long a Truthsinger's chant has held them (s; -1: not at all). */
   heed: number;
+  /** Step 258: which way the blow that killed them drove them; until when (lookClock) they grieve, and where; until when they cheer. */
+  blowTo: THREE.Vector3 | null;
+  griefTo: number;
+  griefAt: THREE.Vector3;
+  cheerTo: number;
+  cheerN: number;
   /** Step 207: they were fighting when last on their feet (a Shade's dagger stays in its hand as it falls and gets up). */
   blade: boolean;
   /** Step 119: the last blow struck (never the same twice running). */
@@ -1256,6 +1264,7 @@ export class KinView {
       this.takeWar(p, u);
       p.running = u.running && !u.sneak;
       this.worship(p, u, tick, dt);
+      if (p.cheerTo > this.lookClock) this.cheer(p, u);
       // (Step 225: someone kneeling to their Shaman has left the talk, as far as anyone sees.)
       const devout = facesHer(p.wor);
       if (u.speaking && !p.speaking && !devout) {
@@ -1658,7 +1667,7 @@ export class KinView {
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
-      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, braceT: 9, braceAt: d.clone(), joltDir: new THREE.Vector3(), inFight: false, heed: -1, blade: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
+      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, braceT: 9, braceAt: d.clone(), joltDir: new THREE.Vector3(), inFight: false, heed: -1, blowTo: null, griefTo: -1, griefAt: d.clone(), cheerTo: -1, cheerN: 0, blade: false, foeId: 0, planted: false, stepTo: 0, stepIn: 0, room: 0, clear: 0, blow: '', ov: null,
       wading: false, sick: false, tranced: false, swayed: 0, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, whirl: new THREE.Vector3(), gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
@@ -1909,6 +1918,9 @@ export class KinView {
         p.killed = false;
         p.knockFront = !u.deathBack;
         p.wantTumble = 'dies';
+        // Step 258: thrown the way the last blow came from (a fireball throws harder than a blade).
+        const by = this.people.get(u.hitBy) ?? this.shamans?.fighter(u.hitBy);
+        p.blowTo = u.hitT >= 0 && tick - u.hitT < 12 ? drivenBy(by?.dir, p.dir, by && 'role' in by && by.role === ROLE_EMBER ? 1.7 : 1.1) : null;
         p.ov = null;
         p.gu = null;
       } else if (p.ust === ALIVE && u.state === DOWN) {
@@ -2775,7 +2787,7 @@ export class KinView {
       const k = Math.min(1, p.fallT / T);
       p.lift = (p.windFly ? 4.9 * T * T : 3.2) * k * (1 - k);
     }
-    if (p.ust === DEAD && !this.held.has(p.id)) p.fadeMul = Math.min(1, p.secLeft / 2.5);
+    if (p.ust === DEAD && !this.held.has(p.id)) p.fadeMul = remains(deadS(p.secLeft)).fade; // (step 258)
     // Getting up: timed to end as the rules stand the unit up.
     const gName = (p.rag ? faceDown(p.rag) : p.knockFront) ? 'get-up-front' : 'get-up-back';
     if (p.ust === DOWN && !p.gu && p.secLeft <= this.dur(gName)) p.gu = { name: gName, t: this.dur(gName) - p.secLeft, yaw: 0, off: [0, 0, 0], set: false };
@@ -2911,7 +2923,7 @@ export class KinView {
       p.stepIn = p.room = p.clear = 0;
       p.tumble = startFall(a, sex, {
         why, pose: p.tumble?.pose ?? poseOf(a, sex, L), q: this.frameQuat(p), feet, scale: sc, land: p.land, flyS: p.flyS, wind: p.windFly > 0,
-        front: p.knockFront, speed: p.speed, high: high > 1 ? high : 0, robe: p.drawRole === ROLE_SINGER, rnd: (k) => seedU((p.id * 2654435761 + this.frameNo * 40503) >>> 0, k) * 2 - 1,
+        front: p.knockFront, blow: p.blowTo, speed: p.speed, high: high > 1 ? high : 0, robe: p.drawRole === ROLE_SINGER, rnd: (k) => seedU((p.id * 2654435761 + this.frameNo * 40503) >>> 0, k) * 2 - 1,
       });
       // Seen for the first time already on the ground: they lie there.
       if (!L && why !== 'thrown') for (let k = 0; k < 40; k++) stepFall(p.tumble, 0.083, DEAD, 9, 0, p.feet, sc, ground, false);
@@ -3435,7 +3447,7 @@ export class KinView {
       p.carryVis = (p.ov.t + logClipStart(LC, down) < logRestFrame(LC, down) / LC.fps) !== p.carrying;
     }
     const t1 = performance.now();
-    const item = {
+    const item: PeopleItem = {
       slot, id: p.id, sex, outfit: outfitOf(p.drawRole), feet: p.feet, q, scale, tribe: p.drawTribe,
       tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33) + (p.drawRole === ROLE_WANDERER ? GREY_HAIR : 0),
       seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), (body ? (p.windFly && p.ust === FLYING ? 9 : 3.5) : 1.4) * scale)),
@@ -3445,6 +3457,12 @@ export class KinView {
       torch: this.torchOf(p),
       hl: p.id === this.hoverId && p.id >= 0 ? 1 : 0,
     };
+    // Step 258: the dead lose their colour, and in the end sink into the ground.
+    if (p.ust === DEAD && !this.held.has(p.id)) {
+      const left = remains(deadS(p.secLeft));
+      item.drain = left.drain;
+      if (left.sink) item.feet = p.feet.clone().addScaledVector(p.dir, -left.sink);
+    }
     V.add(item);
     const t2 = performance.now();
     this.newMs.crowd += t1 - t0;
@@ -3559,7 +3577,8 @@ export class KinView {
     const s = p.wor, was = kneels(s);
     if (p.worUp && p.swapT >= 0.6) p.worUp = false;
     if (p.worHead && (u.walking || p.inFight || p.speed > 0.3 || p.act || p.faceTo || p.h1.dot(p.worWas) < 0.999)) p.worHead = null;
-    if (!this.leaders.length && s.phase === 'off') return;
+    const grief = p.griefTo > this.lookClock;
+    if (!this.leaders.length && s.phase === 'off' && !grief) return;
     if (!mayWorship(u, tick) || p.inFight || p.act || !this.isNew(p) || this.hidden.has(p.id)) {
       if (s.phase !== 'off') breakWorship(s);
       p.worSee.want = false;
@@ -3576,6 +3595,8 @@ export class KinView {
       see.still = !!her && her.still;
       if (her) p.worAt.copy(her.feet).sub(p.feet);
     }
+    // Step 258: her own people round a fallen Shaman: on their knees, their faces to her.
+    if (grief) { see.want = see.still = true; see.alarm = false; p.worAt.copy(p.griefAt).sub(p.feet); if (s.phase === 'wait') s.left = Math.min(s.left, 1.2); }
     if (s.phase === 'off' && (p.speed > 0.15 || p.ov)) return;
     const f = this.worshipV.copy(p.worAt).addScaledVector(p.dir, -p.worAt.dot(p.dir)).normalize();
     stepWorship(s, {
@@ -3724,9 +3745,43 @@ export class KinView {
     return out;
   }
 
-  /** Step 102: every person drawn standing or moving (not those indoors): where the feet are, and the tribe shown. */
-  forShown(each: (id: number, feet: THREE.Vector3, tribe: number) => void): void {
-    for (const p of this.people.values()) if (p.id >= 0 && p.ust === ALIVE && p.eveFade > 0.5 && !this.hidden.has(p.id)) each(p.id, p.feet, p.drawRole === ROLE_WANDERER ? -1 : p.drawTribe);
+  /** Step 258: those who have just died, as drawn (the breath of spirit that leaves them); the same list each time. */
+  leaving(): readonly Wisp[] {
+    this.gone.length = 0;
+    for (const p of this.people.values()) {
+      if (p.id < 0 || p.ust !== DEAD || this.hidden.has(p.id) || this.held.has(p.id)) continue;
+      const t = deadS(p.secLeft) - 0.55;
+      if (t <= 0 || t >= WISP_S) continue;
+      const at = this.isNew(p) && p.tumble ? this.boneAt(p, 'spine_02', new THREE.Vector3()) : p.feet.clone();
+      this.gone.push({ id: p.id, at, tribe: p.drawTribe, t });
+    }
+    return this.gone;
+  }
+  private readonly gone: Wisp[] = [];
+
+  /**
+   * Step 258: a Spiritcaller has fallen: her own people near by go down on their knees, and those of whoever felled her
+   * cheer. Only those with nothing else to do; one still fighting joins in when it is over.
+   */
+  moved(at: THREE.Vector3, hers: number, slayer: number): void {
+    for (const p of this.people.values()) {
+      if (p.id < 0 || p.ust !== ALIVE || p.feet.distanceToSquared(at) > MOVED_M * MOVED_M) continue;
+      if (p.tribe === hers) { p.griefTo = this.lookClock + GRIEF_S; p.griefAt.copy(at); }
+      else if (p.tribe === slayer) p.cheerTo = this.lookClock + 0.9 + CHEER_S * (0.7 + 0.3 * Math.random());
+    }
+  }
+  /** Who cheers: an arm (and what is in it) thrown up, or a leap, over and over, each in their own time. */
+  private cheer(p: Person, u: Unit): void {
+    const left = p.cheerTo - this.lookClock;
+    if (left <= 0 || left > CHEER_S || p.ov || p.ust !== ALIVE || p.speed > 0.3 || p.act || u.walking || u.foeU || u.foeB || u.inside || u.vessel || u.carrying || kneels(p.wor) || p.tumble || !this.isNew(p) || p.swapT < 0.2 + 0.5 * seedU(p.id, 77)) return;
+    p.cheerN++;
+    const jump = (p.cheerN + p.id) % 3 !== 0;
+    p.ov = jump ? { name: 'wave', t: 0, as: 'jump', dur: 0.8 } : { name: 'wave', t: 0.25, as: 'wave', dur: 1.7 };
+  }
+
+  /** Step 102: every person drawn standing or moving (not those indoors; down: also the knocked over, step 258): where the feet are, and the tribe shown. */
+  forShown(each: (id: number, feet: THREE.Vector3, tribe: number) => void, down = false): void {
+    for (const p of this.people.values()) if (p.id >= 0 && (p.ust === ALIVE || (down && (p.ust === DOWN || p.ust === FLYING))) && p.eveFade > 0.5 && !this.hidden.has(p.id)) each(p.id, p.feet, p.drawRole === ROLE_WANDERER ? -1 : p.drawTribe);
   }
 
   /** Step 11a: where a person's health bar goes (world, over the head), or null when not drawn. */

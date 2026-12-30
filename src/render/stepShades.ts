@@ -102,7 +102,7 @@ class Kind {
       const p0: N = runs.select(a.add(2), float(0)).toVar(), p1: N = runs.select(a.add(1).mod(RUN_POSES).add(2), float(1)).toVar(), w: N = runs.select(fract(f), E.x).toVar();
       const p: N = mix(read(p0, 0), read(p1, 0), w).toVar(), n: N = mix(read(p0, 1), read(p1, 1), w), side: N = C.xyz.cross(B.xyz).toVar();
       // Hair and cloth of light float upward from it, as they would under water.
-      p.addAssign(n.mul(mx_noise_float(vec3(p.mul(4).add(E.z.mul(7)), t.mul(1.3))).mul(0.035).mul(smoothstep(0.3, 1.6, p.y).add(0.3))));
+      p.addAssign(n.mul(mx_noise_float(p.mul(4).add(vec3(E.z.mul(7), t.mul(1.3), 0))).mul(0.035).mul(smoothstep(0.3, 1.6, p.y).add(0.3))));
       const h: N = p.y.mul(A.w).add(B.w).toVar();
       vH.assign(h);
       vN.assign(side.mul(n.x).sub(C.xyz.mul(n.y)).add(B.xyz.mul(n.z)));
