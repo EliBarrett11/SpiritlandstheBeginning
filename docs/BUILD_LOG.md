@@ -4,6 +4,21 @@ Newest entry at the top.
 
 ---
 
+## Step 259: the controls page put right, and three missing spell icons (2026-12-30)
+
+The first small faults from the polish list. Words and icons only: the rules are the same.
+
+- **Controls page** (`controlsPage.ts`): the line about setting how many Kin pray is gone (the setting went in step 250). P now says that some
+  Kin pray by themselves, and a spell's charging may also be switched by the flame on its stone. The keys were compared with the code that reads them.
+- **Icons** (`GLYPHS` in `spellBar.ts`): Level Ground, Rising Path and Earthshake had only the plain circle, on their stones and over the
+  Watcher Heads. `test/icons259.test.ts` fails if a spell of a match has no icon of its own.
+
+Beside the others: `docs/shots/step-259/icons.jpg` (drawn from the game's own styles, not taken in a match). Speed not measured (cloud; nothing drawn per frame changed).
+
+**Tests:** 1,516 pass in the main run. The three tick-time tests miss the 4 ms limit on this cloud machine; under the 16 ms limit GitHub uses they pass (one missed once and passed when repeated, as main does here). Version 255 is still to be joined.
+
+---
+
 ## Step 254: Night Drake's new look (2026-12-30)
 
 (Built as step 252, joined with 253.)
