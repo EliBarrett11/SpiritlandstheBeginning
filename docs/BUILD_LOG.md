@@ -4,7 +4,6 @@ Newest entry at the top.
 
 ---
 
-<<<<<<< HEAD
 ## Step 282: cheaper spells, so several charge together (2026-12-31)
 
 Elliott: "I think spells are still to expensive, it's good that we can use two volcanoes in a match but we'll also be wanting to cast other spells on top of that throughout the game and will want to charge multiple spells together."
@@ -33,7 +32,15 @@ Computer tribes, 45 minutes, before and now on the same maps (6 matches each): 1
 **Code:** `SPELLS`, `GREAT_COST` (`src/sim/spells.ts`), `HEAD_RULES.perCost100k` (`src/sim/heads.ts`), `small` in `src/ai/rival.ts`.
 
 **Tests:** @@TESTS@@ New: `test/together282.test.ts`; numbers brought up to the new costs in `mana135`, `spellNature158`, `heads62`. Nothing new is drawn, so no pictures.
-=======
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 2 | 3 | @@T@@ | 0 | 2 | @@TOT@@ |
+
+---
+
 ## Step 279: Truthsingers stop, sing and are interrupted as they should (2026-12-31)
 
 Elliott: "The preacher stops when it get in range to convert an enemy unit, and are interrupted by other preachers, shamans or fire-warrior projectiles. Once my preachers begins converting a unit, the unit being converted should not be targeted by my other units to interrupt."
@@ -50,17 +57,12 @@ What was wrong, and is now right:
 **Code:** `listensTo`, `spares`, `singerPick`, `singerOn` in `src/sim/units.ts`; `castSpells` in `src/ai/rival.ts`. New tool: `tools/balance.ts` (test battles). Changes the rules, so saved matches from before this end.
 
 **Tests:** full tests on this with step 278: 1,637 of 1,637 passed. `rivalFinish` plays its match to the end on map 4 now (minute 42). The three speed tests of the rules (10a, 10b, 12a) miss their 4 ms on this slow cloud machine, as before. New: `test/singers279.test.ts`. No drawing changed, so no pictures; speed not measured (cloud machine).
->>>>>>> origin/main
 
 **Time report** (minutes, a rough guess)
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
-<<<<<<< HEAD
-| 2 | 3 | @@T@@ | 0 | 2 | @@TOT@@ |
-=======
 | 3 | 2 | 45 | 0 | 1 | about 60 |
->>>>>>> origin/main
 
 ---
 
