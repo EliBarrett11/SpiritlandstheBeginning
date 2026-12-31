@@ -4,6 +4,19 @@ Newest entry at the top.
 
 ---
 
+## Step 287: blizzard (2026-12-31)
+
+Frostmoor's rare weather event by day ("white, sideways snow"); by night it is the northern lights instead. Looks only.
+
+- **From high up** its cloud is a great wheel: three arms winding in to a clear eye, turning slowly.
+- **Close by** the snow flies sideways in streaks, more snow streams low over the ground, the sky is white and the wind blows its hardest.
+- **It never hides a fight:** only the far land is lost in white; the land looked at stays clear.
+- The badge says "blizzard", and the minimap shows a white patch.
+
+**Code:** `FrontNow.white`, `whiteAt` (`weatherLook.ts`), `setWheel` (`clouds.ts`), `SnowView` (`white`) and `SandView` ('snow') in `airFx.ts`, `rainMistU.reach` (`post.ts`).
+
+---
+
 ## Step 286: ash storm (2026-12-31)
 
 The Ashlands' rare weather event: "black cloud with red lightning inside". Looks only.
