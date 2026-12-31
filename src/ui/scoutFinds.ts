@@ -72,6 +72,7 @@ export function findText(what: string, tribes: readonly string[]): string {
   if (sort === 'herd') return 'Your Shade found food: a herd to hunt';
   if (sort === 'camp') return "Your Shade found a Wanderers' camp";
   if (sort === 'sky') return 'Your Shade found the Sky Stone';
+  if (sort === 'spring') return 'Your Shade found a Spirit Spring';
   if (sort === 'building') return 'Your Shade found an enemy building';
   return sort === 'army' ? 'Your Shade spotted enemy warriors' : 'Your Shade spotted enemy people';
 }

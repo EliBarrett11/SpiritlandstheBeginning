@@ -39,6 +39,87 @@ Ten of a kind bring down an empty Hut in: Shieldbearers 9 s, Emberthrowers 19 s 
 
 ---
 
+## Step 282: cheaper spells, so several charge together (2026-12-31)
+
+Elliott: "I think spells are still to expensive, it's good that we can use two volcanoes in a match but we'll also be wanting to cast other spells on top of that throughout the game and will want to charge multiple spells together."
+
+- **Most spells cost half**: Spirit Bolt 90, Call of Kin 225, Stinging Swarm 350, Sky Spear 450, Whirlwind 600, Earthshake 1500, Ember Rain 1600. **Fire Mountain 3200** (was 8000), Night Drake 2800 (6500). The Last Gathering, which ends a match, stays 20000.
+- The fastest a charge can come stays the same for each, and so does the wait of the big ones until minute 5. So one spell alone comes hardly sooner; what changes is several at once.
+- Computer tribes use it: from minute 8 on they charge as many lesser spells beside their big one as before it (they kept to one). They still seldom cast big ones, and no Fire Mountain in these matches.
+- Watcher Heads: as much prayer for a spell as before, but a quarter of a Fire Mountain now takes 79 s with 5 Kin (was 95).
+- Saved matches from before this end.
+
+**Measured** (scripted player nobody attacks, 4 Storehouses, two maps, 40 minutes; casts in the match, and the minute of the first):
+
+| Charging together | Spell | Before | Now | Now, holding a Spirit Spring |
+|---|---|---|---|---|
+| Spirit Bolt, Sky Spear, Swarm, Whirlwind, Ember Rain, Fire Mountain | Fire Mountain | none | 2, first at 25 | 2, first at 23 |
+| | Ember Rain | 1 or 2, first at 26 | 4 or 5, first at 18 | 5, first at 16 |
+| | Whirlwind | 5, first at 11 | 9, first at 5 | 9, first at 5 |
+| Spirit Bolt, Sky Spear, Ember Rain, Fire Mountain | Fire Mountain | 1, first at 35 | 3, first at 20 | 3, first at 18 |
+| | Ember Rain | 3, first at 21 | 6, first at 14 | 6, first at 12 |
+| Fire Mountain alone | | 3, first at 17 | 3, first at 15 | 3, first at 15 |
+
+A player who casts small spells three times as often still gets both Fire Mountains. With eight at once it is one.
+
+Computer tribes, 45 minutes, before and now on the same maps (6 matches each): 1 ended each time; two big spells fewer or more, about twice the lesser ones on Hard.
+
+**Code:** `SPELLS`, `GREAT_COST` (`src/sim/spells.ts`), `HEAD_RULES.perCost100k` (`src/sim/heads.ts`), `small` in `src/ai/rival.ts`.
+
+**Tests:** full tests on this with 279 and 280 (Spirit Springs): 1,669 of 1,671 passed. `match15b` still asked for the beaten tribe's last person, and is brought up to the way to win of step 276; `room204` comes from step 280 and was handed to it. New: `test/together282.test.ts`; numbers brought up to the new costs in `mana135`, `spellNature158`, `heads62`. Nothing new is drawn, so no pictures.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 2 | 3 | 25 | 0 | 2 | about 45 |
+
+---
+
+## Step 281: the wall of sand (2026-12-31)
+
+Elliott, of the rare weather events in the weather design they approved: "What kind of rare weather events? That sounds interesting!" The first of the nine still to build, Sunscar's: "a tall brown front rolls over the dunes and turns the light orange". Looks only.
+
+- **How often:** one front in six on Calm, one in three on Wild, the same share for every village, never a front that is a thunderstorm. On Calm a front over the wilds never brings a second one while another is about.
+- **The wall:** 32 m tall across the leading edge of the front, its billows climbing the face and tumbling forward, thin dust behind it. Only over Sunscar: it runs out where the desert ends.
+- **The light** under it turns orange, the sky in it brown, and the far land sinks into red dust.
+- **It never hides a fight:** the ground you look at stays clear at every playing height, and people it covers get their outlines, as under a cloud.
+- The badge says "wall of sand", and the minimap shows it as a brown patch.
+- The rare events of the other terrains are not built: a rare front there looks like any other.
+- The weather test page (`?weathertest=1`) has a "Rare event" front. Old saves go on.
+
+**Code:** `Front.rare`, `rareRounds` (`src/sim/weather.ts`; the rules never read it), `src/render/sandWall.ts` (the march, drawn inside the clouds' small picture, so it is prepared behind the loading screen and costs nothing while there is none), `setWallLight` (`src/render/weather.ts`), `wallAt` (`src/render/weatherLook.ts`).
+
+**Tests:** full tests: all 1,651 passed. The three speed tests of the rules (10a, 10b, 12a) miss their 4 ms on this slow cloud machine, as before. `npm run check:shaders` on Dune World: every shader accepted on Ultra, the ground still at 16 textures. New: `test/rare281.test.ts`.
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): coming in, passing a village and from high up, all by day. `docs/shots/step-281/`. Not seen in the game: by night, in motion, or over a big fight.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: Dune World with the weather on Wild, or `?start=match&weathertest=1&land=1220-0a00000000`, front "Rare event", View "High", and the same in a big fight. The clouds and the sand together may take 0.6 ms.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 8 | 12 | 22 | 30 | 6 | about 80 |
+
+Wasted: the first try for pictures ran through WebGL2 and never finished; a small page with only the sand in it (seconds a try) came late.
+
+---
+
+## Step 280: Spirit Springs (2026-12-31)
+
+Elliott: "I would keep spirit springs." The design of 2026-12-19, fitted to today's mana, Food Sources and way to win.
+
+- **Pools of spirit light in no tribe's land:** 3 in a match of two or three tribes, 4 with four. Each lies about as far a walk from its two nearest tribes, at least 60 m from every village and 70 m from the next spring, away from Food Sources and old sites, in the open where it can be.
+- **Whoever holds one gets 120 more mana a minute.** The old design gave 25 % more. A fixed amount is about a quarter more for a small tribe and about a tenth for a full one, so the tribe that is ahead cannot run away with it.
+- **Taken by prayer:** right-click one with anyone chosen but Wanderers, or use the rings of its mark. Five take a free one in about 12 seconds, one that a rival holds in about 24 (their hold is prayed away first); more than ten are no faster. While two tribes pray there nobody wins it. Once it is taken the people get up, and it stays theirs until another tribe takes it. A hold only partly prayed away comes back by itself.
+- **News:** taken, lost, and "another tribe is taking your Spirit Spring". On both maps in its holder's colour, as last seen.
+- **Computer tribes** send a party of five from minutes 8 / 4 / 2.5 (Easy / Normal / Hard), warriors if they can spare them, take back what they lost, and know a holder only from what they saw.
+- **In our language:** Eyalun.
+- Saved matches from before this end.
+
+**Code:** `src/sim/springs.ts` (`SPRING_RULES`; pure), `placeSprings` and `headTick` in `src/sim/units.ts`, `MANA.springMilli`, `seekSprings` in `src/ai/rival.ts`, `src/render/spiritSprings.ts`, `springMark` in `src/ui/markInfo.ts`, `toSpring` in `src/input/orders.ts`. The order is `worship` with `SPRING_ID` + the spring's number, so nothing new goes over the net.
+
+**Tried** in computer matches (two tribes, 4 maps): Normal, 20 minutes: first taken at minutes 5 to 7, changed hands 4 to 8 times. Hard, 40 minutes, with and without springs: 1 of 4 ended either way, the spells cast were 121 with and 124 without, and springs changed hands all match long.
+
 ## Step 279: Truthsingers stop, sing and are interrupted as they should (2026-12-31)
 
 Elliott: "The preacher stops when it get in range to convert an enemy unit, and are interrupted by other preachers, shamans or fire-warrior projectiles. Once my preachers begins converting a unit, the unit being converted should not be targeted by my other units to interrupt."

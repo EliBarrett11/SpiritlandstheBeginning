@@ -205,6 +205,8 @@ export const MAGIC = {
 export const MANA = {
   /** The Spiritcaller's own (milli-mana a minute), while she lives. */
   callerMilli: 80_000,
+  /** Step 280: each Spirit Spring a tribe holds (milli-mana a minute): the same for every tribe, so worth most to a small one. */
+  springMilli: 120_000,
   /** Milli-mana a minute for each whole step of the root of spirit (100 Kin living an ordinary day: ten steps). */
   rootMilli: 48_000,
   /** A Kin at prayer at a Spirit Circle. */
@@ -250,6 +252,8 @@ export interface ManaCounts {
   /** Warriors on the move, and standing. */
   warMoving: number;
   warIdle: number;
+  /** Step 280: Spirit Springs it holds. */
+  springs?: number;
 }
 /** Step 135: a lodge with a Kin training inside: the milli-mana it still wants, and the most it can take in a tick. */
 export interface ManaTaker {
@@ -830,9 +834,9 @@ export class Spells {
       + c.light + MANA.warMove * c.warMoving + MANA.idle * (c.idle + c.warIdle);
   }
 
-  /** What a tribe makes (milli-mana a minute): the Spiritcaller's own and the root of its spirit. */
+  /** What a tribe makes (milli-mana a minute): the Spiritcaller's own, its Spirit Springs' and the root of its spirit. */
   static income(c: ManaCounts): number {
-    return MANA.callerMilli * c.caller + Math.trunc((MANA.rootMilli * isqrt(Spells.spirit(c) * 10_000)) / 1000);
+    return MANA.callerMilli * c.caller + MANA.springMilli * (c.springs ?? 0) + Math.trunc((MANA.rootMilli * isqrt(Spells.spirit(c) * 10_000)) / 1000);
   }
 
   /** Switches a spell's charging on or off (what it has gathered so far stays). */

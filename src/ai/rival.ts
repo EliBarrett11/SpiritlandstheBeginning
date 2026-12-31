@@ -35,7 +35,7 @@ import { WILD } from '../sim/wild';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
   SPELL_DRAKE, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
-  isGreat,
+  isGreat, Spells,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
 import { CLOCK, inWindow } from '../sim/dayClock';
@@ -48,6 +48,7 @@ import { Band } from './band';
 import { NATURES, planned, type Character, type Plan, type Tune } from './nature';
 import { findCrossing, type Crossing } from './crossing';
 import { HEAD_RULES } from '../sim/heads';
+import { SPRING_ID, SPRING_RULES, type Spring } from '../sim/springs';
 import { BALLOON, BOAT, VESSEL, type Vessel } from '../sim/vessels';
 
 export const EASY = 0;
@@ -167,6 +168,15 @@ const SITE_SHUN = 1200;
 const SITE_MEMORY = 900;
 const SITE_LEAST_KIN = 9;
 const SITE_GUARDS = 6;
+/**
+ * Step 280: Spirit Springs: from this tick on (by difficulty) it looks this often whether it wants one, sends so many people,
+ * and gives them so long; warriors kneel once they are all this near it (cm).
+ */
+const SPRING_FROM = [4800, 2400, 1500];
+const SPRING_EVERY = [1200, 450, 200];
+const SPRING_BAND = 5;
+const SPRING_TICKS = 2400;
+const SPRING_NEAR_CM = 1800;
 /**
  * A sea between it and its foe: it raises Rising Paths across a narrow one (at most this much water, in grid steps of about 3 m)
  * from this tick on, and across a wider one from the later tick, if its canoes and balloons have not settled it by then.
@@ -454,6 +464,7 @@ export class Rival {
     this.pray(mine);
     this.tendFires(mine);
     this.watchSites(mine);
+    this.seekSprings(mine);
     this.worship(mine);
     this.crackStone(mine);
     this.charge(mine);
@@ -815,7 +826,7 @@ export class Rival {
   private worship(m: { kin: Unit[] }): void {
     const H = this.world.units.heads;
     if (this.hunt.on || !H.list.length || m.kin.length < KEEP_KIN + 8) return;
-    const at = m.kin.filter((u) => u.order === ORDER_ACT && u.act === DO_PRAY && u.actId >= HEAD_RULES.idBase);
+    const at = m.kin.filter((u) => u.order === ORDER_ACT && u.act === DO_PRAY && !!H.byActId(u.actId));
     if (at.length >= this.tune.heads) return;
     if (this.world.tick - this.headReachAt > 3000) {
       this.headReachAt = this.world.tick;
@@ -830,6 +841,82 @@ export class Rival {
     const idle = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => a.id - b.id);
     const ids = idle.slice(0, Math.min(this.tune.heads - at.length, this.spareHands(m))).map((u) => u.id);
     if (ids.length) this.world.issue({ kind: 'worship', ids, head: head.id });
+  }
+
+  // ---------------------------------------------------------------- 1d. Spirit Springs (step 280)
+  /** Whose each spring was when its own people last saw it (-1 nobody's), and the party out for one now. */
+  private readonly springOf = new Map<number, number>();
+  private springReach: boolean[] = [];
+  private springReachAt = -1e9;
+  private party: { spring: number; ids: number[]; since: number; go: boolean } | null = null;
+  private springAt = 0;
+
+  /**
+   * It sends a party to the Spirit Spring nearest home that is not its own, as far as it knows, or that is being prayed away
+   * from it: warriors it has to spare (who fight for it), else Kin, only to one it believes nobody holds. One at a time.
+   */
+  private seekSprings(m: { kin: Unit[]; warriors: Unit[] }): void {
+    const w = this.world, U = w.units, S = U.springs, T = w.tick;
+    if (!S.list.length) return;
+    for (const s of S.list) {
+      // (Its own it always feels.)
+      if (S.holder(s) === this.village || w.vision.sees(this.tribe, s.point)) this.springOf.set(s.id, S.holder(s));
+      else if (this.springOf.get(s.id) === this.village) this.springOf.set(s.id, -1);
+    }
+    const P = this.party;
+    if (P) {
+      const s = S.list[P.spring];
+      P.ids = P.ids.filter((id) => { const u = U.byId(id); return !!u && inFight(u) && u.village === this.village; });
+      const us = P.ids.map((id) => U.byId(id)!), armed = us.some(isWarrior);
+      if (!us.length || !S.wants(s, this.village) || T - P.since > SPRING_TICKS || this.hunt.on) {
+        const home = U.villagePos(this.village), back = us.filter((u) => isWarrior(u) && !u.foeU).map((u) => u.id);
+        if (back.length) w.issue({ kind: 'moveUnits', ids: back, target: [home[0], home[1], home[2]] });
+        if (us.length < 2 && S.wants(s, this.village)) this.shun.set(s.point, T + SITE_SHUN);
+        this.party = null;
+      } else if (armed && !P.go) {
+        // Warriors fight their way there, then kneel.
+        if (us.every((u) => d2(u.p, s.p) < r2(SPRING_NEAR_CM) || u.foeU) && us.some((u) => !u.foeU)) {
+          P.go = true;
+          w.issue({ kind: 'worship', ids: P.ids, head: SPRING_ID + s.id });
+        } else {
+          const idle = us.filter((u) => u.order === ORDER_NONE && !u.foeU).map((u) => u.id);
+          if (idle.length) w.issue({ kind: 'attackMove', ids: idle, target: [s.p[0], s.p[1], s.p[2]] });
+        }
+      } else if (P.go) {
+        const idle = us.filter((u) => u.order === ORDER_NONE && !u.foeU && !u.queue.length).map((u) => u.id);
+        if (idle.length) w.issue({ kind: 'worship', ids: idle, head: SPRING_ID + s.id });
+      }
+      return;
+    }
+    if (this.hunt.on || T < SPRING_FROM[this.level] || T - this.springAt < SPRING_EVERY[this.level] || m.kin.length < KEEP_KIN + 6) return;
+    if (T - this.springReachAt > 3000) {
+      this.springReachAt = T;
+      // (The pool itself is no place to stand: the ground beside it.)
+      const g = U.graph, by = S.list.map((s) => Spells.disc(g, s.point, s.p, unitsFromCm(SPRING_RULES.rings[1])).map(([p]) => p));
+      const seen = this.reachable(by.flat());
+      let k = 0;
+      this.springReach = by.map((ps) => ps.map(() => seen[k++]).some(Boolean));
+    }
+    this.springAt = T;
+    const home = U.villagePos(this.village);
+    const mine = (s: Spring): boolean => S.holder(s) === this.village;
+    const wanted = S.list.filter((s) => this.springReach[s.id] && (mine(s) ? s.pressed >= 0 && T - s.pressed < 100 : true)).sort((a, b) => d2(a.p, home) - d2(b.p, home) || a.id - b.id);
+    const idle = this.level === EASY ? [] : this.idleWarriors(m);
+    for (const s of wanted) {
+      if ((this.shun.get(s.point) ?? 0) > T) continue;
+      if (idle.length >= SPRING_BAND) {
+        const ids = idle.sort((a, b) => d2(a.p, s.p) - d2(b.p, s.p) || a.id - b.id).slice(0, SPRING_BAND).map((u) => u.id);
+        this.party = { spring: s.id, ids, since: T, go: false };
+        w.issue({ kind: 'attackMove', ids, target: [s.p[0], s.p[1], s.p[2]] });
+        return;
+      }
+      if (mine(s) || (this.springOf.get(s.id) ?? -1) >= 0 || this.siteDanger(s.point, s.p)) continue;
+      const kin = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => d2(a.p, s.p) - d2(b.p, s.p) || a.id - b.id).slice(0, Math.min(SPRING_BAND, this.spareHands(m)));
+      if (kin.length < 2) return;
+      this.party = { spring: s.id, ids: kin.map((u) => u.id), since: T, go: true };
+      w.issue({ kind: 'worship', ids: this.party.ids, head: SPRING_ID + s.id });
+      return;
+    }
   }
 
   // ---------------------------------------------------------------- 1c. the Sky Stone (step 65)
@@ -876,7 +963,7 @@ export class Rival {
     const sites = new Map<number, { point: number; p: V; ids: number[] }>();
     for (const u of m.kin) {
       if (!this.atSite(u)) continue;
-      const at = u.act === DO_CHOP ? U.sky : U.heads.byActId(u.actId);
+      const at = u.act === DO_CHOP ? U.sky : U.heads.byActId(u.actId) ?? U.springs.byActId(u.actId);
       if (!at) continue;
       if (!sites.has(at.point)) sites.set(at.point, { point: at.point, p: at.p, ids: [] });
       sites.get(at.point)!.ids.push(u.id);
@@ -910,7 +997,7 @@ export class Rival {
 
   /** On a wave, on the hunt or on guard at a site. */
   private out(id: number): boolean {
-    return this.onWave.has(id) || this.hunt.has(id) || this.siteGuards.has(id) || this.band.has(id);
+    return this.onWave.has(id) || this.hunt.has(id) || this.siteGuards.has(id) || this.band.has(id) || (this.party?.ids.includes(id) ?? false);
   }
 
   /** Step 62: which of these points its Kin can walk to from home (wading the shallows, as the routes do). */
