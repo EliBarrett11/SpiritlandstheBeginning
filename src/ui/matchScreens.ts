@@ -4,6 +4,7 @@
  * panel's, mapPanel.ts.) Carved dark wood and smoked hide like the rest of the interface; the DOM is touched only when
  * something shown changes. (Step 103: the title and the match setup come before the game loads: src/ui/front.ts.)
  */
+import { named } from './names';
 import { HISTORY_EVERY, type SideTally } from '../sim/match';
 import { openControls } from './controlsPage';
 import { SPEEDS } from './matchSetup';
@@ -45,6 +46,8 @@ export interface EndInfo {
   tribes: number[];
   /** Step 160: others still play on (online, with more than two tribes). */
   goesOn?: boolean;
+  /** Step 276: it was decided by the Storehouses: you lost your last, or (when you won) your last rival did. */
+  stores?: boolean;
   /** Step 275: you conceded; or (when you won) every rival did. */
   conceded?: boolean;
 }
@@ -185,7 +188,8 @@ export class MatchScreens {
     e.replaceChildren();
     const box = el('div', 'match-box hud-wood');
     box.append(el('div', `match-head match-${info.result}`, info.result === 'win' ? 'Victory' : info.result === 'lose' ? 'Defeat' : 'Draw'));
-    box.append(el('div', 'match-sub', info.conceded ? (info.result === 'win' ? ((info.rivals ?? 1) > 1 ? 'The last of your rivals conceded.' : 'Your rival conceded.') : info.goesOn ? 'You conceded. The others play on.' : 'You conceded.') : info.result === 'win' ? ((info.rivals ?? 1) > 1 ? 'The rival tribes are gone from the land.' : 'The rival tribe is gone from the land.') : info.result === 'lose' ? (info.goesOn ? 'Your village is gone. The others play on.' : 'Your village is gone.') : 'No one is left.'));
+    const why = info.stores ? (info.result === 'win' ? 'Your rival has no Storehouse left.' : `You have no Storehouse left.${info.goesOn ? ' The others play on.' : ''}`) : info.conceded ? (info.result === 'win' ? ((info.rivals ?? 1) > 1 ? 'The last of your rivals conceded.' : 'Your rival conceded.') : info.goesOn ? 'You conceded. The others play on.' : 'You conceded.') : info.result === 'win' ? ((info.rivals ?? 1) > 1 ? 'The rival tribes are gone from the land.' : 'The rival tribe is gone from the land.') : info.result === 'lose' ? (info.goesOn ? 'Your village is gone. The others play on.' : 'Your village is gone.') : 'No one is left.';
+    box.append(el('div', 'match-sub', named(why)));
     box.append(el('div', 'match-label', `Match time ${clockOf(info.ticks)}`));
     const table = el('table', 'match-table');
     const head = document.createElement('tr');

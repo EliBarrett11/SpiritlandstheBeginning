@@ -633,10 +633,10 @@ export const COMBAT = {
   callerBackMax: 6400,
   /** Buildings' health by type (Hut, Campfire, Spirit Circle, woodpile (never hurt), four lodges, Watch Tower (step 16b: 900,
    *  so an outpost can be taken down),
-   *  step 16a: Dock, Balloon Hut); melee does
+   *  step 16a: Dock, Balloon Hut; Storehouse (step 276: 2000, was 800: the last one decides the match)); melee does
    *  meleeBuildingPct per cent of its damage to them (step 233: was 25; Elliott: 10 Shieldbearers fell an empty home in
    *  about 10 s). */
-  buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000, 900, 800, 700, 800] as readonly number[],
+  buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000, 900, 800, 700, 2000] as readonly number[],
   meleeBuildingPct: 80,
   /** Fire spreads to buildings within spreadCm (edge to edge): one chance in spreadOdds a second each. */
   spreadCm: 300,

@@ -24,6 +24,8 @@ export interface MapDot {
   lost?: boolean;
   /** Step 233: a building of yours under attack or on fire. */
   hit?: boolean;
+  /** Step 276: a Storehouse everyone is shown: its tribe's last, or one it builds against time. */
+  last?: boolean;
   /** Step 246: enemies a scout saw, no longer in sight (`lost`): everyone in this mark. */
   ids?: number[];
 }
@@ -348,6 +350,20 @@ export class Minimap {
         }
         if (dt.marked) this.markRing(q, 4.6);
       }
+    for (const dt of dots) if (dt.last) this.lastRing(P(dt.p), this.dyes[dt.tribe % this.dyes.length], 6.5);
+  }
+
+  /** Step 276: round a Storehouse everyone is shown: a breathing ring in its tribe's colour, edged light. */
+  private lastRing(q: { x: number; y: number; inside: boolean }, col: string, r: number): void {
+    if (!q.inside) return;
+    const g = this.ctx, a = r * (1 + 0.14 * Math.sin(performance.now() / 260));
+    for (const [w, c] of [[4.6, 'rgba(0,0,0,0.7)'], [3, '#fff3cf'], [1.6, col]] as const) {
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.beginPath();
+      g.arc(q.x, q.y, a, 0, Math.PI * 2);
+      g.stroke();
+    }
   }
 
   private villageRing(q: { x: number; y: number }, col: string, h: number): void {
@@ -414,6 +430,8 @@ export class Minimap {
     }
     for (const { d, q } of at) if (d.kind === 'caller' && !d.ids) stamp(art.shield(0, d.tribe, !!d.mine, true), q, 24);
     for (const { d, q } of at) if (d.marked) this.markRing(q, 9);
+    // (Whatever the filter.)
+    for (const d of dots) if (d.last) this.lastRing(P(d.p), this.dyes[d.tribe % this.dyes.length], 14);
   }
 
   private compose(footprint: readonly (readonly number[])[], dots: readonly MapDot[]): void {

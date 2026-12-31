@@ -68,7 +68,7 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  * Step 267: look: how likely it is to pick out a disguised Shade it sees (per thousand, each second; it clicks on a suspect
  *  as a player would): one that stands or walks about among its buildings, near one of them that burns, and kneeling to light one.
  * Step 157: nightRaids: its waves set off so as to arrive in the dark, and more of its warriors stay home by night.
- * Step 148: raids: every other wave goes for a Storehouse first.
+ * Step 148: raids: from its second wave on it goes for a Storehouse first (step 276: they win the match).
  * crewAfter: how long a building of its stands without builders before it sends some (ticks); sitePct: the share of its
  * warriors (per cent) that guards its Kin at the Sky Stone and the Watcher Heads.
  * Step 39: the first wave twice as late and waves 1.5 times further apart (Easy 20 / 9, Normal 15 / 7.5, Hard 12 / 6
@@ -217,6 +217,12 @@ export const WOOD_RULES = {
 };
 /** Step 145: it looks for a place for another Storehouse after this long (ticks); once it is this many Huts short of all it may have. */
 const STORE_EVERY = 300;
+/** Step 276: with its time running it looks this often (ticks), sends this many builders, and keeps this far (cm) from enemy warriors it sees. */
+const LAST_EVERY = 30;
+const LAST_CREW = 6;
+const LAST_CLEAR_CM = 3000;
+/** ... and an enemy at its last Storehouse counts for this many elsewhere. */
+const LAST_WEIGHT = 3;
 const FOOD_AHEAD = 2;
 /** The Kin it keeps from training: so many, and so many for each Storehouse. */
 const KIN_FREE = 6, KIN_A_STORE = 6;
@@ -438,6 +444,8 @@ export class Rival {
   step(): void {
     const w = this.world;
     if ((w.tick + this.village * 7) % this.tune.thinkTicks !== 0) return;
+    // (Step 276: out of the match, its people only defend themselves.)
+    if (w.match.isOut(this.village)) return;
     this.retarget();
     const mine = this.people();
     this.remember();
@@ -1040,8 +1048,9 @@ export class Rival {
   // ---------------------------------------------------------------- 2. building
   private build(m: { kin: Unit[]; warriors: Unit[] }): void {
     const U = this.world.units;
-    if (this.savesWood(m.warriors.length)) return;
     const own = this.ownBuildings();
+    // (Step 276: with no Storehouse nothing else counts.)
+    if (this.heart(own) && this.savesWood(m.warriors.length)) return;
     const sites = own.filter((b) => b.progress < PROGRESS_FULL && (b.type === HUT || isStore(b.type) || b.type === CAMPFIRE || (b.type >= LODGE_SHIELD && b.type <= TOWER))).length;
     // (Step 247: no more at once than its Kin can build beside the food and the wood.)
     const most = Math.min(this.tune.sites, 1 + Math.trunc(m.kin.length / 10)) + (m.kin.length >= 30 ? 1 : 0);
@@ -1120,8 +1129,10 @@ export class Rival {
    */
   private storehouse(m: { kin: Unit[] }, own: readonly Building[], more: boolean): boolean {
     const w = this.world, U = w.units, v = this.village;
-    if (!U.food.on || w.tick - this.storeAt < STORE_EVERY) return false;
+    if (!U.food.on || w.tick - this.storeAt < (w.match.timeLeft(v, w.tick) >= 0 ? LAST_EVERY : STORE_EVERY)) return false;
     const stores = own.filter((b) => isStore(b.type));
+    // Step 276: its time is running: every hand to a new one, wherever no enemy stands.
+    const last = w.match.timeLeft(v, w.tick) >= 0;
     this.storeAt = w.tick;
     // Kin for it: idle ones, else those on a job they took by themselves.
     const idle = (u: Unit): number => (u.order === ORDER_WANDER || u.order === ORDER_NONE ? 0 : 1);
@@ -1129,7 +1140,7 @@ export class Rival {
     // One not finished yet: it is far from home, so its builders are sent.
     const site = stores.find((b) => b.progress < PROGRESS_FULL);
     if (site) {
-      const at = this.bPos(site), n = STORE_CREW - U.crewOf(site.id);
+      const at = this.bPos(site), n = (last ? LAST_CREW : STORE_CREW) - U.crewOf(site.id);
       const ids = free.sort((a, b) => d2(a.p, at) - d2(b.p, at) || a.id - b.id).slice(0, Math.max(0, n)).map((u) => u.id);
       if (ids.length) w.issue({ kind: 'build', ids, site: site.id });
       this.storeAt -= n > ids.length ? STORE_EVERY - 50 : 0;
@@ -1145,7 +1156,7 @@ export class Rival {
     // Its own first, then those linked with one it has, the nearest that is not deep in its foe's half.
     const linked = new Set(U.food.groves.filter((g) => U.keeps(v, g.id)).flatMap((g) => [...g.links]));
     const groves = U.food.groves
-      .filter((g) => U.sourceFree(v, g.id) === 'ok' && (g.owner === v || (g.owner < 0 && d2(g.p, home) * 2 < d2(g.p, foe) * 3)))
+      .filter((g) => U.sourceFree(v, g.id) === 'ok' && (last ? !this.enemiesNear(g.p, LAST_CLEAR_CM).some((u) => isWarrior(u)) : g.owner === v || (g.owner < 0 && d2(g.p, home) * 2 < d2(g.p, foe) * 3)))
       .sort((a, b) => (a.owner === v ? 0 : 1) - (b.owner === v ? 0 : 1) || (linked.has(a.id) ? 0 : 1) - (linked.has(b.id) ? 0 : 1) || d2(a.p, home) - d2(b.p, home) || a.id - b.id);
     const g = groves[0];
     if (!g) return false;
@@ -1348,10 +1359,15 @@ export class Rival {
 
   private defend(m: { warriors: Unit[] }): boolean {
     // The base under the worst threat (most armed enemies seen near it).
-    let worst: { at: [number, number, number]; foes: Unit[] } | null = null;
-    for (const b of this.bases()) {
+    let worst: { at: [number, number, number]; foes: Unit[] } | null = null, most = 0;
+    // Step 276: its last Storehouse (or the one it builds against time) before any other place.
+    const stores = this.ownBuildings().filter((b) => b.type === STOREHOUSE);
+    const last = stores.length === 1 ? [{ at: this.bPos(stores[0]), rCm: OUTPOST_DEFEND_CM, weight: LAST_WEIGHT }] : [];
+    for (const b of [...last, ...this.bases().map((o) => ({ ...o, weight: 1 }))]) {
       const foes = this.enemiesNear(b.at, b.rCm).filter((u) => u.type === CALLER || isWarrior(u));
-      if (foes.length && (!worst || foes.length > worst.foes.length)) worst = { at: b.at, foes };
+      if (foes.length * b.weight <= most) continue;
+      most = foes.length * b.weight;
+      worst = { at: b.at, foes };
     }
     if (!worst) {
       this.alarmAt = -1;
@@ -1696,11 +1712,30 @@ export class Rival {
     const stores = this.knows(SECRET_STORES);
     // Step 148: a raid goes for a Storehouse first, and from there on to the village.
     for (const b of w.buildings.list) {
-      if (!isStore(b.type) || b.state === DESTROYED || b.progress < PROGRESS_FULL || U.villageOfSite(b) !== this.foe) continue;
+      if (!isStore(b.type) || b.state === DESTROYED || U.villageOfSite(b) !== this.foe) continue;
+      // Step 276: the ones everyone is shown.
+      if (w.match.shown.includes(b.id)) {
+        this.spotted.set(b.id, Math.min(w.tick, this.spotted.get(b.id) ?? w.tick));
+        continue;
+      }
+      if (b.progress < PROGRESS_FULL) continue;
       // (Step 194: the one in the middle of the village is no raid: the way to it is the attack on the village.)
       if (d2(this.bPos(b), U.villagePos(this.foe)) < r2(HOME_STORE_CM)) continue;
       if (!this.spotted.has(b.id)) this.spotted.set(b.id, w.tick + FOUND_TICKS);
       if (stores || w.vision.sees(this.tribe, this.pointOf(b))) this.spotted.set(b.id, Math.min(w.tick, this.spotted.get(b.id)!));
+    }
+    // Step 276: its foe's last Storehouse goes before any other place: a wave on its way turns to it.
+    const prizeId = this.lastStore();
+    if (prizeId && this.raid !== prizeId && this.onWave.size && !this.flying.size) {
+      const out = [...this.onWave].map((id) => U.byId(id)!).filter((u) => u.type === KIN);
+      const route = out.length ? this.findRoute(this.middle(out), this.bPos(w.buildings.byId(prizeId)!)) : [];
+      if (route.length) {
+        this.raid = prizeId;
+        this.route = route;
+        this.stop = 0;
+        this.goal = -1;
+        this.stopAt = w.tick;
+      }
     }
     if (this.raid && !this.raidable(this.raid)) {
       this.raid = 0;
@@ -1797,10 +1832,14 @@ export class Rival {
         return;
       }
       if (there) {
-        // Nothing left to see at a Storehouse it raided: on to the village. In the village: the hunt for the rest.
+        // Nothing left to see at a Storehouse it raided: on to the next it knows of (step 276), else to the village. In the
+        // village: the hunt for the rest.
         if (this.raid) {
-          this.raid = 0;
-          this.route = this.findRoute(mid);
+          const next = [...this.spotted].filter(([id, when]) => id !== this.raid && when <= w.tick && this.raidable(id)).map(([id]) => id)
+            .sort((a, z) => d2(this.bPos(w.buildings.byId(a)!), mid) - d2(this.bPos(w.buildings.byId(z)!), mid) || a - z)[0] ?? 0;
+          const way = next ? this.findRoute(mid, this.bPos(w.buildings.byId(next)!)) : [];
+          this.raid = way.length ? next : 0;
+          this.route = way.length ? way : this.findRoute(mid);
           this.stop = 0;
           this.goal = -1;
           this.stopAt = w.tick;
@@ -1877,10 +1916,10 @@ export class Rival {
       if (!sent.length) return;
       this.route = this.findRoute(this.landAt);
     } else {
-      // Every other wave, a Storehouse it has seen: the one nearest its base.
-      const raids = this.tune.raids && (this.log.waves % 2 || this.plan?.raids === 'all') ? [...this.spotted].filter(([id, at]) => at <= w.tick && this.raidable(id)).map(([id]) => id) : [];
+      // From its second wave on, a Storehouse it has seen (step 276: they win the match; every other wave before): the one nearest its base.
+      const raids = this.tune.raids && (this.log.waves || this.plan?.raids === 'all') ? [...this.spotted].filter(([id, at]) => at <= w.tick && this.raidable(id)).map(([id]) => id) : [];
       const at = (id: number): number => d2(this.bPos(w.buildings.byId(id)!), home);
-      this.raid = raids.sort((a, b) => at(a) - at(b) || a - b)[0] ?? 0;
+      this.raid = prizeId || (raids.sort((a, b) => at(a) - at(b) || a - b)[0] ?? 0);
       this.route = this.findRoute(home, this.raid ? this.bPos(w.buildings.byId(this.raid)!) : undefined);
       if (this.raid && !this.route.length) {
         this.raid = 0;
@@ -1909,6 +1948,11 @@ export class Rival {
     const w = this.world, m = Math.trunc(isqrt(Math.trunc(d2(from, to))) / unitsFromCm(100));
     const walk = Math.trunc((m * MARCH_DETOUR_PCT) / MARCH_CM);
     return w.night.at(to, w.tick + walk) >= NIGHT.darkPct && w.night.at(to, w.tick + Math.max(0, walk - DUSK_SPARE)) >= NIGHT.darkPct;
+  }
+
+  /** Step 276: its foe's last Storehouse, or the one it is building against time, when everyone is shown it (its id), else 0. */
+  private lastStore(): number {
+    return this.world.match.shown.find((id) => this.raidable(id)) ?? 0;
   }
 
   /** Step 148: a Storehouse of its foe that still stands. */
@@ -2185,7 +2229,8 @@ export class Rival {
     // Step 205: a home whose people hide inside is worth a lodge.
     const U = this.world.units, full = new Set<number>();
     for (const u of U.list) if (u.village !== this.village && (u.shelter || u.eve === EVE_INSIDE)) full.add(u.shelter ? u.stay : u.hutId);
-    const rank = (b: Building): number => (b.type === TOWER ? 0 : (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE) || full.has(b.id) ? 1 : 2);
+    // (Step 276: a Storehouse before all: they win the match.)
+    const rank = (b: Building): number => (b.type === STOREHOUSE ? -1 : b.type === TOWER ? 0 : (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE) || full.has(b.id) ? 1 : 2);
     const list = this.seenBuildings(at, rCm).sort((a, b) => rank(a) - rank(b) || d2(this.bPos(a), at) - d2(this.bPos(b), at) || a.id - b.id);
     return list[0] ?? null;
   }

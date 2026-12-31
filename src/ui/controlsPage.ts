@@ -118,6 +118,7 @@ export const CONTROLS: readonly Group[] = [
     ['Right-click, Esc', 'Put it away'],
   ]],
   ['The match', [
+    ['Winning', 'Destroy every rival Storehouse: a tribe without one has 3 minutes to finish another'],
     ['F10 or Pause', 'Pause: speed, controls, save and leave, restart, concede'],
     ['F10 online', 'The match menu: pause for everyone (three times each), controls, concede, leave'],
     ['- and =', 'Slower, faster (not online)'],
