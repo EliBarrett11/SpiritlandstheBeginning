@@ -198,9 +198,9 @@ export class PostChain {
   }
 
   /** Step 101: draws the weather's clouds from now on (matches with weather; clouds.ts cloudU switches them per frame). */
-  addClouds(atmo: Atmosphere, people: THREE.Scene): void {
+  addClouds(atmo: Atmosphere, people: THREE.Scene, heights: THREE.CubeTexture): void {
     if (this.clouds) return;
-    this.clouds = convertToTexture(cloudNode(this.depthNode, atmo));
+    this.clouds = convertToTexture(cloudNode(this.depthNode, atmo, heights));
     this.clouds.setResolutionScale(0.4);
     this.overClouds = pass(people, this.mainCamera, { samples: 0 });
     this.overClouds.setResolutionScale(0.6);

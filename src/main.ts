@@ -35,9 +35,10 @@ import { SpellShop } from './ui/spellShop';
 import { Arena } from './ui/arena';
 import { Duel } from './ui/duel';
 import { WeatherTest } from './ui/weatherTest';
-import { ASH_DUST, DUST, setFronts, uDust, uGreySky, uHere, uHighCloud, uMood, uOvercast } from './render/weather';
+import { ASH_DUST, DUST, GREY_TINT, setFronts, setWallLight, uDust, uGreySky, uGreyTint, uHere, uHighCloud, uMood, uOvercast, WALL_TINT } from './render/weather';
+import { setSandWall, wallOf } from './render/sandWall';
 import { StormView } from './render/stormFx';
-import { coverAt, fallAt, frontAt, skyState, stormAt as thunderAt, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
+import { coverAt, fallAt, frontAt, skyState, stormAt as thunderAt, wallAt, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU } from './render/clouds';
 import { ghosts, gradeSun } from './render/mistLight';
 import { shadeNow } from './render/hostRun';
@@ -683,7 +684,7 @@ async function boot(): Promise<void> {
     rival = rivals[0] ?? null;
     // (Step 102: a saved match brings its own start command.)
     if (rivals.length && !world.locked && !resuming) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather, food: spellTestOn || params.get('food') === '0' ? 0 : 1, night: spellTestOn || params.get('night') === '0' ? 0 : 1 });
-    if (rivals.length && !spellTestOn && weather !== WEATHER_OFF && !gfx.simple) post.addClouds(atmosphere, seeThrough.over);
+    if (rivals.length && !spellTestOn && weather !== WEATHER_OFF && !gfx.simple) post.addClouds(atmosphere, seeThrough.over, groundCube);
     mapPanel.el.classList.add('live');
   };
   const leaveUrl = (): string => {
@@ -1571,7 +1572,7 @@ async function boot(): Promise<void> {
   const frontsNow: FrontNow[] = [], frontsSoon: FrontNow[] = [];
   let windSet = false;
   // Step 101: clouds and rain. (With the weather Off none of it is made or drawn; Lowest has no clouds.)
-  if (weatherTest && !gfx.simple) post.addClouds(atmosphere, seeThrough.over);
+  if (weatherTest && !gfx.simple) post.addClouds(atmosphere, seeThrough.over, groundCube);
   const heightAt = (x: number, y: number, z: number): number => heightField.groundDir(x, y, z);
   const rainView = new RainView(heightAt, groundCube), snowView = new SnowView(heightAt, groundCube), sandView = new SandView(heightAt, groundCube);
   const kindAtDir = { face: 0, s: 0, t: 0 }, spotDir = [0, 0, 0];
@@ -1618,6 +1619,9 @@ async function boot(): Promise<void> {
     // Step 156: a thunderstorm's cloud is whole and thick over any land.
     f.gaps *= 1 - f.storm;
     f.cloud += (1 - f.cloud) * f.storm;
+    // Step 281: a wall of sand has hardly any cloud over it: the sun stands on its face.
+    f.sand = sand / n;
+    f.cloud *= 1 - 0.75 * f.rare * f.sand;
     f.rain = here.rain;
     f.snow = here.snow;
   };
@@ -1650,7 +1654,10 @@ async function boot(): Promise<void> {
     // Goldgrass gets the strongest gusts, Sunscar a hot wind; over the savanna the cloud's gaps race by. (Step 110:
     // Emberleaf and Stonecrown get hard wind too, and Stonecrown's high cloud is fast.)
     const thunder = frontsNow.length ? thunderAt(frontsNow, focus) : 0;
-    uHere.value.set(here.rain, here.snow + here.ash, 1 + 0.5 * thunder + 0.9 * here.savanna + 0.5 * here.sand + 0.6 * here.ember + 0.7 * here.stone);
+    // Step 281: the wall of sand here (0..1), and its light.
+    const wall = frontsNow.length ? wallAt(frontsNow, focus) * Math.min(1, here.sand * 1.5) : 0, wallNow = frontsNow.length ? wallOf(frontsNow, cam.camera.position) : null;
+    setWallLight(wallNow, wallNow ? wallNow.rare * Math.min(1, wallNow.sand * 1.6) * (0.35 + 0.65 * Math.min(1, here.sand + Math.max(0, (cam.rig.altitude - 150) / 100))) : 0);
+    uHere.value.set(here.rain, here.snow + here.ash, 1 + 0.5 * thunder + 0.6 * wall + 0.9 * here.savanna + 0.5 * here.sand + 0.6 * here.ember + 0.7 * here.stone);
     const ashy = here.ash / (here.ash + here.snow + 1e-3);
     uDust.value.setRGB(DUST[0] + (ASH_DUST[0] - DUST[0]) * ashy, DUST[1] + (ASH_DUST[1] - DUST[1]) * ashy, DUST[2] + (ASH_DUST[2] - DUST[2]) * ashy);
     uHighCloud.value = on && !gfx.simple ? here.stone * Math.min(1, Math.max(0, (220 - cam.rig.altitude) / 80)) : 0;
@@ -1660,12 +1667,15 @@ async function boot(): Promise<void> {
     // The sky turns grey only for a camera down below the cloud.
     const c = cam.camera.position, below = Math.min(1, Math.max(0, (110 - cam.rig.altitude) / 60));
     uOvercast.value = below > 0 && frontsNow.length ? coverAt(frontsNow, c.toArray(weatherAt)) * below : 0;
+    if (wall > 0) uOvercast.value = Math.max(uOvercast.value, wall * below);
+    uGreyTint.value.set(GREY_TINT[0] + (WALL_TINT[0] - GREY_TINT[0]) * wall, GREY_TINT[1] + (WALL_TINT[1] - GREY_TINT[1]) * wall, GREY_TINT[2] + (WALL_TINT[2] - GREY_TINT[2]) * wall);
     // Clouds: whole from the planet view, gone when zoomed in (only far ones are left).
     const alt = cam.rig.altitude, quality = presetOf(gfx);
     cloudU.on.value = frontsNow.length && !gfx.simple ? 1 : 0;
     cloudU.far.value = cloudFade(alt);
     cloudU.steps.value = quality === 'low' ? 8 : quality === 'medium' ? 16 : 24;
     cloudU.drift.value.copy(uWind.value).multiplyScalar(((world.tick + alpha) / 10) * 1.3);
+    setSandWall(frontsNow, cam.camera.position, upV.copy(cam.rig.focus).normalize().multiplyScalar(R + Math.max(0, heightField.groundDir(focus[0], focus[1], focus[2]))), alt, gfx.simple ? 0 : quality === 'low' ? 16 : quality === 'medium' ? 28 : 40);
     // What falls where the camera looks, and (so that nothing pops at a border) a little way round it.
     const falls = frontsNow.length ? fallAt(frontsNow, focus) : 0;
     const rain = falls * here.rain, snow = falls * here.snow, sand = falls * here.sand, ash = falls * here.ash, cap = falls * here.stone;
@@ -1701,11 +1711,11 @@ async function boot(): Promise<void> {
     puffView.update(upV, alt, steam, on && here.sand > 0.5 && sunUp > 0.5 && coverAt(frontsNow, focus) < 0.1, uWind.value, sunUp, dt);
     uGreySky.value.setRGB(0.02 + 0.42 * sunUp, 0.027 + 0.46 * sunUp, 0.045 + 0.52 * sunUp);
     rainMistU.from.value = 25 + alt * 1.5;
-    const haze = rain * (0.6 + 0.15 * here.jungle) + snow * 0.6 + sand * 0.6 + steam * 0.3 + ash * 0.6 + cap * 0.35 + mireRain * 0.35, day = sunUp, sum = rain + snow + sand + steam + ash + cap || 1;
+    const haze = rain * (0.6 + 0.15 * here.jungle) + snow * 0.6 + sand * (0.6 + 0.12 * wall) + steam * 0.3 + ash * 0.6 + cap * 0.35 + mireRain * 0.35, day = sunUp, sum = rain + snow + sand + steam + ash + cap || 1;
     rainMistU.strength.value = haze * Math.min(1, Math.max(0, (150 - alt) / 80));
     const tone = (g: number, w: number, d: number, m: number, a: number): number => (((rain + cap) * g + snow * w + sand * d + steam * m + ash * a) / sum) * day;
-    rainMistU.colour.value.setRGB(0.02 + tone(0.25, 0.5, 0.52, 0.42, 0.13), 0.027 + tone(0.28, 0.53, 0.34, 0.47, 0.115), 0.04 + tone(0.31, 0.58, 0.19, 0.46, 0.1));
-    skyHere = thunder > 0.4 ? 'storm' : falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
+    rainMistU.colour.value.setRGB(0.02 + tone(0.25, 0.5, 0.52, 0.42, 0.13), 0.027 + tone(0.28, 0.53, 0.34 - 0.06 * wall, 0.47, 0.115), 0.04 + tone(0.31, 0.58, 0.19 - 0.08 * wall, 0.46, 0.1));
+    skyHere = thunder > 0.4 ? 'storm' : wall > 0.4 ? 'wall' : falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
   };
   const focusAt = [0, 0, 0];
   /** Step 197: the land and the air where the camera looks, and the fires burning, for the sound. */
@@ -3793,7 +3803,7 @@ async function boot(): Promise<void> {
     budget.register('Online', 0.2);
     netGame = new OnlineGame(world, net, setup);
     netGame.measure = (fn) => budget.measure('Rival', fn);
-    if (weatherLevel !== WEATHER_OFF && !gfx.simple) post.addClouds(atmosphere, seeThrough.over);
+    if (weatherLevel !== WEATHER_OFF && !gfx.simple) post.addClouds(atmosphere, seeThrough.over, groundCube);
     mapPanel.el.classList.add('live');
   } else if (matchMode) {
     // Step 15b: the match begins at once; its clock starts when the loading screen has gone (matchRate).

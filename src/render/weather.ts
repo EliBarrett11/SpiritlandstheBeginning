@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { WEATHER } from '../sim/weather';
-import { CLOUD_RIM, DRY_M, MELT_M, RAIN_CORE, RAIN_DEPTH, SNOW_LEAD_M, type FrontNow } from './weatherLook';
+import { CLOUD_RIM, DRY_M, MELT_M, RAIN_CORE, RAIN_DEPTH, SNOW_LEAD_M, WALL_DEPTH, type FrontNow } from './weatherLook';
 import * as shared from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
@@ -57,6 +57,22 @@ export function flashInCloud(p: N): N {
 /** Step 156: a thunderstorm's cloud counts for this much more than a whole one: darker below, and how clouds.ts knows it. */
 export const STORM_MORE = 0.08;
 
+/** Step 281: the orange light under a wall of sand: xyz and w as a front's disc (1 at its centre, 0 at its rim); and how much. */
+const uWallDisc = uniform(new THREE.Vector4(0, 0, 0, -10));
+const uWall = uniform(0);
+const wallHere = (): N => smoothstep(WALL_DEPTH[0], WALL_DEPTH[1], dot(normalize(positionWorld), uWallDisc.xyz).add(uWallDisc.w)).mul(uWall);
+const WALL_SUN = [1.0, 0.56, 0.24] as const, WALL_SKY = [1.02, 0.66, 0.36] as const;
+/** The wall whose light it is (null: none), and how much of its orange there is (0..1). */
+export function setWallLight(f: FrontNow | null, much: number): void {
+  uWall.value = f ? much : 0;
+  if (!f) return;
+  const c = Math.cos(f.radiusM / PLANET_RADIUS_M), i = 1 / (1 - c);
+  uWallDisc.value.set(f.dir[0] * i, f.dir[1] * i, f.dir[2] * i, -c * i);
+}
+/** Step 281: the colour of the grey sky over a camera below the cloud: brown inside a wall of sand. */
+export const uGreyTint = uniform(new THREE.Vector3(0.62, 0.68, 0.76));
+export const GREY_TINT = [0.62, 0.68, 0.76] as const, WALL_TINT = [1.0, 0.6, 0.3] as const;
+
 /** The wind (unit). */
 export const uWindDir = uniform(new THREE.Vector3(1, 0, 0));
 /** How far the ragged cloud edges have drifted (m, world). */
@@ -95,9 +111,9 @@ const MOON_LEFT = 0.6;
 const SKY_LEFT = [0.6, 0.65, 0.74] as const;
 
 /** What the cloud leaves of the sunlight, the moonlight and the skylight at the point being lit (factors). */
-export const sunShade = (): N => mix(vec3(1), vec3(...SUN_LEFT), coverHere).mul(float(1).sub(highHere));
+export const sunShade = (): N => mix(vec3(1), vec3(...SUN_LEFT), coverHere).mul(float(1).sub(highHere)).mul(mix(vec3(1), vec3(...WALL_SUN), wallHere()));
 export const moonShade = (): N => mix(vec3(1), vec3(MOON_LEFT), coverHere);
-export const skyShade = (): N => mix(vec3(1), vec3(...SKY_LEFT), coverHere);
+export const skyShade = (): N => mix(vec3(1), vec3(...SKY_LEFT), coverHere).mul(mix(vec3(1), vec3(...WALL_SKY), wallHere()));
 
 /** Step 156: under cloud there is more of the night's soft light, making up for the moon it hides: a storm by night stays readable. */
 export const nightUnderCloud = (): N => coverHere.mul(0.9).add(1);

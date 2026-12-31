@@ -42,6 +42,11 @@ export const WEATHER = {
   points: 17,
   /** Step 156: one front in this many is a thunderstorm; over that many rounds every village gets exactly one. */
   stormEvery: 3,
+  /**
+   * Step 281: of every this many storm rounds (stormEvery fronts over a village), one brings a rare event, per level: one
+   * front in six on Calm, one in three on Wild. Never a front that is a thunderstorm.
+   */
+  rareRounds: [0, 2, 1],
   /** A wanderer's way keeps this far (m) from every village, plus its own radius. */
   clearM: 45,
 } as const;
@@ -60,6 +65,8 @@ export interface Front {
   readonly strength: number;
   /** Step 156: a thunderstorm. */
   readonly storm: boolean;
+  /** Step 281: it brings the rare event of the land under it (looks only: the rules never read it). */
+  readonly rare: boolean;
   /** Its centre's way: WEATHER.points sphere positions (radius SPHERE_UNITS), evenly spaced in time over its life. */
   readonly way: readonly Vec3i[];
 }
@@ -216,13 +223,26 @@ export class Weather {
     // (Where a round is a multiple of stormEvery slots long, it shifts by one each round, or one village would get them all.)
     const shift = per % WEATHER.stormEvery === 0 ? Math.floor(this.slot / per) : 0;
     const storm = (this.slot + shift) % WEATHER.stormEvery === this.stormSlot;
+    const rare = this.rareAt(this.slot + shift, Math.floor(this.slot / per), k, !!home);
     const way = home ? frontWay(home.at, this.axis) : this.wander();
     if (way) {
-      this.fronts.push({ id: this.nextId, village: home ? home.village : -1, startTick: this.nextTick, radiusM: this.roundRadius, strength: this.roundStrength, storm, way });
+      this.fronts.push({ id: this.nextId, village: home ? home.village : -1, startTick: this.nextTick, radiusM: this.roundRadius, strength: this.roundStrength, storm, rare, way });
     }
     this.nextId++;
     this.slot++;
     this.nextTick = this.startTick + this.slot * this.slotTicks;
+  }
+
+  /**
+   * Step 281: whether a front brings a rare event: the slot after the storm's in every stormEvery, so each village gets
+   * one in every three fronts on Wild, and on Calm every other one of those. (From the slot alone: the fronts stay as they
+   * were, and nothing is drawn from the stream.) On Calm a wanderer leaves it out while another is about.
+   */
+  private rareAt(slot: number, round: number, k: number, home: boolean): boolean {
+    if ((slot + WEATHER.stormEvery - this.stormSlot) % WEATHER.stormEvery !== 1) return false;
+    const every = WEATHER.rareRounds[this.level];
+    if ((Math.floor(round / WEATHER.stormEvery) + k + ((this.seed ^ SALT) >>> 6)) % every !== 0) return false;
+    return home || every === 1 || !this.fronts.some((f) => f.rare);
   }
 
   /** A way over the wilds: clear of every village (null if none is found: that wanderer is left out). */
