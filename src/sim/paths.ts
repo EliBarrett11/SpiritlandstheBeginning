@@ -371,6 +371,32 @@ export class PathFinder {
     return seen;
   }
 
+  private land: Int32Array | null = null;
+  private landAt = -1;
+  /** The land each point lies on (a number for each stretch of ground people can walk all over; -1: deep water); kept until `version` changes. */
+  lands(version: number): Int32Array {
+    if (this.land && this.landAt === version) return this.land;
+    const g = this.g, out = (this.land ??= new Int32Array(g.count)).fill(-1), q = new Int32Array(g.count);
+    this.landAt = version;
+    for (let s = 0, id = 0; s < g.count; s++) {
+      if (out[s] >= 0 || this.wetAt(s) < -PATHING.deepCm) continue;
+      let head = 0, tail = 0;
+      q[tail++] = s;
+      out[s] = id;
+      while (head < tail) {
+        const p = q[head++];
+        for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+          const n = g.nList[k];
+          if (out[n] >= 0 || this.wetAt(n) < -PATHING.deepCm || this.steep(p, n, k)) continue;
+          out[n] = id;
+          q[tail++] = n;
+        }
+      }
+      id++;
+    }
+    return out;
+  }
+
   /** Step 209: as reachFrom, with how long the walk is (cm, along the grid's lines; -1: no way there). */
   walkFrom(start: number): Int32Array {
     const g = this.g;

@@ -5620,6 +5620,15 @@ export class Units {
     return n >= BUILD.family && b.fire === 0 && this.population[v] < this.popCap && (this.food.on ? this.housed[v] < this.housing[v] && !!this.settlementOf(b.id) : n < this.capOf(b));
   }
 
+  /** Whether someone at a grid point can walk to a building's door (nobody moves to a home over the sea by themselves). */
+  private oneLand(point: number, b: Building): boolean {
+    const L = this.paths.lands(this.terrain.version), g = this.graph, to = L[this.pointOf(this.info(b).door)];
+    if (L[point] >= 0) return L[point] === to;
+    // (At the water's edge the nearest point may lie in it.)
+    for (let k = g.nStart[point]; k < g.nStart[point + 1]; k++) if (L[g.nList[k]] === to && to >= 0) return true;
+    return false;
+  }
+
   /** Step 130: whether a Hut's growth can start (finished, not yet large, not burning). */
   canGrow(b: Building): boolean {
     return b.type === HUT && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && b.fromSize < 0 && b.size < SIZE_LARGE && b.fire === 0;
@@ -6477,7 +6486,7 @@ export class Units {
       if (this.housed[v] >= this.housing[v]) continue;
       let best: Building | null = null, bd = Infinity;
       for (const b of homes) {
-        if (b.fire > 0 || (this.residents.get(b.id) ?? 0) >= this.capOf(b) || this.villageOfSite(b) !== u.village) continue;
+        if (b.fire > 0 || (this.residents.get(b.id) ?? 0) >= this.capOf(b) || this.villageOfSite(b) !== u.village || !this.oneLand(u.point, b)) continue;
         // (A Storehouse is for Kin: they take it first, warriors only when there is no other place.)
         const d = b.type !== STOREHOUSE ? dist2(this.info(b).door, u.p) : isWarrior(u) ? 1e15 : dist2(this.info(b).door, u.p) >> 2;
         if (d < bd) {
@@ -6527,7 +6536,7 @@ export class Units {
           // (Past those it always needs, only from homes that keep a family.)
           if (h.type !== HUT || this.villageOfSite(h) !== v || (kin.length >= least && (this.residents.get(h.id) ?? 0) <= BUILD.family)) continue;
           for (const u of in_.get(h.id) ?? []) {
-            if (u.role !== ROLE_KIN || u.state !== ALIVE || u.stay || u.order === ORDER_TRAIN || u.vessel || u.craft) continue;
+            if (u.role !== ROLE_KIN || u.state !== ALIVE || u.stay || u.order === ORDER_TRAIN || u.vessel || u.craft || !this.oneLand(u.point, b)) continue;
             // (One with nothing to do rather than one at work.)
             const d = dist2(this.info(h).door, door) * (u.order === ORDER_WANDER ? 1 : 2);
             if (d < bd) { bd = d; best = u; }
@@ -6546,7 +6555,7 @@ export class Units {
       }
       // Traders first, then those who always stay. (Whoever its player sent elsewhere is passed over.)
       const away = (u: Unit): number => (u.state !== ALIVE || (this.staffBusy(u) && u.self === 0) || u.order === ORDER_TRAIN || u.vessel ? 1 : 0);
-      kin.sort((x, y) => away(x) - away(y) || (x.way ? 0 : 1) - (y.way ? 0 : 1) || x.id - y.id);
+      kin.sort((x, y) => away(x) - away(y) || (x.way ? 0 : 1) - (y.way ? 0 : 1) || (x.eve === EVE_INSIDE ? 0 : 1) - (y.eve === EVE_INSIDE ? 0 : 1) || x.id - y.id);
       const free = [...kin];
       for (const r of routes) {
         const k = free.findIndex((u) => u.way?.id === r.id && u.wayHome === b.id), n = k >= 0 ? k : free.findIndex((u) => !u.way);
@@ -6555,6 +6564,12 @@ export class Units {
         this.staff.set(u.id, { store: b.id, route: r.id, core: true });
       }
       free.forEach((u, n) => this.staff.set(u.id, { store: b.id, route: 0, core: n < FOOD.staff }));
+      // (Who belongs here now and cuts Wood of its own accord comes in from it.)
+      for (const u of kin) if (u.order === ORDER_CHOP && u.self === 1 && !u.log && u.state === ALIVE && this.staff.get(u.id)?.core) {
+        this.clearWork(u, false);
+        this.goLife(u);
+        this.goHome(u);
+      }
     }
   }
   private staffBusy(u: Unit): boolean {
@@ -6696,7 +6711,7 @@ export class Units {
     let from: Building | null = null, most = 0, bd = Infinity;
     for (const h of homes) {
       const r = this.residents.get(h.id) ?? 0;
-      if (h === b || h.type === STOREHOUSE || r - need < BUILD.family || this.villageOfSite(h) !== v) continue;
+      if (h === b || h.type === STOREHOUSE || r - need < BUILD.family || this.villageOfSite(h) !== v || !this.oneLand(this.pointOf(this.info(h).door), b)) continue;
       const full = Math.trunc((r * 1000) / this.capOf(h)), d = dist2(this.info(h).door, door);
       if (full > most || (full === most && d < bd)) {
         most = full;
@@ -7546,7 +7561,8 @@ export class Units {
       const p = onSphere([on[0] + side[0], on[1] + side[1], on[2] + side[2]]);
       u.p[0] = p[0]; u.p[1] = p[1]; u.p[2] = p[2];
       u.point = this.graph.nearest(p, this.graph.locate(p));
-      u.wayWet = r.wet[k] && r.wet[k - 1];
+      // (In the canoe from the last dry step to the first: a stretch with one end in the water is water too.)
+      u.wayWet = r.wet[k] || r.wet[k - 1] || this.deep(u.p, u.point);
       if (len(h)) this.turnTowards(u, h);
       u.speed = step;
       u.running = false;

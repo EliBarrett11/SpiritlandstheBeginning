@@ -8,7 +8,7 @@ import * as tsl from 'three/tsl';
 import type { PointGraph } from '../sim/units';
 import { R } from './terrainMath';
 
-const LIFT = 0.3, INSIDE = 0.17;
+const LIFT = 0.3, INSIDE = 0.11;
 
 export class RegionGlow {
   readonly mesh: THREE.Mesh;

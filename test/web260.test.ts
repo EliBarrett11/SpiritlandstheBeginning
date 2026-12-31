@@ -6,8 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDING_RULES, CAMPFIRE, CIRCLE, DESTROYED, HUT, PROGRESS_FULL, STOREHOUSE, type Building } from '../src/sim/buildings';
 import { BUILD, FOOD, TRADE } from '../src/sim/economy';
+import { linkKey } from '../src/sim/food';
 import { FISHING } from '../src/sim/web';
-import { ALIVE, EVE_INSIDE, isWarrior, KIN, ORDER_TRADE, ROLE_SHIELD, unitsFromCm, type Unit } from '../src/sim/units';
+import { ALIVE, DROWNED, EVE_INSIDE, isWarrior, KIN, ORDER_TRADE, ROLE_SHIELD, unitsFromCm, type Unit } from '../src/sim/units';
 import { CLASSIC, LAND_SHAPES } from '../src/sim/planetSettings';
 import { World } from '../src/sim/world';
 import { allowed } from '../src/net/orders';
@@ -319,4 +320,37 @@ describe('Food Sources on every shape of land', () => {
         expect(h).toBeLessThan(300);
       }
     }, 30000);
+});
+
+describe('a trade route over water', () => {
+  it('a Kin goes over in a small canoe, and walks on at the other side', () => {
+    const w = new World(1, { ...CLASSIC, shape: 5 }), U = w.units, F = U.food;
+    for (const village of [0, 1]) w.issue({ kind: 'setupVillage', village, huts: 0, kin: 24, wood: 200, store: 0 });
+    w.issue({ kind: 'startMatch', villages: [0, 1], food: 1 });
+    w.issue({ kind: 'setBusy', village: 0, on: true });
+    run(w, 5);
+    // Sources are taken one by one until a link over water has a Storehouse at both ends.
+    const held = (): number[] => of(w, STOREHOUSE).map((b) => F.sourceOf(b.id));
+    const over = (): number[][] => held().flatMap((a) => F.grove(a)!.links.filter((l) => l > a && held().includes(l) && F.overWater.has(linkKey(a, l))).map((l) => [a, l]));
+    for (let k = 0; k < 6 && !over().length; k++) {
+      const from = held(), next = from.flatMap((a) => F.grove(a)!.links.filter((l) => U.sourceFree(0, l) === 'ok').map((l) => ({ l, wet: F.overWater.has(linkKey(a, l)) }))).sort((x, y) => Number(y.wet) - Number(x.wet))[0];
+      const g = F.grove(next.l)!;
+      w.issue({ kind: 'placeHut', village: 0, face: g.face, i: g.i, j: g.j, facing: g.facing, ids: [], type: STOREHOUSE, source: g.id });
+      run(w, 2);
+      w.issue({ kind: 'advance', id: U.holder(g.id)!.id, amount: PROGRESS_FULL });
+      run(w, 12);
+    }
+    expect(over().length).toBeGreaterThan(0);
+    let wet = 0, dry = 0;
+    const crossed = new Set<number>();
+    for (let t = 0; t < 6000 && dry < 3; t++) {
+      w.step();
+      for (const u of mine(w)) {
+        if (u.order === ORDER_TRADE && u.wayWet) { wet++; crossed.add(u.id); }
+        else if (u.order === ORDER_TRADE && crossed.has(u.id)) dry++;
+      }
+    }
+    expect([wet > 0, dry > 0]).toEqual([true, true]);
+    expect(w.units.list.some((u) => u.village === 0 && u.state === DROWNED)).toBe(false);
+  }, 60000);
 });
