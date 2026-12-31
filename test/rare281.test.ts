@@ -35,7 +35,7 @@ describe('rare weather events (step 281)', () => {
       }
     }, 60000);
 
-  const now = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 1, snow: 0, storm: 0, rare: 1, sand: 1, north: 0, soot: 0, ...o });
+  const now = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 1, snow: 0, storm: 0, rare: 1, sand: 1, north: 0, soot: 0, white: 0, ...o });
 
   it('stands only over sand, on the near side, and grows and fades with its front', () => {
     const cam = { x: 0, y: 260, z: 0 };

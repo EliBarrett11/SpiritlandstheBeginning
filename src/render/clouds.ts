@@ -6,12 +6,13 @@ import { fogU } from './fogTint';
 import { auroraMarch } from './aurora';
 import { sandMarch } from './sandWall';
 import { cloudCover, flashInCloud, sootOver, STORM_MORE, uSoot } from './weather';
+import type { FrontNow } from './weatherLook';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import * as shared from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
-const { Break, Fn, If, Loop, clamp, dot, exp, float, getViewPosition, interleavedGradientNoise, length, max, min, mix, normalize, screenCoordinate, smoothstep, sqrt, texture3D, uv, vec3, vec4 } = TSL as any;
+const { Break, Fn, If, Loop, atan, clamp, cross, dot, exp, float, getViewPosition, interleavedGradientNoise, length, log, max, min, mix, normalize, screenCoordinate, sin, smoothstep, sqrt, step, texture3D, uv, vec2, vec3, vec4 } = TSL as any;
 const { uniform } = shared as any;
 
 /** The cloud lies between these heights above the sea (m). */
@@ -32,6 +33,31 @@ export const cloudU = {
   /** Its billows drift with the wind (m, world). */
   drift: uniform(new THREE.Vector3()),
 };
+
+/** A blizzard's cloud wheels: where it is (unit), the wind there, how much of one it is (0..1; the radius in m, y), and the clock (s). */
+export const wheelU = { at: uniform(new THREE.Vector3(0, 1, 0)), way: uniform(new THREE.Vector3(1, 0, 0)), what: uniform(new THREE.Vector2(0, 75)), clock: uniform(0) };
+/** Per frame: the blizzard nearest the camera, if there is one. */
+export function setWheel(fronts: readonly FrontNow[], camera: THREE.Vector3, clock: number): void {
+  let best: FrontNow | null = null, most = 0.01;
+  const l = camera.length() || 1;
+  for (const f of fronts) {
+    const k = f.white * Math.min(1, Math.max(0, (f.dir[0] * camera.x + f.dir[1] * camera.y + f.dir[2] * camera.z) / l + 0.6));
+    if (k > most) { most = k; best = f; }
+  }
+  wheelU.what.value.set(best?.white ?? 0, best?.radiusM ?? 75);
+  wheelU.clock.value = clock;
+  if (!best) return;
+  wheelU.at.value.fromArray(best.dir);
+  wheelU.way.value.fromArray(best.way);
+}
+/** How much of the cover is left at a direction in the wheel: arms that wind in to a clear eye, turning slowly. */
+function wheel(up: N): N {
+  const m = PLANET_RADIUS_M, x = dot(up, wheelU.way).mul(m), y = dot(up, cross(wheelU.at, wheelU.way)).mul(m);
+  const r = length(vec2(x, y)), k = r.div(wheelU.what.y);
+  const arms = sin(atan(y, x).mul(3).add(log(r.add(6)).mul(5.2)).add(wheelU.clock.mul(0.22))).mul(0.5).add(0.5);
+  const gap = arms.oneMinus().pow(1.9).mul(smoothstep(0.1, 0.4, k)).mul(0.62);
+  return mix(float(1), smoothstep(3, 10, r).mul(gap.oneMinus()), wheelU.what.x.mul(step(0, dot(up, wheelU.at))));
+}
 
 /** How much cloud shows from this camera height (m): whole from 280 m up, gone by 130 m. */
 export function cloudFade(altitude: number): number {
@@ -120,6 +146,7 @@ export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture
             const p = o.add(rd.mul(t)).toVar();
             const up = normalize(p).toVar();
             const cover = cloudCover(up.mul(PLANET_RADIUS_M)).toVar();
+            If(wheelU.what.x.greaterThan(0.01), () => { cover.mulAssign(wheel(up)); });
             If(cover.greaterThan(0.02), () => {
               const d = thick(p, cover, true).mul(max(cloudU.far, smoothstep(110, 210, t))).toVar();
               If(d.greaterThan(0.004), () => {

@@ -106,6 +106,9 @@ export class SnowView {
   private readonly uAlpha = uniform(0);
   /** Flakes that fall between fronts, too (a share of them). */
   private readonly uAlways = uniform(0);
+  /** A blizzard: its snow flies sideways, drawn out along the wind (0..1). */
+  private readonly uDrive = uniform(0);
+  private readonly uWind = uniform(new THREE.Vector3(1, 0, 0));
   private readonly blow = new THREE.Vector3();
 
   constructor(private readonly ground: (x: number, y: number, z: number) => number, heights: THREE.CubeTexture, private readonly what: 'snow' | 'ash' = 'snow') {
@@ -120,8 +123,9 @@ export class SnowView {
     const wide = max(s.w.mul(0.03).add(0.035), dist.mul(0.0021)).mul(F.size);
     const view = normalize(cameraPosition.sub(p0));
     const right = normalize(cross(this.box.up, view)), over = cross(view, right);
-    m.positionNode = p0.add(right.mul(positionGeometry.x.mul(wide))).add(over.mul(positionGeometry.y.sub(0.5).mul(wide)));
     const up = normalize(p0);
+    const w = normalize(this.uWind.sub(up.mul(dot(up, this.uWind).add(0.22)))), across = normalize(cross(w, view));
+    m.positionNode = p0.add(mix(right, across, this.uDrive).mul(positionGeometry.x.mul(wide))).add(mix(over, w, this.uDrive).mul(positionGeometry.y.sub(0.5).mul(wide).mul(this.uDrive.mul(s.w.mul(9).add(5)).add(1))));
     const share = shareAt(up, cubeTexture(heights, up).level(0).r)[what];
     const always = smoothstep(0.93, 0.931, s.w).mul(this.uAlways);
     const edge = smoothstep(0.5, 0.36, max(abs(e.x), abs(e.y)));
@@ -138,15 +142,17 @@ export class SnowView {
   }
 
   /** `snow`: how much falls where the camera looks (0..1); `calm`: the odd flake between fronts there (0..1). */
-  update(focus: THREE.Vector3, altitude: number, snow: number, calm: number, wind: THREE.Vector3, light: number, dt: number): void {
+  update(focus: THREE.Vector3, altitude: number, snow: number, calm: number, wind: THREE.Vector3, light: number, dt: number, white = 0): void {
     const near = 1 - Math.min(1, Math.max(0, (altitude - 90) / 60));
     this.mesh.visible = Math.max(snow, calm) > 0.01 && near > 0 && this.amount > 0;
     if (!this.mesh.visible) return this.box.stop();
-    this.blow.copy(wind).addScaledVector(focus, -wind.dot(focus)).multiplyScalar(dt * (0.7 + 1.5 * snow) * FLAKE[this.what].blow);
+    this.blow.copy(wind).addScaledVector(focus, -wind.dot(focus)).multiplyScalar(dt * (0.7 + 1.5 * snow + 11 * white) * FLAKE[this.what].blow);
     this.box.move(focus, this.ground(focus.x, focus.y, focus.z), Math.min(130, Math.max(30, altitude * 1.5)), Math.min(90, altitude * 1.05 + 8), this.blow);
     lit(this.uLight.value, FLAKE[this.what].day, light);
     this.uAlpha.value = FLAKE[this.what].alpha * near;
     this.uAlways.value = calm;
+    this.uDrive.value = white;
+    this.uWind.value.copy(wind);
     (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(FLAKES * this.amount);
   }
 }
@@ -154,7 +160,7 @@ export class SnowView {
 /** Sand blows this fast (m/s). */
 export const SAND_MS = 9;
 
-/** Step 109: Sunscar's front: sand streaming low over the ground and flying off the dune crests, downwind. */
+/** (And a blizzard's: snow streaming low over the ground, `what` 'snow'.) Step 109: Sunscar's front: sand streaming low over the ground and flying off the dune crests, downwind. */
 export class SandView {
   readonly mesh: THREE.Mesh;
   amount = 1;
@@ -164,8 +170,8 @@ export class SandView {
   private readonly uAlpha = uniform(0);
   private readonly blow = new THREE.Vector3();
 
-  constructor(private readonly ground: (x: number, y: number, z: number) => number, heights: THREE.CubeTexture) {
-    const g = cards(GRAINS), m = airMaterial('blowing sand');
+  constructor(private readonly ground: (x: number, y: number, z: number) => number, heights: THREE.CubeTexture, private readonly what: 'sand' | 'snow' = 'sand') {
+    const g = cards(GRAINS), m = airMaterial(what === 'sand' ? 'blowing sand' : 'drifting snow');
     const s: N = attribute('seed', 'vec4');
     // (Some overtake the others: the box carries them all at one speed.)
     const extra = seaTime.mul(s.w.sub(0.5).mul(SAND_MS * 0.5)).div(this.box.size);
@@ -189,12 +195,12 @@ export class SandView {
     // (In gusts: bands of thicker sand.)
     const x = dot(p0, w);
     const gust = sin(x.mul(0.13).sub(seaTime.mul(1.1)).add(sin(dot(p0, cross(up, w)).mul(0.11)).mul(2))).mul(0.4).add(0.6);
-    const share = shareAt(up, h).sand.mul(smoothstep(0.2, 0.8, h));
+    const share = shareAt(up, h)[what].mul(smoothstep(0.2, 0.8, h));
     const a = varying(fallAt(p0).mul(share).mul(edge).mul(gust).mul(plume.mul(0.9).add(0.45)).mul(mix(float(0.5), float(0.17), wisp)).mul(smoothstep(1.5, 5, dist)).mul(this.uAlpha));
     const x1: N = varying(positionGeometry.x.mul(2)), y1: N = varying(positionGeometry.y);
     m.colorNode = vec4(this.uLight, a.mul(smoothstep(0, 0.35, y1)).mul(smoothstep(1, 0.6, y1)).mul(smoothstep(1, 0, abs(x1))));
     this.mesh = new THREE.Mesh(g, m);
-    this.mesh.name = 'blowing sand';
+    this.mesh.name = m.name;
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 8;
     this.mesh.visible = false;
@@ -207,7 +213,7 @@ export class SandView {
     this.uWind.value.copy(wind);
     this.blow.copy(wind).addScaledVector(focus, -wind.dot(focus)).normalize().multiplyScalar(dt * SAND_MS);
     this.box.move(focus, this.ground(focus.x, focus.y, focus.z), Math.min(140, Math.max(36, altitude * 1.7)), 1, this.blow);
-    lit(this.uLight.value, [0.92, 0.6, 0.34], light);
+    lit(this.uLight.value, this.what === 'sand' ? [0.92, 0.6, 0.34] : [0.95, 0.98, 1], light);
     this.uAlpha.value = near;
     (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(GRAINS * this.amount);
   }

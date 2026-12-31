@@ -84,7 +84,7 @@ export const heatU = { strength: uniform(0) };
 export const jungleMistU = { strength: uniform(0), colour: uniform(new THREE.Color(0.6, 0.66, 0.62)) };
 
 /** Step 101: in the rain the far land fades into grey (beyond `from` metres; the land looked at stays clear). main.ts sets both. */
-export const rainMistU = { strength: uniform(0), from: uniform(40), colour: uniform(new THREE.Color(0.5, 0.53, 0.56)) };
+export const rainMistU = { strength: uniform(0), from: uniform(40), reach: uniform(200), colour: uniform(new THREE.Color(0.5, 0.53, 0.56)) };
 
 export const shimmerU = {
   at: uniform(new THREE.Vector2(0.5, 0.5)),
@@ -248,7 +248,7 @@ export class PostChain {
     const mm = smoothstep(20, 220, hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(jungleMistU.strength);
     color = vec4(mix(color.rgb, jungleMistU.colour, mm), color.a);
     // Step 101: rain in the distance.
-    const rm = smoothstep(rainMistU.from, rainMistU.from.add(200), hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(rainMistU.strength);
+    const rm = smoothstep(rainMistU.from, rainMistU.from.add(rainMistU.reach), hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(rainMistU.strength);
     color = vec4(mix(color.rgb, rainMistU.colour, rm), color.a);
     let bloomK: N = float(1);
     if (this.fogCube && this.fogHeights) {
