@@ -123,13 +123,15 @@ describe('fights (step 11a)', () => {
     const w = new World(3);
     w.issue({ kind: 'spawnArmy', village: 0, role: ROLE_SINGER, count: 3, at: at(w, 0, 40, 0) });
     w.issue({ kind: 'spawnArmy', village: 1, role: ROLE_KIN, count: 6, at: at(w, 0, 40, 6) });
-    w.issue({ kind: 'spawnArmy', village: 1, role: ROLE_SINGER, count: 2, at: at(w, 0, 40, 4) });
     w.step();
-    const S = live(w, 0, ROLE_SINGER).map((u) => u.id);
-    const enemySingers = live(w, 1, ROLE_SINGER).map((u) => u.id);
-    w.issue({ kind: 'chant', ids: S });
+    w.issue({ kind: 'chant', ids: live(w, 0, ROLE_SINGER).map((u) => u.id) });
     for (let t = 0; t < 300; t++) w.step();
     expect(w.units.conversions).toBeGreaterThanOrEqual(6);
+    // (Steps 279 and 284: enemy singers break a song off, so they come once it is over.)
+    w.issue({ kind: 'spawnArmy', village: 1, role: ROLE_SINGER, count: 2, at: at(w, 0, 40, 4) });
+    w.step();
+    const enemySingers = live(w, 1, ROLE_SINGER).map((u) => u.id);
+    for (let t = 0; t < 200; t++) w.step();
     for (const id of enemySingers) expect(w.units.list.find((u) => u.id === id)!.tribe).toBe(1);
     expect(live(w, 0, ROLE_KIN).length).toBeGreaterThanOrEqual(6);
   }, 60000);

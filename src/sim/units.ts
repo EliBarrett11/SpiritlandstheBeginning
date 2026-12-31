@@ -758,6 +758,8 @@ export interface Unit {
   chantCool: number;
   /** Listening to a Truthsinger (its id, 0 none) and for how many ticks. */
   listen: number;
+  /** Listening: for how many ticks so far; otherwise the tick from which it can be caught again. A Truthsinger's: the tick from
+   *  which its song takes its next listener (step 284). */
   listenT: number;
   /** The tick it changed tribe (-1 never: the renderer's shimmer), and the tick a disguised Shade was revealed. */
   converted: number;
@@ -8769,7 +8771,8 @@ export class Units {
           }
         }
       } else if (u.order === ORDER_GUARD) this.guardTick(u);
-      else if (u.order === ORDER_NONE) {
+      // (Step 284: not one told to sing: its drill broke the song off after a few seconds.)
+      else if (u.order === ORDER_NONE && !u.chantOn) {
         if (u.hold) {
           // Stand ground: strikes whatever comes within reach, never takes a step.
           const d = this.nearestDummy(u.p, this.reach(u));
@@ -12037,7 +12040,6 @@ export class Units {
       return;
     }
     if (chantNow) {
-      if (!u.chant) u.listenT = T + COMBAT.listenLead;
       u.chant = true;
       return;
     }
@@ -12203,12 +12205,8 @@ export class Units {
       const d = dist2(u.p, w.p);
       if (d > r * r) return;
       let hp = w.hp;
-      if (COMBAT.songFirst && w.role === ROLE_SINGER && w.chant) hp -= 500;
-      if (COMBAT.spreadFire) {
-        let n = 0;
-        for (const x of this.fighters) if (x !== u && x.role === ROLE_EMBER && x.tribe === u.tribe && x.foeU === w.id && x.swing >= 0 && this.tickNo - x.swing <= 15) n++;
-        if (n * COMBAT.spreadFire >= w.hp) hp += 1000;
-      }
+      // Step 284 (Elliott): a Truthsinger that is singing before all others, to break its song.
+      if (w.role === ROLE_SINGER && w.chant) hp -= 1000;
       if (hp < bh || (hp === bh && best && (d < bd || (d === bd && w.id < best.id)))) {
         bh = hp;
         bd = d;
@@ -12716,14 +12714,24 @@ export class Units {
       }
       s.chant = true;
       let n = listeners.get(s.id) ?? 0;
-      for (const f of this.fighters) {
-        if (n >= COMBAT.listenMax || this.tickNo < s.listenT) break;
-        if (f.state !== ALIVE || f.listen || f.vessel || f.type === CALLER || f.role === ROLE_SINGER || !this.hostile(s, f) || f.wardT > this.tickNo || f.feverT > this.tickNo || f.listenT > this.tickNo || this.atBlows(f)) continue;
-        // (Step 152: whatever its orders, it stops and listens; only one trading blows does not hear.)
-        if (dist2(f.p, s.p) > R2) continue;
-        this.startListen(f, s);
-        s.listenT = this.tickNo + COMBAT.listenGap;
-        n++;
+      if (n < COMBAT.listenMax && this.tickNo >= s.listenT) {
+        // Step 284: fighters sit down before Kin (in the order of the list, so that singers side by side share a crowd out).
+        let best: Unit | undefined;
+        for (const f of this.fighters) {
+          if (f.state !== ALIVE || f.listen || f.vessel || f.type === CALLER || f.role === ROLE_SINGER || f.wardT > this.tickNo || f.feverT > this.tickNo || f.listenT > this.tickNo) continue;
+          // (Step 152: whatever its orders, it stops and listens; only one trading blows does not hear.)
+          if (dist2(f.p, s.p) > R2 || !this.hostile(s, f) || this.atBlows(f)) continue;
+          if (this.armedUnit(f)) {
+            best = f;
+            break;
+          }
+          best ??= f;
+        }
+        if (best) {
+          this.startListen(best, s);
+          s.listenT = this.tickNo + COMBAT.listenGap;
+          n++;
+        }
       }
       listeners.set(s.id, n);
       // Nobody left to sing to (and not chanting by order): it stops.
@@ -12789,7 +12797,7 @@ export class Units {
     const s = this.byId(f.listen);
     if (!s || s.state !== ALIVE || !s.chant || f.wardT > this.tickNo || f.feverT > this.tickNo) {
       f.listen = 0;
-      f.listenT = COMBAT.wakeTicks ? this.tickNo + COMBAT.wakeTicks : 0;
+      f.listenT = this.tickNo + COMBAT.wakeTicks; // step 284: deaf to any song until then
       if (f.type === KIN && !isWarrior(f)) this.goLife(f);
       return;
     }
