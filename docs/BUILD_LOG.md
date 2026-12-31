@@ -21,13 +21,15 @@ Elliott: "I think a good win condition might just be to destroy all enemy storeh
 **Measured** (Normal computer tribes from the Spirit Circle, 60 minutes, 7 maps): the beaten tribe of map 4 is out at minute 39 (before, it still held 5 people at 70). In the match of four, one beaten tribe is out at minute 57. The five other 1v1 matches, evenly matched at 90 to 100 people each, did not end within the hour.
 
 **Tests:** full tests: 1,634 of 1,637 passed. Two described the old way of attacking and are brought up to the new rule (`raids148`, `rivalFinish`: two Hard tribes in a real match end at minute 40); the third is a time limit (`vision14c`) that passed alone. The three speed tests of the rules (10a, 10b, 12a) miss on this slow cloud machine, as before. New: `test/storehouseWin276.test.ts`. A computer tribe that loses its Storehouse has another in 1.5 to 2.7 minutes (six tries on 3 maps).
-**Seen** in Chrome (software GPU, `tools/look-276.mjs`): SEEN_HERE Speed not measured (cloud machine).
+**Seen** in Chrome (software GPU, `tools/look-276.mjs`): both countdowns, the news, and the ring round a rival's new Storehouse on the big map. The small map draws it with the same code but was not seen doing it: that place lay beyond its edge. Not seen: a whole match played to its end, and online. Speed not measured (cloud machine).
 
 **Time report** (minutes, a rough guess)
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
-| 4 | 6 | TT | 10 | FF | SUM |
+| 4 | 6 | 45 | 30 | 5 | about 90 |
+
+Wasted: four long waits for pictures on the software GPU before the ring was in one.
 
 ---
 
