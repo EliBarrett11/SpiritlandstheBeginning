@@ -45,18 +45,9 @@ export class HerdMemory {
 }
 
 /**
- * Step 209: the Wanderers' camps as the player knows them: one in sight, or whose smoke is seen (`smoke`: Wild.smokeFrom
- * the player's Spiritcaller), is marked at its camp; one lost sight of keeps a faded mark, as a herd does.
+ * Step 209: the Wanderers' camps as the player knows them: one in sight is marked where its people
+ * are; one lost sight of keeps a faded mark, as a herd does. (Its smoke no longer gives it away through the fog, Elliott.)
  */
-export function campsSeen(memory: HerdMemory, bands: readonly Pick<WildBand, 'id' | 'ids' | 'camp'>[], smoke: readonly { readonly id: number }[], unit: (id: number) => { readonly p: readonly number[]; readonly point: number } | undefined, pointAt: (p: readonly number[]) => number, sees: (point: number) => boolean): void {
-  const smoking = new Set<number>();
-  const groups = bands.map((b): Group => {
-    if (smoke.some((s) => s.id === b.id)) {
-      const point = pointAt(b.camp);
-      smoking.add(point);
-      return { id: b.id, beasts: [{ p: b.camp, point }] };
-    }
-    return { id: b.id, beasts: b.ids.map(unit).filter((u): u is NonNullable<typeof u> => !!u) };
-  });
-  memory.update(groups, (p) => smoking.has(p) || sees(p));
+export function campsSeen(memory: HerdMemory, bands: readonly Pick<WildBand, 'id' | 'ids'>[], unit: (id: number) => { readonly p: readonly number[]; readonly point: number } | undefined, sees: (point: number) => boolean): void {
+  memory.update(bands.map((b): Group => ({ id: b.id, beasts: b.ids.map(unit).filter((u): u is NonNullable<typeof u> => !!u) })), sees);
 }

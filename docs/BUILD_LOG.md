@@ -44,6 +44,43 @@ Elliott: fireballs from a Watch Tower must shoot down from the top of the tower,
 | Full tests | 20 |
 
 ---
+
+## Step 265: no smoke and no black pillars in the fog of war (2026-12-31)
+
+Elliott's play-test, points 4 and 6.
+
+- **Wanderer smoke** is only seen where the player's people see now. The camps' marks on the map no longer come from smoke
+  either: a camp is marked once it has been in sight, and the mark fades when it is lost sight of. (`Wild.smokeFrom` stays
+  in the rules: rivals still find camps by it.)
+- **Black pillars at the fog's edge:** animals out of sight were hidden corner by corner. A bird half across the edge had
+  its hidden corners at the planet's middle, which stretched it into a dark pillar down to the ground while it crossed.
+  Shown on a small test planet, before and after. Animals are now drawn whole or not at all (`inSight`, `wildlife.ts`).
+- **Dark things at the edge:** the part of a tree's crown that hangs over land never seen shows what is behind it instead of
+  standing there black, and rocks and landmarks begin a little further into explored land.
+- Only drawing changed: the rules and saves are untouched.
+
+**Tests:** 1,576 in all: 1,574 passed in one go, the other two after: the sight pass timing (too slow beside the other tests, fine
+alone) and the clip list (this machine had an old copy of the people files). The three tick-time tests (10a, 10b, 12a)
+miss on this slow machine, as before; the rules were not touched. Shaders: all accepted, ground 15 textures.
+**Speed:** not measured (cloud machine). Less work than before: animals out of sight are not drawn, the smoke's shader is simpler.
+**Pictures:** none in the repo.
+
+**For Elliott:** watch birds fly over the edge of what your people see. Nothing dark should flash there now.
+
+| Time | Minutes |
+|---|---|
+| Reading, planning | 5 |
+| Coding | 6 |
+| Tests | 26 |
+| Looking at it | 22 |
+| Fixing | 3 |
+| **Total** | **about 62** |
+
+Wasted: about 18 minutes trying to catch a bird at the edge in the full game on the software GPU; the small test planet
+showed it in 15 seconds.
+
+---
+
 ## Step 264: any terrain on any shape of land (2026-12-30)
 
 Elliott: choosing a "Shape of the land" gave up the terrain chosen before; both should be chosen together, preset or custom, with many more shapes.

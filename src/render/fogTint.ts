@@ -74,25 +74,22 @@ export function unknownLand(wp: N, heights: THREE.CubeTexture, night: N): N {
   return mix(sea, land, smoothstep(-0.25, 0.25, h)).mul(coast).mul(mix(vec3(1), fogU.unknownNight, night));
 }
 
-/** Step 219: a nomad's smoke, seen from afar, over land never seen (it is meant to be: the player's Spiritcaller reads it). */
-const smokeOver = (night: N): N => mix(vec3(0.4, 0.4, 0.39), vec3(0.05, 0.062, 0.085), night);
-
 /**
  * The whole picture under the fog (post.ts): `f` the map's value behind the pixel, `mask` the scene pass's outline target,
- * where leaf cards leave their own fog value (leafMask) and smoke how much it covers (smokeMask), as neither is in the
- * depth picture. `sky` 1 where nothing solid is behind.
+ * where leaf cards leave their own fog value (leafMask), as they are not in the depth picture. `sky` 1 where nothing solid is behind.
  */
 export function fogPicture(rgb: N, f: N, wp: N, sky: N, mask: N, heights: THREE.CubeTexture): N {
   return Fn(() => {
     const night = nightAt(wp, fogU.sun);
     const cover = mask.g, isLeaf = mask.b.greaterThan(cover.mul(0.45)).and(cover.greaterThan(0.02));
     const leaf = select(isLeaf, cover, float(0)).toVar();
-    const ground = fogged(rgb, f, wp), card = fogged(rgb, mask.b.div(cover.max(1e-3)).mul(2).sub(1).clamp(0, 1), wp);
+    const leafFog = mask.b.div(cover.max(1e-3)).mul(2).sub(1).clamp(0, 1).toVar(), ground = fogged(rgb, f, wp), card = fogged(rgb, leafFog, wp);
+    // (The part of a crown that hangs over land never seen would stand there black: what is behind it shows instead.)
+    leaf.mulAssign(smoothstep(0.06, 0.38, leafFog));
     const land = vec4(ground.rgb, ground.k).toVar();
     If(f.lessThan(0.4).and(sky.lessThan(0.5)).and(fogU.on.greaterThan(0.5)), () => {
       const known = smoothstep(0.08, 0.4, f);
-      const bare = mix(unknownLand(wp, heights, night), smokeOver(night), select(isLeaf, float(0), cover));
-      land.assign(vec4(land.rgb.add(bare.mul(float(1).sub(known))), land.a));
+      land.assign(vec4(land.rgb.add(unknownLand(wp, heights, night).mul(float(1).sub(known))), land.a));
     });
     const behind = mix(land, vec4(rgb, 1), sky);
     return mix(vec4(rgb, 1), mix(behind, vec4(card.rgb, card.k), leaf), fogU.on);
@@ -104,10 +101,6 @@ export function leafMask(wp: N): N {
   const node = cubeTexture(blank, wp);
   cardNodes.push(node);
   return mrt({ outline: vec4(0, 1, node.r.mul(0.5).add(0.5), 1) });
-}
-/** Step 219: and what smoke seen through the fog leaves: how much of the pixel it covers. */
-export function smokeMask(opacity: N): N {
-  return mrt({ outline: vec4(0, 1, 0, opacity) });
 }
 
 /**
@@ -125,9 +118,10 @@ const hiddenIn = new WeakSet<THREE.Material>();
 /**
  * Step 219: hides what stands or moves where the player may not see it, by the fog map (`cube`), for everything drawn in
  * `root`. 'unknown': things of the land itself (rocks, landmarks): not drawn where the tribe has never been, so none
- * stands out against the sky. 'live': spells, fires, animals: only drawn where the tribe sees now. Solid and small things
+ * stands out against the sky. 'live': spells, fires: only drawn where the tribe sees now. Solid and small things
  * are drawn as nothing (their corners all in one place); see-through effects are cut pixel by pixel (`cut`), so a wide one
- * ends at the fog's edge. Call it before the shaders are built; again for materials made later (each is done once).
+ * ends at the fog's edge. (Never for many copies that move, such as birds: with one corner hidden and the next not, they
+ * become pillars down to the planet's middle.) Call it before the shaders are built; again for materials made later (each is done once).
  */
 export function hideInFog(root: THREE.Object3D, cube: THREE.CubeTexture, what: 'unknown' | 'live', cut = false): void {
   root.traverse((o) => {
@@ -135,7 +129,7 @@ export function hideInFog(root: THREE.Object3D, cube: THREE.CubeTexture, what: '
     for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) {
       if (hiddenIn.has(m)) continue;
       hiddenIn.add(m);
-      const from = what === 'live' ? 0.62 : 0.03;
+      const from = what === 'live' ? 0.62 : 0.16;
       // (Something solid is also in the depth pass, which knows no mask: it goes corner by corner. One of many copies cannot.)
       if (cut && (m.transparent || (o as THREE.InstancedMesh).isInstancedMesh)) {
         const seen = cubeTexture(cube, positionWorld).r.greaterThan(from);
@@ -165,20 +159,6 @@ export function fogged(rgb: N, f: N, wp: N): { rgb: N; k: N } {
   const lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
   const dim = mix(vec3(lum), rgb, 0.4).mul(mix(vec3(0.42), fogU.nightTint.mul(fogU.nightKnown), night));
   return { rgb: mix(dim, rgb, seen).mul(known), k: mix(float(0.42), float(1), seen).mul(known) };
-}
-
-/**
- * A colour that is to show through the fog of war at its own strength (smoke seen from afar): brightened by as much as the
- * post pass darkens this pixel, by the ground behind it (`ground`: how far that ground is from the planet's middle; at the
- * wrong height the fog's edge is found in the wrong place). Over land never seen the post pass lays it on by itself
- * (smokeMask). Nothing changes against the sky, or where the land is seen.
- */
-export function throughFog(rgb: N, wp: N, ground: N): N {
-  const o = cameraPosition, d = normalize(wp.sub(o)), b = dot(o, d), c = dot(o, o).sub(ground.mul(ground)), h = b.mul(b).sub(c);
-  const node = cubeTexture(blank, o.add(d.mul(b.negate().sub(h.max(0).sqrt()))));
-  cardNodes.push(node);
-  const behind = b.lessThan(0).and(h.greaterThan(0));
-  return rgb.div(select(behind, mix(float(1), fogged(rgb, node.r, wp).k.max(0.4), fogU.on), float(1)));
 }
 
 /** A cut-out card's final colour (world position wp) under the fog, where nothing solid is behind it. */
