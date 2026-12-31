@@ -153,7 +153,7 @@ export const BUILD = {
   /** A home raises a child while at least this many people live there (inside or out) and a place is free. */
   family: 2,
   /** A child takes a home this long (ticks). */
-  childTicks: 1100,
+  childTicks: 1200,
   /** A Hut's birth bar when full (Building.birthT). It stands still, and is kept, while the home raises no child. */
   birthFull: 1000000,
   popCap: 100,

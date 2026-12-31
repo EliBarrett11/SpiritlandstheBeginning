@@ -22,7 +22,29 @@ to make a home bigger and the Campfire's faster children are gone. Saved matches
 - **Only Kin do Kin's work** (play-test, 30 December): a new plot with no Kin chosen called the nearest idle people, warriors too. Mended, with a test.
 - **Rivals** play by the same rules.
 
-@@CHECKED@@
+- **Fishing shores:** real coasts are mostly steep, so the shore at a fishing Source is shaped at the start of a match (`cove` in `units.ts`): low level ground, then
+  water under the jetties. Without it only 0 to 2 Sources a planet could be fishing ones; now about a quarter to a third.
+
+**Checked.** Full tests in the cloud: 1,567; 13 failed at first, 12 for the new rules (a Kin at a fire, a Hut's price, sights and sounds) and one speed limit missed because
+other work ran beside it (`vision14c`); all were mended and run again by themselves. The speed tests of 10a, 10b and 12a were not run (known misses here). New `web260`: the web on all 15 shapes of land, routes,
+staff, lost Storehouses, a canoe route, only Kin at work. Hard against Easy from the usual start: ahead on all of maps 1 to 6, won outright on most by minute 26.
+One simple player alone: about 105 people at 18 minutes with four Storehouses, 44 at 24 minutes staying at home. In Chrome (software graphics, seed 1): the start, choosing a
+Food Source, its Storehouse, the lit land, a worn road, traders, all three Storehouses, Send home (`tools/look-web.mjs`).
+**Found while checking:** traders drowned at the water's edge instead of taking their canoe; Kin were given homes over the sea they could not walk to; warriors were called to build.
+**Not checked:** frame rate and full-quality looks (no real graphics card here), a canoe route by eye, an online match.
+
+**For Elliott:** the Food page's numbers are in `WEB`, `FOOD`, `TRADE` and `BUILD` (`src/sim/economy.ts`). Children come every 120 s in a home with a family; Kin keep 12 Wood back before they
+make a home bigger, so the next building never waits for that.
+
+| Part | Time (rough) |
+|---|---|
+| Design page, prototype | 40 min |
+| Rules, rivals | 60 min |
+| Interface, drawing | 70 min |
+| Tests and fixing | 60 min |
+| Looking in Chrome | 40 min |
+
+Time lost: each picture takes 20 to 100 s on software graphics; full tests 17 min.
 ## Step 265: the number on a banner is its own button (2026-12-30)
 
 Elliott, after playing: "The unit banner selections are not clear, remove the tiles with the text on them for Idle and Idle or Busy. Selection is always made with a left-click". No rule changes.
