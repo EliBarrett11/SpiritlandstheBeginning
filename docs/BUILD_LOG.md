@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 281: the wall of sand (2026-12-31)
+
+Elliott, of the rare weather events in the weather design they approved: "What kind of rare weather events? That sounds interesting!" The first of the nine still to build, Sunscar's: "a tall brown front rolls over the dunes and turns the light orange". Looks only.
+
+- **How often:** one front in six on Calm, one in three on Wild, the same share for every village, never a front that is a thunderstorm. On Calm a front over the wilds never brings a second one while another is about.
+- **The wall:** 32 m tall across the leading edge of the front, its billows climbing the face and tumbling forward, thin dust behind it. Only over Sunscar: it runs out where the desert ends.
+- **The light** under it turns orange, the sky in it brown, and the far land sinks into red dust.
+- **It never hides a fight:** the ground you look at stays clear at every playing height, and people it covers get their outlines, as under a cloud.
+- The badge says "wall of sand", and the minimap shows it as a brown patch.
+- The rare events of the other terrains are not built: a rare front there looks like any other.
+- The weather test page (`?weathertest=1`) has a "Rare event" front. Old saves go on.
+
+**Code:** `Front.rare`, `rareRounds` (`src/sim/weather.ts`; the rules never read it), `src/render/sandWall.ts` (the march, drawn inside the clouds' small picture, so it is prepared behind the loading screen and costs nothing while there is none), `setWallLight` (`src/render/weather.ts`), `wallAt` (`src/render/weatherLook.ts`).
+
+**Tests:** full tests: all 1,651 passed. The three speed tests of the rules (10a, 10b, 12a) miss their 4 ms on this slow cloud machine, as before. `npm run check:shaders` on Dune World: every shader accepted on Ultra, the ground still at 16 textures. New: `test/rare281.test.ts`.
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): coming in, passing a village and from high up, all by day. `docs/shots/step-281/`. Not seen in the game: by night, in motion, or over a big fight.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: Dune World with the weather on Wild, or `?start=match&weathertest=1&land=1220-0a00000000`, front "Rare event", View "High", and the same in a big fight. The clouds and the sand together may take 0.6 ms.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 8 | 12 | 22 | 30 | 6 | about 80 |
+
+Wasted: the first try for pictures ran through WebGL2 and never finished; a small page with only the sand in it (seconds a try) came late.
+
+---
+
 ## Step 277: the Storehouse's own tower keeps watch (2026-12-31)
 
 Elliott: "is it possible to be able to select the watchtower section of the storehouse separately from the storehouse and have it behave like a watch tower allowing me to move units or find units to occupy it?" Yes: both kinds of Storehouse, the one with a court and the fishing one.

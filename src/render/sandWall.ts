@@ -149,8 +149,10 @@ export function sandMarch(o: N, rd: N, land: N, noise: (q: N) => N, heights: THR
                 const shade = thick(p.add(sun.mul(4)), g, true).mul(5).add(thick(p.add(sun.mul(13)), g, false).mul(13)).mul(SIGMA);
                 const direct = exp(shade.mul(-1.1)).mul(0.78).add(exp(shade.mul(-0.22)).mul(0.22));
                 // Pale and warm where the sun is on it, deep red-brown in its folds and at its foot.
-                const colour = mix(vec3(0.25, 0.092, 0.032), vec3(0.66, 0.31, 0.115), h.mul(0.6).add(0.4).mul(direct).add(0.1).clamp(0, 1));
-                const light = sunC.mul(direct).mul(towards).add(skyC.mul(h.mul(0.6).add(0.4))).add(moonC.mul(h.mul(0.5).add(0.5)));
+                const colour = mix(vec3(0.25, 0.088, 0.04), vec3(0.65, 0.3, 0.13), h.mul(0.6).add(0.4).mul(direct).add(0.1).clamp(0, 1));
+                // (In its own shade the folds still show: less sky reaches in under each billow.)
+                const open = exp(thick(p.add(up.mul(3.5)), g, true).mul(-1.5)).mul(0.95).add(0.3);
+                const light = sunC.mul(direct).mul(towards).add(skyC.mul(open).mul(h.mul(0.6).add(0.4))).add(moonC.mul(h.mul(0.5).add(0.5)));
                 const pass = exp(d.mul(len).mul(-SIGMA));
                 lit.addAssign(colour.mul(light).mul(left).mul(pass.oneMinus()));
                 left.mulAssign(pass);
