@@ -1,14 +1,14 @@
-// Does a spell's first cast still build anything? Casts every live spell once in a match on Ultra and lists the drawing
-// programs built after the loading screen has gone, spell by spell: each one is a pause in the game on a real computer.
+// Does a spell's first cast (or a first building or trade route) still build anything? Raises one of each building, joins up
+// Food Sources and casts every live spell once in a match on Ultra, and lists the drawing programs built after the loading screen has gone, spell by spell: each one is a pause in the game on a real computer.
 // Run it after a change to a spell's look: npm run check:casts (cloud: SOFTWARE_GPU=1 xvfb-run -a npm run check:casts).
-// SPELLS=6,20 only those, GFX=low|medium|high|ultra, SECS= how long each is watched, WARM=0 without the warm-up.
+// SPELLS=6,20 only those, GFX=low|medium|high|ultra, SECS= how long each is watched, WARM=0 without the warm-up, BUILD=0 only the spells.
 import { launchBrowser, startPreview, BASE_URL } from './launch.mjs';
 const E = process.env, SECS = Number(E.SECS || 10), MS = 50;
 const preview = await startPreview();
 const { browser } = await launchBrowser();
 let late = 0;
 try {
-  const page = await (await browser.newContext({ viewport: { width: 320, height: 180 } })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 960, height: 540 } })).newPage();
   page.on('pageerror', (e) => console.log('pageerror', String(e), e.stack?.slice(0, 400)));
   page.on('console', (m) => { if (m.type() === 'error' || /warm-up/.test(m.text())) console.log('console', m.text().slice(0, 400)); });
   page.setDefaultTimeout(1500000);
@@ -83,6 +83,35 @@ try {
   });
   await setUp();
   await report('people come', 3);
+  if (E.BUILD !== '0') {
+    for (const [type, name] of [[0, 'Hut'], [1, 'Campfire'], [4, 'War Lodge'], [5, 'Ember Lodge'], [6, 'Song Lodge'], [7, 'Shade Lodge'], [8, 'Watch Tower'], [9, 'Dock'], [10, 'Balloon Hut']]) {
+      const at = await page.evaluate((t) => { try { window.__game.homes.place(t); return ''; } catch (e) { return String(e).slice(0, 80); } }, type);
+      late += await report(`${name} ${at}`, 1.5);
+    }
+    // Storehouses on the nearest Food Sources (by their own mark, as a player would), then days pass: routes, porters, boats.
+    const near = await page.evaluate(() => {
+      const unit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); }, all = window.__game.food.sources().map((s) => ({ ...s, dir: unit(s.dir) })), own = all.find((s) => s.held), far = (s) => Math.hypot(...s.dir.map((x, k) => x - own.dir[k]));
+      window.__game.food.logs(own.held, 90);
+      return all.filter((s) => !s.held).sort((a, b) => far(a) - far(b)).slice(0, 3).map((s) => s.dir);
+    });
+    if (!near.length) console.log('    (No free Food Source is known yet, so no trade: Q=fog=0 SPELLS=6 tries that part.)');
+    for (const dir of near) {
+      const [x, y] = await page.evaluate(async (dir) => { window.__game.setView({ dir, altitude: 45 }); await window.__step(50, 20); return window.__game.spells.toScreen(dir); }, dir);
+      await page.mouse.click(x, y);
+      const ok = await page.evaluate(async () => {
+        await window.__step(50, 10);
+        const b = document.querySelector('.mk.pinned [data-act="settle"]');
+        b?.click();
+        await window.__step(50, 6);
+        const g = window.__game, h = g.homes.list().filter((x) => x.type === 11 && !x.done);
+        for (const x of h) g.kin.issue({ kind: 'advance', id: x.id, amount: 1000 });
+        return !!b && h.length > 0;
+      });
+      late += await report(`Storehouse on a Food Source${ok ? '' : ' (NOT placed)'}`, 2);
+    }
+    await page.evaluate(() => window.__game.homes.skip(700));
+    late += await report('trade', 6);
+  }
   for (const s of spells) {
     await setUp();
     await page.evaluate(() => window.__step(50, 4));
