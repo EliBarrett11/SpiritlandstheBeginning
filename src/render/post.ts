@@ -5,6 +5,7 @@ import { denoise as denoiseRaw } from 'three/addons/tsl/display/DenoiseNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Atmosphere } from './atmosphereGpu';
 import { cloudNode } from './clouds';
+import { auroraU } from './aurora';
 import { sandU } from './sandWall';
 import { pictureBend } from './blast';
 import { dusked } from './eclipse';
@@ -263,8 +264,8 @@ export class PostChain {
     }
     // Step 101: the clouds, over everything (the fog of war too: a front can be seen coming).
     if (this.clouds) {
-      // (Step 281: in a wall of sand the small picture's grain is smoothed over: four looks, a texel apart. Else one place.)
-      const s = sandU.what.x.greaterThan(0.01).select(1, 0), px1 = vec2(s, s).div(screenSize.mul(0.4)).toVar();
+      // (Step 281: in a wall of sand, and under northern lights, the small picture's grain is smoothed over: four looks, a texel apart. Else one place.)
+      const s = sandU.what.x.add(auroraU.what.z).greaterThan(0.01).select(1, 0), px1 = vec2(s, s).div(screenSize.mul(0.4)).toVar();
       let c: N = vec4(0);
       for (const [x, y] of [[-0.9, -0.3], [0.3, -0.9], [0.9, 0.3], [-0.3, 0.9]]) c = c.add(this.clouds.sample(screenUV.add(px1.mul(vec2(x, y)))).mul(0.25));
       c = c.toVar();

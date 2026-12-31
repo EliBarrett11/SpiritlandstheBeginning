@@ -3,6 +3,7 @@ import * as TSL from 'three/tsl';
 import { ATMO } from './atmosphere';
 import type { Atmosphere } from './atmosphereGpu';
 import { fogU } from './fogTint';
+import { auroraMarch } from './aurora';
 import { sandMarch } from './sandWall';
 import { cloudCover, flashInCloud, STORM_MORE } from './weather';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
@@ -148,6 +149,8 @@ export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture
       const sand = sandMarch(o, rd, land, noise, heights, atmo).toVar();
       const over = (a: N, b2: N): N => a.add(b2.mul(a.a.oneMinus()));
       out.assign(oo.greaterThan(Rb * Rb).select(over(out, sand), over(sand, out)));
+      // Step 283: the northern lights only add light, and shine through what little cloud there is.
+      out.assign(vec4(out.rgb.add(auroraMarch(o, rd, land, noise).mul(out.a.mul(-0.7).add(1))), out.a));
     });
     return out;
   })();

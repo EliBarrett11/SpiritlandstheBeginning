@@ -37,8 +37,9 @@ import { Duel } from './ui/duel';
 import { WeatherTest } from './ui/weatherTest';
 import { ASH_DUST, DUST, GREY_TINT, setFronts, setWallLight, uDust, uGreySky, uGreyTint, uHere, uHighCloud, uMood, uOvercast, WALL_TINT } from './render/weather';
 import { setSandWall, wallOf } from './render/sandWall';
+import { northOf, setAurora } from './render/aurora';
 import { StormView } from './render/stormFx';
-import { coverAt, fallAt, frontAt, skyState, stormAt as thunderAt, wallAt, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
+import { depthIn, coverAt, fallAt, frontAt, skyState, stormAt as thunderAt, wallAt, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU } from './render/clouds';
 import { ghosts, gradeSun } from './render/mistLight';
 import { shadeNow } from './render/hostRun';
@@ -1605,7 +1606,7 @@ async function boot(): Promise<void> {
   /** What the land a front is over now does to its cloud: broken over woods and savanna, thin over desert. */
   const overLand = (f: FrontNow, here: Share): void => {
     const side = [f.way[1] * f.dir[2] - f.way[2] * f.dir[1], f.way[2] * f.dir[0] - f.way[0] * f.dir[2], f.way[0] * f.dir[1] - f.way[1] * f.dir[0]];
-    let gaps = 0, sand = 0, n = 0;
+    let gaps = 0, sand = 0, frost = 0, n = 0;
     for (const [r, m] of [[0, 1], [0.35, 6], [0.65, 8]]) for (let k = 0; k < m; k++, n++) {
       const a = (k / m) * Math.PI * 2, x = (Math.cos(a) * r * f.radiusM) / R, y = (Math.sin(a) * r * f.radiusM) / R;
       for (let c = 0; c < 3; c++) spotDir[c] = f.dir[c] + f.way[c] * x + side[c] * y;
@@ -1613,6 +1614,7 @@ async function boot(): Promise<void> {
       // (Step 110: broken over autumn woods and highlands, whole over swamp and under the ash.)
       gaps += Math.max(0, w.rain * w.land - w.jungle - w.mire) + w.savanna + 0.3 * w.ember + 0.5 * w.stone;
       sand += w.sand;
+      frost += w.frost;
     }
     f.gaps = Math.min(1, (gaps / n) * 1.2) * 0.8;
     f.cloud = 1 - (0.6 * sand) / n;
@@ -1622,6 +1624,9 @@ async function boot(): Promise<void> {
     // Step 281: a wall of sand has hardly any cloud over it: the sun stands on its face.
     f.sand = sand / n;
     f.cloud *= 1 - 0.75 * f.rare * f.sand;
+    // Step 283: northern lights stand in a clear sky.
+    f.north = northOf(f, frost / n, sunV);
+    f.cloud *= 1 - 0.95 * f.north;
     f.rain = here.rain;
     f.snow = here.snow;
   };
@@ -1675,7 +1680,9 @@ async function boot(): Promise<void> {
     cloudU.far.value = cloudFade(alt);
     cloudU.steps.value = quality === 'low' ? 8 : quality === 'medium' ? 16 : 24;
     cloudU.drift.value.copy(uWind.value).multiplyScalar(((world.tick + alpha) / 10) * 1.3);
-    setSandWall(frontsNow, cam.camera.position, upV.copy(cam.rig.focus).normalize().multiplyScalar(R + Math.max(0, heightField.groundDir(focus[0], focus[1], focus[2]))), alt, gfx.simple ? 0 : quality === 'low' ? 16 : quality === 'medium' ? 28 : 40);
+    const landAt = upV.copy(cam.rig.focus).normalize().multiplyScalar(R + Math.max(0, heightField.groundDir(focus[0], focus[1], focus[2])));
+    setSandWall(frontsNow, cam.camera.position, landAt, alt, gfx.simple ? 0 : quality === 'low' ? 16 : quality === 'medium' ? 28 : 40);
+    setAurora(frontsNow, (world.tick + alpha) / 10, cam.camera.position, landAt, alt, gfx.simple ? 0 : quality === 'low' ? 18 : quality === 'medium' ? 30 : 44);
     // What falls where the camera looks, and (so that nothing pops at a border) a little way round it.
     const falls = frontsNow.length ? fallAt(frontsNow, focus) : 0;
     const rain = falls * here.rain, snow = falls * here.snow, sand = falls * here.sand, ash = falls * here.ash, cap = falls * here.stone;
@@ -1715,7 +1722,7 @@ async function boot(): Promise<void> {
     rainMistU.strength.value = haze * Math.min(1, Math.max(0, (150 - alt) / 80));
     const tone = (g: number, w: number, d: number, m: number, a: number): number => (((rain + cap) * g + snow * w + sand * d + steam * m + ash * a) / sum) * day;
     rainMistU.colour.value.setRGB(0.02 + tone(0.25, 0.5, 0.52, 0.42, 0.13), 0.027 + tone(0.28, 0.53, 0.34 - 0.06 * wall, 0.47, 0.115), 0.04 + tone(0.31, 0.58, 0.19 - 0.08 * wall, 0.46, 0.1));
-    skyHere = thunder > 0.4 ? 'storm' : wall > 0.4 ? 'wall' : falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
+    skyHere = thunder > 0.4 ? 'storm' : wall > 0.4 ? 'wall' : falls > 0.4 && here.frost > 0.5 && frontsNow.some((f) => f.north > 0.4 && depthIn(f, focus) > 0.2) ? 'lights' : falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
   };
   const focusAt = [0, 0, 0];
   /** Step 197: the land and the air where the camera looks, and the fires burning, for the sound. */
