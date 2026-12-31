@@ -2811,6 +2811,16 @@ async function boot(): Promise<void> {
         return b.id;
       },
       info: () => world.buildings.list.filter((b) => b.type === TOWER).map((b) => ({ id: b.id, progress: b.progress, dir: hutFrame(b).dir, manned: world.units.list.some((u) => u.onTower && u.tower === b.id) })),
+      /** Step 277: tools: a Storehouse of the player's, finished at once, on the first free Food Source of a kind (its id, 0: none). */
+      store: (kind: number) => {
+        const F = world.units.food, g = F.groves.find((x) => x.kind === kind && !world.units.holder(x.id));
+        if (!g) return 0;
+        world.issue({ kind: 'placeHut', village: PLAYER_VILLAGE, face: g.face, i: g.i, j: g.j, facing: g.facing, ids: [], type: STOREHOUSE, source: g.id });
+        world.step();
+        const b = world.units.holder(g.id);
+        if (b) world.issue({ kind: 'advance', id: b.id, amount: PROGRESS_FULL });
+        return b?.id ?? 0;
+      },
       /** Step 277: the player's Storehouses: where the platform of each one's tower is, and who is up there. */
       stores: () => world.buildings.list.filter((b) => isStore(b.type) && world.units.towerReady(b) && world.units.villageOfSite(b) === PLAYER_VILLAGE).map((b) => { const at = onPlatform(b); return { id: b.id, mid: hutFrame(b).dir, fwd: hutFrame(b).fwd, dir: at.dir.toArray(), m: R + at.groundM, up: world.units.towerFolk(b.id).filter((u) => u.onTower).map((u) => u.id) }; }),
     },

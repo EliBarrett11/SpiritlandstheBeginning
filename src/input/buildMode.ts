@@ -783,8 +783,8 @@ export class BuildInput {
     }
     // (Elliott: units but Kin rest at a Campfire.)
     if (!order && b && mine && b.type === CAMPFIRE && b.progress >= PROGRESS_FULL && this.orders.warriors().length) order = 'Rest here';
-    // Step 277: warriors or your Spiritcaller go up a tower.
-    if (!order && b && mine && U.towerReady(b) && (b.type === TOWER || this.hoverTower) && this.orders.movers().some((id) => { const u = U.byId(id); return !!u && U.towerKind(u) >= 0; })) order = 'Keep watch';
+    // Step 277: your Spiritcaller goes up a tower, or a warrior up an empty one (else they guard its foot).
+    if (!order && b && mine && U.towerReady(b) && (b.type === TOWER || this.hoverTower) && this.orders.movers().some((id) => { const u = U.byId(id); return !!u && (u.type === CALLER || (isWarrior(u) && !U.towerFolk(b.id).length)); })) order = 'Keep watch';
     // Step 217: anyone prays at a Watcher Head; your Spiritcaller at the Hall.
     if (this.hoverPlace) order = this.orders.siteOrder(this.hoverPlace);
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.heapAt(pointer.x, pointer.y)) order = 'Fetch';
