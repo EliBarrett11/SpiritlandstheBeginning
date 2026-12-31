@@ -159,16 +159,17 @@ export function hutSites(world: World): Float32Array {
   list.forEach((b, k) => {
     const { dir, fwd } = hutFrame(b);
     const large = b.size === SIZE_LARGE;
-    // Step 8: the Campfire's worn ground reaches over its dance ground; the Circle's fills its ring.
-    // Step 10a: the lodges' worn ground fills their plots; the Shade lodge's is faint (the grass hides it).
-    const [hw, hl] = b.type === CAMPFIRE ? [4.6, 7.5] : b.type === CIRCLE ? [5.2, 5.2] : b.type === WOODPILE ? [3.8, 2.9]
+    // Step 8: the Campfire's worn ground reaches over the ring they dance on; the Circle's fills its ring.
+    // Step 10a: the lodges' worn ground fills their plots.
+    const [hw, hl] = b.type === CAMPFIRE ? [5.4, 5.4] : b.type === CIRCLE ? [5.2, 5.2] : b.type === WOODPILE ? [3.8, 2.9]
       : b.type === TOWER ? [2.9, 2.9]
       // Step 16a: the Dock's worn ground is its shed half only (the pier stands in the water); the Balloon Hut's fills its plot.
       : b.type === DOCK ? [3.0, 2.8] : b.type === BALLOON_HUT || isStore(b.type) ? [4.2, 4.2]
             // Step 50: the big lodges' plots are 4 x 4 cells now; the Shade's a small Hut's.
       : b.type === LODGE_SHIELD ? [6.1, 6.1] : b.type === LODGE_EMBER || b.type === LODGE_TRUTH ? [5.9, 5.9] : b.type === LODGE_SHADE ? [2.6, 3.4]
       : large ? [3.2, 6.2] : [3.0, 5.6];
-    const strength = b.type === LODGE_SHADE ? 0.15 : 1;
+    // (Elliott: the Shade lodge has a path from its door like the others.)
+    const strength = 1;
     out.set([dir[0], dir[1], dir[2], fwd[0], fwd[1], fwd[2], hw, hl, (b.id * 0.6180339) % 1, strength], k * SITE_STRIDE);
   });
   return out;

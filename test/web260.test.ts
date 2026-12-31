@@ -8,8 +8,9 @@ import { BUILDING_RULES, CAMPFIRE, CIRCLE, DESTROYED, HUT, PROGRESS_FULL, STOREH
 import { BUILD, FOOD, TRADE } from '../src/sim/economy';
 import { linkKey } from '../src/sim/food';
 import { FISHING } from '../src/sim/web';
-import { ALIVE, DROWNED, EVE_INSIDE, isWarrior, KIN, ORDER_TRADE, ROLE_SHIELD, unitsFromCm, type Unit } from '../src/sim/units';
+import { ALIVE, DO_DANCE, DROWNED, EVE_INSIDE, isWarrior, KIN, ORDER_TRADE, ROLE_SHIELD, unitsFromCm, type Unit } from '../src/sim/units';
 import { CLASSIC, LAND_SHAPES } from '../src/sim/planetSettings';
+import { CAMPFIRE_LAYOUT } from '../src/sim/gathering';
 import { World } from '../src/sim/world';
 import { allowed } from '../src/net/orders';
 import { postAt, type Post } from '../src/render/foodWork';
@@ -246,6 +247,47 @@ describe('Campfires', () => {
     expect(there.length).toBe(BUILD.fireFolk);
     expect(there.every((u) => isWarrior(u))).toBe(true);
     expect(buildingMark(w, fire, '').title.length).toBeGreaterThan(0);
+  }, 180_000);
+});
+
+describe('resting at a Campfire (Elliott, 31 December)', () => {
+  it('Shieldbearers, Emberthrowers, Truthsingers and Shades all rest there; the dancers go round the fire and its seats, evenly spread', () => {
+    const w = match(1, 4, 30), U = w.units;
+    if (!of(w, CAMPFIRE).length) {
+      w.issue({ kind: 'placeHut', village: 0, ...spot(w, U.food.sourceOf(of(w, STOREHOUSE)[0].id), CAMPFIRE)!, ids: [], type: CAMPFIRE });
+      run(w, 2);
+      w.issue({ kind: 'advance', id: of(w, CAMPFIRE)[0].id, amount: PROGRESS_FULL });
+      run(w, 20);
+    }
+    const fire = of(w, CAMPFIRE)[0], us = mine(w).slice(0, 8);
+    for (let k = 0; k < 4; k++) w.issue({ kind: 'train', ids: us.filter((_, i) => i % 4 === k).map((u) => u.id), role: ROLE_SHIELD + k });
+    run(w, 5);
+    w.issue({ kind: 'fireside', ids: us.map((u) => u.id), fire: fire.id });
+    run(w, 900);
+    const h = U.hearths.get(fire.id)!;
+    expect(us.every((u) => U.sentToFire(u) && u.acting)).toBe(true);
+    expect(new Set(us.map((u) => u.role)).size).toBe(4);
+    expect(h.folk).toBe(BUILD.fireFolk);
+    const dancers = us.filter((u) => u.act === DO_DANCE), turned = dancers.map(() => 0);
+    expect(dancers.length).toBe(4);
+    let was = dancers.map((u) => [...u.p]);
+    for (let t = 0; t < 240; t++) {
+      w.step();
+      dancers.forEach((u, k) => {
+        expect(Math.abs(far(u.p, h.centre) - CAMPFIRE_LAYOUT.danceR / 100)).toBeLessThan(0.1);
+        const d = far(u.p, was[k]);
+        expect(d).toBeGreaterThan(0.08);
+        expect(d).toBeLessThan(0.14);
+        turned[k] += d;
+      });
+      was = dancers.map((u) => [...u.p]);
+    }
+    for (const x of turned) expect(x).toBeGreaterThan(2 * Math.PI * 3.9);
+    for (const a of dancers) for (const b of dancers) if (a !== b) expect(far(a.p, b.p)).toBeGreaterThan(5);
+    // Called away, they go.
+    w.issue({ kind: 'moveUnits', ids: us.map((u) => u.id), target: mine(w)[20].p.slice() as [number, number, number] });
+    run(w, 30);
+    expect(h.folk).toBe(0);
   }, 180_000);
 });
 

@@ -87,7 +87,7 @@ export const CONTROLS: readonly Group[] = [
     ['Right-click wood on the ground', 'The selected Kin carry it to the nearest Storehouse, whoever dropped it'],
   ]],
   ['Huts', [
-    ['Right-click a Campfire', 'The selected warriors rest there until called: up to 8 sit or dance and give a little mana'],
+    ['Right-click a Campfire', 'Selected Shieldbearers, Emberthrowers, Truthsingers and Shades rest there until called: up to 8 sit or dance and give a little mana'],
     ['Right-click a Hut', 'The selected warriors live there and guard it; Kin go inside and stay there'],
     ['Right-click an enemy Hut', 'The selected warriors go in and drive its people out, then tear it down'],
     ['Click a Hut', 'Who lives there and the next child; click a figure to go to that person'],

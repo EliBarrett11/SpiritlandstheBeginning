@@ -37,7 +37,7 @@ const BUILDS: [number, string, number, string, string][] = [
   [8, 'Watch Tower', 6, 'Watch Tower: sees 45 m round; click it to call someone up to keep watch, or right-click it with warriors and one goes up, or with your Spiritcaller and she climbs in (her spells reach half as far again; it soaks the first 3 fireballs; an enemy at the door can pull her out). 6 wood, 2 x 2 plot.', ICON_LOOKOUT],
   [9, 'Dock', 6, 'Dock: a boat shed and pier, half on the shore and half over the water (the plot snaps to the nearest place that fits). Click it once built to make canoes for five (4 wood each). 6 wood, 2 x 4 plot.', ICON_CANOE],
   [10, 'Balloon Hut', 8, 'Balloon Hut: click it once built to make hide balloons for two (3 wood each), which fly over land and water. 8 wood, 3 x 3 plot.', ICON_BALLOON],
-  [1, 'Campfire', 2, 'Campfire: one for each region of yours. It lights every home and building there: they see further at night, and each lit home gives a little mana. Right-click it with warriors: up to 8 rest there, sitting or dancing, and give a little mana too. 2 wood, 2 x 2 plot.', ICON_FIRE],
+  [1, 'Campfire', 2, 'Campfire: one for each region of yours. It lights every home and building there: they see further at night, and each lit home gives a little mana. Right-click it with any unit but Kin: up to 8 rest there, sitting or dancing, and give a little mana too. 2 wood, 2 x 2 plot.', ICON_FIRE],
   [2, 'Spirit Circle', 10, 'Spirit Circle: one at a time (build a new one if yours is lost). Kin pray there by themselves and make your mana, your Spiritcaller comes back there, and it brings a large area of land round where it stands. 10 wood, 3 x 3 plot.', ICON_PRAY],
 ];
 

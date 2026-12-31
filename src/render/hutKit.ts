@@ -1616,7 +1616,7 @@ export function buildCampfire(L: LodOpts, seed: number, T?: Dress): HutModel {
     pot(O, [Math.sin(2.15) * 1.3, 0, Math.cos(2.15) * 1.3], 0.24, 0.11, seed + 32, -1, L.seg(14));
     pot(O, [Math.sin(-1.4) * 1.2, 0, Math.cos(-1.4) * 1.2], 0.12, 0.17, seed + 33, -1, L.seg(14));
     // A stack of firewood for the evening behind one seat.
-    logPile(O, [Math.sin(-2.2) * 3.4, 0, Math.cos(-2.2) * 3.4], [Math.cos(-2.2), 0, -Math.sin(-2.2)], L.lod >= 1 ? [3, 2] : [4, 3, 2], 0.9, 0.07, seed + 40, { tIn: -1, sides: L.sides, name: 'firewood' });
+    logPile(O, [Math.sin(-2.2) * 3.12, 0, Math.cos(-2.2) * 3.12], [Math.cos(-2.2), 0, -Math.sin(-2.2)], L.lod >= 1 ? [3, 2] : [4, 3, 2], 0.9, 0.07, seed + 40, { tIn: -1, sides: L.sides, name: 'firewood' });
   }
   // The banner pole at the back: a crossbar, the tribe's banner and feathers.
   const bp: V3 = [Math.sin(CL.bannerA * step) * (CL.bannerR / 100), 0, Math.cos(CL.bannerA * step) * (CL.bannerR / 100)];
@@ -1625,7 +1625,7 @@ export function buildCampfire(L: LodOpts, seed: number, T?: Dress): HutModel {
     T.foot(O, L, bp, 0.62, 0.45, -1, seed + 12);
     T.emblem(O, C, L, add(bp, [0, 1.45, 0.16]), 0.85, 0.12, -1, seed);
   } else tribeBanner(O, C, L, seed + 9, bp, [0, 0, 1], { h: 4.6, w: 1.0, drop: 2.3, tIn: -1 });
-  // Decals: the burnt ash bed under the fire, packed earth with worn footprints round the fire and on the dance ground.
+  // Decals: the burnt ash bed under the fire, packed earth with worn footprints round the fire and on the ring they dance on.
   if (L.lod <= 2) {
     D.begin('ash bed', { layer: KL.stone, kind: KIND.ashBed });
     surface(D, 4, segs, true, (ri, ci) => {
@@ -1644,7 +1644,12 @@ export function buildCampfire(L: LodOpts, seed: number, T?: Dress): HutModel {
       }, (p) => [p[0], p[1] - 1, p[2]], () => [0, 0, cz]);
     };
     ground('fire ground', 0, 1.45, 3.3, 0.75);
-    ground('dance ground', CL.danceZ / 100, 0.01, CL.danceR / 100 + 0.8, 0.9);
+    // The ring they dance on, round the seats.
+    D.begin('dance ground', { layer: KL.turf, kind: KIND.trample });
+    surface(D, 4, segs, true, (ri, ci) => {
+      const a = (ci / segs) * Math.PI * 2, wob = 0.25 * noise2(a * 1.7, 3, seed + 6), rad = CL.danceR / 100 + [-0.95, -0.35, 0.35, 0.95][ri] + wob;
+      return { p: [Math.sin(a) * rad, 0.022, Math.cos(a) * rad], u: Math.sin(a) * rad, v: Math.cos(a) * rad, eb: [0, 0.9, 0.9, 0][ri] };
+    }, (p) => [p[0], p[1] - 1, p[2]], () => [0, 0, 0]);
   }
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [0, 0.4, 0] };
 }

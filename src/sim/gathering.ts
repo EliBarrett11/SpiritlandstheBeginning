@@ -35,14 +35,14 @@ export const CAMPFIRE_LAYOUT = {
   /** Overflow: Kin who find no place stand watching in a loose ring this far out (plus up to watchJitter). */
   watchR: 1100,
   watchJitter: 300,
-  /** The dance ground: a cleared circle in front of the fire (towards the village centre). */
-  danceZ: 470,
-  danceR: 150,
+  /** The dancers go round the fire and its seats on a ring this wide, so far a tick (60000 = once round: 1.08 m/s, the dance clip's own pace). */
+  danceR: 400,
+  danceStep: 258,
   /** Night watch: close to the fire, warming their hands. */
   warmR: 150,
   /** The banner pole, at the back. */
   bannerA: 34,
-  bannerR: 380,
+  bannerR: 300,
 } as const;
 
 export const CIRCLE_LAYOUT = {

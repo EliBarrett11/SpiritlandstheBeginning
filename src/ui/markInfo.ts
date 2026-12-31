@@ -246,7 +246,7 @@ export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWa
     const h = U.hearths.get(b.id), n = h?.folk ?? 0, homes = h?.homes.length ?? 0;
     spec.ring = { icon: ICON_FIRE, v: `${n} of ${BUILD.fireFolk}`, part: Math.trunc((100 * n) / BUILD.fireFolk), tint: 'spirit' };
     spec.left = { icon: ICON_HUT, v: String(homes), l: homes === 1 ? 'home lit' : 'homes lit' };
-    spec.foot ||= n >= BUILD.fireFolk ? 'Every place is taken' : 'Right-click it with warriors: they rest here and give a little mana';
+    spec.foot ||= n >= BUILD.fireFolk ? 'Every place is taken' : 'Right-click it with any unit but Kin: they rest here and give a little mana';
   } else if (b.type === WOODPILE) spec.ring = { icon: ICON_WOOD, v: String(w.woods.pile.get(b.id) ?? 0), part: 100, tint: 'wood' };
   return spec;
 }

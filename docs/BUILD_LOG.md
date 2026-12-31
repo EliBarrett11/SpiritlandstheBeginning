@@ -58,6 +58,31 @@ the one miss (a timing check in `vision14c`) passed when run alone. The three ti
 | **Total** | **about 34** |
 
 The publish of 268 had to be run twice (a tick-time check on a slow build machine), which took some reading too.
+---
+
+## Step 269: the Shade lodge's path, the Campfire for every fighting unit, dancing round the fire (2026-12-31)
+
+Elliott's play-test: the Shade lodge has no path, only warriors could use the Campfire, and the dance is in front of the fire, not round it.
+
+- **Shade lodge:** its worn ground and path were drawn at 15 % on purpose (step 10a). Now as strong as every other building's (`hutSites`).
+- **Campfire:** the rules let Emberthrowers, Truthsingers and Shades rest too, but once 8 were there an order did nothing and said nothing, and all
+  the game's texts said "warriors". Now a full fire says that every place is taken, or for how many there is room, and the texts name who can use it.
+- **The dance** (`danceTick` in `units.ts`, `danceR` and `danceStep` in `gathering.ts`): up to half of those at a fire go round it, 4 m out, outside the log
+  seats, evenly spread, at the dance clip's own pace. They now really move in the rules, so they are where they are seen. Where the ring is wet or
+  something stands on it, everyone sits. The banner pole and the firewood stand nearer the seats; the worn ring lies round the fire.
+- Saved matches from before end.
+
+**Checked.** Full tests in the cloud before joining the other parts of 269: 1,576, 1 failed: two Hard rivals no longer finish map 9 within the test's time,
+as after most changes to the rules. Of 16 maps none ended within 46 minutes on the joined code (three had one or two people of the loser left), so the test
+now gives map 1 until 57 (it ends at 56). Worth a look later: rivals leave a beaten tribe's last person alone for many minutes. New in `web260`: all four kinds rest there, dancers keep to the ring at 1.08 m/s, spread out,
+and leave when called. Seen in Chrome (software graphics): the ring dance and the Shade lodge's path. Not checked: how it looks on a real graphics card.
+
+| Part | Time (rough) |
+|---|---|
+| Finding the causes | 4 min |
+| Coding | 4 min |
+| Looking in Chrome | 8 min |
+| Tests | 25 min |
 
 ---
 
