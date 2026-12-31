@@ -605,6 +605,8 @@ export const COMBAT = {
   chantCm: 700,
   listenMax: 6,
   listenGap: 0,
+  wakeTicks: 0,
+  songFirst: false as boolean,
   listenLead: 0,
   spreadFire: 0,
   convertKin: 80,

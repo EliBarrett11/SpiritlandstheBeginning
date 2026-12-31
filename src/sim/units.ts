@@ -12203,6 +12203,7 @@ export class Units {
       const d = dist2(u.p, w.p);
       if (d > r * r) return;
       let hp = w.hp;
+      if (COMBAT.songFirst && w.role === ROLE_SINGER && w.chant) hp -= 500;
       if (COMBAT.spreadFire) {
         let n = 0;
         for (const x of this.fighters) if (x !== u && x.role === ROLE_EMBER && x.tribe === u.tribe && x.foeU === w.id && x.swing >= 0 && this.tickNo - x.swing <= 15) n++;
@@ -12219,7 +12220,7 @@ export class Units {
 
   /** Step 279: whether a Truthsinger could sing to this one now (in reach or not). */
   private canHear(u: Unit, w: Unit): boolean {
-    return w.state === ALIVE && !w.listen && !w.vessel && !w.onTower && w.type !== CALLER && w.role !== ROLE_SINGER && w.wardT <= this.tickNo && w.feverT <= this.tickNo && this.fightable(w) && this.hostile(u, w) && !this.unseen(u, w);
+    return w.state === ALIVE && !w.listen && w.listenT <= this.tickNo && !w.vessel && !w.onTower && w.type !== CALLER && w.role !== ROLE_SINGER && w.wardT <= this.tickNo && w.feverT <= this.tickNo && this.fightable(w) && this.hostile(u, w) && !this.unseen(u, w);
   }
 
   /**
@@ -12717,7 +12718,7 @@ export class Units {
       let n = listeners.get(s.id) ?? 0;
       for (const f of this.fighters) {
         if (n >= COMBAT.listenMax || this.tickNo < s.listenT) break;
-        if (f.state !== ALIVE || f.listen || f.vessel || f.type === CALLER || f.role === ROLE_SINGER || !this.hostile(s, f) || f.wardT > this.tickNo || f.feverT > this.tickNo || this.atBlows(f)) continue;
+        if (f.state !== ALIVE || f.listen || f.vessel || f.type === CALLER || f.role === ROLE_SINGER || !this.hostile(s, f) || f.wardT > this.tickNo || f.feverT > this.tickNo || f.listenT > this.tickNo || this.atBlows(f)) continue;
         // (Step 152: whatever its orders, it stops and listens; only one trading blows does not hear.)
         if (dist2(f.p, s.p) > R2) continue;
         this.startListen(f, s);
@@ -12788,7 +12789,7 @@ export class Units {
     const s = this.byId(f.listen);
     if (!s || s.state !== ALIVE || !s.chant || f.wardT > this.tickNo || f.feverT > this.tickNo) {
       f.listen = 0;
-      f.listenT = 0;
+      f.listenT = COMBAT.wakeTicks ? this.tickNo + COMBAT.wakeTicks : 0;
       if (f.type === KIN && !isWarrior(f)) this.goLife(f);
       return;
     }
