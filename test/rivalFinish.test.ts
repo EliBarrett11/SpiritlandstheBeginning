@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { HARD, NORMAL, Rival } from '../src/ai/rival';
 import { findCrossing } from '../src/ai/crossing';
+import { START_SIZES } from '../src/ui/matchSetup';
 import { runDuel } from '../src/ai/duel';
 import { ALIVE, CALLER, DO_CHOP, ORDER_ACT, ORDER_GUARD, ORDER_MOVE, type Unit } from '../src/sim/units';
 import { SPELL_BRIDGE } from '../src/sim/spells';
@@ -58,7 +59,10 @@ describe('rivals: the end of a won match', () => {
     // people of the loser are left by then, guards in a home nobody storms or a last Shieldbearer.)
     // (Step 269: map 1, at 56 minutes. Of maps 1 to 13 and 16 to 18 none ends within 46: on 1, 8 and 10 the loser has one or two people
     // left by then, on 8 still one at 56.)
-    const r = runDuel(1, 34500, [HARD, HARD]);
+    // (Step 276, won by Storehouses, so played as a real match is: from the Spirit Circle, with food, night and Wanderers: map 8,
+    // at 40 minutes. Of maps 1 to 6, 8 and 9 this and map 6 end within 57.)
+    const s = START_SIZES[0];
+    const r = runDuel(8, 30000, [HARD, HARD], [0, 1], undefined, 2, 1, 1, 0, [], { huts: s.huts, kin: s.kin, wood: s.wood, store: s.store });
     expect(r.winner).toBeGreaterThanOrEqual(0);
   }, 480000);
 });
