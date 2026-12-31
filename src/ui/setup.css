@@ -63,9 +63,10 @@
 .ns .ns-opt .ns-b { min-height: 38px; padding: 4px 13px 5px; font-size: 17px; }
 .ns-opt .ns-row { gap: 7px; flex-wrap: nowrap; }
 .ns-sub { margin: 0 0 4px; color: var(--dim); font-size: 16px; }
-.ns-planets { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px 8px; margin-bottom: 10px; }
+.ns .ns-shape { margin: 4px 0 8px; font-size: 25px; }
+.ns-planets { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 2px 8px; margin-bottom: 8px; }
 .ns .ns-planet { display: flex; flex-direction: column; border-radius: 9px; padding: 5px 2px 6px; font-size: 15px; line-height: 1.1; text-align: center; }
-.ns-planet img { display: block; width: 64px; height: 64px; margin: 0 auto 4px; }
+.ns-planet img { display: block; width: 58px; height: 58px; margin: 0 auto 3px; }
 .ns-planet span { width: 100%; }
 .ns .ns-planet:hover { background: rgba(255, 220, 170, .1); }
 .ns .ns-planet.on { background: rgba(24, 62, 54, .6); box-shadow: inset 0 0 0 2px var(--spirit); }

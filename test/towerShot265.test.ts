@@ -1,5 +1,5 @@
 /**
- * Step 264 (Elliott): an Emberthrower on a Watch Tower throws down from the top of it, not from the ground at its foot.
+ * Step 265 (Elliott): an Emberthrower on a Watch Tower throws down from the top of it, not from the ground at its foot.
  */
 import * as THREE from 'three/webgpu';
 import { expect, it } from 'vitest';

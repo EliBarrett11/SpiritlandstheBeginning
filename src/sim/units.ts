@@ -921,7 +921,7 @@ export interface Ball {
   /** Step 212: the floor (cm over the sea) of the vessel it leaves from and of the one it is thrown at (none: the ground there). */
   readonly fromFloor?: number;
   readonly toFloor?: number;
-  /** Step 264: thrown from a Watch Tower: the middle of its platform, where the thrower is seen (`fromFloor` is the platform
+  /** Step 265: thrown from a Watch Tower: the middle of its platform, where the thrower is seen (`fromFloor` is the platform
    *  then). For drawing only: the rules go on from `from`, the tower's foot. */
   readonly fromTop?: V;
   /** Step 170: thrown up at this Night Drake. */
@@ -12241,7 +12241,7 @@ export class Units {
     }
   }
 
-  /** Where a fireball is seen to leave: off a vessel's floor (step 212), or from the top of a Watch Tower (step 264, Elliott). */
+  /** Where a fireball is seen to leave: off a vessel's floor (step 212), or from the top of a Watch Tower (step 265, Elliott). */
   private leavesFrom(u: Unit): Pick<Ball, 'fromFloor' | 'fromTop'> {
     const b = u.onTower ? this.building(u.tower) : undefined;
     if (b) return { fromFloor: b.levelCm + WAR.towerDeckCm, fromTop: this.info(b).c };

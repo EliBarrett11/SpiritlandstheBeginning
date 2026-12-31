@@ -33,7 +33,7 @@ function glowMaterial(): THREE.MeshBasicNodeMaterial {
 
 const pathA = new THREE.Vector3(), pathUp = new THREE.Vector3(), pathSide = new THREE.Vector3();
 
-/** A ball's way from the thrower (a, at the height of the palms) to its end (z), at flight fraction k: a low arc. Step 264:
+/** A ball's way from the thrower (a, at the height of the palms) to its end (z), at flight fraction k: a low arc. Step 265:
  *  off a Watch Tower it flies out flat over the railing first and then falls. */
 export function ballPath(a: THREE.Vector3, z: THREE.Vector3, side: number, k: number, offTower: boolean, out: THREE.Vector3): THREE.Vector3 {
   const from = pathA.copy(a), up = pathUp.copy(a).normalize();
