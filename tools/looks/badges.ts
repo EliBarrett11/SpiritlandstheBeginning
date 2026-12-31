@@ -54,7 +54,7 @@ export function show(way: Way | null, mini = 17, world = 46): void {
   const W = window as any, M = S.minimap, X = S.mapMarkers;
   let c = document.getElementById('look-badges') as HTMLCanvasElement | null;
   if (!c) { c = document.createElement('canvas'); c.id = 'look-badges'; c.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1'; document.body.append(c); }
-  const groves = S.world.units.food.groves, kindAt = (p: any): number => { let b = 0, d = 9; for (const g of groves) { const l = Math.hypot(g.p[0], g.p[1], g.p[2]), q = Math.hypot(g.p[0] / l - (p.x ?? p[0]), g.p[1] / l - (p.y ?? p[1]), g.p[2] / l - (p.z ?? p[2])); if (q < d) { d = q; b = g.kind; } } return b; };
+  const groves = S.world.units.food.groves, kindAt = (p0: any): number => { let b = 0, d = 9; const l0 = Math.hypot(p0.x ?? p0[0], p0.y ?? p0[1], p0.z ?? p0[2]), p = [(p0.x ?? p0[0]) / l0, (p0.y ?? p0[1]) / l0, (p0.z ?? p0[2]) / l0]; for (const g of groves) { const l = Math.hypot(g.p[0], g.p[1], g.p[2]), q = Math.hypot(g.p[0] / l - p[0], g.p[1] / l - p[1], g.p[2] / l - p[2]); if (q < d) { d = q; b = g.kind; } } return b; };
   M.__small ??= M.smallDots.bind(M);
   M.smallDots = (dots: any[], place: any, h: number) => { if (!way) return M.__small(dots, place, h); M.__small(dots.filter((t) => t.kind !== 'food'), place, h); for (const t of dots) if (t.kind === 'food') { const q = place(t.p); if (q.inside) badge(M.ctx, way, kindAt(t.p), q.x, q.y, mini); } };
   const cc = c; W.__badges = way;
@@ -69,6 +69,7 @@ export function show(way: Way | null, mini = 17, world = 46): void {
     if (!way) return;
     const cam = S.cam.camera ?? G.camera;
     for (const gr of groves) {
+      if ([...S.huts.shown.values()].some((b: any) => b.type === 11 && b.up.distanceTo(v.set(gr.p[0], gr.p[1], gr.p[2]).normalize()) < 0.02)) continue;
       up.set(gr.p[0], gr.p[1], gr.p[2]).normalize(); const h = R + Math.max(0, height(up)); v.copy(up).multiplyScalar(h + 4.5);
       if (cam.position.clone().sub(v).normalize().dot(up) < 0.12) continue;
       const far = cam.position.distanceTo(v); v.project(cam);

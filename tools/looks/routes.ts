@@ -26,7 +26,7 @@ export const piece = (kind: Piece, v = 0): HutModel[] => [0, 1, 2, 3].map((lod) 
     O.begin('way cap', { layer: KL.wood, kind: KIND.solid, tIn: 0.5 }); lathe(O, [0, 2.48, 0], [[0.17, 0], [0.27, 0.03], [0.27, 0.12], [0.01, 0.24]], L.seg(12), [0, 2.5, 0]);
     for (const s of [-1, 1]) { O.begin('way horn', { layer: KL.daub, kind: KIND.solid, tIn: 0.6, tint: CREAM }); tube(O, [[s * 0.14, 2.35, 0], [s * 0.48, 2.42, 0], [s * 0.62, 2.78, 0.02]], [0.07, 0.055, 0.015], L.sides, [0, 2, 0], true); }
     O.begin('way lash', { layer: KL.rope, kind: KIND.solid, tIn: 0.6 }); lashing(O, [0, 2.18, 0], [0, 1, 0], 0.2, 0.2, L.sides + 2);
-    K.hang(C, L, 'post', [0, 2.1, 0.23], [0, 0, 1], 0.46, 1.25, 0.6); K.hang(C, L, 'post', [0, 2.1, -0.23], [0, 0, -1], 0.46, 1.25, 0.6);
+    K.hang(C, L, 'door', [0, 2.12, 0.25], [0, 0, 1], 0.66, 1.5, 0.6); K.hang(C, L, 'door', [0, 2.12, -0.25], [0, 0, -1], 0.66, 1.5, 0.6);
     if (v) for (let k = 0; k < 3; k++) { O.begin('way basket', { layer: KL.basket, kind: KIND.solid, tIn: 0.9 }); const x = 0.55 + 0.4 * (k % 2), z = -0.3 + 0.35 * k; lathe(O, [x, 0, z], [[0.17, 0], [0.22, 0.16], [0.23, 0.3], [0.19, 0.3], [0.17, 0.24], [0.01, 0.26]], L.seg(12), [x, 0, z]); for (let q = 0; q < 6; q++) { O.begin('way food', { layer: KL.daub, kind: KIND.solid, tIn: 0.9, tint: k % 2 ? [0.75, 0.9, 1] : [0.95, 0.12, 0.1] }); stone(O, [x + 0.1 * Math.cos(q * 2.4), 0.31, z + 0.1 * Math.sin(q * 2.4)], 0.07, 0.06, 0.07, q, 0, q); } }
   } else if (kind === 'line') {
     O.begin('line pole', { layer: KL.pinebark, kind: KIND.solid, tIn: 0.3, grounded: true, sink: 0.3, tint: [1.1, 0.9, 0.75] });
@@ -65,8 +65,20 @@ export { THREE };
 import { earth, Frame, height, layer, mat, R, S } from './lib';
 import { place, swap } from './stage';
 export type Road = 'carved' | 'line' | 'log' | 'lantern';
+/** Its light at night: the lantern's heart, a halo, and warm ground under it. */
+function glow(g: THREE.Group, _foot: THREE.Vector3, d: THREE.Vector3): void {
+  const h = R + height(d), add2 = (geo: THREE.BufferGeometry, c: number, k: number, at: THREE.Vector3, additive: boolean, fade = false): void => {
+    if (fade) { const P = geo.attributes.position, col = new Float32Array(P.count * 3), C = new THREE.Color(c); for (let i = 0; i < P.count; i++) { const q = Math.max(0, 1 - Math.hypot(P.getX(i), P.getZ(i)) / k) ** 2; col.set([C.r * q, C.g * q, C.b * q], i * 3); } geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+    const o = new THREE.Mesh(geo, new THREE.MeshBasicNodeMaterial({ color: fade ? 0xffffff : c, vertexColors: fade, transparent: additive, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !additive, side: THREE.DoubleSide, opacity: 1 }));
+    o.position.copy(at); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); o.frustumCulled = false; g.add(o);
+  };
+  const up = (m: number): THREE.Vector3 => d.clone().multiplyScalar(h + m);
+  add2(new THREE.SphereGeometry(0.25, 14, 10).scale(1, 1.15, 1), 0xffa23c, 0, up(2.2), false);
+  for (const [r, c] of [[0.36, 0x3a1c06], [0.5, 0x241003], [0.68, 0x140902]] as const) add2(new THREE.SphereGeometry(r, 14, 10), c, 0, up(2.2), true);
+  for (const lift of [0.25]) add2(new THREE.RingGeometry(0.01, 5, 32, 14).rotateX(-Math.PI / 2), 0x5a2c0c, 5, up(lift), true, true);
+}
 /** The road from A to B winding over the land, its look along it. `pts`: metres in the frame. */
-export function road(F: Frame, way: Road, pts: [number, number][]): void {
+export function road(F: Frame, way: Road, pts: [number, number][], night = false): void {
   const curve = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z))), long = curve.getLength(), g = layer('road');
   const at = (s: number, off = 0): { d: THREE.Vector3; f: THREE.Vector3 } => {
     const t = Math.max(0, Math.min(1, s / long)), p = curve.getPointAt(t), q = curve.getTangentAt(t), d = F.dir(p.x + q.z * off, p.z - q.x * off), f = F.x.clone().multiplyScalar(q.x).addScaledVector(F.z, q.z);
@@ -75,8 +87,8 @@ export function road(F: Frame, way: Road, pts: [number, number][]): void {
   const line: THREE.Vector3[] = []; for (let s = 0; s <= long; s += 4) line.push(at(s).d);
   earth(line.slice(1).map((d, k) => [...line[k].toArray(), ...d.toArray(), -1, k, 0.37, way === 'log' ? 1 : 1]), line.map((d) => ({ d, r: 8 })));
   const post = (type: number, s: number, off: number, turn = 0): THREE.Vector3 => { const { d, f } = at(s, off), side = d.clone().cross(f), w = f.clone().multiplyScalar(Math.cos(turn)).addScaledVector(side, Math.sin(turn)); place(type, d, w, height(d)); return d; };
-  if (way === 'carved') { swap(8, piece('carved', 0)); swap(10, piece('carved', 1)); for (let s = 3, n = 0; s < long; s += 9, n++) post(n % 3 === 1 ? 10 : 8, s, n % 2 ? 2.5 : -2.5, 0.2); }
-  else if (way === 'lantern') { swap(8, piece('lantern', 0)); for (let s = 3, n = 0; s < long; s += 8, n++) post(8, s, n % 2 ? 2.4 : -2.4, n % 2 ? Math.PI : 0); }
+  if (way === 'carved') { swap(8, piece('carved', 0)); swap(10, piece('carved', 1)); for (let s = 3, n = 0; s < long; s += 7.5, n++) post(n % 3 === 1 ? 10 : 8, s, n % 2 ? 2.5 : -2.5, 0.2); }
+  else if (way === 'lantern') { swap(8, piece('lantern', 0)); for (let s = 3, n = 0; s < long; s += 8, n++) { const d = post(8, s, n % 2 ? 2.4 : -2.4, n % 2 ? Math.PI : 0); if (night) glow(g, d, at(s, n % 2 ? 1.7 : -1.7).d); } }
   else if (way === 'log') {
     for (const [t, k, v] of [[8, 'log', 0], [10, 'log', 1], [9, 'board', 0]] as const) swap(t, piece(k, v));
     const slope = (type: number, s: number, off: number): void => { const a = at(s - 1.8, off).d, b = at(s + 1.8, off).d, m = at(s, off), A = a.clone().multiplyScalar(R + height(a)), B = b.clone().multiplyScalar(R + height(b)), f = B.clone().sub(A).normalize(), up = m.d.clone().addScaledVector(f, -f.dot(m.d)).normalize(); place(type, m.d, f, (A.length() + B.length()) / 2 - R - 0.02, { tip: up.toArray() }); };

@@ -47,7 +47,9 @@ export function berries(id: number, kind: 'thicket' | 'orchard' | 'bramble', cou
   } else if (kind === 'orchard') {
     const trees: P2[] = [];
     for (let k = 0; k < 9; k++) { const a = 0.35 + (k / 9) * 6.283 + 0.25 * (hash(k) - 0.5), r = k % 2 ? 6.2 : 9.4; trees.push([Math.sin(a + 0.35) * r, Math.cos(a + 0.35) * r]); }
-    plant(add(3, { leaf: 3.4, lift: 1.7, r: 0.17, n: 64, colours: RED, cards: ['leafy-shrub', 'berry-shrub'] }), trees.filter(way).filter(free));
+const stand = trees.filter(way).filter(free);
+    // (Each tree: a few stems from one foot, their crowns grown together into a round head.)
+    [[0, 0, 2.6], [0.85, 0.2, 1.7], [-0.5, 0.75, 1.9], [-0.55, -0.7, 1.6], [0.35, -0.85, 2.0]].forEach(([dx, dz, lift], n) => plant(add(8 + n, { leaf: 1.55, lift, r: 0.115, n: 46, colours: RED }), stand.map(([x, z], k): P2 => { const c = Math.cos(k * 2.1), q = Math.sin(k * 2.1); return [x + dx * c - dz * q, z + dx * q + dz * c]; })));
     plant(add(4, { leaf: 1.5, r: 0.1, n: 44, colours: GOLD }), spread(12, 3.2, 10.5, 2.1, 33, (p) => way(p) && trees.every((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) > 1.7)));
   } else {
     // Three long banks of bramble round a clearing, thick and low, one kind of berry each.
@@ -75,9 +77,9 @@ export function ox(graze: boolean): THREE.BufferGeometry {
   }
   const dark = lin(0x2a1a10), back = lin(0x6b4526), mane = lin(0x3a2415), horn = lin(0xd8c9a4), nose = lin(0x120c09);
   return sdfGeometry(P, { cell: 0.035, k: 0.16, bones: 0, paint: (x, y, z) => {
-    if (Math.abs(x) > 0.23 && Math.hypot(y - hy - 0.2, z - hz) < 0.4 && y > hy) return horn;
+    if (Math.abs(x) > 0.23 && Math.abs(z - hz - 0.02) < 0.13 && y > hy + 0.03) return horn;
     if (z > hz + 0.24) return nose;
-    const n = 0.8 + 0.4 * Math.abs(Math.sin(x * 23 + y * 9) * Math.sin(z * 19 + y * 13)), c = z > 0.05 ? mane.clone().lerp(back, Math.max(0, y - 1.5) * 1.6) : back.clone();
+const q = (a: number): number => Math.sin(x * 11.3 * a + 1.7 * Math.sin(y * 7.1 * a) + 2.1 * Math.sin(z * 5.3 * a)), n = 0.9 + 0.13 * q(1) * q(2.3) + 0.1 * q(4.1), w = Math.max(0, Math.min(1, (z + 0.12 + 0.1 * q(1.7)) * 3.2)), c = back.clone().lerp(mane.clone().lerp(back, Math.max(0, y - 1.5) * 1.2), w * w * (3 - 2 * w));
     return c.lerp(dark, Math.max(0, Math.min(1, (0.85 - y) * 2))).multiplyScalar(n);
   } });
 }
@@ -102,7 +104,7 @@ export function hunting(id: number, kind: 'meadow' | 'pool' | 'oxen'): void {
       const a = hash(seed + k) * 6.283, r = Math.sqrt(r0 * r0 + (r1 * r1 - r0 * r0) * hash(seed + k * 2.3)), p: P2 = [Math.cos(a) * r, Math.sin(a) * r];
       if (out.some((o) => Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < gap)) continue;
       const i = out.length;
-      out.push({ p, yaw: inward ? Math.atan2(-p[0], -p[1]) + 0.5 * (hash(i) - 0.5) : 0.9 + 1.5 * (hash(seed + i * 5) - 0.5), head: i % 4 === 0 ? -0.6 : 1, k: i % 6 === 5 ? 0.72 : 1.15, lie: !inward && i % 5 === 3 });
+      out.push({ p, yaw: inward ? Math.atan2(-p[0], -p[1]) + 0.5 * (hash(i) - 0.5) : 0.9 + 1.5 * (hash(seed + i * 5) - 0.5), head: i % 4 === 0 ? -0.6 : 1, k: i % 6 === 5 ? 0.72 : 1.15, lie: false });
     }
     return out;
   };
@@ -111,6 +113,7 @@ export function hunting(id: number, kind: 'meadow' | 'pool' | 'oxen'): void {
     earth([[...F.up.toArray(), ...F.z.toArray(), 4.2, 4.6, 0.21, 0.55]], [{ d: F.up, r: 16 }]);
   } else if (kind === 'pool') {
     // A muddy pool with a salt rock: they come to drink and stand round it.
+    const flat = F.h(0, 0); shape(F, 15, (x, z, h) => { const w = Math.max(0, Math.min(1, (15 - Math.hypot(x, z)) / 7)); return h + (flat - h) * w * w * (3 - 2 * w); });
     shape(F, 12, (x, z, h) => { const q = Math.hypot(x / 1.25, z), d = Math.max(0, 1 - q / 5.6); return h - 0.75 * Math.min(1, d * 2.2); });
     const lvl = Math.min(...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => F.h(Math.sin(k * 0.785) * 5.6, Math.cos(k * 0.785) * 4.4)));
     const w = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), P = w.attributes.position as THREE.BufferAttribute;

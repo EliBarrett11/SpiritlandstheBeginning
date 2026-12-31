@@ -41,6 +41,10 @@ export const rock = (r: number, seed: number, flat = 0.7): THREE.BufferGeometry 
     P.setXYZ(k, v.x * n, v.y * n * flat, v.z * n);
   }
   g.computeVertexNormals();
+  // (Its corners are not shared: one light for all that meet at a point.)
+  const N = g.attributes.normal as THREE.BufferAttribute, sum = new Map<string, THREE.Vector3>(), key = (k: number): string => [P.getX(k), P.getY(k), P.getZ(k)].map((c) => Math.round(c * 1e3)).join();
+  for (let k = 0; k < P.count; k++) { const q = key(k), o = sum.get(q) ?? new THREE.Vector3(); sum.set(q, o.add(v.fromBufferAttribute(N, k))); }
+  for (let k = 0; k < P.count; k++) { v.copy(sum.get(key(k))!).normalize(); N.setXYZ(k, v.x, v.y, v.z); }
   return g;
 };
 export const mat = (o: any): THREE.MeshStandardNodeMaterial => new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0, ...o });
@@ -55,10 +59,18 @@ export function earth(rows: number[][], spots: { d: THREE.Vector3; r: number }[]
   const hold = (S.trails.__with ??= S.trails.withSites.bind(S.trails));
   S.trails.__rows = rows;
   S.trails.withSites = (s: Float32Array) => { const a = hold(s), b = (S.trails.__rows as number[][]).flat(), o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+  // (The game looks at its trails every few seconds: once more now.)
+  const upd = (S.trails.__upd ??= S.trails.update.bind(S.trails));
+  let told = false;
+  S.trails.update = (...a: any[]) => { const r = upd(...a), n = !told; told = true; return r || n; };
   for (const s of spots) { const k = R + height(s.d); S.trails.spots.push({ x: s.d.x * k, y: s.d.y * k, z: s.d.z * k, r: s.r }); }
 }
 /** Moves the land: f(x, z, height in m) in the frame, for every grid point within r; the game redraws it by itself. */
 export function shape(F: Frame, r: number, f: (x: number, z: number, h: number) => number): void {
+  // (Once each: a place asked for again has its shape already.)
+  const key = `${F.up.x.toFixed(4)},${F.up.y.toFixed(4)},${r}`, done: Set<string> = (S.__shaped ??= new Set());
+  if (done.has(key)) return;
+  done.add(key);
   const g = S.world.units.graph, N1 = Math.round(Math.sqrt(g.count / 6)), box = new Map<number, number[]>(), pts: number[] = [];
   const n1 = S.world.terrain.heights[0].length ? Math.round(Math.sqrt(S.world.terrain.heights[0].length)) : N1;
   for (let p = 0; p < g.count; p++) {
