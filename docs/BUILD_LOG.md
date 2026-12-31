@@ -19,13 +19,48 @@ What was wrong, and is now right:
 
 **Code:** `listensTo`, `spares`, `singerPick`, `singerOn` in `src/sim/units.ts`; `castSpells` in `src/ai/rival.ts`. New tool: `tools/balance.ts` (test battles). Changes the rules, so saved matches from before this end.
 
-**Tests:** @@TESTS@@ New: `test/singers279.test.ts`. No drawing changed, so no pictures; speed not measured (cloud machine).
+**Tests:** full tests on this with step 278: 1,637 of 1,637 passed. `rivalFinish` plays its match to the end on map 4 now (minute 42). The three speed tests of the rules (10a, 10b, 12a) miss their 4 ms on this slow cloud machine, as before. New: `test/singers279.test.ts`. No drawing changed, so no pictures; speed not measured (cloud machine).
 
 **Time report** (minutes, a rough guess)
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
-| 3 | 2 | @@T@@ | 0 | 1 | @@S@@ |
+| 3 | 2 | 45 | 0 | 1 | about 60 |
+
+---
+
+## Step 278: big spells start charging at minute 5 (2026-12-31)
+
+Elliott, on the analysis of growth and big spells: "I think my brother and I enjoy chaotic games where we can repopulate fairly quickly and raise and lose armies in quick succession. We also enjoy games where we can throw out a couple good volcanoes per game [...] But it should still be fair and balanced." So growth and the time between big spells stay as they were, and one unfair opening goes: Ember Rain at minute 7 for whoever saves for nothing else. "Sounds great!"
+
+- **Earthshake, Ember Rain, Night Drake, Fire Mountain and Last Gathering** take no mana in the first 5 minutes, for every tribe, computer ones too. The lesser spells do as before. A Watcher Head still gives its part of a big one early.
+- **Fire Mountain costs 8000** (was 10000), so that it comes about when it did. A Watcher Head's quarter of one takes 95 s of prayer with 5 Kin (was 115).
+- **The spell stones say why:** in the first 5 minutes the big ones are dimmed and count down ("in 4:49"), their card says it, and with nothing else charging the line by the mana reads "Wasted: big spells charge in 4:49".
+- Saved matches from before this end.
+
+**Measured** (scripted player nobody attacks, 4 maps, 40 minutes; minute of the first, and how often after it):
+
+| | Before | Now |
+|---|---|---|
+| Earthshake alone | 6, every 5 | 10 to 11, every 5 |
+| Ember Rain alone | 7, every 5 | 10 to 11, every 5 |
+| Night Drake alone | 12, every 8 | 15, every 8 |
+| Fire Mountain alone | 16 to 17, every 10 (3 in 40 min) | 17, every 10 (3 in 40 min) |
+| Fire Mountain beside Spirit Bolt | 21, every 10 | 21, every 10 |
+| Last Gathering alone | 27 | 29 |
+
+**Code:** `MANA.greatFromTick`, `Spells.greatFrom`, `greatWait` (`src/sim/spells.ts`); `held` in `src/ui/spellBar.ts`.
+
+**Tests:** 1,646 of 1,646 rules and interface tests passed. The three speed tests of the rules (10a, 10b, 12a) miss their 4 ms on this slow cloud machine, as before. New: `test/greatWait278.test.ts`; the tests of charging (`mana135`, `spellNature158`) switch the wait off.
+**Seen** in Chrome (software GPU, `tools/look-278.mjs`): the countdown and the card in the first five minutes, and Fire Mountain charging after them, `docs/shots/step-278/`. Speed not measured (cloud machine); nothing new is drawn on the planet.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 2 | 3 | 17 | 16 | 2 | about 40 |
+
+Wasted: two tries at the second picture, which skipped too little time.
 
 ---
 

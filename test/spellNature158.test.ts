@@ -110,6 +110,7 @@ describe('step 158: charging', () => {
     pin(w, true);
     expect(T.sky).toBe(SKY_RAIN | SKY_STORM);
     T.start = 0;
+    w.units.spells.greatFrom = 0;
     for (const s of [SPELL_SPEAR, SPELL_EMBERS, SPELL_BOLT]) w.units.spells.toggle(0, s, true);
     w.units.spells.give(T, 1500);
     expect([SPELL_SPEAR, SPELL_EMBERS, SPELL_BOLT].map((s) => T.stored[s])).toEqual([750, 335, 500]);

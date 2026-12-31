@@ -20,6 +20,7 @@ const taker = (need: number, most = need): ManaTaker & { got: number } => ({ nee
 const magic = (w: World) => {
   const S = w.units.spells, T = S.tribes[0];
   T.start = 0;
+  S.greatFrom = 0; // (Step 278: the wait of the great spells has its own test.)
   return { S, T };
 };
 
