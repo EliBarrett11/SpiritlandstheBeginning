@@ -4,6 +4,43 @@ Newest entry at the top.
 
 ---
 
+## Step 282: cheaper spells, so several charge together (2026-12-31)
+
+Elliott: "I think spells are still to expensive, it's good that we can use two volcanoes in a match but we'll also be wanting to cast other spells on top of that throughout the game and will want to charge multiple spells together."
+
+- **Most spells cost half**: Spirit Bolt 90, Call of Kin 225, Stinging Swarm 350, Sky Spear 450, Whirlwind 600, Earthshake 1500, Ember Rain 1600. **Fire Mountain 3200** (was 8000), Night Drake 2800 (6500). The Last Gathering, which ends a match, stays 20000.
+- The fastest a charge can come stays the same for each, and so does the wait of the big ones until minute 5. So one spell alone comes hardly sooner; what changes is several at once.
+- Computer tribes use it: from minute 8 on they charge as many lesser spells beside their big one as before it (they kept to one). They still seldom cast big ones, and no Fire Mountain in these matches.
+- Watcher Heads: as much prayer for a spell as before, but a quarter of a Fire Mountain now takes 79 s with 5 Kin (was 95).
+- Saved matches from before this end.
+
+**Measured** (scripted player nobody attacks, 4 Storehouses, two maps, 40 minutes; casts in the match, and the minute of the first):
+
+| Charging together | Spell | Before | Now | Now, holding a Spirit Spring |
+|---|---|---|---|---|
+| Spirit Bolt, Sky Spear, Swarm, Whirlwind, Ember Rain, Fire Mountain | Fire Mountain | none | 2, first at 25 | 2, first at 23 |
+| | Ember Rain | 1 or 2, first at 26 | 4 or 5, first at 18 | 5, first at 16 |
+| | Whirlwind | 5, first at 11 | 9, first at 5 | 9, first at 5 |
+| Spirit Bolt, Sky Spear, Ember Rain, Fire Mountain | Fire Mountain | 1, first at 35 | 3, first at 20 | 3, first at 18 |
+| | Ember Rain | 3, first at 21 | 6, first at 14 | 6, first at 12 |
+| Fire Mountain alone | | 3, first at 17 | 3, first at 15 | 3, first at 15 |
+
+A player who casts small spells three times as often still gets both Fire Mountains. With eight at once it is one.
+
+Computer tribes, 45 minutes, before and now on the same maps (6 matches each): 1 ended each time; two big spells fewer or more, about twice the lesser ones on Hard.
+
+**Code:** `SPELLS`, `GREAT_COST` (`src/sim/spells.ts`), `HEAD_RULES.perCost100k` (`src/sim/heads.ts`), `small` in `src/ai/rival.ts`.
+
+**Tests:** @@TESTS@@ New: `test/together282.test.ts`; numbers brought up to the new costs in `mana135`, `spellNature158`, `heads62`. Nothing new is drawn, so no pictures.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 2 | 3 | @@T@@ | 0 | 2 | @@TOT@@ |
+
+---
+
 ## Step 278: big spells start charging at minute 5 (2026-12-31)
 
 Elliott, on the analysis of growth and big spells: "I think my brother and I enjoy chaotic games where we can repopulate fairly quickly and raise and lose armies in quick succession. We also enjoy games where we can throw out a couple good volcanoes per game [...] But it should still be fair and balanced." So growth and the time between big spells stay as they were, and one unfair opening goes: Ember Rain at minute 7 for whoever saves for nothing else. "Sounds great!"
