@@ -188,19 +188,20 @@ describe('wild men (step 80)', () => {
     expect(w.units.spells.tribes[0].charges[SPELL_CALL]).toBe(0);
   });
 
-  it('a camp shows on the map by its smoke, fades when lost sight of and goes once its place is seen empty (step 209)', () => {
+  it('a camp shows on the map once seen and not by its smoke, fades when lost sight of and goes once its place is seen empty (step 209)', () => {
     const w = match(1, WILD_NORMAL), home = w.units.villagePos(0), M = new HerdMemory();
-    const smoke = w.wild.smokeFrom(home);
-    expect(smoke.map((b) => b.home)).toEqual([0, 0]); // (60 and 90 m; the third is too far off to see from the village)
-    const look = (from: readonly { id: number }[], sees: boolean): void => campsSeen(M, w.wild.bands, from, (id) => w.units.byId(id), (p) => w.units.graph.nearest(p, w.units.graph.locate(p)), () => sees);
-    look(smoke, false);
-    expect([...M.sights.values()].map((s) => s.now)).toEqual([true, true]);
-    look([], false);
-    expect([...M.sights.values()].map((s) => s.now)).toEqual([false, false]);
+    expect(w.wild.smokeFrom(home).map((b) => b.home)).toEqual([0, 0]); // (60 and 90 m; the third is too far off to see from the village)
+    const n = w.wild.bands.length, look = (sees: boolean): void => campsSeen(M, w.wild.bands, (id) => w.units.byId(id), () => sees);
+    look(false);
+    expect(M.sights.size).toBe(0);
+    look(true);
+    expect([...M.sights.values()].filter((s) => s.now)).toHaveLength(n);
+    look(false);
+    expect([...M.sights.values()].filter((s) => !s.now)).toHaveLength(n);
     w.wild.bands.splice(0, w.wild.bands.length);
-    look([], false);
-    expect(M.sights.size).toBe(2);
-    look([], true);
+    look(false);
+    expect(M.sights.size).toBe(n);
+    look(true);
     expect(M.sights.size).toBe(0);
   });
 
