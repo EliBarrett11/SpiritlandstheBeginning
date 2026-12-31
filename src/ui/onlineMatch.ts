@@ -3,6 +3,7 @@
  * everyone, two games that no longer match, and the way back to the lobby. The match itself is src/net/lockstep.ts and
  * onlineGame.ts; this only watches it. The DOM is touched only when something shown changes.
  */
+import { named } from './names';
 import { RULES_ID } from '../net/build';
 import type { Lockstep } from '../net/lockstep';
 import type { RelayMessage } from '../net/protocol';
@@ -62,13 +63,13 @@ export class OnlineMatch {
   /** A tribe's player: their name, or the computer. */
   nameOf(village: number): string {
     const t = this.net.start.tribes.find((x) => x.village === village);
-    return t ? (t.ai === null ? t.name : `${TRIBE_NAMES[village]} (computer)`) : TRIBE_NAMES[village % 4];
+    return t ? (t.ai === null ? t.name : `${named(TRIBE_NAMES[village])} (computer)`) : named(TRIBE_NAMES[village % 4]);
   }
 
   /** "Ann (Bison)" for a place in start.tribes. */
   private who(tribe: number): string {
     const t = this.net.start.tribes[tribe];
-    return t ? `${t.name} (${TRIBE_NAMES[t.village]})` : 'The server';
+    return t ? `${t.name} (${named(TRIBE_NAMES[t.village])})` : 'The server';
   }
 
   /** The words while this game is ready and the others are not. */

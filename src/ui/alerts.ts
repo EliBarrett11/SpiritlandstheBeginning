@@ -9,6 +9,7 @@
  * Each note fades after 9 s. Click a note (or press Space for the newest) and the camera flies there. Big events also
  * flash on the minimap (the caller passes a ping function). Checked twice a second; reads the rules, writes nothing.
  */
+import { named } from './names';
 import type { World } from '../sim';
 import { ALIVE, CALLER, isWarrior, ROLE_WANDERER, unitsFromCm, type Unit } from '../sim/units';
 import { pointIndex } from '../sim/cube';
@@ -138,11 +139,11 @@ export class AlertFeed {
     el.className = `strap alert-note alert-${kind}`;
     // Step 194: the news in large letters, what follows a colon under it, and a sign of what it is about.
     const cut = text.indexOf(': '), words = document.createElement('span'), head = document.createElement('b');
-    head.textContent = cut < 0 ? text : text.slice(0, cut);
+    head.textContent = named(cut < 0 ? text : text.slice(0, cut));
     words.append(head);
     if (cut >= 0) {
       const more = document.createElement('span');
-      more.textContent = text.charAt(cut + 2).toUpperCase() + text.slice(cut + 3);
+      more.textContent = named(text.charAt(cut + 2).toUpperCase() + text.slice(cut + 3));
       words.append(more);
     }
     el.innerHTML = ic(signOf(text, kind), 34);
@@ -210,7 +211,7 @@ export class AlertFeed {
       if (s.level !== 'warn') continue;
       this.warnAt = [s.at[0], s.at[1], s.at[2]];
       this.warnT = now;
-      this.warnEl.textContent = s.text;
+      this.warnEl.textContent = named(s.text);
       const hint = document.createElement('small');
       hint.textContent = 'Space or click: look there';
       this.warnEl.append(hint);
@@ -331,7 +332,7 @@ export class AlertFeed {
         this.notes.splice(k, 1);
         continue;
       }
-      const n = this.notes[k], text = n.live?.();
+      const n = this.notes[k], text = named(n.live?.() ?? '');
       if (text && n.words && n.words.textContent !== text) n.words.textContent = text;
       n.el.style.opacity = String(Math.min(1, (9 - age) / 1.5));
     }

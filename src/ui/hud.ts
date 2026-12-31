@@ -4,6 +4,8 @@
  * chosen with the banners (banners.ts), orders are given with the mouse and the keys, and buildings speak for
  * themselves in the world (marks.ts). The DOM is only touched when a shown value changes.
  */
+import { isLodge } from '../sim/buildings';
+import { glossHtml, named, OUR_NAMES } from './names';
 import { ic, ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_FIRE, ICON_HUT, ICON_LOOKOUT, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STORE, ICON_WOOD } from './icons';
 import { sideCard } from './sideCard';
 
@@ -41,6 +43,9 @@ const BUILDS: [number, string, number, string, string][] = [
   [2, 'Spirit Circle', 10, 'Spirit Circle: one at a time (build a new one if yours is lost). Kin pray there by themselves and make your mana, your Spiritcaller comes back there, and it brings a large area of land round where it stands. 10 wood, 3 x 3 plot.', ICON_PRAY],
 ];
 
+/** A lodge's stone bears its unit's name in English, and the lodge's own in our language. */
+const full = (type: number, name: string): string => (OUR_NAMES && isLodge(type) ? `${name} lodge` : name);
+
 export class Hud {
   readonly root = document.createElement('div');
   readonly column = document.createElement('aside');
@@ -73,7 +78,7 @@ export class Hud {
       const b = document.createElement('button');
       b.className = 'tab stone sc';
       b.textContent = name;
-      b.title = tip;
+      b.title = named(tip);
       b.addEventListener('click', () => {
         b.blur();
         this.tab = this.userTab = key;
@@ -95,13 +100,13 @@ export class Hud {
       const b = document.createElement('button');
       b.className = 'slab stone';
       if (type) b.dataset.lodge = String(type);
-      b.innerHTML = `<span class="gl bld">${ic(icon, 46)}${ic(icon, 46)}${ic(icon, 46)}</span><span class="n">${name}</span><span class="cost num">${ic(ICON_WOOD, 16)}${wood}</span>`;
+      b.innerHTML = `<span class="gl bld">${ic(icon, 46)}${ic(icon, 46)}${ic(icon, 46)}</span><span class="n">${named(full(type, name))}${glossHtml(full(type, name))}</span><span class="cost num">${ic(ICON_WOOD, 16)}${wood}</span>`;
       b.addEventListener('click', () => {
         b.blur();
         if (type) h.lodge(type);
         else h.hut();
       });
-      b.addEventListener('pointerenter', () => sideCard.show(this, b, name, type ? '' : 'B', [[String(wood), 'wood']], tip.replace(/^[^:]+: /, '').replace(/ \d+ wood(, \d x \d plot)?\.$/, '').replace(/^./, (c) => c.toUpperCase())));
+      b.addEventListener('pointerenter', () => sideCard.show(this, b, full(type, name), type ? '' : 'B', [[String(wood), 'wood']], tip.replace(/^[^:]+: /, '').replace(/ \d+ wood(, \d x \d plot)?\.$/, '').replace(/^./, (c) => c.toUpperCase())));
       this.slabs.push([type, b]);
       grid.append(b);
     }

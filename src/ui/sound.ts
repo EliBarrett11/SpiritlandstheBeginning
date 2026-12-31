@@ -4,6 +4,7 @@
  *
  * Nothing here may import anything that derives from the planet's size (the title loads it; test/front103.test.ts).
  */
+import { named } from './names';
 import { AT_ONCE, EFFECT_NAMES, type EffectName, EFFECTS, type Heard, THROUGH } from './effects';
 import { saveSettings, settings } from './settings';
 import { ANSWER_GAIN, TRIBE_PITCH, UNDER_WORD, VOICE_FILES, type Word, WORD_GAIN, WORD_TAKES } from './voices';
@@ -397,7 +398,7 @@ export function soundRows(parent: HTMLElement): void {
   const slider = (key: 'effectLevel' | 'voiceLevel' | 'worldLevel' | 'musicLevel', name: string, says: string): HTMLLabelElement => {
     const l = document.createElement('label');
     l.className = 'set-row set-slide';
-    l.innerHTML = `<span>${name}: <b></b><small>${says}</small><input type="range" min="0" max="100" step="5" data-sound="${key}" style="width: 100%"></span>`;
+    l.innerHTML = `<span>${name}: <b></b><small>${named(says)}</small><input type="range" min="0" max="100" step="5" data-sound="${key}" style="width: 100%"></span>`;
     const i = l.querySelector('input')!, t = l.querySelector('b')!;
     i.value = String(settings[key]);
     i.disabled = !tick.checked;

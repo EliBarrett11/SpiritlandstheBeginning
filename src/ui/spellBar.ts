@@ -7,6 +7,7 @@
  * charging on when it has none; the small flame in its corner, or a right-click, switches charging on and off.
  * The DOM is touched only when a shown value changes.
  */
+import { glossHtml, named } from './names';
 import { natureText } from '../sim/spellNature';
 import { LIVE_SPELLS, MANA, SPELLS, Spells, type TribeMagic } from '../sim/spells';
 import { ic, ICON_MANA, ICON_PRAY } from './icons';
@@ -166,10 +167,10 @@ export class SpellBar {
   private slab(s: number, k: number): Slab {
     const S = SPELLS[s], d = (GLYPHS[S.name] ?? FALLBACK).d;
     const e = el('button', 'slab stone', this.el);
-    e.setAttribute('aria-label', `${S.name}, ${S.cost} mana (${KEY_LABEL[k]})`);
+    e.setAttribute('aria-label', named(`${S.name}, ${S.cost} mana (${KEY_LABEL[k]})`));
     e.innerHTML = `<span class="key">${KEY_LABEL[k]}</span><span class="chg">${ic(ICON_MANA, 17)}</span>
       <span class="gl"><svg class="ct1" viewBox="0 0 40 40"><path d="${d}"/></svg><svg class="ct2" viewBox="0 0 40 40"><path d="${d}"/></svg><svg class="ct3" viewBox="0 0 40 40"><path d="${d}"/></svg><svg class="in" viewBox="0 0 40 40"><path d="${d}"/></svg></span>
-      <span class="n">${S.name}</span><span class="cost num">${ic(ICON_MANA, 15)}${S.cost}<em class="pace"></em></span><span class="beads">${'<i class="bead"></i>'.repeat(S.max)}<em class="left num"></em></span>`;
+      <span class="n">${named(S.name)}${glossHtml(S.name)}</span><span class="cost num">${ic(ICON_MANA, 15)}${S.cost}<em class="pace"></em></span><span class="beads">${'<i class="bead"></i>'.repeat(S.max)}<em class="left num"></em></span>`;
     e.addEventListener('click', () => {
       e.blur();
       this.h.pick(s);
@@ -220,10 +221,10 @@ export class SpellBar {
     if (wk !== this.lastWell) {
       this.lastWell = wk;
       this.incomeEl.innerHTML = `+${Math.round(T.income / 1000)} <small>a minute</small>`;
-      this.useEl.textContent = manaUse(T);
+      this.useEl.textContent = named(manaUse(T));
       this.useEl.classList.toggle('lost', manaLost(T));
-      this.useEl.title = this.incomeEl.title = manaTip(T);
-      this.prayEl.title = prayTip(T);
+      this.useEl.title = this.incomeEl.title = named(manaTip(T));
+      this.prayEl.title = named(prayTip(T));
     }
     let ready = 0;
     for (const t of this.slabs) {

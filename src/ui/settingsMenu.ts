@@ -1,6 +1,18 @@
+import { namedHtml } from './names';
 import { UI_SIZES } from './fit';
 import { soundRows } from './sound';
 import { saveSettings, settings } from './settings';
+
+/** Step 272: the switch for English names, here and in the title's settings (`changed`: what to do then). Its own words stay English. */
+export function plainNamesRow(changed: () => void): HTMLElement {
+  const l = document.createElement('label');
+  l.className = 'set-row';
+  l.innerHTML = '<input type="checkbox"><span>Plain names<small>English names, such as Shieldbearer and Hut, in place of the game\'s own. Changes when the game is next loaded.</small></span>';
+  const i = l.querySelector('input')!;
+  i.checked = settings.plainNames;
+  i.addEventListener('change', () => { settings.plainNames = i.checked; saveSettings(); changed(); });
+  return l;
+}
 
 /**
  * Step 9b: the settings menu (Esc when nothing is selected, or the stone by the map): Kin work on their own (step 12b,
@@ -28,7 +40,7 @@ export class SettingsMenu {
       i.checked = on;
       i.addEventListener('change', () => fn(i.checked));
       const s = document.createElement('span');
-      s.innerHTML = `${label}<small>${tip}</small>`;
+      s.innerHTML = namedHtml(`${label}<small>${tip}</small>`);
       l.append(i, s);
       this.el.append(l);
       return i;
@@ -45,6 +57,7 @@ export class SettingsMenu {
       saveSettings();
       h.tribeRings(v);
     });
+    this.el.append(plainNamesRow(() => {}));
     check('Lightning in storms', 'Thunderstorms flash and throw lightning. Off: they are only dark, wet and windy.', settings.lightning, (v) => {
       settings.lightning = v;
       saveSettings();
