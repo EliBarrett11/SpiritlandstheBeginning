@@ -4,7 +4,7 @@ import {
   ATMO, SKY_N, T_H, T_W, buildSkyLightTable, buildTransmittanceTable,
 } from './atmosphere';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
-import { uOvercast } from './weather';
+import { uGreyTint, uOvercast } from './weather';
 import * as shared from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
@@ -318,7 +318,7 @@ export class Atmosphere {
       const sky = texture(this.skyTarget.texture, screenUV).rgb.toVar();
       const ro = this.uCamPos;
       // Step 100: under a weather front the sky is a flat grey, and the sun, moon and stars are hidden behind it.
-      const grey = dot(sky, vec3(0.2126, 0.7152, 0.0722)).mul(vec3(0.62, 0.68, 0.76));
+      const grey = dot(sky, vec3(0.2126, 0.7152, 0.0722)).mul(uGreyTint);
       sky.assign(mix(sky, grey, uOvercast.mul(0.85)));
       const open = float(1).sub(uOvercast).pow(2);
       const view = this.transmittanceAt(ro, rd).mul(open);

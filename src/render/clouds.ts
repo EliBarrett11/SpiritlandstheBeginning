@@ -3,6 +3,7 @@ import * as TSL from 'three/tsl';
 import { ATMO } from './atmosphere';
 import type { Atmosphere } from './atmosphereGpu';
 import { fogU } from './fogTint';
+import { sandMarch } from './sandWall';
 import { cloudCover, flashInCloud, STORM_MORE } from './weather';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import * as shared from './sharedUniforms';
@@ -67,7 +68,7 @@ export function billows(n = 40): Uint8Array {
  * The fronts' clouds: a march through the shell of air they lie in, drawn small (the post chain scales it up) and
  * stopped at the picture's depth, so peaks stand through them. Returns light (rgb) and how much is hidden behind (a).
  */
-export function cloudNode(depth: N, atmo: Atmosphere): N {
+export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture): N {
   const n = 40;
   const tex = new THREE.Data3DTexture(billows(n) as unknown as BufferSource as never, n, n, n);
   tex.format = THREE.RedFormat;
@@ -143,6 +144,10 @@ export function cloudNode(depth: N, atmo: Atmosphere): N {
           out.assign(vec4(lit, left.oneMinus()));
         });
       });
+      // Step 281: the wall of sand, below the cloud: behind it for a camera above, before it for one below.
+      const sand = sandMarch(o, rd, land, noise, heights, atmo).toVar();
+      const over = (a: N, b2: N): N => a.add(b2.mul(a.a.oneMinus()));
+      out.assign(oo.greaterThan(Rb * Rb).select(over(out, sand), over(sand, out)));
     });
     return out;
   })();

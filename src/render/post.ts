@@ -5,6 +5,7 @@ import { denoise as denoiseRaw } from 'three/addons/tsl/display/DenoiseNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Atmosphere } from './atmosphereGpu';
 import { cloudNode } from './clouds';
+import { sandU } from './sandWall';
 import { pictureBend } from './blast';
 import { dusked } from './eclipse';
 import { pictureDepth } from './pictureDepth';
@@ -198,9 +199,9 @@ export class PostChain {
   }
 
   /** Step 101: draws the weather's clouds from now on (matches with weather; clouds.ts cloudU switches them per frame). */
-  addClouds(atmo: Atmosphere, people: THREE.Scene): void {
+  addClouds(atmo: Atmosphere, people: THREE.Scene, heights: THREE.CubeTexture): void {
     if (this.clouds) return;
-    this.clouds = convertToTexture(cloudNode(this.depthNode, atmo));
+    this.clouds = convertToTexture(cloudNode(this.depthNode, atmo, heights));
     this.clouds.setResolutionScale(0.4);
     this.overClouds = pass(people, this.mainCamera, { samples: 0 });
     this.overClouds.setResolutionScale(0.6);
@@ -262,7 +263,11 @@ export class PostChain {
     }
     // Step 101: the clouds, over everything (the fog of war too: a front can be seen coming).
     if (this.clouds) {
-      const c = this.clouds.sample(screenUV);
+      // (Step 281: in a wall of sand the small picture's grain is smoothed over: four looks, a texel apart. Else one place.)
+      const s = sandU.what.x.greaterThan(0.01).select(1, 0), px1 = vec2(s, s).div(screenSize.mul(0.4)).toVar();
+      let c: N = vec4(0);
+      for (const [x, y] of [[-0.9, -0.3], [0.3, -0.9], [0.9, 0.3], [-0.3, 0.9]]) c = c.add(this.clouds.sample(screenUV.add(px1.mul(vec2(x, y)))).mul(0.25));
+      c = c.toVar();
       color = vec4(color.rgb.mul(float(1).sub(c.a)).add(c.rgb), color.a);
       bloomK = bloomK.mul(float(1).sub(c.a));
       // Step 102: the people under a cloud, as far as the cloud hides them (seeThrough.ts; already times its alpha).

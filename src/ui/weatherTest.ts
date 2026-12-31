@@ -32,8 +32,8 @@ export interface WeatherTestHooks {
 const RADIUS_M = 75;
 /** Places she isn't taken to. */
 const NO_VISIT = ['Open sea', 'High peak'];
-const FRONTS = [['None', 0], ['Light', 0.6], ['Heavy', 1], ['Thunderstorm', 1]] as const;
-const THUNDER = 3;
+const FRONTS = [['None', 0], ['Light', 0.6], ['Heavy', 1], ['Thunderstorm', 1], ['Rare event', 1]] as const;
+const THUNDER = 3, RARE = 4;
 /** Where the front's centre stands, metres along the wind from the place looked at. */
 const PLACES_M = [['Coming in', -70], ['Overhead', 0], ['Going', 70]] as const;
 const HOURS = [['Morning', 8], ['Midday', 13], ['Sunset', 17.6], ['Night', 0]] as const;
@@ -68,6 +68,8 @@ export class WeatherTest {
   private speed = 1;
   private past = -PAST_M;
   private started = false;
+  /** Tools: the front's centre this many metres along the wind, in place of `where` (null: as chosen). */
+  shift: number | null = null;
   private pinned = '';
 
   constructor(private readonly h: WeatherTestHooks) {
@@ -133,9 +135,9 @@ export class WeatherTest {
     const strength = FRONTS[this.front][1];
     if (!strength) return [];
     const at = this.spots[this.spot].dir;
-    const m = this.where === PLACES_M.length ? this.past + ahead * SPEEDS[this.speed][1] : PLACES_M[this.where][1];
+    const m = this.shift ?? (this.where === PLACES_M.length ? this.past + ahead * SPEEDS[this.speed][1] : PLACES_M[this.where][1]);
     const dir = along(at, this.windAt(at), m);
-    return [{ dir, radiusM: RADIUS_M, strength, way: tangent(this.h.wind, dir), wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: this.front === THUNDER ? 1 : 0 }];
+    return [{ dir, radiusM: RADIUS_M, strength, way: tangent(this.h.wind, dir), wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: this.front === THUNDER ? 1 : 0, rare: this.front === RARE ? 1 : 0, sand: 0 }];
   }
 
   private draw(): void {

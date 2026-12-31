@@ -22,6 +22,9 @@ export interface FrontNow {
   snow: number;
   /** Step 156: how much of a thunderstorm it is now (0 none .. 1). */
   storm: number;
+  /** Step 281: how much of a rare event it is now (0 none .. 1), and how much of the land under it is Sunscar's sand (0..1). */
+  rare: number;
+  sand: number;
 }
 
 /** The part of a front's radius that rains, and how far behind it the land has dried (m: about 2 minutes at 1 m/s). */
@@ -48,7 +51,7 @@ export function frontAt(f: Front, tick: number): FrontNow {
   const strength = (f.storm ? 1 : f.strength / 100) * life;
   const dir: [number, number, number] = [p[0] / l, p[1] / l, p[2] / l];
   const wet = smooth(0, WEATHER.buildTicks, age) * smooth(WEATHER.lifeTicks, WEATHER.lifeTicks - 900, age);
-  return { dir, radiusM: f.radiusM, strength, way: tangent([b[0] - a[0], b[1] - a[1], b[2] - a[2]], dir), wet, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: f.storm ? life : 0 };
+  return { dir, radiusM: f.radiusM, strength, way: tangent([b[0] - a[0], b[1] - a[1], b[2] - a[2]], dir), wet, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: f.storm ? life : 0, rare: f.rare ? life : 0, sand: 0 };
 }
 
 /** v as a unit direction along the ground at `up`. */
@@ -119,6 +122,14 @@ export function stormAt(fronts: readonly FrontNow[], dir: readonly number[]): nu
   return s;
 }
 
+/** Step 281: how much of a wall of sand (and the orange light in it) is over a direction, 0..1. */
+export function wallAt(fronts: readonly FrontNow[], dir: readonly number[]): number {
+  let s = 0;
+  for (const f of fronts) if (f.rare * f.sand > 0) s = Math.max(s, smooth(WALL_DEPTH[0], WALL_DEPTH[1], depthIn(f, dir)) * smooth(0.1, 0.7, f.rare) * smooth(0.1, 0.5, f.sand));
+  return s;
+}
+export const WALL_DEPTH = [0, 0.45] as const;
+
 /** The depths between which the cloud thickens from nothing to whole. */
 export const CLOUD_RIM = [0, 0.5] as const;
 
@@ -129,7 +140,7 @@ export function coverAt(fronts: readonly FrontNow[], dir: readonly number[]): nu
   return c;
 }
 
-export type SkyState = 'clear' | 'gathering' | 'overcast' | 'clearing' | 'rain' | 'snow' | 'sand' | 'wind' | 'drizzle' | 'ash' | 'leaves' | 'peaks' | 'storm';
+export type SkyState = 'clear' | 'gathering' | 'overcast' | 'clearing' | 'rain' | 'snow' | 'sand' | 'wind' | 'drizzle' | 'ash' | 'leaves' | 'peaks' | 'storm' | 'wall';
 
 /** The sky in a word, from the cover now and a little later. */
 export function skyState(now: number, soon: number): SkyState {
