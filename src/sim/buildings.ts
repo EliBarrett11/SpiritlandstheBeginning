@@ -204,6 +204,8 @@ export interface Building {
   health: number;
   /** Fire strength, 0 (none) .. 1000. */
   fire: number;
+  /** Step 265 (Elliott): lit by a Shade: this fire never spreads (any other fire on top of it does). */
+  lone: boolean;
   /** Tick it was destroyed, or -1. */
   destroyedTick: number;
   // ---- step 9b: built by Kin
@@ -257,7 +259,7 @@ export type BuildingCommand =
   /** One step of damage. */
   | { readonly kind: 'damage'; readonly id: number }
   /** Sets it on fire. */
-  | { readonly kind: 'burn'; readonly id: number }
+  | { readonly kind: 'burn'; readonly id: number; /** Step 265: a Shade's fire: it burns this building only. */ readonly lone?: boolean }
   /** Step 11a: loses amount of HEALTH_FULL (fighting); a fire lowered by amount (Kin putting it out). */
   | { readonly kind: 'hurt'; readonly id: number; readonly amount: number }
   | { readonly kind: 'douse'; readonly id: number; readonly amount: number }
@@ -900,7 +902,7 @@ export class Buildings {
       state: progress >= PROGRESS_FULL ? (health < HEALTH_FULL ? DAMAGED : FINISHED) : progress > 0 ? BUILDING : PLOT,
       progress,
       health,
-      fire: 0,
+      fire: 0, lone: false,
       destroyedTick: -1,
       village: -1, kin: 0, siteWood: 0, woodUsed: 0, woodNeed: 0, levelWork: 0, levelNeed: 0, levelStep: 0, levelSteps: BUILD.levelSteps, work: 0,
       levelPts, trees: [], birthT: 0, opened: false, fedAt: 0, incoming: 0, mend: 0,
@@ -1054,6 +1056,8 @@ export class Buildings {
         this.stateVersion++;
         break;
       case 'burn':
+        if (!cmd.lone) b.lone = false;
+        else if (b.fire === 0) b.lone = true;
         if (b.fire === 0) b.fire = 1;
         if (b.state === FINISHED) b.state = DAMAGED;
         break;
@@ -1139,7 +1143,7 @@ export class Buildings {
     mix(this.nextId);
     for (const b of this.list) {
       mix(b.id); mix(b.type); mix(b.face); mix(b.i); mix(b.j); mix(b.facing); mix(b.levelCm);
-      mix(b.size); mix(b.fromSize); mix(b.state); mix(b.progress); mix(b.health); mix(b.fire); mix(b.destroyedTick);
+      mix(b.size); mix(b.fromSize); mix(b.state); mix(b.progress); mix(b.health); mix(b.fire); mix(b.lone ? 1 : 0); mix(b.destroyedTick);
       mix(b.village); mix(b.kin); mix(b.mend); mix(b.siteWood); mix(b.woodUsed); mix(b.woodNeed); mix(b.levelWork); mix(b.levelStep);
       mix(b.work); mix(b.trees.length); mix(b.birthT); mix(b.opened ? 1 : 0); mix(b.fedAt);
     }
