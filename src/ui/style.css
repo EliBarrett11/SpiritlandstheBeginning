@@ -309,7 +309,7 @@ canvas { display: block; touch-action: none; }
 .title-buttons .match-btn::before { content: ''; position: absolute; left: -.75em; top: .72em; width: .36em; height: .36em; background: #62e6d6; box-shadow: 0 0 8px rgba(80, 235, 220, .9); transform: rotate(45deg) scale(0); transition: transform .18s; }
 .title-buttons .match-btn:hover, .title-buttons .match-btn:focus-visible { color: #fff3da; transform: translateX(.3em); filter: none; }
 .title-buttons .match-btn:hover::before, .title-buttons .match-btn:focus-visible::before { transform: rotate(45deg) scale(1); }
-.title-buttons .match-btn:focus-visible { outline: none; }
+.front .title-buttons .match-btn:focus-visible { outline: none; }
 .title-buttons .title-play { font-size: 1.65em; color: #fbe7bf; }
 .front .match-btn:focus-visible { outline: 2px solid rgba(110, 230, 210, .8); outline-offset: 2px; }
 .front .match-title { background: rgba(8, 6, 4, .55); }
@@ -319,10 +319,10 @@ canvas { display: block; touch-action: none; }
 .match-row.setup-last .match-go { font-size: 20px; padding: .45em 2.4em; }
 .loading { transition: opacity .6s; }
 .loading-out { opacity: 0; pointer-events: none; }
-.loading-foot { position: absolute; left: clamp(20px, 7vw, 130px); right: clamp(20px, 7vw, 130px); bottom: clamp(28px, 8vh, 90px); }
-.loading-row { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; margin-bottom: .55em; font-size: clamp(17px, 1.35vw, 25px); text-shadow: 0 2px 8px rgba(0, 0, 0, .95); }
+.loading-foot { position: absolute; left: clamp(20px, 5.5vw, 120px); width: clamp(240px, 27vw, 620px); bottom: clamp(24px, 7vh, 80px); }
+.loading-row { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; margin-bottom: .6em; font: 700 clamp(15px, 1.15vw, 23px)/1.3 'Alegreya SC', Georgia, serif; letter-spacing: .03em; color: #d8c096; text-shadow: 0 2px 8px rgba(0, 0, 0, .95); }
 .loading-pct { font-variant-numeric: tabular-nums; }
-.loading-track { height: 8px; border-radius: 4px; overflow: hidden; background: rgba(12, 8, 5, .75); box-shadow: 0 0 0 1px rgba(234, 214, 174, .28); }
+.loading-track { height: 5px; border-radius: 3px; overflow: hidden; background: rgba(12, 8, 5, .75); box-shadow: 0 0 0 1px rgba(234, 214, 174, .28); }
 .loading-bar { height: 100%; transform: scaleX(0); transform-origin: left; background: linear-gradient(90deg, #b8793a, #f0c070); transition: transform 14s cubic-bezier(.08, .55, .3, 1); will-change: transform; }
 .loading-failed .loading-track { display: none; }
 .loading-why { margin: 0 0 .9em; font-size: 14px; opacity: .75; }
