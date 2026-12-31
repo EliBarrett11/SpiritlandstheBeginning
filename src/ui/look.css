@@ -246,7 +246,7 @@
 .uc-caller .plume.a { left: -9px; transform: rotate(188deg); }
 .uc-caller .plume.b { right: -9px; transform: rotate(172deg); }
 .unit-banners .sc2 { margin-right: 8px; }
-/* Step 264: the number stands on a stone of its own at the bottom left: a click there takes the nearest one, busy or idle. */
+/* Step 265: the number stands on a stone of its own at the bottom left: a click there takes the nearest one, busy or idle. */
 .lk .uc:not(.uc-caller) .pl { padding: 7px 0 0; }
 .lk .uc:not(.uc-caller) .nm2 { margin: 0; }
 .lk .uc:not(.uc-caller) .rw { position: absolute; left: 0; right: 0; top: 25px; bottom: 0; margin: 0; gap: 0; align-items: flex-start; }

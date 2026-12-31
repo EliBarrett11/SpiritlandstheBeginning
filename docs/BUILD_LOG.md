@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 264: the number on a banner is its own button (2026-12-30)
+## Step 265: the number on a banner is its own button (2026-12-30)
 
 Elliott, after playing: "The unit banner selections are not clear, remove the tiles with the text on them for Idle and Idle or Busy. Selection is always made with a left-click". No rule changes.
 
@@ -14,7 +14,7 @@ Elliott, after playing: "The unit banner selections are not clear, remove the ti
 - Each click still adds one more, and Shift still takes all of them. Whole planet and On screen stay.
 - The controls page (F9) and the message for "nobody is idle" say the same.
 
-**Tests:** @@ The banners were clicked and looked at on a page of their own, not in a running match (it does not load on the cloud machine). No speed run.
+**Tests:** the main part of `npm test`: 263 of 263 files, 1,544 tests passed and 20 skipped, before joining step 264. The speed tests of 10a, 10b and 12a were not run (known misses on this machine; nothing in `src/sim` or `src/ai` changed). The banners were clicked and looked at on a page of their own, not in a running match (it does not load on the cloud machine). No speed run.
 
 **Time report** (minutes, a rough guess)
 

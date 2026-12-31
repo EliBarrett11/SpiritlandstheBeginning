@@ -4,7 +4,7 @@
  * many of them have nothing to do, and how many are chosen. A click chooses the nearest idle one, the next click one
  * more, Shift + click all of them. Two stones choose whether the whole planet or only the screen is counted. First of
  * them stands your Spiritcaller's (it replaced her live portrait): what she does, or the time until she is back.
- * Step 264 (Elliott): always a left-click. The number, on its own stone at the bottom left of the banner, chooses the
+ * Step 265 (Elliott): always a left-click. The number, on its own stone at the bottom left of the banner, chooses the
  * nearest one whatever they are doing; anywhere else on the banner, the nearest idle one.
  */
 export interface BannerRow { count: number; idle: number; chosen: number }
