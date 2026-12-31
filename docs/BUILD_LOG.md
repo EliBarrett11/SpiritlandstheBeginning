@@ -25,6 +25,42 @@ Elliott, after playing: "I can't multi-select my Shaman along with other units u
 
 ---
 
+## Step 269: you see your own spells until they are over (2026-12-31)
+
+Elliott: "Spells should have LOS, allowing the player to fully see the spell they have cast until its effect is over.
+(spells with lasting change like volcano should lose LOS once settled)."
+
+- **The caster's tribe sees the place** from the moment she begins to cast until the spell is over and 2 s longer, 6 m past
+  the spell's own reach, by day and night alike. Then it goes back to fog, remembered as it was last seen.
+- **Spells that change the land** are let go once the land has settled. A Fire Mountain is watched while it erupts, out to
+  where its bombs land, then as far as its lava glows, and no longer once the last of it is cold.
+- **Spells that move** are followed: whirlwind, swarm, bolts, the orb of Call of Kin, the Night Drake for all of its hunt.
+- Spells on enemies (Wasting Fever, Dread Howl, Trance Song) show the place they struck until their time is up; they do not
+  follow the people. The Swallowed Sun has no place, so it shows nothing.
+- It finds nobody who is hidden: Shades and veiled people stay hidden in it.
+- Computer rivals see their own spells by the same rule. Nobody sees another tribe's spell because of it.
+- Where: `spellSpan` (reach and length of each spell) and `Spells.sights` in `src/sim/spells.ts`, what moves in
+  `src/sim/spellSight.ts`. Saved matches from before end.
+
+**Tests:** 33 new (`test/spellSight269.test.ts`: every spell, seen while it lasts and let go after). Full run: 1,608 of 1,609 passed;
+the one miss (a timing check in `vision14c`) passed when run alone. The three tick-time tests (10a, 10b, 12a: no tick over
+4 ms) miss on this slow cloud machine, as before.
+**Speed:** not measured (cloud machine); each spell under way costs about what one more scout does.
+
+**For Elliott:** the Night Drake now shows you what it flies over for its three and a half minutes, enemy villages too.
+
+| Time | Minutes |
+|---|---|
+| Reading, planning | 6 |
+| Coding | 4 |
+| Tests | 22 |
+| Fixing | 2 |
+| **Total** | **about 34** |
+
+The publish of 268 had to be run twice (a tick-time check on a slow build machine), which took some reading too.
+
+---
+
 ## Step 268: computer rivals scout for Wanderers too (2026-12-31)
 
 Elliott: "computer players should need to scout too."

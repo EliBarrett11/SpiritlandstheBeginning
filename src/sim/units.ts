@@ -63,7 +63,7 @@ import { BERRIES, FISHING, makeWeb } from './web';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_FULL, T_GONE, Woods } from './wood';
-import { isLandSpell, LAND, MAGIC, MANA, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, smooth1000, Spells, type ManaCounts, type ManaTaker } from './spells';
+import { isLandSpell, LAND, MAGIC, MANA, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, spellSpan, smooth1000, Spells, type ManaCounts, type ManaTaker } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT, STOREHOUSE } from './buildings';
 import { ERRAND_FIRE, ERRAND_MARK, ERRAND_STEAL, SCOUT, secretOf, SPY, type Mark, type Secret } from './scouting';
 import { EXPLORE, Survey } from './explore';
@@ -2397,6 +2397,12 @@ export class Units {
     return out;
   }
 
+  /** Step 269: a spell that moved has ended here: its caster sees the last of it. */
+  private showEnd(spell: number, village: number, at: readonly number[]): void {
+    const { cm, ticks } = spellSpan(spell);
+    this.spells.show(spell, village, at, cm, ticks);
+  }
+
   /** Each tick: bolts land, swarms sting, whirlwinds move and strike. */
   private magicTick(): void {
     const T = this.tickNo;
@@ -2408,6 +2414,7 @@ export class Units {
       else b.mark = 0;
       if (T < b.arrive) continue;
       this.bolts.splice(k--, 1);
+      this.showEnd(SPELL_BOLT, b.village, b.to);
       const M = MAGIC.bolt;
       const R = unitsFromCm(M.radiusCm);
       const caster = this.byId(b.caster) ?? null;
@@ -2432,6 +2439,7 @@ export class Units {
       const s = this.swarms[k];
       if (T >= s.until) {
         this.swarms.splice(k--, 1);
+        this.showEnd(SPELL_SWARM, s.village, s.at);
         continue;
       }
       this.swarmTick(s, T);
@@ -2440,6 +2448,7 @@ export class Units {
       const w = this.winds[k];
       if (T >= w.until) {
         this.winds.splice(k--, 1);
+        this.showEnd(SPELL_WIND, w.village, w.p);
         continue;
       }
       this.windTick(w, T);
@@ -3590,6 +3599,7 @@ export class Units {
         this.drakeTick(b);
         continue;
       }
+      this.showEnd(SPELL_DRAKE, b.village, b.p);
       if (b.hp <= 0) {
         this.drakesDown.push({ id: b.id, p: [b.p[0], b.p[1], b.p[2]], at: T });
         if (this.drakesDown.length > 8) this.drakesDown.shift();
