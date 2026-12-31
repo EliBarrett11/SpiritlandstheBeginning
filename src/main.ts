@@ -1696,7 +1696,7 @@ async function boot(): Promise<void> {
     const c = cam.camera.position, below = Math.min(1, Math.max(0, (110 - cam.rig.altitude) / 60));
     uOvercast.value = below > 0 && frontsNow.length ? coverAt(frontsNow, c.toArray(weatherAt)) * below : 0;
     if (wall > 0) uOvercast.value = Math.max(uOvercast.value, wall * below);
-    if (soot > 0) uOvercast.value = Math.max(uOvercast.value, soot * below);
+    if (soot > 0) uOvercast.value = Math.max(uOvercast.value, soot * Math.min(1, below * 1.5));
     uGreyTint.value.set(GREY_TINT[0] + (WALL_TINT[0] - GREY_TINT[0]) * wall, GREY_TINT[1] + (WALL_TINT[1] - GREY_TINT[1]) * wall, GREY_TINT[2] + (WALL_TINT[2] - GREY_TINT[2]) * wall);
     uGreyTint.value.lerp(sootTint, soot);
     // Clouds: whole from the planet view, gone when zoomed in (only far ones are left).

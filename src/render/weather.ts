@@ -91,7 +91,7 @@ export function setSoot(fronts: readonly FrontNow[], camera: THREE.Vector3): voi
 }
 /** Step 281: the colour of the grey sky over a camera below the cloud: brown inside a wall of sand. */
 export const uGreyTint = uniform(new THREE.Vector3(0.62, 0.68, 0.76));
-export const GREY_TINT = [0.62, 0.68, 0.76] as const, WALL_TINT = [1.0, 0.6, 0.3] as const, SOOT_TINT = [0.5, 0.27, 0.19] as const;
+export const GREY_TINT = [0.62, 0.68, 0.76] as const, WALL_TINT = [1.0, 0.6, 0.3] as const, SOOT_TINT = [0.44, 0.2, 0.12] as const;
 
 /** The wind (unit). */
 export const uWindDir = uniform(new THREE.Vector3(1, 0, 0));
