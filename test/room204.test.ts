@@ -51,7 +51,7 @@ describe('step 204: open ground near food', () => {
         const was = (a.units as any).heightAt(p), now = (b.units as any).heightAt(p);
         if (was === now) continue;
         moved++;
-        if (shore.some((c) => g.d2(p, c) <= unitsFromCm(4500) ** 2)) continue;
+        if (shore.some((c) => g.d2(p, c) <= unitsFromCm(6000) ** 2)) continue; // (Step 270: the whole sandy bay.)
         expect(was).toBeGreaterThanOrEqual(FOOD.minHeightCm);
         expect(now).toBeGreaterThanOrEqual(FOOD.minHeightCm);
         // (Step 247: or round a start.)
