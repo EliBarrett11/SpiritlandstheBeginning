@@ -4,6 +4,31 @@ Newest entry at the top.
 
 ---
 
+## Step 277: the Storehouse's own tower keeps watch (2026-12-31)
+
+Elliott: "is it possible to be able to select the watchtower section of the storehouse separately from the storehouse and have it behave like a watch tower allowing me to move units or find units to occupy it?" Yes: both kinds of Storehouse, the one with a court and the fishing one.
+
+- **Click the tower** of a Storehouse of yours: it is chosen apart from the Storehouse, with the rings of a Watch Tower (call the nearest of a kind, Choose, Come down). The Storehouse's own mark has a **Tower** ring that does the same, for when the tower is small or hidden.
+- **Right-click it** with warriors and the nearest goes up if it is empty (the others guard its foot); your Spiritcaller always goes up. "Keep watch" stands by the mouse when that is what a click does. The same words now stand over a Watch Tower.
+- Whoever is up stands on that platform and has all a Watch Tower gives: 45 m of sight (a Storehouse alone sees 38 m), further throws and spells, the first three fireballs soaked, and is chosen only from the tower. They climb up beside the tower, not at the Storehouse's door across the court.
+- Right-clicking the rest of the Storehouse does what it did.
+- Not changed: Kin still cannot keep watch, and computer tribes man only their Watch Towers.
+
+**Code:** `isManned`, `STORE_TOWER` (`src/sim/buildings.ts`: where the tower stands, for the rules and the drawing alike), `platform` and `towerFoot` (`src/sim/units.ts`), `towerBox` (`src/input/buildingPick.ts`), `storeTowerMark` (`src/ui/markInfo.ts`), `towerOf` (`src/input/buildMode.ts`).
+
+**Tests:** TESTS_HERE New: `test/storeTower277.test.ts`.
+**Seen** in Chrome (software GPU, `tools/look-277.mjs`, `FISH=1` for the fishing one): the tower clicked, an Emberthrower called up and standing on the platform, the right-click. `docs/shots/step-277/` (called-up, on-the-platform, fishing). Speed not measured (cloud machine); nothing new is drawn.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 4 | TT | 17 | 2 | about TOT |
+
+Wasted: the first try in Chrome drew every frame on the software GPU and ran out of time.
+
+---
+
 ## Step 275: conceding (2026-12-31)
 
 Elliott: "add a concede button for players who want to concede defeat at any time." (The new way to win, from the same message, is a step of its own.)
