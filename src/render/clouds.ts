@@ -4,6 +4,7 @@ import { ATMO } from './atmosphere';
 import type { Atmosphere } from './atmosphereGpu';
 import { fogU } from './fogTint';
 import { auroraMarch } from './aurora';
+import { curtainMarch } from './rainCurtain';
 import { sandMarch } from './sandWall';
 import { cloudCover, flashInCloud, sootOver, STORM_MORE, uSoot } from './weather';
 import type { FrontNow } from './weatherLook';
@@ -184,6 +185,9 @@ export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture
       // Step 281: the wall of sand, below the cloud: behind it for a camera above, before it for one below.
       const sand = sandMarch(o, rd, land, noise, heights, atmo).toVar();
       const over = (a: N, b2: N): N => a.add(b2.mul(a.a.oneMinus()));
+      // Curtains of rain hang under the cloud too (never over sand).
+      const rain = curtainMarch(o, rd, land, noise, atmo).toVar();
+      out.assign(oo.greaterThan(Rb * Rb).select(over(out, rain), over(rain, out)));
       out.assign(oo.greaterThan(Rb * Rb).select(over(out, sand), over(sand, out)));
       // Step 285: the northern lights only add light, and shine through what little cloud there is.
       out.assign(vec4(out.rgb.add(auroraMarch(o, rd, land, noise).mul(out.a.mul(-0.7).add(1))), out.a));
