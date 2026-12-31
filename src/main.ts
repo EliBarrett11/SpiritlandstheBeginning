@@ -1896,7 +1896,7 @@ async function boot(): Promise<void> {
     const line = answers.next(speakers(ids), said, performance.now() / 1000);
     if (line) sound.answer(line);
   };
-  // Step 273: work with a name to learn: the Kin who take it on say it.
+  // Step 274: work with a name to learn: the Kin who take it on say it.
   const namedWork = new NamedWork(world, PLAYER_VILLAGE);
   const heardAt = new THREE.Vector3();
   let pickedWas = new Set<number>(), placedWas = -1, placeBy = 0, orderHeard: OrderSound | null = null;
@@ -2528,6 +2528,8 @@ async function boot(): Promise<void> {
     /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
     /** Step 197, tools: what is heard. */
     sound: () => sound.info,
+    /** Step 274, tools: an order as if by the player's own hand. */
+    give: (cmd: Command) => byHand.issue(cmd),
     /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
     match: {
       info: () => ({ sides: [...world.match.sides], outAt: [...world.match.outAt], winner: world.match.winner, endedAt: world.match.endedAt, tally: world.match.tally.map((t) => ({ ...t })), paused: screens?.paused ?? false, speed: screens?.speedX ?? 1 }),

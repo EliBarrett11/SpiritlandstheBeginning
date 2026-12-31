@@ -1,4 +1,4 @@
-/** step 273: people say the name of what they are told to build, become or make. */
+/** step 274: people say the name of what they are told to build, become or make. */
 import { describe, expect, it } from 'vitest';
 import { NamedWork } from '../src/render/namedWork';
 import { BUILDING_TYPE_NAMES, LODGE_EMBER, STOREHOUSE } from '../src/sim/buildings';
@@ -16,7 +16,7 @@ function world() {
   return { w, list, buildings, queue, work: new NamedWork(w as never, 0) };
 }
 
-describe('step 273: names said by those given the work', () => {
+describe('step 274: names said by those given the work', () => {
   it('has a name for every building, unit and vessel, each its own', () => {
     expect(BUILDING_KEYS.length).toBe(BUILDING_TYPE_NAMES.length);
     expect(BUILDING_TYPE_NAMES[BUILDING_KEYS.indexOf(null)]).toBe('Woodpile');

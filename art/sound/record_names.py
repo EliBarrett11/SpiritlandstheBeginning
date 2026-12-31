@@ -1,18 +1,19 @@
-"""Step 273: records the names Kin say when given work, each kind's own name, and Spirit Bolt's new word (Zhek).
+"""Step 274: records the names Kin say when given work, each kind's own name, and Spirit Bolt's new word (Zhek).
 
 The voices are the game's own computer-made ones (step 214): each is carried on from its own files in public/sound/voice, so a
 person sounds the same. No real person's voice. Needs `pip install qwen-tts` (Apache 2.0) and the model below; runs on a
 graphics card, or slowly without one.
 
   python art/sound/record_names.py OUT [only]     several takes of each line as OUT/<file>.<take>.wav (`only`: part of a file's name)
-  python art/sound/record_names.py OUT --keep     the take nearest its voice and usual length, as mp3, into public/sound/voice
+  python art/sound/record_names.py OUT --keep     the clearest take in the truest voice, as mp3, into public/sound/voice
 """
-import subprocess, sys
+import os, subprocess, sys
 from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parents[2] / 'public/sound/voice'
-MODEL, TAKES, RATE = 'Qwen/Qwen3-TTS-12Hz-1.7B-Base', 4, 24000
+MODEL, LISTENER = os.environ.get('TTS_MODEL', 'Qwen/Qwen3-TTS-12Hz-1.7B-Base'), os.environ.get('ASR_MODEL', 'openai/whisper-small.en')
+TAKES, AT_ONCE, RATE = 4, 5, 24000
 
 # file key (src/ui/voices.ts) -> the name as it is said (the names: https://claude.ai/artifact/1FsH2ATnFFjGLbXBa51gWP)
 BUILD = {'hut': 'Meeroo-tahla', 'store': 'Sahma-tahla', 'shieldlodge': 'Gor-tahla', 'emberlodge': 'Kesh-tahla', 'singerlodge': 'Ohna-tahla',
@@ -71,18 +72,20 @@ def record(out, only):
     from qwen_tts import Qwen3TTSModel
     card = torch.cuda.is_available()
     model = Qwen3TTSModel.from_pretrained(MODEL, device_map='cuda:0' if card else 'cpu', dtype=torch.bfloat16)
-    prompts = {}
+    todo = {}
     for file, voice, text in lines():
-        if only not in file or (out / f'{file}.{TAKES}.wav').exists():
-            continue
-        if voice not in prompts:
-            wav, says = reference(voice)
-            prompts[voice] = model.create_voice_clone_prompt(ref_audio=(wav, RATE), ref_text=says)
-        with torch.inference_mode():
-            wavs, rate = model.generate_voice_clone(text=[text] * TAKES, language=['English'] * TAKES, voice_clone_prompt=prompts[voice] * TAKES, max_new_tokens=48)
-        for n, w in enumerate(wavs, 1):
-            sf.write(out / f'{file}.{n}.wav', trimmed(np.asarray(w, np.float32)), rate)
-        print(file, text, [round(len(w) / rate, 2) for w in wavs], flush=True)
+        if only in file and not (out / f'{file}.{TAKES}.wav').exists():
+            todo.setdefault(voice, []).append((file, text))
+    for voice, says in todo.items():
+        wav, words = reference(voice)
+        prompt = model.create_voice_clone_prompt(ref_audio=(wav, RATE), ref_text=words)
+        for i in range(0, len(says), AT_ONCE):
+            part = [(f, t, n) for f, t in says[i:i + AT_ONCE] for n in range(1, TAKES + 1)]
+            with torch.inference_mode():
+                wavs, rate = model.generate_voice_clone(text=[t for _, t, _ in part], language=['English'] * len(part), voice_clone_prompt=prompt * len(part), max_new_tokens=36)
+            for (f, _, n), w in zip(part, wavs):
+                sf.write(out / f'{f}.{n}.wav', trimmed(np.asarray(w, np.float32)), rate)
+            print('done', *(f for f, _ in says[i:i + AT_ONCE]), flush=True)
 
 
 def level(x):
@@ -92,15 +95,33 @@ def level(x):
 
 
 def keep(out):
+    """Of the takes whose words a listener (Whisper) hears best, the one whose voice is most like the voice's own."""
+    import re
+    from difflib import SequenceMatcher
+    import librosa
+    import torch
+    from qwen_tts import Qwen3TTSModel
+    from transformers import pipeline
+    hears = pipeline('automatic-speech-recognition', LISTENER)
+    model = Qwen3TTSModel.from_pretrained(MODEL, device_map='cpu', dtype=torch.float32).model
+    # (Sounds a listener spells in many ways count as one.)
+    plain = lambda t: re.sub(r'(.)\1+', r'\1', re.sub('[aeiouy]+', 'a', re.sub('h(?![aeiou])|[^a-z]', '', t.lower().replace('ck', 'k').replace('c', 'k').replace('j', 'zh'))))
+    like = lambda x: torch.nn.functional.normalize(model.extract_speaker_embedding(audio=x, sr=RATE).flatten(), dim=0)
     want = np.median([level(sound(p)) for p in HERE.glob('kin-*-order*.mp3')])
+    own = {}
     for file, voice, text in lines():
         takes = [sound(p) for p in sorted(out.glob(f'{file}.*.wav'))]
         if not takes:
             continue
-        usual = float(np.median([len(t) for t in takes]))
-        # The take of the most usual length: a slip or a swallowed end is the odd one out.
-        order = sorted(range(len(takes)), key=lambda i: abs(len(takes[i]) - usual))
-        t = takes[order[1 if file == 'word-bolt2' and len(order) > 1 else 0]]
+        if voice not in own:
+            own[voice] = like(reference(voice)[0])
+        heard = [r['text'] for r in hears([librosa.resample(t, orig_sr=RATE, target_sr=16000) for t in takes], batch_size=len(takes))]
+        clear = [SequenceMatcher(None, plain(text), plain(h)).ratio() for h in heard]
+        near = [float(like(t) @ own[voice]) for t in takes]
+        order = sorted(range(len(takes)), key=lambda i: -(clear[i] + near[i]))
+        i = order[0]
+        print(f'{file}\t{text}\t{heard[i].strip()}\t{clear[i]:.2f}\t{near[i]:.2f}\t{len(takes[i]) / RATE:.2f}', flush=True)
+        t = takes[i]
         t = np.clip(t * (want / max(1e-4, level(t))), -0.97, 0.97)
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-q:a', '5', str(HERE / f'{file}.mp3')], input=t.astype(np.float32).tobytes(), check=True)
 

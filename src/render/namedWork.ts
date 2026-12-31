@@ -1,5 +1,5 @@
 /**
- * Step 273: the work the player gives that has a name to be learned (a building placed or helped with, people sent to
+ * Step 274: the work the player gives that has a name to be learned (a building placed or helped with, people sent to
  * train, a canoe or balloon to be made), and which Kin took it on: they say the name (nameLine in src/ui/voices.ts). Reads the world only.
  */
 import { isYard, LODGE_SHIELD } from '../sim/buildings';

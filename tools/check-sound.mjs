@@ -79,6 +79,18 @@ async function match(name, url, looks) {
     await p.waitForTimeout(2500);
     await p.mouse.click(600, 200, { button: 'right' });
     ok(await heard('voice/kin-[mw]\\d-order'), `${name}: heard: Kin given an order`);
+    // Step 274: those sent to help with a lodge say its name.
+    await p.waitForTimeout(2500);
+    const placed = await p.evaluate(() => {
+      const g = window.__game, mine = g.caller.list()[0].tribe;
+      g.village.placeLodges(false);
+      return new Promise((done) => setTimeout(() => {
+        const site = g.world.buildings.list.find((b) => b.type >= 4 && b.type <= 7), ids = g.kin.units().filter((u) => u.tribe === mine && u.role === 0).slice(0, 4).map((u) => u.id);
+        if (site) g.give({ kind: 'build', ids, site: site.id });
+        done(!!site);
+      }, 1500));
+    });
+    ok(placed && await heard('voice/kin-[mw]\\d-name-\\w+lodge'), `${name}: heard: a lodge's name from its builders`);
   }
   await p.waitForTimeout(4000);
   const s = await p.evaluate(() => window.__game.sound());

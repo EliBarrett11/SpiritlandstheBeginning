@@ -7,7 +7,7 @@
  */
 export type Said = 'pick' | 'order' | 'attack';
 /**
- * Step 273: the names, said by the people given the work ("Gortala, tandu!"), so that players learn them by ear. With
+ * Step 274: the names, said by the people given the work ("Gortala, tandu!"), so that players learn them by ear. With
  * Plain names on they answer as they did. False turns it all off. Texts and how they are made: art/sound/record_names.py.
  */
 export const NAMES_HERE: boolean = true;
@@ -73,7 +73,7 @@ export class Answers {
   constructor(private readonly random: () => number = Math.random) {}
 
   /**
-   * Step 273: people given work say the name of it. A name not heard yet is said however much was clicked; one often
+   * Step 274: people given work say the name of it. A name not heard yet is said however much was clicked; one often
    * heard is said less and less, and they answer like to any other order.
    */
   nextName(people: readonly Speaker[], name: Name, now: number): string | null {
