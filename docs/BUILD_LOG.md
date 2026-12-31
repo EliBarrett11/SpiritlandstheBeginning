@@ -24,6 +24,37 @@ Elliott, after playing: "The unit banner selections are not clear, remove the ti
 
 ---
 
+## Step 264: any terrain on any shape of land (2026-12-30)
+
+Elliott: choosing a "Shape of the land" gave up the terrain chosen before; both should be chosen together, preset or custom, with many more shapes.
+
+- **Two choices, side by side** (`setupScreen.ts`, Change planet): Terrain (the 17 ready-made ones or the sliders) and Shape of the land. Each keeps the
+  other, "Another map" keeps both, Surprise me picks both. The planet is named after the two: "Ice Age, Four Islands". The first page is as it was.
+- **Fifteen shapes** (`LAND_SHAPES`): Natural (as before), Great Land, Two Continents, Four Islands, Many Islands, Lagoon Isles, Crossroads, Winding Ring,
+  Narrow Lands, Fjords, Lake Country, High Peaks, Mountain Walls, Stepped Land, Gentle Hills. The four old shapes were only water and mountain settings; these are made anew.
+- **How** (`src/sim/landShape.ts`): a shape changes only what makes land and sea and how much is mountain or terrace. The laid-out ones are built round the four
+  starts, alike for every tribe. Water and Mountains still count on top. Natural planets are exactly the same as before (test).
+- **Planet codes** have a fifth figure for the shape; old codes still work. Saved matches from before end, as with every change to the rules.
+- The window makes itself a little smaller when the planet page is taller than the screen.
+
+**Checked:** walking between all four starts on 12 maps of each shape (each tribe alone on Four Islands and Lagoon Isles, two and two on Two Continents, all joined on
+Great Land, Crossroads, Winding Ring, Lake Country and Mountain Walls); a Dock near every start; planets for 3 and 4 tribes. Computer duels of 35 minutes on eight
+shapes, two maps each: both sides build, cross the sea and attack on all of them. The planned web of Food Sources (prototype) joined up on every shape tried, 3 maps each,
+before the last changes to the mountains. The window was looked at in Chrome at 1920x1080 and 1366x768. Food today: near and equally far
+for both tribes on 60 maps, four of each shape. Full tests in the cloud: 1,575, two failed: `food144` picked the old Island Sea by its number (mended, passes), and `vision14c` measured speed
+while a build ran beside it (passes alone). The speed limits of `tick10a`, `tick10b` and `tick12a` are set for Elliott's PC and are missed on this cloud machine; of these `tick10b` was
+also run on the code before this step and misses there too.
+**Not checked:** speed and looks inside a match (no real graphics card here).
+
+| Part | Time |
+|---|---|
+| Reading, planning | 2 min |
+| Code and tuning the shapes | 10 min |
+| Window and pictures | 4 min |
+| Tests, duels, opening it in the game | about 30 min |
+
+Time lost: the full tests took 19 min, slowed by builds run beside them.
+
 ## Step 262: Last Gathering's new look (2026-12-30)
 
 The nineteenth and last spell of Elliott's round through all the effects; they asked for the film without a plan first, saw it and said

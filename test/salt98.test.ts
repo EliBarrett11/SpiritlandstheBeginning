@@ -9,7 +9,7 @@ import { DRUMLEAF, SALTPALM, SIGHWOOD } from '../src/sim/trees';
 import { World } from '../src/sim/world';
 import { dockWalks } from './dockWalk';
 
-const preset = (name: string): (typeof PLANET_PRESETS)[number]['settings'] => PLANET_PRESETS.find((p) => p.name === name)!.settings;
+const preset = (name: string): (typeof PLANET_PRESETS)[number]['settings'] => (name === 'Great Land' ? { ...CLASSIC, water: 0 } : PLANET_PRESETS.find((p) => p.name === name)!.settings);
 const COAST = preset('Golden Coast');
 const S = GRID_N + 1;
 

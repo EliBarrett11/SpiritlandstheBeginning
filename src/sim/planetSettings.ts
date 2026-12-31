@@ -7,6 +7,7 @@
  *  - mountains: Flat, Low, Normal, High, Huge (0..4): how tall the mountain ranges stand.
  *  - landmarks: Off, Few, Normal, Many (0..3): how many natural landmarks.
  *  - mixedStarts: every tribe starts in the same terrain (false) or in a different one (true).
+ *  - shape: the shape of the land (step 264, LAND_SHAPES): it goes with any terrains, water and mountains.
  *
  * CLASSIC is the planet as it was before this update: generateTerrain(seed, CLASSIC) gives exactly the old planet.
  * A planet code ("1-2220-a00000000") holds the seed and the settings, to replay or share a planet.
@@ -58,11 +59,34 @@ export interface PlanetSettings {
   readonly mountains: number;
   readonly landmarks: number;
   readonly mixedStarts: boolean;
+  readonly shape: number;
 }
 
-export const CLASSIC: PlanetSettings = { mix: [MIX_MAX, 0, 0, 0, 0, 0, 0, 0, 0, 0], water: 2, mountains: 2, landmarks: 2, mixedStarts: false };
+/**
+ * Step 264 (Elliott): the shapes of the land, in id order (ids are in planet codes: never reorder, add at the end).
+ * Shape 0 is the land as the map's number alone makes it. How each is made: src/sim/landShape.ts.
+ */
+export const LAND_SHAPES = [
+  { name: 'Natural', tip: 'Coasts and hills as they fall: every map its own.' },
+  { name: 'Great Land', tip: 'One vast land and a single long ocean.' },
+  { name: 'Two Continents', tip: 'Two great lands, two tribes on each, and a sea between them.' },
+  { name: 'Four Islands', tip: 'Every tribe has a large island to itself.' },
+  { name: 'Many Islands', tip: 'Small islands scattered over a wide sea.' },
+  { name: 'Lagoon Isles', tip: 'An island for every tribe, and rings of land round calm lagoons between them.' },
+  { name: 'Crossroads', tip: 'Land ways join every tribe to every other, with four seas between.' },
+  { name: 'Winding Ring', tip: 'One long land winds round the planet, past every tribe.' },
+  { name: 'Narrow Lands', tip: 'Long, thin strips of land that split and join.' },
+  { name: 'Fjords', tip: 'Broad land cut through by long arms of the sea.' },
+  { name: 'Lake Country', tip: 'Wide land full of lakes, hardly any open sea.' },
+  { name: 'High Peaks', tip: 'Huge mountains over most of the land.' },
+  { name: 'Mountain Walls', tip: 'A mountain range between every two tribes, with passes through it.' },
+  { name: 'Stepped Land', tip: 'Cliffs and terraces nearly everywhere, with ramps between them.' },
+  { name: 'Gentle Hills', tip: 'Low, open, rolling land without mountains or cliffs.' },
+] as const;
 
-/** Ready-made planets (only those whose terrains are built are offered). */
+export const CLASSIC: PlanetSettings = { mix: [MIX_MAX, 0, 0, 0, 0, 0, 0, 0, 0, 0], water: 2, mountains: 2, landmarks: 2, mixedStarts: false, shape: 0 };
+
+/** Ready-made terrains (only those whose terrains are built are offered); the land's shape is chosen apart (LAND_SHAPES). */
 export const PLANET_PRESETS: readonly { name: string; tip: string; settings: PlanetSettings }[] = [
   { name: 'Classic', tip: 'The planet as it has always been.', settings: CLASSIC },
   // Step 79: the first planets with desert.
@@ -86,10 +110,6 @@ export const PLANET_PRESETS: readonly { name: string; tip: string; settings: Pla
   { name: 'Stone Heights', tip: 'Windswept highlands: granite cliffs, terraces of heather and ice-blue tarns.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 0, 0, 0, 10, 0], water: 2 } },
   // Step 98: sandy beaches round green woods.
   { name: 'Golden Coast', tip: 'Green woods ringed with sandy beaches: dunes, palms and clear turquoise shallows.', settings: { ...CLASSIC, mix: [10, 0, 0, 0, 0, 0, 0, 0, 0, 10], water: 3 } },
-  { name: 'Island Sea', tip: 'Small islands in a wide sea.', settings: { ...CLASSIC, water: 4 } },
-  { name: 'Great Land', tip: 'One big landmass, little sea.', settings: { ...CLASSIC, water: 0 } },
-  { name: 'High Peaks', tip: 'Huge mountain ranges.', settings: { ...CLASSIC, mountains: 4, landmarks: 3 } },
-  { name: 'Gentle Hills', tip: 'Low, rolling land with few landmarks.', settings: { ...CLASSIC, mountains: 1, landmarks: 1 } },
 ];
 
 const clampI = (x: number, lo: number, hi: number): number => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.trunc(x))) : lo);
@@ -105,11 +125,12 @@ export function cleanSettings(s: Partial<PlanetSettings>, allowUnbuilt = false):
     mountains: clampI(s.mountains ?? CLASSIC.mountains, 0, MOUNTAIN_LEVELS.length - 1),
     landmarks: clampI(s.landmarks ?? CLASSIC.landmarks, 0, LANDMARK_LEVELS.length - 1),
     mixedStarts: !!s.mixedStarts,
+    shape: clampI(s.shape ?? 0, 0, LAND_SHAPES.length - 1),
   };
 }
 
 export function sameSettings(a: PlanetSettings, b: PlanetSettings): boolean {
-  return a.water === b.water && a.mountains === b.mountains && a.landmarks === b.landmarks && a.mixedStarts === b.mixedStarts && a.mix.every((x, k) => x === (b.mix[k] ?? 0));
+  return a.water === b.water && a.mountains === b.mountains && a.landmarks === b.landmarks && a.mixedStarts === b.mixedStarts && a.shape === b.shape && a.mix.every((x, k) => x === (b.mix[k] ?? 0));
 }
 
 /** True when the settings give the planet as it was before this update (no terrain map needed, landmarks as ever). */
@@ -117,9 +138,9 @@ export function isClassic(s: PlanetSettings): boolean {
   return sameSettings(cleanSettings(s), CLASSIC);
 }
 
-/** The settings part of a planet code: water, mountains, landmarks, starts, then one base-36 digit per terrain. */
+/** The settings part of a planet code: water, mountains, landmarks, starts, the land's shape if it has one (base 36), then one base-36 digit per terrain. */
 export function settingsCode(s: PlanetSettings): string {
-  return `${s.water}${s.mountains}${s.landmarks}${s.mixedStarts ? 1 : 0}-${s.mix.map((x) => x.toString(36)).join('')}`;
+  return `${s.water}${s.mountains}${s.landmarks}${s.mixedStarts ? 1 : 0}${s.shape ? s.shape.toString(36) : ''}-${s.mix.map((x) => x.toString(36)).join('')}`;
 }
 
 /** A planet code: "seed-settings" ("1-2220-a00000000"); a classic planet is just its seed. */
@@ -137,10 +158,10 @@ export function parsePlanetCode(code: string): { seed: number | null; settings: 
     seed = Number(parts.shift());
   }
   if (parts.length === 0) return { seed, settings: CLASSIC };
-  if (parts.length !== 2 || !/^[0-9]{4}$/.test(parts[0]) || !/^[0-9a-z]{1,10}$/.test(parts[1])) return null;
-  const d = parts[0].split('').map(Number);
+  if (parts.length !== 2 || !/^[0-9]{4}[0-9a-z]?$/.test(parts[0]) || !/^[0-9a-z]{1,10}$/.test(parts[1])) return null;
+  const d = parts[0].split('').map((c) => parseInt(c, 36));
   const mix = parts[1].split('').map((c) => parseInt(c, 36));
-  return { seed, settings: cleanSettings({ water: d[0], mountains: d[1], landmarks: d[2], mixedStarts: d[3] === 1, mix }) };
+  return { seed, settings: cleanSettings({ water: d[0], mountains: d[1], landmarks: d[2], mixedStarts: d[3] === 1, shape: d[4] ?? 0, mix }) };
 }
 
 /**
@@ -155,7 +176,7 @@ export function landmarkCount(s: PlanetSettings, base: number): number {
 export const bigLandmarks = (s: PlanetSettings): boolean => s.landmarks >= 2;
 
 /** Sea level as the percentile of the continent field below it (55 = the classic planet, about half land). */
-export const seaPercentile = (s: PlanetSettings): number => [40, 48, 55, 62, 70][s.water];
+export const seaPercentile = (s: Pick<PlanetSettings, 'water'>): number => [40, 48, 55, 62, 70][s.water];
 
 /** How tall the mountains stand, percent of the classic planet's. */
-export const mountainPercent = (s: PlanetSettings): number => [0, 55, 100, 135, 170][s.mountains];
+export const mountainPercent = (s: Pick<PlanetSettings, 'mountains'>): number => [0, 55, 100, 135, 170][s.mountains];

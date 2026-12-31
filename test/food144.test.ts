@@ -60,8 +60,9 @@ describe('step 144: groves', () => {
   }, 120000);
 
   it('step 251: on 12 planets every side finds a second and a third source a short walk off, as far for one as for the other', () => {
-    for (const preset of [0, 1, 4, 12]) for (const seed of [1, 2, 3]) {
-      const w = new World(seed, PLANET_PRESETS[preset].settings);
+    // (Step 264: Many Islands, shape 4, in place of the old Island Sea.)
+    for (const [preset, shape] of [[0, 0], [1, 0], [4, 0], [0, 4]]) for (const seed of [1, 2, 3]) {
+      const w = new World(seed, { ...PLANET_PRESETS[preset].settings, shape });
       for (const village of [0, 1]) w.issue({ kind: 'setupVillage', village, huts: 0, kin: 16, wood: 23 });
       w.issue({ kind: 'startMatch', villages: [0, 1], food: 1 });
       w.step();
@@ -69,7 +70,7 @@ describe('step 144: groves', () => {
         const c = U.villagePos(v), cm = U.paths.walkFrom(G.nearest(c, G.locate(c)));
         return U.food.groves.filter((g) => g.owner === v).map((g) => cm[g.point]).slice(0, 3).sort((a, b) => a - b);
       });
-      const at = `${PLANET_PRESETS[preset].name} ${seed}`;
+      const at = `${PLANET_PRESETS[preset].name} ${shape} ${seed}`;
       for (const d of far) {
         expect(d[0], at).toBeLessThan(4500);
         expect(d[1], at).toBeGreaterThan(5000);

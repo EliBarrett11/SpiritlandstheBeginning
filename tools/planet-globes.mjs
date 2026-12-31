@@ -1,5 +1,6 @@
 // npm run planet-globes: the small globes of the ready-made planets for the new match window (step 221), drawn from the
-// game's own terrain: public/ui/planets/*.webp. Run it after adding a preset (src/ui/planetChoices.ts) or changing the land.
+// game's own terrain, and the land shapes' pictures (step 264: the whole planet laid flat, as the window's own picture is):
+// public/ui/planets/*.webp. Run it after adding a preset (src/ui/planetChoices.ts) or a shape, or changing the land.
 import { createServer } from 'vite';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
@@ -9,9 +10,10 @@ try {
   const { generateTerrain } = await server.ssrLoadModule('/src/sim/index.ts');
   const { GRID_N } = await server.ssrLoadModule('/src/sim/planetConstants.ts');
   const { cubeToDir, dirToFace, HeightField } = await server.ssrLoadModule('/src/render/terrainMath.ts');
-  const { globeOf, PRESET_GROUPS } = await server.ssrLoadModule('/src/ui/planetChoices.ts');
-  const { landColour, previewFrame } = await server.ssrLoadModule('/src/ui/setupPreview.ts');
+  const { globeOf, PRESET_GROUPS, shapePicture } = await server.ssrLoadModule('/src/ui/planetChoices.ts');
+  const { landColour, previewFrame, previewPixels, PREVIEW_RES } = await server.ssrLoadModule('/src/ui/setupPreview.ts');
   const R = 160, SS = 2, SUN = [-0.45, 0.55, 0.7].map((v) => v / Math.hypot(0.45, 0.55, 0.7));
+  const { CLASSIC, LAND_SHAPES } = await server.ssrLoadModule('/src/sim/planetSettings.ts');
   mkdirSync('public/ui/planets', { recursive: true });
   for (const p of PRESET_GROUPS.flatMap((g) => g.presets)) {
     const t = generateTerrain(1, p.settings), hf = new HeightField(t), f = { face: 0, s: 0, t: 0 };
@@ -37,6 +39,12 @@ try {
       out[k * 4 + 3] = (255 * n) / (SS * SS);
     }
     await sharp(out, { raw: { width: R, height: R, channels: 4 } }).webp({ quality: 84 }).toFile(`public/ui/planets/${globeOf(p.name)}`);
+  }
+  for (const shape of LAND_SHAPES.keys()) {
+    const t = generateTerrain(1, { ...CLASSIC, shape }), hf = new HeightField(t), f = { face: 0, s: 0, t: 0 };
+    const [a, b] = [0, 1].map((v) => { const d = [0, 0, 0], q = t.villages[v]; cubeToDir(q.face, q.i, q.j, d); return d; });
+    const px = previewPixels(previewFrame(a, b), (x, y, z) => hf.groundDir(x, y, z), (x, y, z) => { dirToFace(x, y, z, f); return t.terrainAt(f.face, Math.round(f.t) * (GRID_N + 1) + Math.round(f.s)); });
+    await sharp(Buffer.from(px.buffer), { raw: { width: PREVIEW_RES, height: PREVIEW_RES, channels: 4 } }).resize(R, R).webp({ quality: 84 }).toFile(`public/ui/planets/${shapePicture(shape)}`);
   }
 } finally {
   await server.close();
