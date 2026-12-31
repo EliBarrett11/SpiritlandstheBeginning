@@ -4,6 +4,30 @@ Newest entry at the top.
 
 ---
 
+## Step 272: Eyadom, and every name in the game's own language (2026-12-31)
+
+Elliott: "we could just give everything a new name based on our original language ... These new names would replace all English names for things and spells
+would take the names we made previously." The game's title is now **Eyadom** (Elliott's pick), "A world shaped by spirits" beneath it.
+The list Elliott approved: https://claude.ai/artifact/1FsH2ATnFFjGLbXBa51gWP
+
+- **New names** for units, tribes, buildings, vehicles, spells, Food Sources, ancient sites, mana and terrains. Spells are called by the words the Spiritcaller shouts.
+- **A small English line** under a name where there is room: spell stones, building stones, unit banners, the side card, the marks over the land, the tribes.
+- **Plain names** in Settings (title and match) brings the English names back. The page reloads for it from the title; in a match it counts from the next visit.
+- Wood, food and the menus stay English. The developer tools and the Graphics menu too.
+- **Spirit Bolt shows "Tek"** for now, the word she shouts today. It becomes "Zhek" once that word is recorded.
+- Not done: a trademark search for "Eyadom".
+
+**Code:** `src/ui/names.ts` (one table, `NAMES`): the rules, the code and the tests keep the English names, and the interface passes what it shows through `named`. No rule changes.
+
+**Tests:** TESTS_HERE
+**Seen** in the game on the software GPU: title, new match window, spells, building, marks, controls. Speed not measured (cloud machine).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+TIME_HERE
+
 ## Step 271: a child is born, seen and heard (2026-12-31)
 
 Elliott: "Can we add a new sound and nice visual effect for when new Kin are born from huts?" No rule changes.
