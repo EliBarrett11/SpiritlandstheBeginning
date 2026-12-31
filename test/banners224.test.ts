@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { bannerAdds, bannerPick, type PickOf } from '../src/input/bannerPick';
 import { OrderInput } from '../src/input/orders';
-import { ORDER_CHOP, ORDER_NONE, ROLE_KIN, type Unit } from '../src/sim/units';
+import { ALIVE, CALLER, ORDER_CHOP, ORDER_NONE, ROLE_KIN, type Unit } from '../src/sim/units';
 import { matchWorld, mine } from './train10b.helpers';
 import { CONTROLS } from '../src/ui/controlsPage';
 
@@ -38,6 +38,7 @@ describe('Step 224: the nearest, idle or busy', () => {
 describe('Step 224: the banners in a real match', () => {
   const setUp = () => {
     const world = matchWorld();
+    world.issue({ kind: 'spawnCaller', village: 0 });
     for (let t = 0; t < 20; t++) world.step();
     const people = mine(world).filter((u) => u.role === ROLE_KIN && !u.inside && !u.vessel), selected = new Set<number>();
     const p = people[0].p, focus = new THREE.Vector3(p[0], p[1], p[2]).normalize().multiplyScalar(200);
@@ -72,5 +73,35 @@ describe('Step 224: the banners in a real match', () => {
     o.ordered();
     o.bannerTap(ROLE_KIN, false, true);
     expect([...selected]).toEqual([near[0]]);
+  });
+  it('step 269: Shift + click takes your Spiritcaller and other kinds together, in either order', () => {
+    const { o, near, selected } = setUp();
+    const her = o['world'].units.list.find((u) => u.type === CALLER && u.village === 0 && u.state === ALIVE)!.id;
+    const both = [her, ...near.slice(2)].sort((a, b) => a - b), got = (): number[] => [...selected].sort((a, b) => a - b);
+    o.callerTap();
+    expect(got()).toEqual([her]);
+    o.bannerTap(ROLE_KIN, true);
+    expect(got()).toEqual(both);
+    o.callerTap();
+    expect(selected.has(her)).toBe(false);
+    selected.clear();
+    o.bannerTap(ROLE_KIN, true);
+    o.callerTap();
+    expect(got()).toEqual(both);
+    // A plain click on her banner first (she is chosen alone), then Shift + click on another.
+    o.ordered();
+    selected.clear();
+    selected.add(her);
+    o.bannerTap(ROLE_KIN, true);
+    expect(got()).toEqual(both);
+    // One more by a plain click joins them; after an order a plain click starts a new group, Shift still adds.
+    o.bannerTap(ROLE_KIN, false, true);
+    expect(selected.size).toBe(both.length + 1);
+    o.ordered();
+    o.bannerTap(ROLE_KIN, true);
+    expect(selected.has(her)).toBe(true);
+    o.ordered();
+    o.bannerTap(ROLE_KIN, false);
+    expect(got()).toEqual([near[2]]);
   });
 });

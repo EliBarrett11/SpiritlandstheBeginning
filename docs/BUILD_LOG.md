@@ -4,6 +4,27 @@ Newest entry at the top.
 
 ---
 
+## Step 269: the Shaman chosen together with others by the banners (2026-12-31)
+
+Elliott, after playing: "I can't multi-select my Shaman along with other units using the banners (shift click Shaman -> shift click other unit banner)". No rule changes.
+
+- **Shift + click the Shaman's banner:** she joins whoever is chosen; Shift + click it again takes her out. A plain click still chooses her alone, and again flies to her.
+- **Shift + click any other banner** now always adds to the people already chosen, the Shaman included, busy or not. It works in either order and over several kinds.
+- A plain click after an order still starts a new group.
+- Up on a Watch Tower she is still chosen alone (step 241), or an order for the others would bring her down.
+
+**Code:** `callerTap` and `keepChosen` in `src/input/orders.ts`.
+
+**Tests:** @@ A real match's rules in both orders (`test/banners224.test.ts`), and the clicks themselves on a page of their own. Not tried in a running match (it does not load on the cloud machine). No speed run.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 1 | 15 | 0 | 1 | about 18 |
+
+---
+
 ## Step 268: computer rivals scout for Wanderers too (2026-12-31)
 
 Elliott: "computer players should need to scout too."
