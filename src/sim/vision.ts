@@ -28,6 +28,8 @@ export const VISION = {
   circleM: 26,
   /** Step 14d: a finished Watch Tower, and the warrior on its platform. */
   towerM: 45,
+  /** A Storehouse's own lookout sees a little less far. */
+  storeM: 38,
 } as const;
 
 /** What vision needs of the point graph (units.ts PointGraph). */

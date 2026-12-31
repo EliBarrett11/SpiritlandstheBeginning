@@ -1,6 +1,7 @@
 import type { World } from '../sim';
-import { byJoin, FACING_DIRS, HEALTH_FULL, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, PROGRESS_FULL, type Building } from '../sim/buildings';
+import { byJoin, FACING_DIRS, HEALTH_FULL, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, PROGRESS_FULL, STOREHOUSE, type Building } from '../sim/buildings';
 import { rng } from './hutKit';
+import { STORE_HALF } from './storeKit';
 import { gridToDir } from './terrainMath';
 
 /**
@@ -77,6 +78,8 @@ export function lodgeScale(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing'
   // third value: the height stretch over LODGE_DOOR_TOP; the door stays one person tall). The Shade's pit-house is
   // drawn the size of a small Hut, on a small Hut's plot.
   if (b.type === LODGE_SHADE) return (b.facing & 1) === 1 ? [0.6, 0.6, 1] : [0.66, 0.66, 1];
+  // A Storehouse is drawn for its 5 x 5 cells.
+  if (b.type === STOREHOUSE) { const k = Math.min(1.15, Math.max(0.75, half / STORE_HALF)); return [k, k]; }
   if (b.type === undefined || b.type < LODGE_SHIELD || b.type > LODGE_TRUTH) {
     const k0 = Math.min(1.2, Math.max(0.75, half / LODGE_HALF));
     return [k0, k0];

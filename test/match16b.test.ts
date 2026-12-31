@@ -68,10 +68,9 @@ describe('step 16b: territory grows from buildings; towers start new bases', () 
     run(w, 12);
     const before = count(w);
     const s = edgeSpot(w, HUT);
-    const n0 = w.buildings.list.length;
     w.issue({ kind: 'place', ...s, progress: 1000, type: HUT });
     w.step();
-    const b = w.buildings.list[n0];
+    const b = w.buildings.list.find((x) => x.face === s.face && x.i === s.i && x.j === s.j)!;
     expect(b.type).toBe(HUT);
     b.village = 0;
     run(w, 12);
@@ -168,9 +167,9 @@ describe('step 16b: the rival plays a whole match', () => {
     // Of maps 1, 2, 4-6, 8 and 9 Hard is ahead on all 7 and wins outright on 5.
     // Step 254 (Food sources feed rows of homes): map 2: Easy is out at 25 minutes, after two outposts. Of maps 1-8 Hard is
     // ahead on all 8 and wins outright on 5.
-    // Step 267 (a Shade's fire burns one building, rivals spot Shades): map 1, at 26 minutes, after five Outposts. Of maps 1, 2, 4-6 and
-    // 8-10 Hard is ahead on all 8 and wins outright on 4 (5 before the step).
-    const r = runDuel(1, 24000, [HARD, EASY]);
+    // Step 260 (the Food web): with Food, as the game is played, from the usual start; map 1: Easy has 2 Kin left at 40 minutes, Hard
+    // took five more Food Sources and lost nothing. Before the last changes to fishing Hard was ahead on all of maps 1-6 and won outright on 4.
+    const r = runDuel(1, 24000, [HARD, EASY], [0, 1], undefined, 0, 1, 1, 0, [], { huts: 0, kin: 16, wood: 15, store: 0 });
     const hard = r.sides[0];
     console.log(`seed 1: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);

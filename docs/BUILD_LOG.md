@@ -66,6 +66,47 @@ Two whole-match tests moved to other maps. Not tried in the running game: only t
 
 **Time report** (minutes, about): reading 5, coding 10, tests 55, fixing 10; total 80. Lost time: whole-match tests on new maps, twice.
 
+## Step 266: the Food web (2026-12-30 and 31, overnight)
+
+Elliott's own design for food, homes and trade, drawn on https://claude.ai/artifact/331ieNuqeKXMKsTNi5fGBo and approved ("Yes I approve, sounds great!").
+Find Food, build on it, link it up, hold it. It replaces the settlements of step 254: Outposts, Food carried in, the wood pile, the click
+to make a home bigger and the Campfire's faster children are gone. Saved matches from before end.
+
+- **Food Sources** (`src/sim/web.ts`): berries, hunting and spear-fishing about 100 m apart all round the planet, each linked to up to three
+  neighbours. Every map starts each tribe with a Storehouse on one and its Spirit Circle beside it.
+- **Storehouses** stand only on Food Sources: home for 6, wood store and lookout in one, in each tribe's own look, with the bushes, the drying racks or
+  the jetties in their heart. Each allows 4 more Huts anywhere in the land of the Storehouses it is linked with; that land lights up while placing.
+- **Trade routes** make themselves between neighbouring Storehouses: a worn road with stones and cloths, a market that grows with each route, one Kin from
+  each end with baskets on a shoulder pole, a small canoe over water. Each route is one more place at both ends.
+- **Kin** choose their work in Elliott's order, make full homes bigger from spare Wood, and pray by day when idle. New: Send home, a ring over chosen Kin.
+- **A lost Storehouse** leaves its Huts and people, but no children and no new Huts until it is taken back; whoever builds there first holds the Source.
+- **Campfires:** one a region, it lights all homes there; warriors rest at it.
+- **Only Kin do Kin's work** (play-test, 30 December): a new plot with no Kin chosen called the nearest idle people, warriors too. Mended, with a test.
+- **Rivals** play by the same rules.
+
+- **Fishing shores:** real coasts are mostly steep, so the shore at a fishing Source is shaped at the start of a match (`cove` in `units.ts`): low level ground, then
+  water under the jetties. Without it only 0 to 2 Sources a planet could be fishing ones; now about a quarter to a third.
+
+**Checked.** Full tests in the cloud: 1,567; 13 failed at first, 12 for the new rules (a Kin at a fire, a Hut's price, sights and sounds) and one speed limit missed because
+other work ran beside it (`vision14c`); all were mended and run again by themselves. The speed tests of 10a, 10b and 12a were not run (known misses here). New `web260`: the web on all 15 shapes of land, routes,
+staff, lost Storehouses, a canoe route, only Kin at work. Hard against Easy from the usual start: ahead on all of maps 1 to 6, won outright on most by minute 26.
+One simple player alone: about 105 people at 18 minutes with four Storehouses, 44 at 24 minutes staying at home. In Chrome (software graphics, seed 1): the start, choosing a
+Food Source, its Storehouse, the lit land, a worn road, traders, all three Storehouses, Send home (`tools/look-web.mjs`).
+**Found while checking:** traders drowned at the water's edge instead of taking their canoe; Kin were given homes over the sea they could not walk to; warriors were called to build.
+**Not checked:** frame rate and full-quality looks (no real graphics card here), a canoe route by eye, an online match.
+
+**For Elliott:** the Food page's numbers are in `WEB`, `FOOD`, `TRADE` and `BUILD` (`src/sim/economy.ts`). Children come every 120 s in a home with a family; Kin keep 12 Wood back before they
+make a home bigger, so the next building never waits for that.
+
+| Part | Time (rough) |
+|---|---|
+| Design page, prototype | 40 min |
+| Rules, rivals | 60 min |
+| Interface, drawing | 70 min |
+| Tests and fixing | 60 min |
+| Looking in Chrome | 40 min |
+
+Time lost: each picture takes 20 to 100 s on software graphics; full tests 17 min.
 ## Step 265: the number on a banner is its own button (2026-12-30)
 
 Elliott, after playing: "The unit banner selections are not clear, remove the tiles with the text on them for Idle and Idle or Busy. Selection is always made with a left-click". No rule changes.

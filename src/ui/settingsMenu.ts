@@ -34,7 +34,7 @@ export class SettingsMenu {
       return i;
     };
     this.el.append(title);
-    this.busy = check('Kin work on their own', 'Idle Kin pray, build and repair, gather food, cut wood and trade, wherever hands are fewest. The rest sit at your Campfires, ready for your orders.', true, (v) => h.busy(v));
+    this.busy = check('Kin work on their own', 'Kin work your Storehouses and trade routes, build and repair, and cut wood. The rest pray at your Spirit Circle by day, ready for your orders.', true, (v) => h.busy(v));
     check('See people through cover', 'A line in the tribe\'s colour round people behind trees, buildings and hills. Only those you can see anyway.', settings.seeThrough, (v) => {
       settings.seeThrough = v;
       saveSettings();

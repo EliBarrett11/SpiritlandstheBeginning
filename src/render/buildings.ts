@@ -8,7 +8,7 @@ import { takeShape } from './shapesAhead';
 import { CUTOUT_LAYER, gustAt, uWind } from './trees';
 import { dusted, wetColour, wetRough } from './weather';
 import { FIRE_SHADOW_LAYER, type FireSource } from './fireLight';
-import { isLookout, isStore, OUTPOST, STOREHOUSE } from '../sim/buildings';
+import { isLookout, isStore, STOREHOUSE } from '../sim/buildings';
 import type { CampfireSpot } from './campfireFx';
 import { seaTime } from './sea';
 import { R } from './terrainMath';
@@ -86,9 +86,10 @@ export interface HutTarget {
   pulse?: number;
   /** Step 16a: a vessel that moves and turns: its frame is worked out again every sync. */
   moving?: boolean;
-  /** Step 144: a Storehouse's logs and baskets, as the pile models' progress (woodpileProgress, foodpileProgress). */
+  /** A Storehouse's logs and market stalls, as those models' progress (woodpileProgress, marketProgress), and the kind of its Food Source (web.ts). */
   logs?: number;
-  food?: number;
+  stalls?: number;
+  heart?: number;
 }
 
 interface Shown extends HutTarget {
@@ -96,7 +97,7 @@ interface Shown extends HutTarget {
   shownP: number;
   shownSize: number;
   shownLogs?: number;
-  shownFood?: number;
+  shownStalls?: number;
   origin: THREE.Vector3;
   x: THREE.Vector3;
   up: THREE.Vector3;
@@ -445,7 +446,7 @@ function tribeModel(m: number, tribe: number): number {
 }
 
 /** Step 8: the models a building draws: a Hut by its size and progress, the Campfire and Spirit Circle whole. */
-function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number; tribe: number; ruinS?: number; shownLogs?: number; shownFood?: number }): { model: number; p: number; down: boolean }[] {
+function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number; tribe: number; ruinS?: number; shownLogs?: number; shownStalls?: number; heart?: number }): { model: number; p: number; down: boolean }[] {
   // Step 57: one the Kin are still building shows its plot's marking stakes and cord (a Hut's, or a 3 x 3 building's)
   // until it is finished.
   if ((s.type === 1 || s.type === 2) && s.shownP < FINISHED_P - 1e-3) return [{ model: s.type === 1 ? MODEL.small : MODEL.balloonHut, p: Math.min(s.shownP, 0.2), down: false }];
@@ -462,16 +463,11 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   // Step 16a: the Dock and Balloon Hut (rules types 9, 10) and the vessels (render-only types).
   if (s.type === 9) return [{ model: tribeModel(MODEL.dock, s.tribe), p: s.shownP, down: false }];
   if (s.type === 10) return [{ model: tribeModel(MODEL.balloonHut, s.tribe), p: s.shownP, down: false }];
-  // Step 144: the Storehouse (rules type 11), and what it holds once it is finished.
+  // The Storehouse (rules type 11): one for a fishing place, or one with its court; its logs, and a stall for each trade route.
   if (s.type === STOREHOUSE) {
-    const out = [{ model: tribeModel(MODEL.storehouse, s.tribe), p: s.shownP, down: false }];
-    if (s.shownP >= 1 && (s.ruinS ?? -1) < 0) out.push({ model: MODEL.storelogs, p: s.shownLogs ?? 0, down: false }, { model: MODEL.foodpile, p: s.shownFood ?? 0, down: false });
-    return out;
-  }
-  // Step 251: the Outpost (rules type 12), the same way.
-  if (s.type === OUTPOST) {
-    const out = [{ model: tribeModel(MODEL.outpost, s.tribe), p: s.shownP, down: false }];
-    if (s.shownP >= 1 && (s.ruinS ?? -1) < 0) out.push({ model: MODEL.storelogs, p: s.shownLogs ?? 0, down: false }, { model: MODEL.outpostfood, p: s.shownFood ?? 0, down: false });
+    const fish = s.heart === 2, out = [{ model: tribeModel(fish ? MODEL.fishhouse : MODEL.storehouse, s.tribe), p: s.shownP, down: false }];
+    if (!fish) out.push({ model: s.heart === 1 ? MODEL.huntyard : MODEL.berryyard, p: s.shownP, down: false });
+    if (s.shownP >= 1 && (s.ruinS ?? -1) < 0) out.push({ model: MODEL.storelogs, p: s.shownLogs ?? 0, down: false }, { model: MODEL.market, p: s.shownStalls ?? 0, down: false });
     return out;
   }
   if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
@@ -690,7 +686,7 @@ export class BuildingView {
 
   /** Half its plot, about where its wall stands (m). */
   private half(s: Shown): number {
-    return s.type === 8 ? 1.5 : s.type === OUTPOST ? 3.4 : s.type === 2 ? 3.6 : isLodgeT(s.type) ? (s.type === 7 ? 2.6 : 4.4) : s.type === 1 ? 1 : (s.type ?? 0) === 0 && s.size === 0 ? 2.4 : 3.2;
+    return s.type === 8 ? 1.5 : s.type === STOREHOUSE ? 6.4 : s.type === 2 ? 3.6 : isLodgeT(s.type) ? (s.type === 7 ? 2.6 : 4.4) : s.type === 1 ? 1 : (s.type ?? 0) === 0 && s.size === 0 ? 2.4 : 3.2;
   }
 
   /** Step 233: what gave way since it was last asked (razeFx.ts): a stage of damage reached, a fall begun, or the crash. */
@@ -748,7 +744,7 @@ export class BuildingView {
       if (s.type !== undefined && isStore(s.type)) {
         const ease = (shown: number | undefined, to: number): number => (shown === undefined || shown > to ? to : Math.min(to, shown + WOODPILE_RATE * dt));
         s.shownLogs = ease(s.shownLogs, s.logs ?? 0);
-        s.shownFood = ease(s.shownFood, s.food ?? 0);
+        s.shownStalls = ease(s.shownStalls, s.stalls ?? 0);
       }
       const d = this.v.copy(s.origin).sub(cam).length();
       // Detail level and cross-fade (one or two levels, in reused slots).

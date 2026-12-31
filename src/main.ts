@@ -52,7 +52,7 @@ import { RazeFx } from './render/razeFx';
 import { DizzyFx } from './render/dizzyFx';
 import { TerritoryBorder } from './render/territoryBorder';
 import { CombatOverlay } from './ui/combatOverlay';
-import { MapMarkers, MARK_CAMP, MARK_FOOD, MARK_GOODS, MARK_HERD, MARK_SKY, TRIBE_MARK } from './ui/mapMarkers';
+import { MapMarkers, MARK_CAMP, MARK_FOOD, MARK_GOODS, MARK_SKY, TRIBE_MARK } from './ui/mapMarkers';
 import { campsSeen, HerdMemory } from './ui/herdMemory';
 import { findText, ScoutFinds, type Foe, type Thing } from './ui/scoutFinds';
 import { HoverShape, logsTarget, treeTarget, type HoverTarget } from './render/hoverShape';
@@ -90,11 +90,12 @@ import { FoodSigns, type FoodSource } from './render/foodSigns';
 import { wearTribe } from './ui/banners';
 import { applyFit } from './ui/fit';
 import { dayText, MapPanel } from './ui/mapPanel';
-import { homesState, homesWanting, personMark } from './ui/markInfo';
-import { hasHeart, nearestFree } from './ui/settling';
-import { HERD_ID } from './sim/food';
+import { homesLost, homesState, personMark } from './ui/markInfo';
+import { hasHeart, nearestFree, openRegions } from './ui/settling';
+import { RegionGlow } from './render/regionGlow';
+import { HomeCall } from './ui/homeCall';
 import { TradeWatch } from './ui/tradeWatch';
-import { ICON_NO_FOOD, ICON_WOOD } from './ui/icons';
+import { ICON_NO_FOOD } from './ui/icons';
 import { DisguiseUi } from './ui/disguise';
 import { StockSigns, WorldMarks, type MarkWant, type StockSign } from './ui/marks';
 import { loading } from './ui/loading';
@@ -178,6 +179,8 @@ import { BUILD, EASE, START } from './sim/economy';
 import { SecretCards } from './ui/secrets';
 import { ALIVE, DEAD, DOWN, inFight, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, unitsFromCm, onSphere, type Unit } from './sim/units';
 import { TrailGround } from './render/trails';
+import { FoodWorkers, TradeBoats } from './render/foodWork';
+import { RouteMarkView } from './render/routeMarks';
 import { WILD_NORMAL } from './sim/wild';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, setHutClock, spawnHuts, toNextStage } from './render/hutGame';
@@ -559,6 +562,10 @@ async function boot(): Promise<void> {
   let editsSeen = 0, groundAt = 0, birthSeen = 0, groundBooted = false;
   /** Step 203: trade trails worn into the ground: when last looked at, and whether they have to be drawn anew. */
   const trails = new TrailGround();
+  /** The Food web: what stands along the trade routes, the people at work in the Storehouses' courts, the traders' canoes. */
+  const routeMarks = new RouteMarkView((x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(routeMarks.group);
+  const foodWorkers = new FoodWorkers(), tradeBoats = new TradeBoats();
   let trailsAt = 0, trailsNew = false;
   const birthAt = new THREE.Vector3();
   const spotById = new Map<number, { x: number; y: number; z: number; r: number }>();
@@ -1005,13 +1012,33 @@ async function boot(): Promise<void> {
   const foodSigns = new FoodSigns((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(foodSigns.group);
   let sources: FoodSource[] | null = null;
-  /** Step 216: herds the player has ever found: their grazing places are known from then on. */
-  const herdsFound = new Set<number>();
-  /** Step 254: every Food source the player has found (a grove's number, or HERD_ID and a herd's). */
-  build.knownSources = () => {
-    const F = world.units.food;
-    for (const id of herdMemory.sights.keys()) herdsFound.add(id);
-    return [...F.groves.filter((g) => !fogMap || world.vision.knows(playerTribe, g.point)).map((g) => g.id), ...F.herds.list.filter((h) => herdsFound.has(h.id)).map((h) => HERD_ID + h.id)];
+  /** Every Food Source the player has found. */
+  build.knownSources = () => world.units.food.groves.filter((g) => !fogMap || world.vision.knows(playerTribe, g.point)).map((g) => g.id);
+  // The regions of the player's Storehouses, lit while a Hut or a Campfire is placed (Elliott).
+  budget.register('Region glow', 0.2);
+  const regionGlow = new RegionGlow(world.units.graph, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(regionGlow.mesh);
+  const lightRegions = (dt: number): void => {
+    const F = world.units.food, open = build.placing && F.on ? openRegions(world, PLAYER_VILLAGE, build.placeType) : [];
+    regionGlow.update(open, F.region, world.terrain.version, (p) => (!fogMap || world.vision.knows(playerTribe, p)) && world.units.paths.isDry(p), dt);
+  };
+  /** The land a building of this type may go on, for the living border: the regions of the player's Storehouses, for lodges their area too. */
+  const placingMask = new Uint8Array(world.units.graph.count);
+  let placingKey = '';
+  const drawBorder = (now: number): void => {
+    const U = world.units, F = U.food, type = build.placeType;
+    // (A Storehouse stands on Food Sources and a Watch Tower anywhere: no border.)
+    const on = build.placing && !(F.on && (type === STOREHOUSE || type === TOWER));
+    let key = U.zoneKey;
+    if (F.on && type !== DOCK) {
+      if (on) {
+        const home = type === HUT || type === CAMPFIRE, kept = F.groves.filter((g) => U.keeps(PLAYER_VILLAGE, g.id)).map((g) => g.id);
+        key = `${home ? 'home' : U.zoneKey}/${kept.join()}/${world.terrain.version}`;
+        if (key !== placingKey) for (let p = 0; p < placingMask.length; p++) placingMask[p] = U.paths.isDry(p) && (kept.includes(F.region[p]) || (!home && U.zone[p] & (1 << PLAYER_VILLAGE))) ? 1 << PLAYER_VILLAGE : 0;
+        placingKey = key;
+      } else key = placingKey;
+    }
+    territoryBorder.update(on, U.graph, F.on && type !== DOCK ? placingMask : U.zone, PLAYER_VILLAGE, PLAYER_VILLAGE % 4, key, now);
   };
   /** Step 254: the first step of a match: with no Storehouse the nearest Food source glows until it is clicked. */
   const firstSource = (): number => (!viewMode && !unitView && world.units.food.on && world.units.population[PLAYER_VILLAGE] > 0 && !hasHeart(world, PLAYER_VILLAGE) ? nearestFree(world, build.knownSources(), world.units.villagePos(PLAYER_VILLAGE)) : 0);
@@ -1025,26 +1052,22 @@ async function boot(): Promise<void> {
   };
   let foodAt = 0, foodKey = '';
   const lookForFood = (): void => {
-    const F = world.units.food, placing = build.placing && isStore(build.placeType) && !build.plan.from && F.on, taking = build.taking;
+    const F = world.units.food, placing = build.placing && isStore(build.placeType) && F.on, taking = build.taking;
     // (Four times a second is enough while nothing changes under the mouse.)
     const now = performance.now(), key = `${placing}:${taking}:${build.source}`;
     if (key === foodKey && now - foodAt < 250) return;
     foodKey = key;
     foodAt = now;
-    lookForHerds();
     const first = placing || build.source || build.placing ? 0 : firstSource();
     if (!placing && !first) {
       sources = null;
       return;
     }
-    const G = world.units.graph;
     sources = [];
     for (const id of placing ? build.knownSources() : [first]) {
       if (world.units.holder(id)) continue;
-      const g = F.grove(id), h = F.herds.herd(id - HERD_ID), near = id === taking || id === first;
-      if (g) sources.push({ id: `g${id}`, p: g.p, food: -1, herd: false, near });
-      // (Step 219: a herd's grazing places only on ground the tribe has seen.)
-      else if (h) h.places.filter((p) => !fogMap || world.vision.knows(playerTribe, p)).forEach((p, n) => sources!.push({ id: `h${h.id}.${n}`, p: [G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]], food: -1, herd: true, near, of: `h${h.id}` }));
+      const g = F.grove(id);
+      if (g) sources.push({ id: `g${id}`, p: g.p, food: -1, herd: false, near: id === taking || id === first });
     }
   };
   const secretCards = new SecretCards(world, TRIBE_MARK);
@@ -1096,7 +1119,7 @@ async function boot(): Promise<void> {
       }
       if (u.board) return 'Going to climb in';
       const b = world.units.building(u.order === ORDER_TRAIN ? u.lodge : u.site);
-      return kinDoing(u, siteName(b?.type ?? HUT), !!b && !world.units.siteOpen(b) && world.units.repairable(b));
+      return kinDoing(u, siteName(b?.type ?? HUT), !!b && !world.units.siteOpen(b) && world.units.repairable(b), world.units.staff.has(u.id));
     },
     lodgeAt: (x: number, y: number) => build.lodgeAt(x, y),
     towerAt: (x: number, y: number) => build.towerAt(x, y),
@@ -1163,27 +1186,31 @@ async function boot(): Promise<void> {
     units: () => world.units.list, chosen: () => kin.selected, get me() { return PLAYER_VILLAGE; }, may: (u) => world.units.mayDisguise(u),
     rivals: () => orders.rivalTribes(), headOf: (id, out) => kin.headOf(id, out), wear: (us, tribe) => orders.wear(us, tribe), scout: (us, on) => orders.autoScout(us, on),
   }, TRIBE_DYES);
+  const homeCall = new HomeCall({
+    units: () => world.units.list, chosen: () => kin.selected, get me() { return PLAYER_VILLAGE; }, idle: (u) => world.units.idles(u),
+    headOf: (id, out) => kin.headOf(id, out), send: () => orders.life(),
+  });
   const updateMarks = (dt: number): void => {
     marks.update(build.wants, dt, cam.camera);
     disguiseUi.update(cam.camera, build.placing || orders.debug || orders.mode !== null);
+    homeCall.update(cam.camera, build.placing || orders.debug || orders.mode !== null);
     headView.told = (id) => marks.shows(`w${id}`);
     signs.length = 0;
     const F = world.units.food;
-    // Step 254: only what wants something: homes without Food, full homes that Wood can make bigger, traders under attack, an Outpost that feeds nobody.
+    // Only what wants something: homes whose region was lost, traders under attack, a route that is cut.
     trade.update(world, PLAYER_VILLAGE);
     for (const r of F.routes.values()) {
       if (r.village !== PLAYER_VILLAGE) continue;
-      const o = world.buildings.byId(r.from), raided = trade.raided(world, r);
-      if (o && (raided || !r.to || r.cut)) signs.push({ id: `t${r.from}`, at: signPos(`t${r.from}`, hutFrame(o).dir, 8), food: null, wood: null, off: marks.shows(`b${r.from}`), kind: 'raid', note: raided ? 'Traders under attack' : r.to ? 'Path cut' : 'Feeds nobody' });
+      const g = F.grove(r.from), raided = trade.raided(world, r), by = world.units.holder(r.from);
+      if (g && by && (raided || r.cut)) signs.push({ id: `t${r.id}`, at: signPos(`t${r.id}`, g.p, 9), food: null, wood: null, off: marks.shows(`b${by.id}`), kind: 'raid', note: raided ? 'Traders under attack' : 'Trade route cut' });
     }
     const nowS = performance.now() / 1000;
     if (nowS - needsAt > 0.5) {
       needsAt = nowS;
-      const want = homesWanting(world, PLAYER_VILLAGE);
-      needs = [...want.food.map((b) => ({ b, icon: ICON_NO_FOOD })), ...want.grow.map((b) => ({ b, icon: ICON_WOOD }))].map(({ b, icon }) => ({ id: `b${b.id}`, dir: hutFrame(b).dir, icons: [icon] }));
+      needs = homesLost(world, PLAYER_VILLAGE).map((b) => ({ id: `b${b.id}`, dir: hutFrame(b).dir, icons: [ICON_NO_FOOD] }));
     }
     for (const q of needs) signs.push({ id: `n${q.id}`, at: signPos(`n${q.id}`, q.dir, 5), food: null, wood: null, off: marks.shows(q.id), kind: 'need', icons: q.icons });
-    for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: null, wood: null, off: marks.shows(`g${firstSource()}`), kind: q.near ? 'near' : 'far', note: build.placing ? 'Food' : 'Click this Food' });
+    for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: null, wood: null, off: marks.shows(`g${firstSource()}`), kind: q.near ? 'near' : 'far', note: build.placing ? 'Food Source' : 'Click this Food Source' });
     stock.update(signs, cam.camera);
   };
   // Step 11a: the under-attack ping at the screen's edge.
@@ -1263,8 +1290,8 @@ async function boot(): Promise<void> {
     if (!shape && unitId < 0 && build.hoverPlace) shape = build.hoverPlace === 'hall' ? hallView.target() : headView.target(Number(build.hoverPlace.slice(1)));
     if (!shape && T?.heap) shape = logsTarget(T.heap, world.woods.ground, (x, y, z) => heightField.groundDir(x, y, z));
     hoverShape.show(shape);
-    herdView.hoverId = T?.herd?.id ?? -1;
-    const thing = !!shape || !!T?.heap || !!T?.herd;
+    herdView.hoverId = T?.grove?.id ?? -1;
+    const thing = !!shape || !!T?.heap || !!T?.grove;
     const on = unitId >= 0 || bId >= 0 || vId > 0 || thing;
     outlineU.on.value = on ? 1 : 0;
     if (on) {
@@ -1277,14 +1304,6 @@ async function boot(): Promise<void> {
     }
   };
   const markerTop = new THREE.Vector3();
-  // Step 182: where each herd was last seen (looked at on every tick of the rules).
-  const herdMemory = new HerdMemory();
-  let herdTick = -1;
-  const lookForHerds = (): void => {
-    if (herdTick === world.tick) return;
-    herdTick = world.tick;
-    herdMemory.update(world.units.food.herds.list, (p) => !fogMap || world.vision.sees(playerTribe, p));
-  };
   // Step 209: the Wanderers' camps, where the player has seen them.
   const campMemory = new HerdMemory();
   let campTick = -1;
@@ -1316,8 +1335,6 @@ async function boot(): Promise<void> {
     }
     const things: Thing[] = [];
     for (const o of U.food.groves) if (knows(o.point)) things.push({ key: `g${o.id}`, p: o.p, what: 'food' });
-    lookForHerds();
-    for (const [id, h] of herdMemory.sights) things.push({ key: `h${id}`, p: h.p, what: 'herd' });
     lookForCamps();
     for (const [id, c] of campMemory.sights) things.push({ key: `c${id}`, p: c.p, what: 'camp' });
     const stone = skyFound();
@@ -1398,8 +1415,6 @@ async function boot(): Promise<void> {
       for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(tribe, o.point)) thing(o.p, 4, MARK_FOOD);
       // Step 182: goods on the ground, herds where they were last seen, the Sky Stone.
       for (const o of shown.units.food.heaps) thing(o.p, 1.5, MARK_GOODS, !!fogMap && !world.vision.sees(tribe, o.point));
-      lookForHerds();
-      for (const h of herdMemory.sights.values()) thing(h.p, 3, MARK_HERD, !h.now);
       lookForCamps();
       for (const c of campMemory.sights.values()) thing(c.p, 4, MARK_CAMP, !c.now);
       const stone = skyFound();
@@ -1777,11 +1792,11 @@ async function boot(): Promise<void> {
     if (t - homesAt < 0.5) return;
     homesAt = t;
     const U = world.units, v = PLAYER_VILLAGE;
-    // Step 247: short of food where homes could raise children.
-    const short = U.food.on && world.buildings.list.some((b) => U.capOf(b) > 0 && U.villageOfSite(b) === v && U.raises(b, v) && !U.homeFed(b));
+    // Homes in a region whose Storehouse was lost raise nobody.
+    const short = homesLost(world, v).length > 0;
     mapPanel.update({
       tribe: v % 4, people: U.population[v] ?? 0, most: U.popCap, homes: U.housing[v] ?? 0, state: homesState(world, v),
-      food: short ? 'Some homes have no Food' : '', hungry: short, wood: world.woods.wood[v] ?? 0,
+      food: short ? 'Some homes have no Storehouse' : '', hungry: short, wood: world.woods.wood[v] ?? 0,
     });
   };
   const sunArr = [0, 0, 0], focusArr = [0, 0, 0];
@@ -1831,6 +1846,7 @@ async function boot(): Promise<void> {
     (b) => alerts.tellsOf(b),
     (word, her) => sound.word(word, reach('call', ...hearing.where({ x: her.p[0], y: her.p[1], z: her.p[2] }, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude), her.village, her.village === PLAYER_VILLAGE));
   happenings.kneeling = kin.kneeling;
+  happenings.foodAt = (u) => foodWorkers.kindAt(world, u);
   // Step 258: a Spiritcaller's death and return: who and when, and how it is told.
   const passings = new Passings(world, () => PLAYER_VILLAGE, (u) => !fogMap || (world.vision.sees(PLAYER_VILLAGE % 4, u.point) && !world.units.hiddenFrom(u, PLAYER_VILLAGE % 4)));
   const farewell = new Farewell({
@@ -1928,8 +1944,6 @@ async function boot(): Promise<void> {
     }
     for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) out.push({ p: o.p, tribe: -1, kind: 'food', type: MARK_FOOD });
     for (const h of shown.units.food.heaps) out.push({ p: h.p, tribe: -1, kind: 'goods', type: MARK_GOODS, lost: !!fogMap && !world.vision.sees(playerTribe, h.point) });
-    lookForHerds();
-    for (const h of herdMemory.sights.values()) out.push({ p: h.p, tribe: -1, kind: 'herd', type: MARK_HERD, lost: !h.now });
     lookForCamps();
     for (const c of campMemory.sights.values()) out.push({ p: c.p, tribe: -1, kind: 'camp', type: MARK_CAMP, lost: !c.now });
     // Step 246: enemies where a scout last saw them (marked ones show where they are).
@@ -2565,10 +2579,8 @@ async function boot(): Promise<void> {
       },
     },
     /** Step 247, tools: the player's buildings (where, who lives there, what is in store), days passed by at once, warriors sent to a fire. */
-    /** Step 251, tools: as the build bar's Outpost. */
-    placeOutpost: () => build.startHut(12),
     homes: {
-      list: () => world.buildings.list.filter((b) => world.units.villageOfSite(b) === PLAYER_VILLAGE).map((b) => ({ id: b.id, type: b.type, size: b.size, done: b.progress >= PROGRESS_FULL, dir: hutFrame(b).dir, folk: world.units.residents.get(b.id) ?? 0, light: world.units.homeLight.get(b.id) ?? 0, fed: world.units.homeFed(b), feeds: world.units.feeds(b.id), wood: world.woods.pile.get(b.id) ?? 0 })),
+      list: () => world.buildings.list.filter((b) => world.units.villageOfSite(b) === PLAYER_VILLAGE).map((b) => ({ id: b.id, type: b.type, size: b.size, done: b.progress >= PROGRESS_FULL, dir: hutFrame(b).dir, folk: world.units.residents.get(b.id) ?? 0, light: world.units.homeLight.get(b.id) ?? 0, wood: world.woods.pile.get(b.id) ?? 0 })),
       groves: () => world.units.food.groves.map((g) => { const l = Math.hypot(...g.p); return g.p.map((x) => x / l); }),
       place: (type: number) => { const sp = findHutSpot(world, PLAYER_VILLAGE, [type]); world.issue({ kind: 'place', ...sp, facing: 0, progress: 1000, type }); return sp; },
       kinds: { store: STOREHOUSE, fire: CAMPFIRE },
@@ -2871,7 +2883,7 @@ async function boot(): Promise<void> {
         for (const p of near)
           for (const f of [0, 2, 4, 6]) {
             const face = G.face[p], i = G.idx[p] % (GRID_N + 1), j = Math.trunc(G.idx[p] / (GRID_N + 1));
-            if (world.units.canPlaceHut(v, face, i, j, f, STOREHOUSE, id) !== 'ok') continue;
+            if (world.units.canPlaceHut(v, face, i, j, f, STOREHOUSE) !== 'ok') continue;
             world.issue({ kind: 'placeHut', village: v, face, i, j, facing: f, ids: [], type: STOREHOUSE });
             world.step();
             const b = world.buildings.list[world.buildings.list.length - 1];
@@ -2885,7 +2897,7 @@ async function boot(): Promise<void> {
       showAs: (terrain: number) => groveView.showAs(terrain),
       /** Step 254, tools: logs into a store. */
       logs: (id: number, n: number) => { for (let k = 0; k < n; k++) world.woods.deliver(id, PLAYER_VILLAGE); },
-      sources: () => build.knownSources().map((id) => ({ id, held: world.units.holder(id)?.id ?? 0, dir: world.units.sourceAt(id)[0] })),
+      sources: () => build.knownSources().map((id) => ({ id, held: world.units.holder(id)?.id ?? 0, dir: world.units.food.grove(id)!.p })),
     },
     village: {
       state: () => ({
@@ -3858,6 +3870,15 @@ async function boot(): Promise<void> {
           const f = vesselView.frame.get(u.vessel);
           if (st && f) kin.perched.set(u.id, { dir: st.dir, groundM: st.groundM, row: vesselView.row(u.vessel, u.vSeat, world.tick + alpha), face: st.dir.clone().add(new THREE.Vector3(f.fwd[0], f.fwd[1], f.fwd[2]).multiplyScalar(4 / R)).normalize().multiplyScalar(R) });
         }
+      // The Food web: those who work a Storehouse are seen at it; a trader carries a pole with two baskets, and paddles over water.
+      foodWorkers.update(world, kinUnits, sunV);
+      foodWorkers.jetties(world, kinUnits, alpha);
+      kin.spears = foodWorkers.spears;
+      for (const [id, at] of foodWorkers.onJetty) kin.perched.set(id, at);
+      tradeBoats.update(kinUnits, world.tick, alpha, (u) => !kin.hidden.has(u.id));
+      kin.yokes.clear();
+      for (const u of kinUnits) if (u.way) kin.yokes.add(u.id);
+      for (const [id, at] of tradeBoats.seats) kin.perched.set(id, at);
       kin.extraRings = callers.rings(kin.selected);
       kin.sunDir.copy(sunV);
       kin.struck = world.units.struck;
@@ -3914,7 +3935,7 @@ async function boot(): Promise<void> {
       budget.report('Broken buildings', razeFx.ms);
       dizzyFx.update(world.units.list, (u) => world.units.hpMax(u), (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out), cam.camera, now / 1000);
       budget.report('Dizzy stars', dizzyFx.ms);
-      budget.measure('Territory border', () => territoryBorder.update(build.placing, world.units.graph, world.units.zone, PLAYER_VILLAGE, PLAYER_VILLAGE % 4, world.units.zoneKey, now / 1000));
+      budget.measure('Territory border', () => drawBorder(now / 1000));
       budget.report('spiritcaller-people', callers.peopleMs);
       kin.computePoses(renderer);
       budget.report('Ragdolls', kin.ragdollMs + kin.newMs.falls);
@@ -4038,6 +4059,7 @@ async function boot(): Promise<void> {
         build.update(orders.pointer);
       }
     });
+    if (!viewMode && !unitView) budget.measure('Region glow', () => lightRegions(dts));
     budget.measure('Trees', () => {
       sunColour.copy(sun.color).multiplyScalar(sun.intensity);
       trees.update(cam.camera, sunV, sunColour);
@@ -4067,6 +4089,7 @@ async function boot(): Promise<void> {
           return world.vision.sees(playerTribe, G.nearest(p, G.locate(p)));
         };
         trailsNew = trails.update(world.units.food.trails, (village, d) => !fogMap || village === PLAYER_VILLAGE || inSight(d)) || trailsNew;
+        routeMarks.update(trails.drawn(), `${world.terrain.version}.${B.edits.length}`);
       }
       if (layoutNew || trailsNew || (groundNew && now - groundAt > 1500)) {
         const all = hutSpots(shown);
@@ -4150,6 +4173,7 @@ async function boot(): Promise<void> {
         const v = fogMap ? world.units.vessels.byId(-1000000 - t.key) : undefined;
         if (!v || v.village === PLAYER_VILLAGE || world.vision.sees(playerTribe, v.point)) shownHuts.push(t);
       }
+      shownHuts.push(...tradeBoats.targets);
       huts.sync(shownHuts);
       // Step 9b: a newborn steps out of the door: people standing near sometimes wave.
       const bl = world.units.births;

@@ -22,7 +22,7 @@ const MAP_MAX = 9999;
 const KIN_MS = 3.3;
 /** Each tribe's colour here, and its Spiritcaller's picture. */
 const TRIBE_COLOURS = ['#a5382b', '#3f57a8', '#2f7a45', '#cf9230'];
-const START_WORDS = ['16 Kin and a stack of logs. You build every home.', '16 Kin, 4 Huts and a Storehouse.', '24 Kin, 6 Huts and a Storehouse.'];
+const START_WORDS = ['16 Kin, a Storehouse and logs for three Huts.', '16 Kin, a Storehouse and 2 Huts.', '24 Kin, a Storehouse and 4 Huts.'];
 
 /** A shaped map: the village centres (unit directions). */
 interface SetupMap { villages: number[][] }

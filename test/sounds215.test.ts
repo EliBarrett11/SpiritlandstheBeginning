@@ -4,7 +4,7 @@ import { runDuel } from '../src/ai/duel';
 import { Happenings } from '../src/render/happenings';
 import { World } from '../src/sim';
 import { HERD_RUN } from '../src/sim/herds';
-import { ALIVE, DO_DANCE, DO_GATHER, KIN, ROLE_KIN, ROLE_SINGER, ROLE_WANDERER } from '../src/sim/units';
+import { ALIVE, EVE_INSIDE, DO_DANCE, DO_GATHER, KIN, ROLE_KIN, ROLE_SINGER, ROLE_WANDERER } from '../src/sim/units';
 import { BALLOON, BOAT } from '../src/sim/vessels';
 
 const none: unknown[] = [];
@@ -21,7 +21,7 @@ function small(more: Record<string, unknown>) {
   const next = (n = 1): string[] => { told.length = 0; for (let k = 0; k < n; k++) { world.tick++; h.update(); } return [...told]; };
   h.update();
   next();
-  return { u, herd, vessel, next };
+  return { u, herd, vessel, next, h };
 }
 
 describe('step 215: the sounds that were missing', () => {
@@ -36,12 +36,14 @@ describe('step 215: the sounds that were missing', () => {
     u.shelter = u.inside = false; expect(next(3)).toEqual(['hideout']);
   });
   it('goes on for as long as they do it, and stops when they do', () => {
-    const { u, herd, next } = small({ role: ROLE_SINGER, chant: true });
+    const { u, herd, next, h } = small({ role: ROLE_SINGER, chant: true });
     expect(next(92)).toEqual(['chant', 'chant']);
     u.chant = false; u.role = ROLE_KIN; u.wildSit = true; expect(next(95)).toEqual(['camp']);
     u.wildSit = false; u.acting = true; u.act = DO_DANCE; expect(next(64)).toEqual(['dance', 'dance']);
     u.act = DO_GATHER; expect(new Set(next(48))).toEqual(new Set(['pluck']));
-    u.grove = 101; expect(new Set(next(48))).toEqual(new Set(['carve']));
+    // (At work in a Storehouse, by its Food Source.)
+    u.acting = false; u.eve = EVE_INSIDE; h.foodAt = () => 1; expect(new Set(next(48))).toEqual(new Set(['carve']));
+    h.foodAt = () => -1; u.eve = 0;
     u.acting = false; herd.mode = HERD_RUN; expect(next(64)).toEqual(['hooves', 'hooves']);
     herd.mode = 0; expect(next(200)).toEqual([]);
   });
@@ -63,6 +65,6 @@ describe('step 215: the sounds that were missing', () => {
     const told = new Set<string>();
     let h: Happenings | null = null;
     runDuel(1, 2500, [2, 2], [0, 1], (w: World) => { h ??= new Happenings(w, (what) => told.add(what), () => true, () => true); h.update(); }, 0, 1, 1);
-    for (const what of ['pluck', 'logdown', 'basket', 'born', 'prayer']) expect([...told]).toContain(what);
+    for (const what of ['logdown', 'born', 'prayer']) expect([...told]).toContain(what);
   }, 120000);
 });

@@ -6,7 +6,7 @@
  * bring nobody into the world once the whole tribe is gone (birthRoom), and a Spiritcaller alone does not keep a side in.
  * The match is over when one side is left (it wins), or none (a draw), or when a Last Gathering is won (step 167).
  */
-import { DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, TOWER, type Buildings } from './buildings';
+import { DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, STOREHOUSE, TOWER, type Buildings } from './buildings';
 import { ALIVE, DEAD, DOWN, DROWNED, FLYING, isWarrior, KIN, type Units } from './units';
 
 /** How often the match is checked (ticks). */
@@ -98,7 +98,7 @@ export class Match {
       const k = seat(v);
       if (k < 0 || this.razedIds.has(b.id)) continue;
       if (!this.ownerOf.has(b.id)) this.ownerOf.set(b.id, k);
-      const counts = b.type === HUT || (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE) || b.type === TOWER;
+      const counts = b.type === HUT || (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE) || b.type === TOWER || b.type === STOREHOUSE;
       if (!counts || b.state === DESTROYED) continue;
       standing.add(b.id);
       if (b.progress >= 1000 && !this.seenBuilt.has(b.id)) {

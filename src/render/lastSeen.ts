@@ -104,7 +104,7 @@ export class LastSeen {
   private readonly builtBox = new Remembered<Building>();
   private layout = 0;
   private layoutLive = -1;
-  private readonly goods = new Map<number, { wood: number; food: number }>();
+  private readonly goods = new Map<number, { wood: number }>();
   private readonly heights: Int32Array[];
   private readonly plots: Uint8Array[];
   private readonly rampOf: Uint16Array;
@@ -148,7 +148,7 @@ export class LastSeen {
     const woods = like(W, { state: () => w.state, logs: () => w.logs, since: () => w.since, uprooted: () => w.uprooted, fall: () => w.fall, active: () => w.active, grown: () => w.grown, pile: () => pile as unknown as Map<number, number> } as { [K in keyof Woods]?: () => Woods[K] });
     this.food = like(F, { groves: () => this.groveSeen, heaps: () => this.heapsSeen.list, version: () => this.foodVersion } as { [K in keyof Food]?: () => Food[K] });
     const spells = like(S, { rampOf: () => this.rampOf });
-    const units = like(live.units, { food: () => this.food, spells: () => spells, feeds: () => (id: number): number => (this.builtBox.now(id) ? live.units.feeds(id) : this.goods.get(id)?.food ?? 0) } as { [K in keyof World['units']]?: () => World['units'][K] });
+    const units = like(live.units, { food: () => this.food, spells: () => spells } as { [K in keyof World['units']]?: () => World['units'][K] });
     this.world = like(live, { terrain: () => this.terrain, buildings: () => buildings, woods: () => woods, units: () => units });
     this.lava = { version: 0, rock: new Uint8Array(S.rock.length), heat: new Int16Array(S.lava.heat.length), mire: new Int32Array(S.mire.length), rockPts: [], mirePts: [] };
     this.unknownTree = new Uint8Array(W.count);
@@ -318,7 +318,7 @@ export class LastSeen {
   private seeBuildings(layoutLive: number): void {
     const W = this.live.woods, tick = this.live.tick;
     const changed = this.builtBox.look(this.live.buildings.list, (b) => this.building(b), (b) => {
-      this.goods.set(b.id, { wood: W.pile.get(b.id) ?? 0, food: this.live.units.feeds(b.id) });
+      this.goods.set(b.id, { wood: W.pile.get(b.id) ?? 0 });
       // (Its fire is not left burning in the fog.)
       return { ...b, fire: 0 };
     }, (a, b) => a.size === b.size && a.cells.length === b.cells.length, (b) => b.state === DESTROYED && tick - b.destroyedTick > BUILDING_RULES.ruinTicks);

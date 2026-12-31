@@ -71,24 +71,11 @@ describe('The evening routine (step 8)', () => {
     expect(sums[1]).toEqual(sums[0]);
   });
 
-  it('at 21:00 each Campfire is full of idle Kin (step 247: 20 places), sitting and dancing', () => {
+  it('at 21:00 no Kin sits or dances at a Campfire (the Food web: it is for warriors)', () => {
     const w = eveningWorld();
-    let danced = 0;
     runTo(w, hm(21), () => {
-      for (const u of w.units.list) if (u.eve === EVE_DANCE && u.acting) danced++;
+      for (const u of w.units.list) if (u.type !== CALLER) expect(u.eve === EVE_DANCE || u.eve === EVE_SEAT).toBe(false);
     });
-    let seated = 0;
-    for (let v = 0; v < 4; v++) {
-      const fire = [...w.units.hearths.values()].find((h) => h.village === v)!;
-      const kin = w.units.list.filter((u) => u.village === v && u.type !== CALLER);
-      const near = kin.filter((u) => dist(u.p, fire.centre) < unitsFromCm(1200)).length;
-      seated += kin.filter((u) => u.eve === EVE_SEAT && !u.walking).length;
-      // (One or two are on their way there.)
-      expect(near).toBeGreaterThanOrEqual(16);
-      expect(fire.folk).toBeGreaterThanOrEqual(16);
-    }
-    expect(seated).toBeGreaterThan(30);
-    expect(danced).toBeGreaterThan(0);
   });
 
   it('at 23:30 most Kin are inside, a few keep watch, and nobody is outside the friendly area', () => {

@@ -21,12 +21,11 @@ export class TradeWatch {
     for (const id of this.hit.keys()) if (!F.routes.has(id)) this.hit.delete(id);
     for (const u of w.units.list) {
       if (u.village !== v || u.hurt < 0 || w.tick - u.hurt > 5) continue;
-      const r = w.units.routeOf(u);
-      if (r?.village === v) this.hit.set(r.from, u.hurt);
+      if (u.way) this.hit.set(u.way.id, u.hurt);
     }
   }
 
   raided(w: World, r: Route): boolean {
-    return w.tick - (this.hit.get(r.from) ?? -1e9) < RAID_TICKS;
+    return w.tick - (this.hit.get(r.id) ?? -1e9) < RAID_TICKS;
   }
 }

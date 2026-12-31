@@ -270,7 +270,7 @@ export function buildingMask(dx: number, dy: number, dz: number): number {
 }
 
 /**
- * Step 203: one piece of a trade trail (0..1), record k of the sites: a footpath about 1 m wide when fresh and 1.7 m when
+ * Step 203: one piece of a trade trail (0..1), record k of the sites: a way about 2 m wide when fresh and 3 m when
  * well worn, with an uneven edge; grass still stands in patches on a fresh one.
  */
 function trailMask(dx: number, dy: number, dz: number, k: number, dist: number): number {
@@ -280,11 +280,11 @@ function trailMask(dx: number, dy: number, dz: number, k: number, dist: number):
   const len2 = ex * ex + ey * ey + ez * ez;
   const t = len2 > 0 ? Math.max(0, Math.min(1, (px * ex + py * ey + pz * ez) / len2)) : 0;
   const off = len2 > 0 ? Math.hypot(px - ex * t, py - ey * t, pz - ez * t) : dist;
-  if (off > 3) return 0;
+  if (off > 4.5) return 0;
   const seed = sites[k + 8], worn = sites[k + 9];
   // (Noise by place, not by piece, so the pieces join without a seam.)
   const x = dx * R, y = dy * R, z = dz * R;
-  const half = 0.5 + 0.35 * worn + 0.22 * valueNoise(x / 1.7 + seed, y / 1.7, z / 1.7);
+  const half = 0.95 + 0.5 * worn + 0.3 * valueNoise(x / 1.7 + seed, y / 1.7, z / 1.7);
   const patch = smooth(-0.1 - worn, 0.35 - worn, valueNoise(x / 1.2, y / 1.2 + seed, z / 1.2));
   return (1 - smooth(half * 0.45, half * 1.45, off)) * (0.35 + 0.6 * worn) * (0.4 + 0.6 * patch);
 }

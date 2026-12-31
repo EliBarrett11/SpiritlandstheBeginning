@@ -4,21 +4,20 @@
  * is damaged or burning (Elliott 2026-12-27). Reads the rules, changes nothing.
  */
 import type { World } from '../sim';
-import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, HUT, isKinBuilt, isKinMade, isLodge, isYard, woodNeedOf, LODGE_SHADE, LODGE_SHIELD, OUTPOST, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
+import { BUILDING_TYPE_NAMES, CAMPFIRE, CIRCLE, HUT, isKinBuilt, isKinMade, isLodge, isYard, woodNeedOf, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { secretOf } from '../sim/scouting';
-import { BUILD, FOOD, TRADE, WAR } from '../sim/economy';
-import { CARRY_FOOD, CARRY_TRADE, type Heap } from '../sim/food';
+import { BUILD, FOOD, WAR } from '../sim/economy';
+import type { Heap } from '../sim/food';
 import { HALL_RULES, isBlessed, type Hall } from '../sim/hall';
 import { HEAD_RULES, prayerNeed, prayerSeconds, type WatcherHead } from '../sim/heads';
 import { isGreat, MANA, Spells, SPELLS } from '../sim/spells';
 import { ALIVE, CALLER, DEAD, DO_PRAY, DROWNED, EVE_INSIDE, KIN, ORDER_ACT, ORDER_CHOP, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
-import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CALLER, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_FOOD, ICON_GOODS, ICON_HUT, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_NO_FOOD, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_STORE, ICON_TIME, ICON_TRADE, ICON_TRAIN, ICON_WOOD } from './icons';
+import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CALLER, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_GOODS, ICON_HUT, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_STORE, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
 import { buildingInfo, unitInfo } from './inspect';
 import { spellGlyph } from './spellBar';
 import type { MarkAction, MarkSpec } from './marks';
 import type { TradeWatch } from './tradeWatch';
-import { feedOf, hasHeart } from './settling';
 import { yardInfo } from './yardInfo';
 import { boarding } from '../input/vesselPick';
 import { BALLOON, VESSEL, VESSEL_NAMES, type Vessel } from '../sim/vessels';
@@ -53,19 +52,31 @@ function siteMark(w: World, b: Building): MarkSpec {
     title: b.fromSize >= 0 ? `Hut, growing to ${SIZES[b.size]}` : BUILDING_TYPE_NAMES[b.type],
     left: { icon: ICON_KIN, v: String(crew), l: 'building' },
     ring: { icon: ICON_BUILD, v: `${part}%`, part, tint: 'gold' },
-    // (Step 254: a bigger home is paid for with the click.)
     right: b.fromSize >= 0 ? undefined : { icon: ICON_WOOD, v: `${b.woodUsed + b.siteWood} of ${b.woodNeed}`, l: 'wood here' },
     foot: work.text, tone: work.short ? 'bad' : crew ? undefined : 'warn',
-    actions: [{ id: 'cancel', label: b.fromSize >= 0 ? 'Stop growing' : 'Cancel', face: ICON_STOP, key: 'Delete', tip: 'The wood goes back to your stores, the Kin to village life' }],
+    actions: b.fromSize >= 0 ? [] : [{ id: 'cancel', label: 'Cancel', face: ICON_STOP, key: 'Delete', tip: 'The wood goes back to your stores, the Kin to village life' }],
   };
 }
 
-/** Step 247 (Elliott), step 254 in signs: a home: who lives there, its free places and what opens the locked ones, the next child, and the wood that makes it bigger. */
+/** Who lives in a building, those inside bright. */
+function folkOf(w: World, b: Building): { list: Unit[]; folk: NonNullable<MarkSpec['folk']>; free: number } {
+  const U = w.units, list = U.list.filter((u) => u.homeId === b.id && u.type === KIN && u.state !== DEAD && u.state !== DROWNED).sort((x, y) => x.role - y.role || x.id - y.id);
+  return { list, folk: list.map((u) => ({ id: u.id, role: u.role, tribe: u.tribe, name: ROLE_ONE[u.role] ?? 'Kin', inside: u.inside || (u.eve === EVE_INSIDE && u.hutId === b.id) })), free: Math.max(0, U.capOf(b) - list.length) };
+}
+/** The next child of a home: when it comes, or why none does. */
+function childOf(w: World, b: Building): { icon: string; on: boolean; l: string; tip: string } | null {
+  const U = w.units, v = U.villageOfSite(b);
+  if (U.raises(b, v)) return { icon: ICON_BIRTH, on: true, l: clock(Math.max(0, Math.ceil((BUILD.birthFull - b.birthT) / Math.max(1, U.birthGain())))), tip: 'Until the next child' };
+  if (U.population[v] >= U.popCap) return { icon: ICON_BIRTH, on: false, l: 'tribe is full', tip: 'The tribe is as large as it can be' };
+  if (U.food.on && !U.settlementOf(b.id)) return { icon: ICON_BIRTH, on: false, l: 'no Storehouse', tip: 'Your tribe lost the Food here: no child is born until it has a Storehouse on it again' };
+  if (U.housed[v] >= U.housing[v]) return { icon: ICON_BIRTH, on: false, l: 'no free place', tip: 'Every home is full: build more Huts, or let your Kin make them bigger' };
+  return { icon: ICON_BIRTH, on: false, l: 'waits', tip: 'A child needs two people living here' };
+}
+const litSign = (w: World, b: Building): { icon: string; on: boolean; l: string; tip: string }[] => ((w.units.homeLight.get(b.id) ?? 0) > 0 ? [{ icon: ICON_FIRE, on: true, l: 'lit', tip: 'Lit by the Campfire of its region: it sees further at night and gives a little mana' }] : []);
+
+/** A home: who lives there, its free places, the next child, and the places its Kin will add with Wood. */
 function hutMark(w: World, b: Building): MarkSpec {
-  const U = w.units, v = U.villageOfSite(b), cap = U.capOf(b), size = b.fromSize >= 0 ? b.fromSize : b.size;
-  const folk = U.list.filter((u) => u.homeId === b.id && u.type === KIN && u.state !== DEAD && u.state !== DROWNED).sort((x, y) => x.role - y.role || x.id - y.id);
-  const fed = U.homeFed(b), free = Math.max(0, cap - folk.length), raises = U.raises(b, v), light = U.homeLight.get(b.id) ?? 0, bar = U.growBar(b), cost = U.growCost(b);
-  const secs = Math.max(0, Math.ceil((BUILD.birthFull - b.birthT) / Math.max(1, U.birthGain(b)))), work = workLine(w, b), guards = U.guards(b.id);
+  const U = w.units, cap = U.capOf(b), size = b.fromSize >= 0 ? b.fromSize : b.size, { folk, free } = folkOf(w, b), work = workLine(w, b), guards = U.guards(b.id);
   let foot = '', tone: MarkSpec['tone'];
   if (U.storms.get(b.id)?.by) {
     foot = 'Enemies are inside, driving your people out';
@@ -75,29 +86,20 @@ function hutMark(w: World, b: Building): MarkSpec {
     tone = b.fire > 0 || work.short ? 'bad' : 'warn';
   }
   const actions: MarkAction[] = [];
-  if (bar === '' || bar === 'wood') actions.push({ id: 'grow', pill: true, label: `+${BUILD.houses[size + 1] - BUILD.houses[size]}`, face: ICON_KIN, wood: cost, off: bar === 'wood', tip: bar ? `Your tribe has too little Wood: it takes ${cost}` : `Make it bigger with ${cost} Wood: places for ${BUILD.houses[size + 1] - BUILD.houses[size]} more` });
   if (U.staying(b.id)) actions.push({ id: 'out', label: 'All out', face: ICON_KIN, tip: guards ? 'Its guards and everyone you sent inside come out' : 'Everyone you sent inside comes out' });
-  // What opens each place still locked: Food the first two, Wood the rest.
-  const hungry = size === 0 ? Math.max(0, BUILD.houses[0] - cap) : 0;
-  const child = !fed ? { icon: ICON_NO_FOOD, on: false, l: "won't grow", tip: hasHeart(w, v) ? 'Every Food source of its Storehouse feeds other homes, or lacks gatherers or traders' : 'Select a Food source and build a Storehouse there' }
-    : raises ? { icon: ICON_BIRTH, on: true, l: clock(secs), tip: 'Until the next child' }
-      : free ? { icon: ICON_BIRTH, on: false, l: U.population[v] >= U.popCap ? 'tribe is full' : 'waits', tip: U.population[v] >= U.popCap ? 'The tribe is as large as it can be' : 'A child needs two people living here' } : null;
+  const child = childOf(w, b);
   return {
-    title: size === 2 ? 'Large home' : 'Home',
-    folk: folk.map((u) => ({ id: u.id, role: u.role, tribe: u.tribe, name: ROLE_ONE[u.role] ?? 'Kin', inside: u.inside || (u.eve === EVE_INSIDE && u.hutId === b.id) })),
-    free, foot, tone, actions,
-    locked: [
-      ...Array.from({ length: hungry }, () => ({ icon: ICON_FOOD, tip: 'Opens when a Food source feeds this home' })),
-      ...Array.from({ length: BUILD.houses[2] - Math.max(cap, BUILD.houses[0]) }, () => ({ icon: ICON_WOOD, tip: 'Opened with Wood, once this home is fed' })),
-    ],
-    needs: [...(child ? [child] : []), ...(light > 0 ? [{ icon: ICON_FIRE, on: true, l: `+${light}%`, tip: 'Children come faster: people sit at the Campfire of its settlement' }] : [])],
+    title: size === 2 ? 'Large home' : size ? 'Medium home' : 'Home',
+    folk, free, foot, tone, actions,
+    locked: Array.from({ length: BUILD.houses[2] - cap }, () => ({ icon: ICON_WOOD, tip: `Your Kin add places by themselves once this home is full and there is Wood to spare (${U.growCost(b)} for the next)` })),
+    needs: [...(child ? [child] : []), ...litSign(w, b)],
   };
 }
 
-/** Step 254: homes that want something: no Food reaches them, or they are full and can be made bigger now. */
-export function homesWanting(w: World, v: number): { food: Building[]; grow: Building[] } {
-  const U = w.units, homes = w.buildings.list.filter((h) => U.capOf(h) > 0 && U.villageOfSite(h) === v);
-  return { food: U.food.on ? homes.filter((h) => !U.homeFed(h)) : [], grow: homes.filter((h) => (U.residents.get(h.id) ?? 0) >= U.capOf(h) && !U.growBar(h)) };
+/** Homes that raise no children because their tribe lost the Storehouse of their region. */
+export function homesLost(w: World, v: number): Building[] {
+  const U = w.units;
+  return U.food.on ? w.buildings.list.filter((h) => h.type === HUT && U.capOf(h) > 0 && U.villageOfSite(h) === v && !U.settlementOf(h.id)) : [];
 }
 
 function lodgeMark(w: World, b: Building): MarkSpec {
@@ -130,44 +132,23 @@ function lodgeMark(w: World, b: Building): MarkSpec {
   };
 }
 
-/** Step 254: gatherers or traders at work: "3 of 3". */
-const crew = (icon: string, on: number, want: number, tip: string): { icon: string; on: boolean; l: string; tip: string } => ({ icon, on: on >= want, l: `${on} of ${want}`, tip });
-
-/** Step 251, 254: an Outpost: how many homes it feeds, who gathers, who trades, who keeps watch. */
-function outpostMark(w: World, b: Building, trade?: TradeWatch): MarkSpec {
-  const U = w.units, F = U.food, r = F.routes.get(b.id), to = r?.to ? w.buildings.byId(r.to) : undefined, raided = !!r && !!trade?.raided(w, r), work = workLine(w, b);
-  const foot = work.text || (raided ? 'Its traders are under attack' : !r?.to ? 'Its Food goes nowhere' : r.cut ? 'Its path is cut' : to && U.siteOpen(to) ? 'Its Storehouse is still being built' : F.on && !F.sourceOf(b.id) ? 'It has no Food source' : F.grove(F.sourceOf(b.id))?.bare ? 'Its Food is under water' : '');
-  const folk = U.towerFolk(b.id), up = folk.find((u) => u.onTower), coming = folk.find((u) => !u.onTower), v = U.villageOfSite(b), hearts = (U.stores[v] ?? []).filter((s) => U.tradeEnd(v, s.id)).length;
-  return {
-    title: 'Outpost',
-    feed: F.on ? { v: `${U.feeds(b.id)} of ${FOOD.homes}`, on: U.feeds(b.id), of: FOOD.homes } : undefined,
-    needs: [
-      ...(F.on && r?.to ? [crew(ICON_KIN, U.handsAt(b.id, CARRY_FOOD), U.gatherersWanted(b), `Gatherers: each feeds ${FOOD.homesPerKin} homes`), crew(ICON_GOODS, U.handsAt(b.id, CARRY_TRADE), U.tradersWanted(b), `Traders: the path is ${r.metres} m, one for each ${TRADE.metres} m, up to ${TRADE.carriers}`)] : []),
-      ...(up || coming ? [{ icon: ICON_LOOKOUT, on: !!up, l: up ? '' : 'coming', tip: 'One person can keep watch on top and sees 45 m round' }] : []),
-    ],
-    foot, tone: work.text ? (work.short ? 'bad' : 'warn') : foot ? 'bad' : undefined,
-    actions: [
-      ...(!r?.to || hearts > 1 ? [{ id: 'link', label: r?.to ? 'Feed another' : 'Send its Food', face: ICON_TRADE, tip: 'Then click one of your Storehouses' }] : []),
-      ...(U.towerReady(b) ? towerActions(U, b, up, coming) : []),
-    ],
-  };
-}
-
-/** Step 254: a Storehouse: its homes and how many its Food sources feed, gatherers and traders. */
+/** A Storehouse: the Huts it and those linked with it allow, who lives and works there, its trade routes. */
 function storeMark(w: World, b: Building, trade?: TradeWatch): MarkSpec {
-  const U = w.units, F = U.food, work = workLine(w, b), rows = U.settlement(b.id)?.rows ?? [], { homes, of, fed } = feedOf(w, b.id), posts = rows.filter((r) => r.type === OUTPOST);
-  const sum = (n: (r: Building) => number): number => rows.reduce((k, r) => k + n(r), 0);
-  const raided = posts.some((o) => { const r = F.routes.get(o.id); return !!r && !!trade?.raided(w, r); });
-  const foot = work.text || (raided ? 'Traders on the way here are under attack' : F.on && F.grove(F.sourceOf(b.id))?.bare ? 'Its Food is under water' : '');
+  const U = w.units, F = U.food, work = workLine(w, b);
+  if (!F.on) return { title: 'Storehouse', foot: work.text, tone: work.text ? (work.short ? 'bad' : 'warn') : undefined };
+  const h = U.hutsOf(b.id), { list, folk, free } = folkOf(w, b), routes = F.routesAt(b.id), raided = routes.some((r) => trade?.raided(w, r)), cut = routes.filter((r) => r.cut).length;
+  const foot = U.storms.get(b.id)?.by ? 'Enemies are inside, driving your people out' : work.text || (raided ? 'Its traders are under attack' : cut ? 'A trade route is cut' : '');
+  const child = childOf(w, b), n = U.settlement(b.id)?.group.length ?? 1;
   return {
     title: 'Storehouse',
-    feed: F.on ? { v: `${homes} of ${of}`, on: fed, low: Math.min(homes, of) - fed, of } : undefined,
-    needs: F.on ? [
-      crew(ICON_KIN, sum((r) => U.handsAt(r.id, CARRY_FOOD)), sum((r) => U.gatherersWanted(r)), `Gatherers: each feeds ${FOOD.homesPerKin} homes`),
-      ...(posts.length ? [crew(ICON_GOODS, sum((r) => U.handsAt(r.id, CARRY_TRADE)), sum((r) => U.tradersWanted(r)), 'Traders on the paths from its Outposts')] : []),
-      ...(homes > of ? [{ icon: ICON_NO_FOOD, on: false, l: String(homes - of), tip: `${some(homes - of, 'home')} with no Food: link an Outpost here` }] : []),
-    ] : undefined,
-    foot, tone: work.text ? (work.short ? 'bad' : 'warn') : foot ? 'bad' : undefined,
+    feed: { v: `${h.n} of ${h.of}`, on: Math.min(h.n, h.of), of: h.of },
+    folk, free,
+    needs: [
+      ...(child ? [child] : []),
+      ...(routes.length ? [{ icon: ICON_GOODS, on: !raided && !cut, l: some(routes.length, 'route'), tip: `Linked with ${some(routes.length, 'Storehouse')} next to it: one trader for each, and one more place here. ${n} linked in all, ${FOOD.huts} Huts each` }] : []),
+      ...litSign(w, b),
+    ],
+    foot: foot || (list.length ? '' : 'Nobody works here'), tone: work.text && !raided ? (work.short ? 'bad' : 'warn') : foot ? 'bad' : list.length ? undefined : 'warn',
   };
 }
 
@@ -245,7 +226,6 @@ export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWa
   if (b.type === HUT && U.capOf(b)) return hutMark(w, b);
   if (isLodge(b.type)) return lodgeMark(w, b);
   if (b.type === STOREHOUSE) return storeMark(w, b, trade);
-  if (b.type === OUTPOST) return outpostMark(w, b, trade);
   if (isYard(b.type)) return yardMark(w, b, dye);
   const work = workLine(w, b);
   const spec: MarkSpec = { title: BUILDING_TYPE_NAMES[b.type] ?? 'Building', foot: work.text, tone: work.text ? (work.short ? 'bad' : 'warn') : undefined };
@@ -263,11 +243,10 @@ export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWa
     spec.right = { icon: ICON_TIME, v: '1 min', l: 'for this mana' };
     spec.foot ||= U.callerReturn(U.villageOfSite(b)) >= 0 ? 'Its light is out until your Spiritcaller returns' : 'Kin come to pray by themselves. Right-click it with more, and they stay';
   } else if (b.type === CAMPFIRE) {
-    const h = U.hearths.get(b.id), n = h?.folk ?? 0, homes = h?.homes.length ?? 0, light = Math.trunc((100 * n) / BUILD.fireFolk);
-    spec.ring = { icon: ICON_FIRE, v: `${n} of ${BUILD.fireFolk}`, part: light, tint: 'spirit' };
-    spec.left = { icon: ICON_BIRTH, v: `+${light}%`, l: 'faster growth' };
-    spec.right = { icon: ICON_HUT, v: String(homes), l: homes === 1 ? 'home lit' : 'homes lit' };
-    spec.foot ||= n >= BUILD.fireFolk ? 'Full: homes grow twice as fast' : homes ? 'Idle Kin come by themselves. Right-click it with anyone else' : 'It lights the homes of the Storehouse nearest to it';
+    const h = U.hearths.get(b.id), n = h?.folk ?? 0, homes = h?.homes.length ?? 0;
+    spec.ring = { icon: ICON_FIRE, v: `${n} of ${BUILD.fireFolk}`, part: Math.trunc((100 * n) / BUILD.fireFolk), tint: 'spirit' };
+    spec.left = { icon: ICON_HUT, v: String(homes), l: homes === 1 ? 'home lit' : 'homes lit' };
+    spec.foot ||= n >= BUILD.fireFolk ? 'Every place is taken' : 'Right-click it with warriors: they rest here and give a little mana';
   } else if (b.type === WOODPILE) spec.ring = { icon: ICON_WOOD, v: String(w.woods.pile.get(b.id) ?? 0), part: 100, tint: 'wood' };
   return spec;
 }
@@ -354,24 +333,14 @@ export function personMark(u: Unit): MarkSpec {
   return { title: i.title, sub: i.owner, foot: i.about };
 }
 
-/**
- * Step 254 (Elliott: select the Food source itself): a grove or a herd: the homes it can feed and what may be built there
- * (`chosen`); the first one only takes a Storehouse. Once it is held it tells of that building.
- */
-export function sourceMark(w: World, v: number, name: string, source: number, chosen: boolean): MarkSpec {
-  const U = w.units, by = U.holder(source), feeds = [{ icon: ICON_HUT, on: true, l: `feeds ${FOOD.homes} homes`, tip: `Enough Food for ${FOOD.homes} homes, for ever` }];
-  if (U.food.grove(source)?.bare) return { title: name, foot: 'Under water: nothing grows here now', tone: 'warn' };
-  if (by) {
-    if (U.villageOfSite(by) !== v) return { title: name, foot: `${TRIBE_NAMES[U.villageOfSite(by) % 4]} tribe holds it`, tone: 'bad' };
-    return { title: name, feed: { v: `${U.feeds(by.id)} of ${FOOD.homes}`, on: U.feeds(by.id), of: FOOD.homes }, needs: [crew(ICON_KIN, U.handsAt(by.id, CARRY_FOOD), U.gatherersWanted(by), 'Gatherers')] };
-  }
-  const more = hasHeart(w, v);
+/** A Food Source nobody holds: what may be built on it (`chosen`), or whose it is. */
+export function sourceMark(w: World, name: string, source: number, chosen: boolean): MarkSpec {
+  const U = w.units, by = U.holder(source);
+  if (U.food.grove(source)?.bare) return { title: name, foot: 'Under water: nothing can be built here now', tone: 'warn' };
+  if (by) return { title: name, foot: `${TRIBE_NAMES[U.villageOfSite(by) % 4]} tribe holds it`, tone: 'bad' };
   return {
-    title: name, needs: feeds, foot: chosen ? undefined : 'Click it to build here',
-    actions: chosen ? [
-      { id: 'settle', label: 'Storehouse', sub: more ? 'settle here' : undefined, face: ICON_STORE, wood: woodNeedOf(STOREHOUSE, 0), tip: more ? 'The heart of a new settlement: homes built near it eat from here' : 'The heart of your settlement: homes built near it eat from here' },
-      ...(more ? [{ id: 'outpost', label: 'Outpost', sub: 'feed home', face: ICON_LOOKOUT, wood: woodNeedOf(OUTPOST, 0), tip: 'Traders carry its Food to a Storehouse you have' }] : []),
-    ] : [],
+    title: name, sub: 'Food Source', needs: [{ icon: ICON_HUT, on: true, l: `${FOOD.huts} more Huts`, tip: `A Storehouse here allows ${FOOD.huts} more Huts, and links by itself with yours next to it` }], foot: chosen ? undefined : 'Click it to build here',
+    actions: chosen ? [{ id: 'settle', label: 'Storehouse', face: ICON_STORE, wood: woodNeedOf(STOREHOUSE, 0), tip: `Homes, wood store and lookout in one, for ${FOOD.places} Kin` }] : [],
   };
 }
 export function heapMark(w: World, h: Heap): MarkSpec {

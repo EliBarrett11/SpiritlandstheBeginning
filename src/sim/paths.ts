@@ -371,6 +371,32 @@ export class PathFinder {
     return seen;
   }
 
+  private land: Int32Array | null = null;
+  private landAt = -1;
+  /** The land each point lies on (a number for each stretch of ground people can walk all over; -1: deep water); kept until `version` changes. */
+  lands(version: number): Int32Array {
+    if (this.land && this.landAt === version) return this.land;
+    const g = this.g, out = (this.land ??= new Int32Array(g.count)).fill(-1), q = new Int32Array(g.count);
+    this.landAt = version;
+    for (let s = 0, id = 0; s < g.count; s++) {
+      if (out[s] >= 0 || this.wetAt(s) < -PATHING.deepCm) continue;
+      let head = 0, tail = 0;
+      q[tail++] = s;
+      out[s] = id;
+      while (head < tail) {
+        const p = q[head++];
+        for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+          const n = g.nList[k];
+          if (out[n] >= 0 || this.wetAt(n) < -PATHING.deepCm || this.steep(p, n, k)) continue;
+          out[n] = id;
+          q[tail++] = n;
+        }
+      }
+      id++;
+    }
+    return out;
+  }
+
   /** Step 209: as reachFrom, with how long the walk is (cm, along the grid's lines; -1: no way there). */
   walkFrom(start: number): Int32Array {
     const g = this.g;
@@ -409,6 +435,72 @@ export class PathFinder {
   /** Step 246: whether a point is land, not water of any depth. */
   isDry(p: number): boolean {
     return this.wetAt(p) >= 0;
+  }
+
+  /** Whether a point is water too deep to walk in. */
+  afloat(p: number): boolean {
+    return this.wetAt(p) < -PATHING.deepCm;
+  }
+
+  /**
+   * The shortest way between two points for a trader, who may paddle: a step on deep water counts waterCost times one on
+   * land. In and out of the water only where the bank is low. Null if there is none. (Outside the tick's budget.)
+   */
+  mixedWay(from: number, to: number, waterCost: number): number[] | null {
+    const g = this.g, best = new Map<number, number>([[from, 0]]), back = new Map<number, number>(), done = new Set<number>();
+    // (A heap of [cost, point]; ties go to the lower point.)
+    const hp: [number, number][] = [[0, from]];
+    const less = (x: [number, number], y: [number, number]): boolean => x[0] < y[0] || (x[0] === y[0] && x[1] < y[1]);
+    const put = (e: [number, number]): void => {
+      let k = hp.push(e) - 1;
+      while (k > 0) {
+        const up = (k - 1) >> 1;
+        if (!less(hp[k], hp[up])) break;
+        [hp[k], hp[up]] = [hp[up], hp[k]];
+        k = up;
+      }
+    };
+    const pop = (): [number, number] => {
+      const top = hp[0], end = hp.pop()!;
+      if (hp.length) {
+        hp[0] = end;
+        for (let k = 0; ;) {
+          let c = 2 * k + 1;
+          if (c >= hp.length) break;
+          if (c + 1 < hp.length && less(hp[c + 1], hp[c])) c++;
+          if (!less(hp[c], hp[k])) break;
+          [hp[k], hp[c]] = [hp[c], hp[k]];
+          k = c;
+        }
+      }
+      return top;
+    };
+    while (hp.length) {
+      const [cost, p] = pop();
+      if (done.has(p)) continue;
+      done.add(p);
+      if (p === to) {
+        const out = [to];
+        for (let q = to; q !== from;) out.push((q = back.get(q)!));
+        return out.reverse();
+      }
+      const wet = this.afloat(p);
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const n = g.nList[k];
+        if (done.has(n)) continue;
+        const wetN = this.afloat(n);
+        if (!wet && !wetN) { if (n !== to && !this.walkableStep(p, k)) continue; }
+        else if (wet !== wetN && (this.wetAt(wet ? n : p) > 250 || (wet && this.blocked[n]))) continue;
+        // (Clear of trees and deep-water edges where the walkers' own ways are.)
+        const c = cost + (wetN || wet ? this.stepCm[k] * waterCost : Math.trunc((this.stepCm[k] * this.costPct[n]) / 100));
+        const old = best.get(n);
+        if (old !== undefined && old <= c) continue;
+        best.set(n, c);
+        back.set(n, p);
+        put([c, n]);
+      }
+    }
+    return null;
   }
 
   /** Whether a step (neighbour entry k, from a to b) is too steep. */

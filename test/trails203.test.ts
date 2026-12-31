@@ -11,7 +11,7 @@ const at = (x: number, y: number): [number, number, number] => {
 };
 /** 40 m along x, a point every metre with a sidestep now and then. */
 const pts = Array.from({ length: 41 }, (_, k) => at(k, k % 7 === 3 ? 0.4 : 0));
-const trail = (wear: number, village = 0) => ({ id: 1, village, a: 3, b: 9, pts, wear });
+const trail = (wear: number, village = 0) => ({ id: 1, village, a: 3, b: 9, pts, wet: [], wear });
 const mean = (y: number): number => { let n = 0; for (let x = 4; x < 36; x += 0.5) n += buildingMask(...at(x, y)); return n / 64; };
 afterEach(() => setBuildingSites(new Float32Array(0)));
 

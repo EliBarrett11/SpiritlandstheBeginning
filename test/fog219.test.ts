@@ -119,7 +119,9 @@ describe('Step 219: seen before', () => {
     const spot = w.woods.pos(wood) as V;
     go(w, scout, spot);
     const near = (t: number): boolean => w.vision.sees(0, w.woods.point[t]) && w.woods.state[t] === T_FULL && w.woods.logs[t] > 1;
-    const t = Array.from({ length: w.woods.wildFrom }, (_, k) => k).find(near)!;
+    // (The furthest from home: a Storehouse's lookout sees far.)
+    const away = (k: number): number => Math.hypot(...w.woods.pos(k).map((x, a) => x - home[a]));
+    const t = Array.from({ length: w.woods.wildFrom }, (_, k) => k).filter(near).sort((a, b) => away(b) - away(a))[0];
     expect(t).toBeDefined();
     go(w, scout, home);
     expect(w.vision.sees(0, w.woods.point[t])).toBe(false);

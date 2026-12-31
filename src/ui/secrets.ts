@@ -20,9 +20,9 @@ export function secretLines(w: World, k: Secret): string[] {
     return out.length ? out : ['No warriors'];
   }
   if (k.kind === SECRET_STORES) {
-    // Step 254: Wood is the only stockpile; its Food tells how many homes grow.
-    const wood = `${U.woods.wood[k.of]} wood`, fed = w.buildings.list.filter((b) => U.capOf(b) > 0 && U.villageOfSite(b) === k.of && U.homeFed(b)).length;
-    return U.food.on ? [wood, `Food for ${fed} ${fed === 1 ? 'home' : 'homes'}`] : [wood];
+    // Wood is the only stockpile; its Storehouses tell how large it can grow.
+    const h = U.hutsAll(k.of), n = U.storehouses(k.of);
+    return U.food.on ? [`${U.woods.wood[k.of]} wood`, `${n} ${n === 1 ? 'Storehouse' : 'Storehouses'}`, `${h.n} of ${h.of} Huts`] : [`${U.woods.wood[k.of]} wood`];
   }
   const T = U.spells.tribes[k.of];
   const out = LIVE_SPELLS.flatMap((s) => (T && T.charges[s] > 0 ? [T.charges[s] > 1 ? `${SPELLS[s].name} x${T.charges[s]}` : SPELLS[s].name] : []));

@@ -29,8 +29,6 @@ export function playMatch(seed: number): { rows: number[][]; reached: number; w:
   for (let t = 1; t <= MINUTES * 600; t++) {
     if (t % 50 === 0) {
       const kin = U.list.filter((u) => u.village === 0 && u.type === KIN && u.state === ALIVE && !isWarrior(u));
-      // Step 254: homes grow by the player's click: any full one, whenever there is wood for it.
-      if (sites(HUT).length >= 6) for (const b of sites(HUT)) if (!U.growBar(b) && (U.residents.get(b.id) ?? 0) >= U.capOf(b)) { w.issue({ kind: 'growHome', home: b.id }); break; }
       // The lodges (once the first Hut plot is under way: one at a time, in order).
       if (t >= 300) {
         const missing = LODGES.find((type) => !sites(type).length);

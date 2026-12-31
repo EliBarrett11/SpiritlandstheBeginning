@@ -2,8 +2,7 @@ import * as THREE from 'three/webgpu';
 import { boarding } from './vesselPick';
 import { BOAT, VESSEL_NAMES, type Vessel } from '../sim/vessels';
 import type { World } from '../sim';
-import { HEAP_ID, HERD_ID, type Grove, type Heap } from '../sim/food';
-import type { Herd } from '../sim/herds';
+import { HEAP_ID, type Grove, type Heap } from '../sim/food';
 import { isGreat, SPELLS } from '../sim/spells';
 import { HEAD_RULES } from '../sim/heads';
 import { atSite, walkTo } from '../ui/markInfo';
@@ -25,7 +24,7 @@ import { CURSOR_ATTACK, CURSOR_BOARD, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE, CU
 
 const NOBODY: ReadonlySet<number> = new Set();
 /** Step 144: hover orders that show the plain pointer. */
-const GOODS_ORDERS: ReadonlySet<string> = new Set(['Gather food', 'Hunt', 'Fetch', 'Pray', 'Be blessed']);
+const GOODS_ORDERS: ReadonlySet<string> = new Set(['Fetch', 'Pray', 'Be blessed', 'Rest here']);
 
 /** Step 10b: an order button waiting for a click (Move, Chop; the warriors' Attack, Attack-move, Guard). */
 export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'patrol' | 'repair' | 'fire' | 'mark';
@@ -471,7 +470,7 @@ export class OrderInput {
     this.mode = null;
   }
 
-  /** Step 144: the food grove under a screen point (within reach of one of its plants), once its ground has been seen. */
+  /** The Food Source under a screen point (its middle, one of its plants, or an animal of its herd in sight), once its ground has been seen. */
   groveAt(x: number, y: number): Grove | null {
     const F = this.world.units.food;
     if (!F.on) return null;
@@ -479,7 +478,7 @@ export class OrderInput {
     if (!g) return null;
     const p = this.toSphere(g);
     const near = (q: readonly number[], cm: number): boolean => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2 < unitsFromCm(cm) ** 2;
-    for (const o of F.groves) if (near(o.p, 1100) && (near(o.p, 260) || o.plants.some((t) => near(t.p, 260))) && this.hooks.explored(o.point)) return o;
+    for (const o of F.groves) if (this.hooks.explored(o.point) && (near(o.p, 600) || F.herds.herd(o.id)?.beasts.some((b) => near(b.p, 230) && this.hooks.seen(b.point)))) return o;
     return null;
   }
 
@@ -491,18 +490,6 @@ export class OrderInput {
     if (!g) return null;
     const p = this.toSphere(g), r = unitsFromCm(260) ** 2;
     for (const h of F.heaps) if ((h.p[0] - p[0]) ** 2 + (h.p[1] - p[1]) ** 2 + (h.p[2] - p[2]) ** 2 < r && this.hooks.seen(h.point)) return h;
-    return null;
-  }
-
-  /** Step 146: the herd under a screen point (one of its animals, standing or fallen), where the player sees it now. */
-  herdAt(x: number, y: number): Herd | null {
-    const F = this.world.units.food;
-    if (!F.on) return null;
-    const g = this.cam.screenToGround(x, y, this._g);
-    if (!g) return null;
-    const p = this.toSphere(g), r = unitsFromCm(230) ** 2;
-    const near = (q: readonly number[]): boolean => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2 < r;
-    for (const h of F.herds.list) if (h.beasts.some((b) => near(b.p) && this.hooks.seen(b.point))) return h;
     return null;
   }
 
@@ -793,8 +780,8 @@ export class OrderInput {
       this.world.issue({ kind: 'pray', ids: kinIds, queue });
       if (given(kinIds)) return true;
     }
-    // Step 247 (Elliott): anyone sits or dances at a Campfire of yours, for the homes it lights.
-    const folk = want ? [] : ids.filter((id) => !aboard.includes(id) && this.world.units.byId(id)?.type !== CALLER), fire = folk.length ? this.hooks.fireAt(x, y) : 0;
+    // The Food web (Elliott): warriors rest at a Campfire of yours. (Kin sent there walk up to it.)
+    const folk = want ? [] : ids.filter((id) => { const u = this.world.units.byId(id); return !aboard.includes(id) && !!u && isWarrior(u); }), fire = folk.length ? this.hooks.fireAt(x, y) : 0;
     if (fire) {
       this.world.issue({ kind: 'fireside', ids: folk, fire });
       if (given(folk)) return true;
@@ -841,17 +828,10 @@ export class OrderInput {
       this.world.issue({ kind: 'build', ids: kinIds, site, queue });
       if (given(kinIds)) return true;
     }
-    // Step 144: fruit (step 146: or a herd): the Kin gather it and carry it to the nearest Storehouse.
+    // Logs on the ground: the Kin carry them to the nearest Storehouse.
     const heap = want || !kinIds.length || site >= 0 ? null : this.heapAt(x, y);
-    const grove = want || !kinIds.length || site >= 0 || heap ? null : this.groveAt(x, y);
-    const herd = want || !kinIds.length || site >= 0 || heap || grove ? null : this.herdAt(x, y);
-    if (heap || grove || herd) {
-      const U = this.world.units;
-      if (!U.hasStorehouse(PLAYER_VILLAGE)) {
-        this.no('Build a Storehouse first: click the Food source');
-        return true;
-      }
-      this.world.issue({ kind: 'gather', ids: kinIds, grove: heap ? HEAP_ID + heap.id : grove ? grove.id : HERD_ID + herd!.id, queue });
+    if (heap) {
+      this.world.issue({ kind: 'gather', ids: kinIds, grove: HEAP_ID + heap.id, queue });
       if (given(kinIds)) return true;
     }
     const tree = (want !== null && want !== 'chop') || !kinIds.length || site >= 0 ? -1 : this.treeAt(x, y);
@@ -1006,9 +986,10 @@ export class OrderInput {
     return d.distanceTo(g) < 7;
   }
 
+  /** L (Elliott): home, to the nearest Spirit Circle of their tribe; Kin are idle there. */
   life(): void {
-    const ids = this.own().filter((id) => !isWarrior(this.world.units.byId(id) as Unit));
-    if (ids.length) this.world.issue({ kind: 'wander', ids, on: true });
+    const ids = this.own();
+    if (ids.length) this.world.issue({ kind: 'sendHome', ids });
     this.mode = null;
   }
 

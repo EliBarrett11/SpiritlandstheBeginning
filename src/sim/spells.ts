@@ -217,8 +217,8 @@ export const MANA = {
   idle: 25,
   /** What a tribe starts with, once: it goes to the first spells or lodges that ask for mana, as fast as they can take it. */
   startMilli: 300_000,
-  /** Step 247 (Elliott: Kin pray by themselves): of every 100 people so many, and at least this many. */
-  prayPct: 15,
+  /** Elliott: idle Kin pray by themselves, by day: of every 100 people so many, and at least this many. */
+  prayPct: 20,
   leastPrayers: 2,
   /** With no more Kin than this nobody is called to prayer. */
   leaveKin: 6,

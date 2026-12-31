@@ -29,7 +29,7 @@ const UNIT_ABOUT = [
 /** By building type (src/sim/buildings.ts). */
 const BUILDING_ABOUT = [
   'Houses Kin, and new ones are born here.',
-  'Kin rest, dance and pray here. Prayer makes most of a tribe\'s mana.',
+  'Lights the homes round it, and warriors rest here.',
   'Kin pray here, which makes most of the tribe\'s mana. Their Spiritcaller returns here after she falls.',
   "Holds the tribe's wood.",
   'Trains Shieldbearers, the front line.',
@@ -39,8 +39,7 @@ const BUILDING_ABOUT = [
   'Sees far around, and a warrior can stand on top.',
   'Kin make canoes here.',
   'Kin make balloons here.',
-  'Keeps wood and food for the tribe.',
-  'Gathers food far from home and sends it along a path. Someone can keep watch on top.',
+  'Holds a Food Source: homes, wood store and lookout in one. Its tribe may build 4 more Huts for it.',
 ] as const;
 
 const ownerOf = (tribe: number): string => (tribe < 0 ? 'No tribe' : `${TRIBE_NAMES[tribe % 4]} tribe`);

@@ -414,5 +414,7 @@ body:has(.left-panel) .version-label { right: auto; left: calc(var(--col-w) + 10
 .lk .dg-f.dg-scout { --dye: #7a5a2c; display: grid; place-items: center; color: #ffe9bd; }
 .lk .dg-f.dg-scout.worn { color: #fff6d8; background: radial-gradient(circle at 50% 32%, #ffe2a0, #c98a2e 58%, #5a3510); }
 .dg-t { position: absolute; left: 50%; top: 68px; transform: translateX(-50%); font-size: 16px; font-weight: 700; line-height: 1; white-space: nowrap; color: #f8ebcd; }
+.lk .dg-f.dg-home { width: 42px; height: 42px; }
+.dg-home .dg-t { top: 50px; }
 .dg-tail { position: relative; width: 2px; height: 26px; margin-top: 30px; background: linear-gradient(180deg, rgba(255, 228, 170, 0.95), rgba(255, 228, 170, 0)); box-shadow: 0 0 6px rgba(255, 205, 120, 0.8); }
 .dg-mask { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; color: #ffd98c; filter: drop-shadow(0 0 1px rgba(16, 8, 3, 1)) drop-shadow(0 0 5px rgba(255, 190, 90, 0.8)) drop-shadow(0 1px 3px rgba(16, 8, 3, 0.9)); }

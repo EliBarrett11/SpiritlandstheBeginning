@@ -46,11 +46,11 @@ export interface MatchSetup {
   planet: PlanetSettings;
 }
 
-/** Step 221 (Elliott): what every tribe starts with, by default only its Spirit Circle: the logs make its first three Huts. */
+/** Step 221 (Elliott): what every tribe starts with besides the Storehouse on its own Food Source, by default only its Spirit Circle: the logs make its first three Huts. */
 export const START_SIZES = [
-  { name: 'Spirit Circle only', key: 'circle', kin: 16, huts: 0, wood: 23, store: 0 },
-  { name: 'Small village', key: 'small', kin: 16, huts: 4, wood: 5, store: 1 },
-  { name: 'Large village', key: 'large', kin: 24, huts: 6, wood: 20, store: 1 },
+  { name: 'Spirit Circle only', key: 'circle', kin: 16, huts: 0, wood: 15, store: 0 },
+  { name: 'Small village', key: 'small', kin: 16, huts: 2, wood: 8, store: 0 },
+  { name: 'Large village', key: 'large', kin: 24, huts: 4, wood: 20, store: 0 },
 ] as const;
 /** The rules' command that sets up village v so (kin: fewer people, for tools). */
 export const startOf = (v: number, start: number, kin: number = START_SIZES[start].kin): { kind: 'setupVillage'; village: number; huts: number; kin: number; wood: number; store: number } => {

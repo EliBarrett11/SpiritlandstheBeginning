@@ -1,62 +1,53 @@
-// Population over time for one careful player with no enemy (step 254): new Huts go down while fewer places are free than ROOM or
-// ROOMPCT of the people, at most SITES at a time, beside a Storehouse with Food for them; full homes are clicked bigger as Wood
-// allows; a Campfire where homes have none; Food sources are taken by a computer tribe's plan (STORES: how many people for each;
-// "0" is the first source only). MODE=settle builds Storehouses there, else Outposts feed the first one's homes.
-// SEEDS=1-3 MINUTES=40 CAP=150 WAR=pct (share trained) HUTS=0 WOOD=23 (the default start) FIRES=0 LINES=1 (why) TUNE='{"childTicks":1400}'.
+// Population over time for one simple player with no enemy (step 266, the Food web): builds a Hut whenever its Storehouses allow
+// one more, and takes the next linked Food Source when they do not, up to STORES of them.
+// SEEDS=1-3 MINUTES=25 STORES=4 (1: stays at home) CAP=150 WAR=pct (share trained) node tools/pop-player.mjs
 import { createServer } from 'vite';
 const E = process.env, num = (k, d) => Number(E[k] ?? d);
-const seeds = (E.SEEDS || '1-1').split('-').map(Number), minutes = num('MINUTES', 40), war = num('WAR', 40), room = num('ROOM', 6), roomPct = num('ROOMPCT', 20), sites = num('SITES', 3), cap = num('CAP', 150);
-const stores = (E.STORES || '0,30,45').split(',').map(Number), settle = E.MODE === 'settle';
-const own_ = (w, U) => w.buildings.list.filter((b) => b.type >= 11 && b.state !== 3 && U.villageOfSite(b) === 0);
+const [from, to] = (E.SEEDS || '1').split('-').map(Number), minutes = num('MINUTES', 25), stores = num('STORES', 4), war = num('WAR', 0);
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
 try {
   const { World } = await server.ssrLoadModule('/src/sim/world.ts');
-  const { BUILD } = await server.ssrLoadModule('/src/sim/economy.ts');
-  const { Rival } = await server.ssrLoadModule('/src/ai/rival.ts');
-  if (E.TUNE) Object.assign(BUILD, JSON.parse(E.TUNE));
-  for (let s = seeds[0]; s <= (seeds[1] ?? seeds[0]); s++) {
+  const { STOREHOUSE } = await server.ssrLoadModule('/src/sim/buildings.ts');
+  for (let s = from; s <= (to ?? from); s++) {
     const w = new World(s), U = w.units;
-    U.popCap = cap;
-    w.issue({ kind: 'setupVillage', village: 0, huts: num('HUTS', 0), kin: 16, wood: num('WOOD', 23) });
+    for (const village of [0, 1]) w.issue({ kind: 'setupVillage', village, huts: 0, kin: 16, wood: 15, store: 0 });
     w.issue({ kind: 'setBusy', village: 0, on: true });
-    const plan = new Rival(w, 0, 1, 1); // (only for its choice of plots)
-    plan.tune = { ...plan.tune, storesAt: stores, carryRows: settle ? 0 : 9, carryCm: 40000 };
-    let row = '', full = -1, ms = 0, worst = 0;
-    const hit = {};
+    w.issue({ kind: 'startMatch', villages: [0, 1], food: 1 });
+    w.step();
+    U.popCap = num('CAP', 150);
+    let ms = 0, worst = 0;
+    const rows = [];
+    const hut = () => {
+      for (const S of U.settled.values()) if (S.village === 0)
+        for (let r = 5; r < 14; r++) for (let di = -r; di <= r; di++) for (const dj of [-r, r]) {
+          const at = { face: S.store.face, i: S.store.i + di, j: S.store.j + dj, facing: 0 };
+          if (U.canPlaceHut(0, at.face, at.i, at.j, 0) === 'ok') return w.issue({ kind: 'placeHut', village: 0, ...at, ids: [] });
+        }
+    };
+    const store = () => {
+      const own = [...U.settled.values()].filter((S) => S.village === 0);
+      const next = own.length < stores ? own.flatMap((S) => U.food.grove(S.source).links).find((l) => U.sourceFree(0, l) === 'ok') : undefined;
+      const g = next === undefined ? undefined : U.food.grove(next);
+      if (g) w.issue({ kind: 'placeHut', village: 0, face: g.face, i: g.i, j: g.j, facing: g.facing, ids: [], type: STOREHOUSE, source: g.id });
+    };
     for (let t = 0; t < minutes * 600; t++) {
-      if (t === 2) U.placeGroves([0, 1]);
-      if (t > 2 && t % 50 === 1) {
-        const own = plan.ownBuildings(), people = plan.people();
-        const open = own.filter((b) => b.fromSize < 0 && b.progress < 1000);
-        plan.storehouse(people, own, open.length < sites);
-        plan.growHomes(own);
-        const huts = open.filter((b) => b.type === 0).length, bare = E.FIRES === '0' ? null : plan.bareHomes(own);
-        const place = (type, at) => { const p = plan.findPlot(type, at) ?? plan.findPlot(type); if (p) w.issue({ kind: 'placeHut', village: 0, ...p, ids: [], type }); if (E.LOG) console.log((t / 600).toFixed(1), 'place', type, !!p, 'people', U.population[0], 'places', U.housing[0], 'open', open.map((b) => `${b.type}:${b.progress}:${b.siteWood}+${b.woodUsed}/${b.woodNeed}:${U.crewOf(b.id)}`).join(' '), 'wood', U.pileFree(0)); };
-        if (bare) place(bare[0], bare[1]);
-        else if (open.length < sites && U.housing[0] + huts * BUILD.houses[0] - U.population[0] < Math.max(room, (U.population[0] * roomPct) / 100)) {
-          const r = plan.roomyStore(own);
-          if (r || U.population[0] > U.housing[0] + huts * 4) place(0, r);
-        }
-        const army = U.population[0] - U.kinPop[0], idle = U.list.filter((u) => u.village === 0 && U.isFree(u)).at(-1);
-        if (war && t > 6000 && idle && army * 100 < U.population[0] * war) w.issue({ kind: 'train', ids: [idle.id], role: 1 });
-        // Its warriors sit at the fires.
-        if (E.FIRES !== '0' && t % 200 === 1) for (const h of U.hearths.values()) {
-          const free = U.list.filter((u) => u.village === 0 && u.role === 1 && u.state === 0 && (u.order === 0 || u.order === 2) && !u.hearth).slice(0, 20 - h.folk);
-          if (free.length && h.homes.length) w.issue({ kind: 'fireside', ids: free.map((u) => u.id), fire: h.id });
-        }
+      if (t % 100 === 50) {
+        const open = w.buildings.list.filter((b) => U.villageOfSite(b) === 0 && U.siteOpen(b)).length, all = U.hutsAll(0);
+        if (open < 2 && all.n < all.of) hut();
+        else if (!open) store();
+        const idle = U.list.filter((u) => u.village === 0 && U.isFree(u)).at(-1);
+        if (war && idle && (U.population[0] - U.kinPop[0]) * 100 < U.population[0] * war) w.issue({ kind: 'train', ids: [idle.id], role: 1 });
       }
       const at = performance.now();
       w.step();
       const took = performance.now() - at;
       ms += took;
-      if (took > worst) worst = took;
-      if (t % 3000 === 2999) {
-        const hs = w.buildings.list.filter((b) => U.capOf(b)), us = U.list.filter((u) => u.village === 0 && u.state === 0);
-        row += E.LINES ? `\n   ${(t + 1) / 600}m: ${U.population[0]} people, places ${U.housing[0]}, homes ${[0, 1, 2].map((z) => hs.filter((b) => b.size === z).length).join('/')} (${hs.filter((b) => U.homeFed(b)).length} fed), wood ${U.pileFree(0)}, light ${[...U.homeLight.values()].join(',')}, pray ${U.prayersOf(0).length}, free ${us.filter((u) => U.isFree(u)).length}; ${own_(w, U).map((b) => `${b.type === 12 ? 'out' : 'store'}${b.id}:${U.settlement(b.id)?.homes.length ?? '-'}h feeds ${U.feeds(b.id)} ${U.handsAt(b.id, 1)}/${U.gatherersWanted(b)}G ${U.handsAt(b.id, 3)}/${U.tradersWanted(b)}T ${U.food.routes.get(b.id)?.metres ?? ''}m`).join(' | ')}, sites ${hs.length ? w.buildings.list.filter((b) => U.siteOpen(b)).length : 0}, orders ${JSON.stringify(us.filter((u) => u.role === 0).reduce((a, u) => ((a[u.order] = (a[u.order] ?? 0) + 1), a), {}))}` : ` ${(t + 1) / 600}m:${U.population[0]}`;
+      worst = Math.max(worst, took);
+      if (t % 1800 === 1799) {
+        const homes = w.buildings.list.filter((b) => b.type === 0 && U.villageOfSite(b) === 0);
+        rows.push(`   ${(t + 1) / 600} min: ${U.population[0]} people, ${U.housing[0]} places, Huts ${[0, 1, 2].map((z) => homes.filter((b) => b.size === z).length).join('/')}, wood ${U.woods.wood[0]}, idle ${U.idleKin(0)}, mana ${Math.round(U.spells.tribes[0].income / 1000)}`);
       }
-      for (const n of [50, 100, 150]) if (!hit[n] && U.population[0] >= n) hit[n] = (t / 600).toFixed(1);
-      if (U.population[0] >= cap) { full = t; break; }
     }
-    console.log(`seed ${s} ${settle ? 'settle' : 'home'} stores ${stores} war ${war}: ${[50, 100, 150].map((n) => `${n}@${hit[n] ?? '-'}`).join(' ')} | step ${(ms / Math.max(1, w.tick)).toFixed(2)} ms, worst ${worst.toFixed(0)};${row}`);
+    console.log(`seed ${s}, ${stores} Storehouses: step ${(ms / w.tick).toFixed(2)} ms, worst ${worst.toFixed(0)}\n${rows.join('\n')}`);
   }
 } finally { await server.close(); }

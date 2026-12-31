@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { WOODPILE } from '../sim/buildings';
 import { ECONOMY } from '../sim/economy';
 import { SITEPILE_LOGS, woodpileProgress } from './hutKit';
-import { foodpileProgress } from './storeKit';
+import { marketProgress } from './storeKit';
 import type { World } from '../sim';
 import {
   CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, HEALTH_FULL, PROGRESS_FULL, SIZE_LARGE, STAGE_STARTS, type Building, type PlaceResult,
@@ -101,12 +101,13 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       t.finished = false;
       t.use = 0;
     }
-    // Step 144: a Storehouse's logs and baskets.
+    // A Storehouse's logs, the Food at its heart and a market stall for each trade route (another tribe's as last seen).
     if (isStore(b.type)) {
       const t = out[out.length - 1];
       t.logs = woodpileProgress(Math.min(ECONOMY.pileShown, world.woods.pile.get(b.id) ?? 0));
-      // (Step 254: baskets stand there as long as its Food source feeds homes: Food is no stock.)
-      t.food = foodpileProgress(world.units.feeds(b.id) * 10);
+      t.heart = heartOf(world, b, dir);
+      if (isNow(b.id)) routesSeen.set(b.id, world.units.food.routesAt(b.id).length);
+      t.stalls = marketProgress(routesSeen.get(b.id) ?? 0);
     }
     // Step 9b: a Hut site's logs lie in a heap beside the plot (the rules' drop point), as many as are on site.
     if (isKinMade(b) && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
@@ -119,6 +120,23 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
     }
   }
   return out;
+}
+
+const routesSeen = new Map<number, number>(), hearts = new Map<number, number>();
+/** The kind of the Food Source a Storehouse stands on (web.ts), also when it is a ruin. */
+function heartOf(world: World, b: Building, dir: readonly number[]): number {
+  let k = hearts.get(b.id);
+  if (k === undefined) {
+    let best = 0;
+    k = 0;
+    for (const g of world.units.food.groves) {
+      const d = (g.p[0] * dir[0] + g.p[1] * dir[1] + g.p[2] * dir[2]) / Math.hypot(g.p[0], g.p[1], g.p[2]);
+      if (d > best) { best = d; k = g.kind; }
+    }
+    if (hearts.size > 4096) hearts.clear();
+    hearts.set(b.id, k);
+  }
+  return k;
 }
 
 const pileDirs = new Map<number, number[]>();
@@ -254,12 +272,12 @@ export class PlacementGhost {
   }
 
   /** Step 254: the ghost on a plot already known to be good (the game chose it: beside a Food source). */
-  put(at: { face: number; i: number; j: number; facing: number }): void {
-    const key = `put:${at.face},${at.i},${at.j},${at.facing},${this.type}`;
+  put(at: { face: number; i: number; j: number; facing: number; result?: PlaceResult }): void {
+    const result = at.result ?? 'ok', key = `put:${at.face},${at.i},${at.j},${at.facing},${this.type},${result}`;
     if (key === this.key && this.mesh.visible) return;
     this.key = key;
-    this.last = { face: at.face, i: at.i, j: at.j, facing: at.facing, result: 'ok', snapped: false };
-    this.draw(at.face, typeCells(this.type, at.i, at.j, at.facing), at.facing, [0.2, 0.9, 0.3]);
+    this.last = { face: at.face, i: at.i, j: at.j, facing: at.facing, result, snapped: false };
+    this.draw(at.face, typeCells(this.type, at.i, at.j, at.facing), at.facing, result === 'ok' ? [0.2, 0.9, 0.3] : [1, 0.35, 0.25]);
   }
 
   /** Step 242: the planet's faces each count their directions their own way: over a join the plot goes on facing the way it did. */
