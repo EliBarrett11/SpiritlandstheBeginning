@@ -48,8 +48,8 @@ const NAMES: readonly (readonly [english: string, ours: string, gloss?: string])
   ['Hall of the First Ones|Hall', 'Orutala', 'ancient hall'],
   ['Sky Stone', 'Vaidom', 'sky stone'],
   ['Starwyrm|Starwyrms', 'Vaivrai', 'sky beast'],
-  // Spells: the word she shouts (voices.ts). Elliott's list has "Zhek" for Spirit Bolt: it waits until the word is voiced again.
-  ['Spirit Bolt', 'Tek', 'spirit bolt'],
+  // Spells: the word she shouts (voices.ts).
+  ['Spirit Bolt', 'Zhek', 'spirit bolt'],
   ['Sky Spear', 'Vairak', 'sky spear'],
   ['Ember Rain', 'Vaikeshu', 'ember rain'],
   ['Fire Mountain', 'Keshadomba', 'fire mountain'],

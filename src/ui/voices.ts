@@ -7,11 +7,10 @@
  */
 export type Said = 'pick' | 'order' | 'attack';
 /**
- * Step 273: the names, said by the people given the work ("Gortala, tandu!"), so that players learn them by ear. False until
- * the recordings are in public/sound/voice (texts and how they are made: art/sound/record_names.py); until then, and with
- * Plain names on, people answer as they did.
+ * Step 273: the names, said by the people given the work ("Gortala, tandu!"), so that players learn them by ear. With
+ * Plain names on they answer as they did. False turns it all off. Texts and how they are made: art/sound/record_names.py.
  */
-export const NAMES_HERE: boolean = false;
+export const NAMES_HERE: boolean = true;
 /** One more line for being chosen: what they are ("Gorven!"). */
 const OWN_NAME = NAMES_HERE ? 1 : 0;
 /** What each kind says: how many lines for being selected, ordered and told to attack (by role: ROLE_KIN .. ROLE_SHADE). */
@@ -109,7 +108,7 @@ export class Answers {
   }
 }
 
-/** The Spiritcaller's words, by file: Tek, Vairak, Vaikeshu, Mirulay, Weowesh, Goruba, Keshadomba, Dododom, Hessadom, Lunando, Gheshle, Lungro, Zizikee, Fulumey, Onalena, Hargara, Nukavrai, Nukmirura, Eeyan, and Eya miru ona. */
+/** The Spiritcaller's words, by file: Zhek, Vairak, Vaikeshu, Mirulay, Weowesh, Goruba, Keshadomba, Dododom, Hessadom, Lunando, Gheshle, Lungro, Zizikee, Fulumey, Onalena, Hargara, Nukavrai, Nukmirura, Eeyan, and Eya miru ona. */
 export const WORDS = ['bolt', 'spear', 'embers', 'call', 'wind', 'ward', 'mountain', 'quake', 'level', 'bridge', 'sick', 'hunger', 'swarm', 'veil', 'trance', 'fever', 'drake', 'host', 'step', 'gather'] as const;
 export type Word = (typeof WORDS)[number];
 

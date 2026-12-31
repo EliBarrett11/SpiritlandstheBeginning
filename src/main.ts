@@ -1,4 +1,4 @@
-import { named } from './ui/names';
+import { named, OUR_NAMES } from './ui/names';
 import { GroveView } from './render/groveView';
 import { HerdView } from './render/herdView';
 import { ShoalView } from './render/shoals';
@@ -1944,7 +1944,7 @@ async function boot(): Promise<void> {
     sound.start();
     sound.ready();
     handGave.push((cmd) => {
-      if (NAMES_HERE && namedWork.gave(cmd)) return;
+      if (NAMES_HERE && OUR_NAMES && namedWork.gave(cmd)) return;
       const said = orderSaid(cmd.kind);
       if (said) answer('ids' in cmd && cmd.ids ? cmd.ids : (cmd.kind === 'setFire' || cmd.kind === 'hallPray') ? [cmd.id] : [], said);
     });
