@@ -4,6 +4,12 @@ Newest entry at the top.
 
 ---
 
+## Speed test 10a on GitHub's machine (goes out with step 285, 2026-12-31)
+
+`test/tick10a.test.ts`, on GitHub only: 99 of 100 ticks still have to stay under 16 ms, but the single slowest of 900 may now take 32 ms (was 16). GitHub's shared machine pauses now and then, and that alone stopped two publishes in a row (278 + 279, then 280 to 284; best tries 16.8 and 16.75 ms) at half an hour each. Measured side by side on the cloud machine, the rules are no slower than in 277 (slowest tick 16 to 26 ms, against 16 to 21). The 4 ms target everywhere else, Elliott's PC included, is as it was. No change to the game.
+
+---
+
 ## Step 284: every unit has its counter, and support counts (2026-12-31)
 
 Elliott: "warriors are supposed to counter fire-warriors who counter preachers who counter warriors [...] We want each unit to feel good and fun, and not feel either is particularly under or over powered." And: Truthsingers that nobody interrupts always convert Shieldbearers, by design; Shieldbearers need support. Elliott chose all four changes on the card:
