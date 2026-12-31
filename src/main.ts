@@ -11,6 +11,8 @@ import { isElder, ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, CRAGBERR
 import { createRenderer, probeChip } from './render/gpu';
 import { PRESETS, PRESET_NAMES, SlowCheck, pixelRatioFor, presetOf, startPreset, stepDown, type Graphics, type Preset } from './ui/graphics';
 import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { aimLight, buildScene } from './render/scene';
 import { Atmosphere, mistU } from './render/atmosphereGpu';
 import { Sea, bakeHeightCube, lakeField, rebakeHeightCube } from './render/sea';
@@ -219,7 +221,8 @@ async function boot(): Promise<void> {
   const tooling = (navigator as Navigator & { webdriver?: boolean }).webdriver === true;
   let gfx: Graphics;
   let gfxNote = '';
-  if (gfxParam && gfxParam in PRESETS) gfx = { ...PRESETS[gfxParam as Preset] };
+  if (params.has('studio')) gfx = { ...PRESETS.medium, renderScale: 1, antialias: gfxParam === 'fine', ambientShadows: gfxParam === 'fine', shadows: 'high' };
+  else if (gfxParam && gfxParam in PRESETS) gfx = { ...PRESETS[gfxParam as Preset] };
   else if (tooling) gfx = { ...PRESETS.ultra };
   else if (settings.graphics) gfx = { ...PRESETS.ultra, ...settings.graphics };
   else {
@@ -2457,6 +2460,8 @@ async function boot(): Promise<void> {
   // Hooks for tools/ (speed check and screenshots).
   const w = window as unknown as Record<string, unknown>;
   Object.defineProperty(w, '__perf', { get: () => ({ ...stats.snapshot(), gpuInfo, tick: world.tick, checksum: world.checksum() }) });
+  // Tools: the scene's own parts, to try new looks in the real game (tools/looks).
+  if (params.has('studio')) w.__studio = { THREE, tsl: TSL, addons: { mergeGeometries }, scene, huts, groveView, herdView, routeMarks, trails, trees, ground, rocks, heightField, world, shown, cam, terrain, plantTextures, kitTextures, textures, renderer, R, foodWorkers, minimap, mapMarkers, mapPanel, hourAt: (dir: V3, hour: number) => { const F = skyRun.frame; setClock(F ? day.hour + hour - localHour(F, frameSun(F, day.hour), dir) : hour, 0); } };
   w.__game = {
     duel,
     /** Step 100, tools: the fronts now (as drawn), the wind, and the weather test page's choices. */

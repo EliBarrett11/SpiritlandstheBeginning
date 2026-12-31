@@ -571,6 +571,7 @@ export class BuildingView {
   private readonly batches: (Batch | null)[][][] = [];
   /** [model]: shadow casters (detail level 2, every Hut whatever its distance). */
   private readonly shadowBatches: Batch[] = [];
+  private mats: THREE.Material[] = [];
   private readonly shown = new Map<number, Shown>();
   readonly fx: HutFx;
   /** Stats: instances, draws and triangles drawn last frame (main view). */
@@ -584,6 +585,7 @@ export class BuildingView {
     if (TRIBE_LOOKS) this.models.push(...((takeShape('tribes') as HutModel[][] | undefined) ?? buildTribeModels()));
     const art = loadKitArt();
     const mats = [kitMaterial(tex, 'opaque', art), kitMaterial(tex, 'cutout', art), kitMaterial(tex, 'decal', art)];
+    this.mats = mats;
     for (let m = 0; m < this.models.length; m++) {
       const row: (Batch | null)[][] = [];
       for (let l = 0; l < LODS; l++) {
@@ -606,6 +608,24 @@ export class BuildingView {
     }
     this.fx = new HutFx();
     this.group.add(this.fx.group);
+  }
+
+  /** Tools (tools/looks): another model in this one's place, to try a look in the running game. */
+  swap(m: number, row: HutModel[]): void {
+    for (const b of this.batches[m].flat()) if (b) { this.group.remove(b.mesh); b.geom.dispose(); }
+    this.group.remove(this.shadowBatches[m].mesh);
+    const mats = this.mats, old = this.shadowBatches[m].mesh;
+    this.models[m] = row;
+    this.batches[m] = row.map((hm, l) => [hm.opaque, hm.cutout, hm.decal].map((g, d) => {
+      if (!g.triangles) return null;
+      const b = makeBatch(g, mats[d], `hut-${m}-${l}-${d}`, d === 0 ? 0 : CUTOUT_LAYER, false);
+      this.group.add(b.mesh);
+      return b;
+    }));
+    const sb = this.shadowBatches[m] = makeBatch(row[2].opaque, old.material as THREE.Material, old.name, SHADOW_LAYER, true);
+    sb.mesh.layers.enable(FIRE_SHADOW_LAYER);
+    sb.mesh.receiveShadow = false;
+    this.group.add(sb.mesh);
   }
 
   /** Replaces the Huts to draw (from the rules each tick, or the viewer). Keeps what each one shows. */

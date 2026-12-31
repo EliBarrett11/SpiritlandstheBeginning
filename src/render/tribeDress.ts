@@ -47,7 +47,7 @@ export interface Dress extends Pick<LodgeLook, 'front' | 'emblem' | 'foot' | 'ca
 
 const SPACING = [0.3, 0.42, 0.62] as const;
 
-function dress(K: LodgeLook): Dress {
+export function dress(K: LodgeLook): Dress {
   const wallAt = (W: WallSpec): Path => {
     if (W.n <= 2) return { a: (u) => W.doorA + K.footGap + (Math.PI * 2 - 2 * K.footGap) * u, length: (W.rx + W.rz) * Math.PI };
     const side = Math.atan2(W.rz, 0.95);

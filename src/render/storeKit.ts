@@ -39,7 +39,7 @@ function bend(B: Builder, from: number, a0: number): void {
 const bendAt = (p: V3, a0: number): V3 => { const a = a0 + p[2] / RING.r, r = RING.r + p[0]; return [Math.cos(a) * r, p[1], Math.sin(a) * r]; };
 
 /** Puts a finished model into these builders, turned by yaw (its +z then points along it), k times as large, revealed over t0..t1. */
-function put(O: Builder, C: Builder, D: Builder | null, m: HutModel, at: V3, yaw: number, k: number, t0 = 0, t1 = 1): void {
+export function put(O: Builder, C: Builder, D: Builder | null, m: HutModel, at: V3, yaw: number, k: number, t0 = 0, t1 = 1): void {
   const c = Math.cos(yaw), s = Math.sin(yaw), P = (x: number, y: number, z: number): V3 => [(x * c + z * s) * k + at[0], y * k + at[1], (-x * s + z * c) * k + at[2]], N = (x: number, y: number, z: number): V3 => [x * c + z * s, y, -x * s + z * c];
   const copy = (B: Builder, g: KitGeometry): void => {
     const base = B.count, n = g.position.length / 3;
@@ -135,7 +135,7 @@ function gallery(O: Builder, C: Builder, L: LodOpts, seed: number, a0: number, l
 
 const FRUIT: readonly V3[] = [[0.95, 0.2, 0.14], [0.62, 0.14, 0.26], [1.1, 0.72, 0.2], [0.5, 0.3, 0.2], [0.72, 0.78, 0.82]];
 /** A basket heaped with what its place gives (or, `tone` given, always that). */
-function goods(O: Builder, L: LodOpts, at: V3, w: number, tIn: number, seed: number, r: () => number, tone?: V3): void {
+export function goods(O: Builder, L: LodOpts, at: V3, w: number, tIn: number, seed: number, r: () => number, tone?: V3): void {
   const segs = [12, 8, 6, 5][L.lod], h = w * 1.25, c = tone ?? FRUIT[Math.floor(r() * 3)], loose = [8, 4, 0, 0][L.lod];
   O.begin('basket', { layer: KL.basket, kind: KIND.solid, tIn, tint: [0.9 + r() * 0.2, 0.86 + r() * 0.2, 0.8 + r() * 0.2] });
   lathe(O, at, [[w * 0.66, 0], [w * 0.92, h * 0.45], [w, h], [w * 0.86, h - 0.01], [w * 0.8, h - 0.06]], segs, at);
@@ -149,7 +149,7 @@ function goods(O: Builder, L: LodOpts, at: V3, w: number, tIn: number, seed: num
 }
 
 /** A rack with hides or fish hung over it, from a to b. */
-function rack(O: Builder, C: Builder, L: LodOpts, seed: number, a: V3, b: V3, h: number, of: 'hide' | 'fish' | 'meat', tIn: number): void {
+export function rack(O: Builder, C: Builder, L: LodOpts, seed: number, a: V3, b: V3, h: number, of: 'hide' | 'fish' | 'meat', tIn: number): void {
   const side = norm([b[2] - a[2], 0, a[0] - b[0]]), r = rng(seed);
   for (const p of [a, b]) for (const s of [-1, 1]) {
     O.begin('rack leg', { layer: KL.wood, kind: KIND.solid, tIn, grounded: true, sink: 0.12 });
