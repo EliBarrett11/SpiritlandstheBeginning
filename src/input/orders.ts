@@ -1155,7 +1155,7 @@ export class OrderInput {
     if (!add.length) {
       const have = [...sel].some((id) => units.byId(id)?.role === role);
       if (anyone) this.say(have ? `Every one of your ${names[role]}${where} is chosen` : `None of your ${names[role]} can be chosen${where}`);
-      else this.say(have ? `Every idle one of your ${names[role]} is chosen` : `None of your ${names[role]} are idle${where}. Right-click the banner for the nearest busy one`);
+      else this.say(have ? `Every idle one of your ${names[role]} is chosen` : `None of your ${names[role]} are idle${where}. Click the number on the banner for the nearest busy one`);
       return;
     }
     // The first one: the camera goes there only when it is out of view.

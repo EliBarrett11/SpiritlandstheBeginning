@@ -921,6 +921,9 @@ export interface Ball {
   /** Step 212: the floor (cm over the sea) of the vessel it leaves from and of the one it is thrown at (none: the ground there). */
   readonly fromFloor?: number;
   readonly toFloor?: number;
+  /** Step 265: thrown from a Watch Tower: the middle of its platform, where the thrower is seen (`fromFloor` is the platform
+   *  then). For drawing only: the rules go on from `from`, the tower's foot. */
+  readonly fromTop?: V;
   /** Step 170: thrown up at this Night Drake. */
   readonly drake?: number;
 }
@@ -3742,7 +3745,7 @@ export class Units {
       u.swing = T;
       u.swingKind = 1;
       u.nextSwing = T + COMBAT.fireTicks + this.rng.nextInt(4);
-      for (const s of [-1, 1]) this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: this.ballPct(u), fromCm: this.altOf(u), toCm: D.highCm, drake: b.id, fromFloor: u.vessel ? this.vessels.byId(u.vessel)?.altCm : undefined });
+      for (const s of [-1, 1]) this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: this.ballPct(u), fromCm: this.altOf(u), toCm: D.highCm, drake: b.id, ...this.leavesFrom(u) });
     }
   }
 
@@ -12144,8 +12147,15 @@ export class Units {
     const side = scaleTo(crossR(u.p, dir), unitsFromCm(COMBAT.twinCm));
     for (const s of [-1, 1]) {
       const to = onSphere([aim[0] + s * side[0], aim[1] + s * side[1], aim[2] + s * side[2]]);
-      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from, to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: this.ballPct(u), fromCm: this.altOf(u), toCm: foe ? this.altOf(foe) : 0, fromFloor: mine?.altCm, toFloor: theirs?.altCm });
+      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from, to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: this.ballPct(u), fromCm: this.altOf(u), toCm: foe ? this.altOf(foe) : 0, toFloor: theirs?.altCm, ...this.leavesFrom(u) });
     }
+  }
+
+  /** Where a fireball is seen to leave: off a vessel's floor (step 212), or from the top of a Watch Tower (step 265, Elliott). */
+  private leavesFrom(u: Unit): Pick<Ball, 'fromFloor' | 'fromTop'> {
+    const b = u.onTower ? this.building(u.tower) : undefined;
+    if (b) return { fromFloor: b.levelCm + WAR.towerDeckCm, fromTop: this.info(b).c };
+    return { fromFloor: u.vessel ? this.vessels.byId(u.vessel)?.altCm : undefined };
   }
 
   /** Step 212: how high (cm over the sea) someone at a grid point is: on their vessel's floor, else on the ground. */

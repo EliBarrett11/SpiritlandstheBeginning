@@ -2011,6 +2011,11 @@ export class WildlifeView {
   private readonly deerOf = new Map<number, SkinnedBody>();
   private readonly deerFree: SkinnedBody[] = [];
   private time = 0;
+  /**
+   * Whether the player sees a place now. An animal is drawn whole or not at all: hidden corner by corner, a bird crossing
+   * the edge of sight was stretched into a dark pillar down to the planet's middle.
+   */
+  inSight: (x: number, y: number, z: number) => boolean = () => true;
 
   constructor(
     private readonly terrain: Terrain,
@@ -2315,6 +2320,7 @@ export class WildlifeView {
     const col = new THREE.Color();
     const seen = new Set<number>();
     for (const a of this.brain.animals) {
+      if (!this.inSight(a.p[0], a.p[1], a.p[2])) continue;
       up.set(a.p[0], a.p[1], a.p[2]);
       fwd.set(a.h[0], a.h[1], a.h[2]);
       let g = this.ground(up.x, up.y, up.z);

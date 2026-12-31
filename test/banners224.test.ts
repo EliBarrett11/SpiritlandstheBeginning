@@ -31,7 +31,7 @@ describe('Step 224: the nearest, idle or busy', () => {
     expect(bannerAdds([2, 4], new Set([2]), idle)).toBe(false);
   });
   it('is on the controls page', () => {
-    expect(CONTROLS.flatMap(([, rows]) => rows).some(([k]) => k === 'Right-click a unit banner')).toBe(true);
+    expect(CONTROLS.flatMap(([, rows]) => rows).some(([k]) => k === 'Click the number on a unit banner')).toBe(true);
   });
 });
 

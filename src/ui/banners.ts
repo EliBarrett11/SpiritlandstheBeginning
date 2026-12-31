@@ -4,15 +4,13 @@
  * many of them have nothing to do, and how many are chosen. A click chooses the nearest idle one, the next click one
  * more, Shift + click all of them. Two stones choose whether the whole planet or only the screen is counted. First of
  * them stands your Spiritcaller's (it replaced her live portrait): what she does, or the time until she is back.
- * Step 224 (Elliott): two more stones choose whom a click takes, the nearest idle one or the nearest whoever is busy; a
- * right-click always takes the nearest, idle or busy.
+ * Step 265 (Elliott): always a left-click. The number, on its own stone at the bottom left of the banner, chooses the
+ * nearest one whatever they are doing; anywhere else on the banner, the nearest idle one.
  */
 export interface BannerRow { count: number; idle: number; chosen: number }
 /** What your Spiritcaller's banner says; `backIn`: seconds until she is back while she is gone (-1: not on the way). */
 export interface CallerRow { alive: boolean; backIn: number; doing: string; chosen: boolean }
 export type BannerScope = 'planet' | 'screen';
-/** Step 224: whom a click on a banner chooses. */
-export type BannerWho = 'idle' | 'anyone';
 
 const KINDS = [['kin', 'Kin'], ['shield', 'Shieldbearers'], ['ember', 'Emberthrowers'], ['singer', 'Truthsingers'], ['shade', 'Shades']] as const;
 /** The tribes' pictures, dyes and bead colours, by tribe (Bison, Lion, Serpent, Owl). */
@@ -30,10 +28,8 @@ export function wearTribe(tribe: number): void {
 export class UnitBanners {
   readonly el = document.createElement('div');
   scope: BannerScope = 'planet';
-  who: BannerWho = 'idle';
   private readonly rows: { el: HTMLButtonElement; count: HTMLElement; idle: HTMLElement; img: HTMLImageElement }[] = [];
   private readonly stones: HTMLButtonElement[] = [];
-  private readonly whoStones: HTMLButtonElement[] = [];
   private last = '';
   private lastCaller = '';
   private readonly her: { el: HTMLButtonElement; big: HTMLElement; small: HTMLElement; img: HTMLImageElement };
@@ -58,9 +54,6 @@ export class UnitBanners {
       box.append(b);
       return b;
     };
-    for (const [who, name, tip] of [['idle', 'Idle only', 'A click on a banner chooses the nearest one with nothing to do'], ['anyone', 'Idle or busy', 'A click on a banner chooses the nearest one, whatever they are doing']] as const)
-      this.whoStones.push(stone(name, tip, () => { this.who = who; }));
-    this.whoStones[1].classList.add('pair-end');
     for (const [scope, name, tip] of [['planet', 'Whole planet', 'The banners count everyone you have'], ['screen', 'On screen', 'The banners count and choose only those in view']] as const)
       this.stones.push(stone(name, tip, () => { this.scope = scope; }));
     this.el.append(box);
@@ -86,14 +79,15 @@ export class UnitBanners {
     });
     she.addEventListener('dblclick', () => this.onCaller(true));
     KINDS.forEach(([kind, name], role) => {
-      const el = plant(kind, name, '');
+      const el = plant(kind, name, `${name}. Click: the nearest idle one. Click again: one more. Shift + click: every idle one`);
+      const count = el.querySelector('.ct') as HTMLElement;
+      count.title = `All your ${name}. Click the number: the nearest one, busy or idle. Click again: one more. Shift + click: all of them`;
       el.addEventListener('click', (e) => {
         el.blur();
-        onTap(role, e.shiftKey, this.who === 'anyone');
+        onTap(role, e.shiftKey, count.contains(e.target as Node));
       });
-      el.addEventListener('contextmenu', (e) => onTap(role, e.shiftKey, true));
       const q = (c: string): HTMLElement => el.querySelector(c) as HTMLElement;
-      this.rows.push({ el, count: q('.ct'), idle: q('.id'), img: q('img') as HTMLImageElement });
+      this.rows.push({ el, count, idle: q('.id'), img: q('img') as HTMLImageElement });
     });
     for (const t of ['pointerdown', 'pointerup', 'contextmenu', 'wheel'] as const) this.el.addEventListener(t, (e) => e.stopPropagation());
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -118,25 +112,21 @@ export class UnitBanners {
   }
 
   update(tribe: number, rows: readonly BannerRow[], owned: readonly number[]): void {
-    const key = `${tribe}|${this.scope}|${this.who}|${owned.map((n) => n > 0)}|${rows.map((r) => `${r.count},${r.idle},${r.chosen}`).join('|')}`;
+    const key = `${tribe}|${this.scope}|${owned.map((n) => n > 0)}|${rows.map((r) => `${r.count},${r.idle},${r.chosen}`).join('|')}`;
     if (key === this.last) return;
     this.last = key;
     this.stones[0].classList.toggle('on', this.scope === 'planet');
     this.stones[1].classList.toggle('on', this.scope === 'screen');
-    this.whoStones[0].classList.toggle('on', this.who === 'idle');
-    this.whoStones[1].classList.toggle('on', this.who === 'anyone');
     this.stones[0].parentElement!.style.display = owned.some((n) => n > 0) ? '' : 'none';
     this.rows.forEach((b, role) => {
       // (A kind stays planted while the tribe has any, though none may be in view.)
       const r = rows[role], has = owned[role] > 0;
       b.el.style.display = has ? '' : 'none';
       if (!has) return;
-      b.el.title = this.who === 'idle'
-        ? `${KINDS[role][1]}. Click: the nearest idle one. Right-click: the nearest, idle or busy. Click again: one more. Shift: all of them`
-        : `${KINDS[role][1]}. Click: the nearest one, idle or busy. Click again: one more. Shift + click: all of them`;
       const src = `${import.meta.env.BASE_URL}ui/look/${TRIBE_ART[tribe & 3]}_${KINDS[role][0]}.webp`;
       if (b.img.getAttribute('src') !== src) b.img.src = src;
       b.count.textContent = String(r.count);
+      b.count.classList.toggle('many', r.count > 99);
       b.idle.textContent = r.chosen ? `${r.chosen} chosen` : r.idle ? `${r.idle} idle` : r.count ? 'busy' : 'none here';
       b.idle.classList.toggle('none', !r.idle && !r.chosen);
       b.el.classList.toggle('sel', r.chosen > 0);
