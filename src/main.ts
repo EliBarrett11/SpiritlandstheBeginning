@@ -665,7 +665,10 @@ async function boot(): Promise<void> {
     screens.setSaveNote(ok ? 'Your match is saved. Continue on the title picks it up.' : 'This browser has no room to save the match.');
     return ok;
   };
-  let endShown = false, netEnded = false, concedesTold = 0;
+  let endShown = false, netEnded = false;
+  /** Steps 275, 276: how each tribe stood when last told of, and what it is called in the news. */
+  const standings = new Map<number, string>();
+  const tribeName = (v: number): string => (netMatch ? netMatch.nameOf(v) : `The ${TRIBE_NAMES[v % 4]} tribe`);
   const beginMatch = (level: number, pop = popLimit, wild = wildLevel, weather = weatherLevel): void => {
     // Step 40: every rival first goes for the nearest other side (ties: the lower village); when that side is out it
     // turns on the next nearest (Rival.retarget).
@@ -962,7 +965,12 @@ async function boot(): Promise<void> {
   wearTribe(PLAYER_VILLAGE % 4);
   // Step 213: told of every order the player gives with the mouse or keys (never a rival's or another player's): push a listener.
   const handGave: ((cmd: Command) => void)[] = [];
-  const byHand: World = Object.create(world, { issue: { value: (cmd: Command) => { for (const f of handGave) f(cmd); return world.issue(cmd); } } });
+  const byHand: World = Object.create(world, { issue: { value: (cmd: Command) => {
+    // (Step 276: out of the match, there is nothing left to order.)
+    if (world.match.isOut(PLAYER_VILLAGE)) return { tick: world.tick + 1, cmd };
+    for (const f of handGave) f(cmd);
+    return world.issue(cmd);
+  } } });
   const orders = new OrderInput(byHand, kin, cam, trees, orderMarkers, renderer.domElement, params.get('debug') === '1' || viewMode || unitView, (on) => {
     debugLabel.style.display = on ? '' : 'none';
   });
@@ -1713,7 +1721,7 @@ async function boot(): Promise<void> {
   const blessView = new BlessView(world, kin.fire, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(blessView.group);
   // Batch 6: the great spells' banner (Last Gathering, Swallowed Sun).
-  const greatBanner = new GreatBanner(world);
+  const greatBanner = new GreatBanner(world, () => PLAYER_VILLAGE, tribeName);
   // Step 204: at the start of a match the rules ease the slopes round the food and take loose boulders away there.
   let easedShown = false;
   const showEasedGround = (): void => {
@@ -1972,8 +1980,15 @@ async function boot(): Promise<void> {
     // Step 14c: rival villages and buildings only once their ground has been explored.
     const known = (face: number, i: number, j: number): boolean => !fogMap || world.vision.knows(playerTribe, world.units.graph.idOf[face][pointIndex(i, j)]);
     world.terrain.villages.forEach((v, i) => { if (plays(i) && (i % 4 === playerTribe || known(v.face, v.i, v.j))) out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village', mine: i === PLAYER_VILLAGE }); });
+    // Step 276: a tribe's last Storehouse, or one it builds against time, as the rules show it to all: also where you never were.
+    for (const id of world.match.shown) {
+      const b = world.buildings.byId(id);
+      if (!b) continue;
+      const home = world.units.villageOfSite(b);
+      out.push({ p: cubePos(b.face, b.i, b.j), tribe: home % 4, kind: 'building', mine: home === PLAYER_VILLAGE, type: b.type, done: b.progress >= PROGRESS_FULL, store: true, last: true });
+    }
     for (const b of shown.buildings.list) {
-      if (b.destroyedTick >= 0) continue;
+      if (b.destroyedTick >= 0 || world.match.shown.includes(b.id)) continue;
       // (Step 182: a Spirit Circle too is its village's.)
       const home = world.units.villageOfSite(b), t = home >= 0 ? home % 4 : -1;
       out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building', mine: home === PLAYER_VILLAGE, type: b.type, done: b.progress >= PROGRESS_FULL, store: isStore(b.type), hit: home === PLAYER_VILLAGE && (b.fire > 0 || world.tick - (world.units.buildingHurt.get(b.id) ?? -1e9) < HIT_TICKS) });
@@ -2534,7 +2549,7 @@ async function boot(): Promise<void> {
     give: (cmd: Command) => byHand.issue(cmd),
     /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
     match: {
-      info: () => ({ sides: [...world.match.sides], outAt: [...world.match.outAt], winner: world.match.winner, endedAt: world.match.endedAt, tally: world.match.tally.map((t) => ({ ...t })), paused: screens?.paused ?? false, speed: screens?.speedX ?? 1 }),
+      info: () => ({ sides: [...world.match.sides], outAt: [...world.match.outAt], winner: world.match.winner, endedAt: world.match.endedAt, shown: [...world.match.shown], left: world.match.sides.map((v) => world.match.timeLeft(v, world.tick)), stores: world.buildings.list.filter((b) => isStore(b.type) && b.destroyedTick < 0).map((b) => ({ id: b.id, village: world.units.villageOfSite(b) })), tally: world.match.tally.map((t) => ({ ...t })), paused: screens?.paused ?? false, speed: screens?.speedX ?? 1 }),
       /** Step 40: the village you play and each computer rival's village and its foe now. */
       sides: () => ({ player: PLAYER_VILLAGE, rivals: rivals.map((r) => ({ village: r.village, foe: r.foe, waves: r.log.waves, placed: r.log.placed.length })) }),
       begin: (level = 1) => beginMatch(level),
@@ -4513,10 +4528,15 @@ async function boot(): Promise<void> {
       // Step 40: with more than one rival, your match ends when your side is out (the others play on behind it).
       const outAt = mine >= 0 && M.sides.length > 2 ? M.outAt[mine] : -1;
       if (net && outAt >= 0) net.defeated();
-      // Step 275: word of a tribe that gave up while the match goes on (it leads home, not to a village you may not know).
-      for (; concedesTold < M.conceded.length; concedesTold++) {
-        const v = M.conceded[concedesTold];
-        if (v !== PLAYER_VILLAGE && M.on && !net?.replaying) alerts.tell(`${netMatch ? netMatch.nameOf(v) : `${named(TRIBE_NAMES[v % 4])} tribe`} conceded`, world.units.villagePos(PLAYER_VILLAGE), now / 1000);
+      // Word of a tribe that gave up (step 275), lost its last Storehouse, has one again or fell (step 276) while the match
+      // goes on. (It leads home, not to a village you may not know.)
+      for (const v of M.sides) {
+        const now1 = M.conceded.includes(v) ? 'conceded' : M.isOut(v) ? 'is out of the match' : M.timeLeft(v, world.tick) >= 0 ? 'lost its last Storehouse' : '';
+        const was = standings.get(v) ?? '';
+        if (now1 === was) continue;
+        standings.set(v, now1);
+        if (v === PLAYER_VILLAGE || !M.on || net?.replaying) continue;
+        alerts.tell(`${tribeName(v)} ${now1 || 'has a Storehouse again'}`, world.units.villagePos(PLAYER_VILLAGE), now / 1000);
       }
       if (net && M.endedAt >= 0 && !netEnded) {
         // (Shown again when the others finish, now with the way back to the lobby.)
@@ -4536,6 +4556,7 @@ async function boot(): Promise<void> {
           rivals: M.sides.length - 1,
           goesOn: !!net && M.endedAt < 0,
           // (A win is by concession when the last side to go out gave up.)
+          stores: M.winner === PLAYER_VILLAGE ? M.fell.some((v) => M.outAt[M.sides.indexOf(v)] === Math.max(...M.outAt)) : M.fell.includes(PLAYER_VILLAGE),
           conceded: M.winner === PLAYER_VILLAGE ? M.conceded.some((v) => M.outAt[M.sides.indexOf(v)] === Math.max(...M.outAt)) : M.conceded.includes(PLAYER_VILLAGE),
           names: order.map((k) => (netMatch ? netMatch.nameOf(M.sides[k]) : k === mine ? 'Your tribe' : M.sides.length > 2 ? named(TRIBE_NAMES[M.sides[k] % 4]) : 'Rival')),
           tallies: order.map((k) => M.tally[k]),
