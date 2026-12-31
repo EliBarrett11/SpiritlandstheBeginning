@@ -4,6 +4,31 @@ Newest entry at the top.
 
 ---
 
+## Step 279: Truthsingers stop, sing and are interrupted as they should (2026-12-31)
+
+Elliott: "The preacher stops when it get in range to convert an enemy unit, and are interrupted by other preachers, shamans or fire-warrior projectiles. Once my preachers begins converting a unit, the unit being converted should not be targeted by my other units to interrupt."
+
+What was wrong, and is now right:
+
+- **Stopping:** on a plain right-click move a Truthsinger walked straight past enemies. It now stops for whoever is ahead and in reach of its song (7 m), and goes on once they have turned. Told to walk away from enemies, it still walks away.
+- **Choosing:** with an enemy Truthsinger or Spiritcaller nearest, it did nothing at all, however many others stood in reach. It now sings to the nearest who can hear it.
+- **Enemy Truthsingers** ignored each other. One now goes up to an enemy that is singing and breaks its song off; struck by another, a singer turns on it. The Spiritcaller's blows and spells and Emberthrowers' fire interrupted a song before, and still do (now tested).
+- **Interrupted**, it no longer walks up to its listeners to push them; it stands until it can sing again (4 s).
+- **Its own side:** Shieldbearers, Shades, Kin and the Spiritcaller did go on striking people who had sat down to listen. Nobody picks them any more; whoever was after one lets go when they sit down, also when sent by the player; blows and fireballs already under way do them no harm, nor does fire meant for someone beside them. Computer tribes aim no spells at them.
+- Sent by the player at someone who already listens, your people obey.
+
+**Code:** `listensTo`, `spares`, `singerPick`, `singerOn` in `src/sim/units.ts`; `castSpells` in `src/ai/rival.ts`. New tool: `tools/balance.ts` (test battles). Changes the rules, so saved matches from before this end.
+
+**Tests:** @@TESTS@@ New: `test/singers279.test.ts`. No drawing changed, so no pictures; speed not measured (cloud machine).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 2 | @@T@@ | 0 | 1 | @@S@@ |
+
+---
+
 ## Step 277: the Storehouse's own tower keeps watch (2026-12-31)
 
 Elliott: "is it possible to be able to select the watchtower section of the storehouse separately from the storehouse and have it behave like a watch tower allowing me to move units or find units to occupy it?" Yes: both kinds of Storehouse, the one with a court and the fishing one.

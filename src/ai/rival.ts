@@ -2438,7 +2438,9 @@ export class Rival {
     if (!c || c.order === ORDER_CAST) return;
     const T = w.units.spells.tribes[this.village];
     if (!T) return;
-    const own = [...m.warriors, ...m.kin, c];
+    // Step 279: those listening to one of its Truthsingers are as good as its own: no spell goes at them.
+    const near = this.enemiesNear(c.p, 3200), turning = near.filter((u) => w.units.listensTo(u, this.tribe));
+    const own = [...m.warriors, ...m.kin, c, ...turning];
     const ownB = this.ownBuildings();
     const ownNear = (at: V, rCm: number): number => {
       const r = r2(rCm + 200);
@@ -2446,7 +2448,7 @@ export class Rival {
     };
     const ownBNear = (at: V, rCm: number): boolean => ownB.some((b) => d2(this.bPos(b), at) < r2(rCm + 600));
     const reach = (s: number): number => SPELLS[s].rangeCm;
-    const seen = this.enemiesNear(c.p, 3200);
+    const seen = near.filter((u) => !turning.includes(u));
     const armed = seen.filter((u) => isWarrior(u) || u.type === CALLER);
     const weight = (u: Unit): number => (u.type === CALLER ? 5 : isWarrior(u) ? 2 : 1);
     /** The enemy knot within reach of her worth most for a circle of rCm: its middle (an enemy's place) and its worth. */
