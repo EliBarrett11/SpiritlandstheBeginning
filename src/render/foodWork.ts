@@ -105,6 +105,10 @@ export class FoodWorkers {
   private readonly v = new THREE.Vector3();
   private readonly n = new THREE.Vector3();
 
+  /** The kind of Food Source someone is drawn working at now, or -1. */
+  kindAt(w: World, u: Unit): number {
+    return this.drawn.has(u.id) ? w.units.food.grove(w.units.food.sourceOf(u.hutId))?.kind ?? -1 : -1;
+  }
   /** Per frame: `units` with everyone who works a Storehouse replaced by how they are drawn. */
   update(w: World, units: Unit[], sun: THREE.Vector3): void {
     this.spears.clear();

@@ -1846,6 +1846,7 @@ async function boot(): Promise<void> {
     (b) => alerts.tellsOf(b),
     (word, her) => sound.word(word, reach('call', ...hearing.where({ x: her.p[0], y: her.p[1], z: her.p[2] }, cam.rig.focus, rightV.setFromMatrixColumn(cam.camera.matrixWorld, 0)), cam.rig.altitude), her.village, her.village === PLAYER_VILLAGE));
   happenings.kneeling = kin.kneeling;
+  happenings.foodAt = (u) => foodWorkers.kindAt(world, u);
   // Step 258: a Spiritcaller's death and return: who and when, and how it is told.
   const passings = new Passings(world, () => PLAYER_VILLAGE, (u) => !fogMap || (world.vision.sees(PLAYER_VILLAGE % 4, u.point) && !world.units.hiddenFrom(u, PLAYER_VILLAGE % 4)));
   const farewell = new Farewell({

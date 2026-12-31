@@ -12,7 +12,7 @@ import { LAND, SPELLS, SPELL_BIND, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_D
 import { HERD_RUN } from '../sim/herds';
 import { BALLOON } from '../sim/vessels';
 import { SKY_RULES } from '../sim/skystone';
-import { ALIVE, CALLER, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_GATHER, DO_HUNT, DO_LEVEL, DO_PRAY, DOWN, DRILL_PRACTICE, DROWNED, FLYING, ORDER_BUILD, ORDER_CHOP, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_GATHER, DO_HUNT, DO_LEVEL, DO_PRAY, DOWN, DRILL_PRACTICE, DROWNED, EVE_INSIDE, FLYING, ORDER_BUILD, ORDER_CHOP, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
 import type { EffectName } from '../ui/effects';
 import type { Word } from '../ui/voices';
@@ -61,6 +61,8 @@ export function strokeOf(u: Pick<Unit, 'act' | 'order' | 'actId' | 'tree' | 'dou
   if (u.actId === SKY_RULES.actId) return 'stone';
   return (u.order === ORDER_CHOP || u.order === ORDER_BUILD) && u.tree >= 0 && fallen(u.tree) ? 'split' : 'chop';
 }
+/** At work in a Storehouse: berries picked, hides and meat cut, someone about in the shallows. */
+const FOOD_SOUND = ['pluck', 'carve', 'wade'] as const;
 /** Step 213: a blow that went home, by who struck it and with what. */
 export function blowOf(by: Pick<Unit, 'type' | 'role'> | undefined, shove = false): 'staff' | 'bash' | 'cut' | 'burnhand' | 'thump' | 'punch' {
   if (!by) return 'thump';
@@ -99,6 +101,9 @@ export class Happenings {
 
   /** Step 225: whether someone is drawn kneeling to their Shaman (then no practice is heard from them). */
   kneeling: (id: number) => boolean = () => false;
+
+  /** The Food web: the kind of Food Source (web.ts) someone is drawn working at in a Storehouse's court, or -1. */
+  foodAt: (u: Unit) => number = () => -1;
 
   update(): void {
     const w = this.world, T = w.tick, since = this.tick;
@@ -199,6 +204,7 @@ export class Happenings {
     else if (u.chant && u.role === ROLE_SINGER) { if (now(EVERY.chant, 0)) say('chant'); }
     else if (u.wildSit) { if (now(EVERY.camp, 0)) say('camp'); }
     else if (u.acting && u.act === DO_GATHER) { if (now(EVERY.pluck)) say('pluck'); }
+    else if (u.eve === EVE_INSIDE && this.foodAt(u) >= 0) { if (now(EVERY.pluck)) tell(FOOD_SOUND[this.foodAt(u)], u.p, this.seesAt(u.p)); }
     else if (u.acting && u.act === DO_PRAY) { if (now(EVERY.prayer, 0)) say('prayer'); }
     else if (u.acting && u.act === DO_DANCE && now(EVERY.dance, 0)) say('dance');
   }
