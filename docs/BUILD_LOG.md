@@ -17,6 +17,10 @@ The second rare weather event: Frostmoor's, on clear nights. Looks only.
 
 **Code:** `src/render/aurora.ts` (the march in the clouds' small picture, prepared behind the loading screen; `auroraLight` in `lighting.ts`: sums only, no texture), `FrontNow.north`, `Share.frost`.
 
+**Tests:** all 1,669 passed; the three speed tests of the rules (10a, 10b, 12a) were left out, as they miss their 4 ms on this cloud machine. `npm run check:shaders` on a Frostmoor planet: every shader accepted on Ultra, the ground still at 16 textures. `npm run check:casts` not run. New: `test/aurora283.test.ts`.
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): from high up, the middle zoom and by a village, `docs/shots/step-283/`. Not seen in motion.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=3220-00001&seed=3`, place "Frostmoor", front "Rare event", by night, view "High". The clouds and the lights together may take 0.6 ms.
+
 ---
 
 ## Step 281: the wall of sand (2026-12-31)
