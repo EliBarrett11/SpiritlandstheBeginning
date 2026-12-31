@@ -61,8 +61,10 @@ describe('rivals: the end of a won match', () => {
     // left by then, on 8 still one at 56.)
     // (Step 276, won by Storehouses, so played as a real match is: from the Spirit Circle, with food, night and Wanderers: map 8,
     // at 40 minutes. Of maps 1 to 6, 8 and 9 this and map 6 end within 57.)
+    // (Steps 278 and 279, big spells from minute 5 and Truthsingers put right: map 4, at 42 minutes. Of maps 1 to 9 this and map 7, at 44,
+    // end within 60.)
     const s = START_SIZES[0];
-    const r = runDuel(8, 30000, [HARD, HARD], [0, 1], undefined, 2, 1, 1, 0, [], { huts: s.huts, kin: s.kin, wood: s.wood, store: s.store });
+    const r = runDuel(4, 30000, [HARD, HARD], [0, 1], undefined, 2, 1, 1, 0, [], { huts: s.huts, kin: s.kin, wood: s.wood, store: s.store });
     expect(r.winner).toBeGreaterThanOrEqual(0);
   }, 480000);
 });

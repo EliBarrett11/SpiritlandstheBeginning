@@ -32,6 +32,66 @@ Wasted: the first try for pictures ran through WebGL2 and never finished; a smal
 
 ---
 
+## Step 279: Truthsingers stop, sing and are interrupted as they should (2026-12-31)
+
+Elliott: "The preacher stops when it get in range to convert an enemy unit, and are interrupted by other preachers, shamans or fire-warrior projectiles. Once my preachers begins converting a unit, the unit being converted should not be targeted by my other units to interrupt."
+
+What was wrong, and is now right:
+
+- **Stopping:** on a plain right-click move a Truthsinger walked straight past enemies. It now stops for whoever is ahead and in reach of its song (7 m), and goes on once they have turned. Told to walk away from enemies, it still walks away.
+- **Choosing:** with an enemy Truthsinger or Spiritcaller nearest, it did nothing at all, however many others stood in reach. It now sings to the nearest who can hear it.
+- **Enemy Truthsingers** ignored each other. One now goes up to an enemy that is singing and breaks its song off; struck by another, a singer turns on it. The Spiritcaller's blows and spells and Emberthrowers' fire interrupted a song before, and still do (now tested).
+- **Interrupted**, it no longer walks up to its listeners to push them; it stands until it can sing again (4 s).
+- **Its own side:** Shieldbearers, Shades, Kin and the Spiritcaller did go on striking people who had sat down to listen. Nobody picks them any more; whoever was after one lets go when they sit down, also when sent by the player; blows and fireballs already under way do them no harm, nor does fire meant for someone beside them. Computer tribes aim no spells at them.
+- Sent by the player at someone who already listens, your people obey.
+
+**Code:** `listensTo`, `spares`, `singerPick`, `singerOn` in `src/sim/units.ts`; `castSpells` in `src/ai/rival.ts`. New tool: `tools/balance.ts` (test battles). Changes the rules, so saved matches from before this end.
+
+**Tests:** full tests on this with step 278: 1,637 of 1,637 passed. `rivalFinish` plays its match to the end on map 4 now (minute 42). The three speed tests of the rules (10a, 10b, 12a) miss their 4 ms on this slow cloud machine, as before. New: `test/singers279.test.ts`. No drawing changed, so no pictures; speed not measured (cloud machine).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 2 | 45 | 0 | 1 | about 60 |
+
+---
+
+## Step 278: big spells start charging at minute 5 (2026-12-31)
+
+Elliott, on the analysis of growth and big spells: "I think my brother and I enjoy chaotic games where we can repopulate fairly quickly and raise and lose armies in quick succession. We also enjoy games where we can throw out a couple good volcanoes per game [...] But it should still be fair and balanced." So growth and the time between big spells stay as they were, and one unfair opening goes: Ember Rain at minute 7 for whoever saves for nothing else. "Sounds great!"
+
+- **Earthshake, Ember Rain, Night Drake, Fire Mountain and Last Gathering** take no mana in the first 5 minutes, for every tribe, computer ones too. The lesser spells do as before. A Watcher Head still gives its part of a big one early.
+- **Fire Mountain costs 8000** (was 10000), so that it comes about when it did. A Watcher Head's quarter of one takes 95 s of prayer with 5 Kin (was 115).
+- **The spell stones say why:** in the first 5 minutes the big ones are dimmed and count down ("in 4:49"), their card says it, and with nothing else charging the line by the mana reads "Wasted: big spells charge in 4:49".
+- Saved matches from before this end.
+
+**Measured** (scripted player nobody attacks, 4 maps, 40 minutes; minute of the first, and how often after it):
+
+| | Before | Now |
+|---|---|---|
+| Earthshake alone | 6, every 5 | 10 to 11, every 5 |
+| Ember Rain alone | 7, every 5 | 10 to 11, every 5 |
+| Night Drake alone | 12, every 8 | 15, every 8 |
+| Fire Mountain alone | 16 to 17, every 10 (3 in 40 min) | 17, every 10 (3 in 40 min) |
+| Fire Mountain beside Spirit Bolt | 21, every 10 | 21, every 10 |
+| Last Gathering alone | 27 | 29 |
+
+**Code:** `MANA.greatFromTick`, `Spells.greatFrom`, `greatWait` (`src/sim/spells.ts`); `held` in `src/ui/spellBar.ts`.
+
+**Tests:** 1,646 of 1,646 rules and interface tests passed. The three speed tests of the rules (10a, 10b, 12a) miss their 4 ms on this slow cloud machine, as before. New: `test/greatWait278.test.ts`; the tests of charging (`mana135`, `spellNature158`) switch the wait off.
+**Seen** in Chrome (software GPU, `tools/look-278.mjs`): the countdown and the card in the first five minutes, and Fire Mountain charging after them, `docs/shots/step-278/`. Speed not measured (cloud machine); nothing new is drawn on the planet.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 2 | 3 | 17 | 16 | 2 | about 40 |
+
+Wasted: two tries at the second picture, which skipped too little time.
+
+---
+
 ## Step 277: the Storehouse's own tower keeps watch (2026-12-31)
 
 Elliott: "is it possible to be able to select the watchtower section of the storehouse separately from the storehouse and have it behave like a watch tower allowing me to move units or find units to occupy it?" Yes: both kinds of Storehouse, the one with a court and the fishing one.
