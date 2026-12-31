@@ -2353,7 +2353,7 @@ export class Units {
     let best = 0, bd = unitsFromCm(MAGIC.bolt.lockCm) * unitsFromCm(MAGIC.bolt.lockCm);
     for (const w of this.list) {
       const d = dist2(w.p, at);
-      if (d < bd && this.fightable(w) && this.hostile(u, w)) {
+      if (d < bd && this.fightable(w) && this.hostile(u, w) && !this.listensTo(w, u.tribe)) {
         bd = d;
         best = w.id;
       }
@@ -11460,6 +11460,17 @@ export class Units {
     return u.lookout && u.tribe !== tribe && u.lookT >= SCOUT.settleTicks && !((u.noticed >> tribe) & 1);
   }
 
+  /** Step 279 (Elliott): sitting before a Truthsinger of this tribe. Its own side lets them be until they have turned, unless its
+   *  player sends someone at them after they sat down. */
+  listensTo(t: Unit, tribe: number): boolean {
+    return t.listen > 0 && t.state === ALIVE && this.byId(t.listen)?.tribe === tribe;
+  }
+
+  /** Step 279: whether a's side spares t: it listens to a's tribe, and a was not sent at it since it sat down. */
+  private spares(a: Unit | null, tribe: number, t: Unit): boolean {
+    return this.listensTo(t, tribe) && !(a && !a.auto && a.foeU === t.id && a.order === ORDER_ATTACK);
+  }
+
   private fightable(u: Unit): boolean {
     return (u.state === ALIVE || u.state === DOWN) && !u.inside && u.eve !== EVE_INSIDE && !u.wayWet;
   }
@@ -11509,7 +11520,7 @@ export class Units {
       if (w === u || !this.fightable(w) || !this.hostile(u, w)) return;
       if (w.vessel && u.role !== ROLE_EMBER) return;
       // Step 152: nobody breaks in on those their own Truthsinger is winning over.
-      if (w.listen && w.state === ALIVE && this.byId(w.listen)?.village === u.village) return;
+      if (this.listensTo(w, u.tribe)) return;
       const d = dist2(p, w.p);
       if (d < bd || (d === bd && best && w.id < best.id)) {
         bd = d;
@@ -11624,7 +11635,7 @@ export class Units {
 
   /** Takes on an enemy it found itself; it goes back to `resume` (its order before) when the fight ends. */
   private autoFight(u: Unit, foe: Unit): void {
-    if (this.casting(u)) return;
+    if (this.casting(u) || this.listensTo(foe, u.tribe)) return;
     // Step 16a: only Emberthrowers fight from a vessel, and only they can reach someone in one.
     if ((u.vessel || foe.vessel) && u.role !== ROLE_EMBER) return;
     const resume = u.order === ORDER_ATTACK ? u.resume : u.order;
@@ -11689,7 +11700,7 @@ export class Units {
     }
     u.order = auto ? resume : ORDER_NONE;
     u.hold = hold;
-    if (u.order === ORDER_AMOVE) {
+    if (u.order === ORDER_AMOVE || (u.order === ORDER_MOVE && u.role === ROLE_SINGER)) {
       // On to where it was sent.
       this.setTarget(u, u.post);
       u.walking = true;
@@ -11735,8 +11746,10 @@ export class Units {
       this.kill(t, dot(toward, t.h) > 0);
       return;
     }
-    // A Kin that is hit hits back.
     if (t.routed) return;
+    // Step 279: a Truthsinger struck by another turns on it.
+    if (from && from.role === ROLE_SINGER && t.role === ROLE_SINGER && t.auto && t.foeU !== from.id && t.state === ALIVE && this.hostile(t, from)) t.foeU = from.id;
+    // A Kin that is hit hits back.
     if (from && t.type === KIN && !isWarrior(t) && t.role !== ROLE_WANDERER && t.state === ALIVE && !t.listen && (t.order !== ORDER_ATTACK || (t.foeB > 0 && !t.auto)) && this.hostile(t, from)) {
       // Step 149 (Elliott; step 25b in the arena): Kin stand and fight; only spells make them run.
       this.autoFight(t, from);
@@ -11984,7 +11997,7 @@ export class Units {
     const T = this.tickNo;
     let foe = u.foeU ? this.byId(u.foeU) : undefined;
     // Step 152: while others still listen to it, a Truthsinger whose first listener is won over (or gone) sings on to them.
-    if (u.role === ROLE_SINGER && u.chant && foe?.listen !== u.id && (u.auto || !foe || !this.fightable(foe) || !this.hostile(u, foe))) {
+    if (u.role === ROLE_SINGER && u.chant && foe?.listen !== u.id && (u.auto || !foe || !this.fightable(foe) || !this.hostile(u, foe) || this.listensTo(foe, u.tribe))) {
       const l = this.list.find((w) => w.listen === u.id && w.state === ALIVE);
       if (l) {
         foe = l;
@@ -11992,6 +12005,8 @@ export class Units {
         u.foeB = 0;
       }
     }
+    // Step 279: nobody strikes someone listening to a Truthsinger of their own side.
+    if (foe && foe.listen !== u.id && (u.auto || u.role === ROLE_SINGER) && this.listensTo(foe, u.tribe)) return this.endFight(u);
     const b = u.foeB ? this.building(u.foeB) : undefined;
     // Step 152: up in a tower it stays there, whatever comes.
     const hold = u.hold || u.onTower || this.stands(u);
@@ -12054,6 +12069,7 @@ export class Units {
       }
     }
     const singer = u.role === ROLE_SINGER;
+    if (singer && foe && u.auto && !this.singerOn(u, foe)) return;
     const chantNow = singer && !!foe && T >= u.chantCool && foe.type !== CALLER && foe.role !== ROLE_SINGER;
     const extra = b ? this.bRadius(b) : 0;
     // (One listening to it is in reach wherever it sits.)
@@ -12290,6 +12306,75 @@ export class Units {
     return best;
   }
 
+  /** Step 279: whether a Truthsinger could sing to this one now (in reach or not). */
+  private canHear(u: Unit, w: Unit): boolean {
+    return w.state === ALIVE && !w.listen && !w.vessel && !w.onTower && w.type !== CALLER && w.role !== ROLE_SINGER && w.wardT <= this.tickNo && w.feverT <= this.tickNo && this.fightable(w) && this.hostile(u, w) && !this.unseen(u, w);
+  }
+
+  /**
+   * Step 279 (Elliott): whom a Truthsinger that chooses for itself goes to within r: an enemy Truthsinger that is singing
+   * (to break its song; one goes for each), else the nearest who can hear it (those trading blows last), else any
+   * enemy Truthsinger. `on`: only those ahead of it, on its way somewhere, and only to sing.
+   */
+  private singerPick(u: Unit, r: number, on = false): Unit | undefined {
+    let song: Unit | undefined, sd = Infinity, ear: Unit | undefined, ed = Infinity, idle: Unit | undefined, nd = Infinity;
+    const r2 = r * r, less = (d: number, bd: number, w: Unit, b: Unit | undefined): boolean => d < bd || (d === bd && !!b && w.id < b.id);
+    this.nearFighters(u.p, r, (w) => {
+      if (w.tribe === u.tribe) return;
+      const d = dist2(u.p, w.p);
+      if (d > r2) return;
+      if (w.role === ROLE_SINGER) {
+        if (on || w.vessel || w.onTower || !this.fightable(w) || !this.hostile(u, w) || this.unseen(u, w)) return;
+        if (w.chant && less(d, sd, w, song) && !this.fighters.some((x) => x !== u && x.role === ROLE_SINGER && x.tribe === u.tribe && x.foeU === w.id && x.state === ALIVE)) {
+          sd = d;
+          song = w;
+        }
+        if (less(d, nd, w, idle)) {
+          nd = d;
+          idle = w;
+        }
+      } else if (this.canHear(u, w)) {
+        if (on && dot(u.h, [w.p[0] - u.p[0], w.p[1] - u.p[1], w.p[2] - u.p[2]]) <= 0) return;
+        const busy = this.atBlows(w);
+        if (busy && on) return;
+        const score = d + (busy ? r2 : 0);
+        if (less(score, ed, w, ear)) {
+          ed = score;
+          ear = w;
+        }
+      }
+    });
+    return song ?? ear ?? idle;
+  }
+
+  /** Step 279: a Truthsinger on an enemy it chose itself. False: it has done what there is to do this tick. */
+  private singerOn(u: Unit, foe: Unit): boolean {
+    const T = this.tickNo, far = CHANT_U * CHANT_U;
+    if (foe.role === ROLE_SINGER) {
+      // The other's song is broken: back to its own, when it is ready and someone is near to hear it.
+      if (!foe.chant && T >= u.chantCool && (T + u.id) % COMBAT.scanTicks === 0) {
+        const f = this.singerPick(u, CHANT_U);
+        if (f && f.role !== ROLE_SINGER && !this.atBlows(f)) u.foeU = f.id;
+      }
+      return true;
+    }
+    if (foe.type === CALLER || foe.listen === u.id) return true;
+    // On its way somewhere it only stops for those in reach of its song, and it runs after nobody.
+    if (u.resume === ORDER_MOVE && (T < u.chantCool || dist2(u.p, foe.p) > far || !this.canHear(u, foe))) {
+      this.endFight(u);
+      return false;
+    }
+    // Interrupted: it stays where it is until it can sing again, and does not go and push people about.
+    if (T < u.chantCool && dist2(u.p, foe.p) <= far) {
+      const r = this.meleeReach(u);
+      if (dist2(u.p, foe.p) <= r * r) return true;
+      this.stand(u, foe.p);
+      u.acting = false;
+      return false;
+    }
+    return true;
+  }
+
   /** Step 152: an enemy Truthsinger near: the Emberthrower turns on it, and runs from it between throws. True: it runs (or finishes its throw). */
   private keepOff(u: Unit): boolean {
     const T = this.tickNo;
@@ -12405,7 +12490,7 @@ export class Units {
       const justThrown = t.state === FLYING && t.knock > 0 && t.stateT === t.flyN;
       if (t.tribe === ball.tribe || !(this.fightable(t) || justThrown) || (t.state === FLYING && !justThrown)) continue;
       const d2v = dist2(justThrown ? t.from : t.p, c);
-      if (d2v > sR * sR) continue;
+      if (d2v > sR * sR || this.spares(owner ?? null, ball.tribe, t)) continue;
       // Step 16a: a ball thrown up at a balloon misses the ground under it, and one thrown at the ground misses a balloon.
       if (Math.abs(this.altOf(t) - ball.toCm) > VESSEL.hitCm) continue;
       // Step 54 (Elliott): the tower soaks the first few fireballs at someone on it.
@@ -12478,7 +12563,7 @@ export class Units {
   private pairEnemy(u: Unit, r: number, not: Unit | null): Unit | undefined {
     let best: Unit | undefined, bd = Infinity;
     this.nearFighters(u.p, r, (w) => {
-      if (w === u || w === not || !this.fightable(w) || !this.hostile(u, w) || w.vessel) return;
+      if (w === u || w === not || !this.fightable(w) || !this.hostile(u, w) || w.vessel || this.listensTo(w, u.tribe)) return;
       // Step 183: whoever goes for one of their Emberthrowers comes before all others.
       const saves = this.afterEmber(u, w);
       let n = this.pairs.get(w.id) ?? 0;
@@ -12563,7 +12648,7 @@ export class Units {
     let best: Unit | undefined, bd = r * r;
     this.nearFighters(u.p, r, (w) => {
       if (!this.fArmed.has(w)) return;
-      if ((w.role !== ROLE_EMBER && w.role !== ROLE_SINGER) || !this.hostile(u, w) || w.vessel) return;
+      if ((w.role !== ROLE_EMBER && w.role !== ROLE_SINGER) || !this.hostile(u, w) || w.vessel || this.listensTo(w, u.tribe)) return;
       const d = dist2(u.p, w.p);
       if (d < bd || (d === bd && best && w.id < best.id)) {
         bd = d;
@@ -12692,7 +12777,7 @@ export class Units {
         const t = this.byId(h.to);
         if (!t || !this.fightable(t) || t.state === FLYING) continue;
         const r = this.meleeReach(a) + unitsFromCm(100);
-        if (dist2(a.p, t.p) > r * r) continue;
+        if (dist2(a.p, t.p) > r * r || this.spares(a, a.tribe, t)) continue;
         this.struck.push({ at: T, from: a.id, to: t.id, shove: h.shove });
         this.hurtUnit(t, this.combat2 ? this.blowMods(a, t, h.shove, h.dmg) : h.dmg, a, a.p, true);
         if (h.shove && !a.phantomT && t.state === ALIVE && this.tickNo >= t.steadyT) { // (step 165: a shadow has no weight to shove with; step 176: nor anyone lying or just up)
@@ -12757,6 +12842,12 @@ export class Units {
     f.speed = 0;
     f.listen = s.id;
     f.listenT = 0;
+    // Step 279: whoever of the singer's side was after it lets go of it (fightOn), also those sent.
+    for (const w of this.fighters)
+      if (w.foeU === f.id && w.tribe === s.tribe && w.role !== ROLE_SINGER && w.order === ORDER_ATTACK && !w.auto) {
+        w.auto = true;
+        this.setPost(w, w.p);
+      }
     this.setTarget(f, f.p);
     f.face[0] = s.p[0]; f.face[1] = s.p[1]; f.face[2] = s.p[2];
   }
@@ -13378,7 +13469,7 @@ export class Units {
   private raiderNear(u: Unit, p: readonly number[], r: number, noCaller = false): Unit | undefined {
     let best: Unit | undefined, bd = r * r;
     this.nearFighters(p, r, (w) => {
-      if (!this.fArmed.has(w) || w.role === ROLE_SINGER || (noCaller && w.type === CALLER) || w.vessel || w.onTower || !this.fightable(w) || !this.hostile(u, w)) return;
+      if (!this.fArmed.has(w) || w.role === ROLE_SINGER || (noCaller && w.type === CALLER) || w.vessel || w.onTower || !this.fightable(w) || !this.hostile(u, w) || this.listensTo(w, u.tribe)) return;
       const d = dist2(p, w.p);
       if (d < bd || (d === bd && best && w.id < best.id)) {
         bd = d;
@@ -13593,12 +13684,19 @@ export class Units {
           u.queue.unshift({ kind: 'order', cmd: back });
         }
         const o = u.order;
+        // Step 279 (Elliott): on its way somewhere a Truthsinger stops when an enemy ahead comes in reach of its song, and goes on after.
+        if (o === ORDER_MOVE && u.role === ROLE_SINGER && !u.chant && T >= u.chantCool && !u.tower && !u.board) {
+          const f = this.singerPick(u, CHANT_U - unitsFromCm(100), true);
+          if (f) this.autoFight(u, f);
+          continue;
+        }
         if (o !== ORDER_NONE && o !== ORDER_GUARD && o !== ORDER_AMOVE) continue;
         if (u.role === ROLE_SINGER) {
           // A Truthsinger chants at enemies near it rather than fighting.
-          if (u.chant || T < u.chantCool) continue;
-          const f = this.nearestEnemy(u, u.p, u.hold || u.onTower ? unitsFromCm(COMBAT.chantCm) : scanR);
-          if (f && f.type !== CALLER && f.role !== ROLE_SINGER && this.nearPost(u, f)) this.autoFight(u, f);
+          if (u.chant) continue;
+          const still = u.hold || u.onTower;
+          const f = this.singerPick(u, still ? unitsFromCm(COMBAT.chantCm) : scanR);
+          if (f && (f.role === ROLE_SINGER ? !still : T >= u.chantCool) && this.nearPost(u, f)) this.autoFight(u, f);
           continue;
         }
         const still = u.hold || this.stands(u);

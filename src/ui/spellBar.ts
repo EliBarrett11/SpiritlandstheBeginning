@@ -9,7 +9,7 @@
  */
 import { glossHtml, named } from './names';
 import { natureText } from '../sim/spellNature';
-import { LIVE_SPELLS, MANA, SPELLS, Spells, type TribeMagic } from '../sim/spells';
+import { isGreat, LIVE_SPELLS, MANA, SPELLS, Spells, type TribeMagic } from '../sim/spells';
 import { ic, ICON_MANA, ICON_PRAY } from './icons';
 import { sideCard } from './sideCard';
 
@@ -26,14 +26,17 @@ const KEY_LABEL = [...DIGITS, ...DIGITS.map((d) => `⇧${d}`)];
 export const spare = (T: TribeMagic): number => (T.lost * 6000 >= T.income ? Math.floor((T.lost * 600) / 10_000) * 10 : 0);
 /** Step 135: whether mana made now is lost. */
 export const manaLost = (T: TribeMagic): boolean => !T.unlimited && T.income > 0 && ((!T.charging && !T.training) || spare(T) > 0);
+/** Step 278: `wait` seconds until the great spells charge: whether one is switched on and nothing else takes mana. */
+const held = (T: TribeMagic, wait: number): boolean => wait > 0 && !T.unlimited && !T.charging && !T.training && T.on.some((on, s) => on && isGreat(s) && T.charges[s] < SPELLS[s].max);
 /** Step 135: where the mana goes now, in a few words. */
-export function manaUse(T: TribeMagic): string {
+export function manaUse(T: TribeMagic, wait = 0): string {
   const n = (k: number, one: string): string => `${k} ${one}${k > 1 ? 's' : ''}`;
   const spells = n(T.charging, 'spell'), lodges = n(T.training, 'lodge');
   // Step 208: what is on takes no more than its top speed.
   if (!T.unlimited && (T.charging || T.training) && spare(T) > 0) return `${spare(T)} lost: charge more`;
   if (T.charging && T.training) return `To ${spells} and ${lodges}`;
   if (T.charging || T.training) return `All to ${T.charging ? spells : lodges}`;
+  if (held(T, wait)) return `Wasted: big spells charge in ${mins(wait)}`;
   const start = T.start >= 1000 ? `. ${Math.floor(T.start / 1000)} waiting` : '';
   return T.unlimited ? 'Unlimited' : `Wasted: charge a spell or train${start}`;
 }
@@ -122,7 +125,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
   return e;
 };
 const HUES = { spirit: '#8ff4dc', gold: '#ffd27a' };
-const clock = (s: number): string => (s < 100 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+/** Minutes and seconds (4:07). */
+const mins = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const clock = (s: number): string => (s < 100 ? `${s} s` : mins(s));
 
 export class SpellBar {
   /** The mana orb. */
@@ -144,6 +149,8 @@ export class SpellBar {
   private lastPray = '';
   /** Step 158: how fast each spell charges under the sky over her (per cent). */
   private rate: readonly number[] = [];
+  /** Step 278: seconds until the great spells start charging. */
+  private wait = 0;
   private hover = -1;
   private level = 0;
   private income = 0;
@@ -196,7 +203,7 @@ export class SpellBar {
     const s = SPELL_ORDER[k], S = SPELLS[s], words = natureText(s), pace = this.rate[s] ?? 100;
     sideCard.show(this, this.slabs[k].el, S.name, KEY_LABEL[k], [
       [`${S.cost}`, 'mana each'], [`${S.max}`, S.max === 1 ? 'held ready' : 'held ready at most'], [`${S.rangeCm / 100} m`, 'range'], [`${(S.castTicks / 10).toFixed(1)} s`, 'to cast'],
-    ], S.effect, [words ? ['good', words] : null, pace > 100 ? ['good', 'The sky helps it: charging faster now.'] : pace < 100 ? ['bad', 'The sky hinders it: charging slower now.'] : null, ['how', `At its fastest a charge takes ${S.pace < 100 ? `${S.pace} seconds` : S.pace % 60 ? clock(S.pace) : `${S.pace / 60} minutes`}, however much mana you make.`], ['how', 'Click to aim, then click the ground. The flame, or a right-click, switches its charging on and off.']]);
+    ], S.effect, [this.wait > 0 && isGreat(s) ? ['bad', `It starts charging ${MANA.greatFromTick / 600} minutes into the match, for every tribe.`] : null, words ? ['good', words] : null, pace > 100 ? ['good', 'The sky helps it: charging faster now.'] : pace < 100 ? ['bad', 'The sky hinders it: charging slower now.'] : null, ['how', `At its fastest a charge takes ${S.pace < 100 ? `${S.pace} seconds` : S.pace % 60 ? clock(S.pace) : `${S.pace / 60} minutes`}, however much mana you make.`], ['how', 'Click to aim, then click the ground. The flame, or a right-click, switches its charging on and off.']]);
   }
 
   /** The live spell under a key (index into SPELL_KEYS), or -1. */
@@ -208,7 +215,10 @@ export class SpellBar {
   open(_page: number): void {}
 
   /** Per frame: the tribe's magic, and the spell being aimed (-1 none). */
-  update(T: TribeMagic, aiming: number, praying = 0): void {
+  update(T: TribeMagic, aiming: number, praying = 0, wait = 0): void {
+    const opened = this.wait > 0 && wait === 0;
+    this.wait = wait;
+    if (opened && this.hover >= 0) this.showCard(this.hover);
     const pk = String(praying);
     if (pk !== this.lastPray) {
       this.lastPray = pk;
@@ -218,11 +228,11 @@ export class SpellBar {
       this.rate = T.rate;
       if (this.hover >= 0) this.showCard(this.hover);
     }
-    const f = T.from, wk = `${T.income}|${Object.values(f).join()}|${T.charging}|${T.training}|${T.start}|${T.unlimited}|${spare(T)}`;
+    const f = T.from, wk = `${T.income}|${Object.values(f).join()}|${T.charging}|${T.training}|${T.start}|${T.unlimited}|${spare(T)}|${held(T, wait) ? wait : 0}`;
     if (wk !== this.lastWell) {
       this.lastWell = wk;
       this.incomeEl.innerHTML = `+${Math.round(T.income / 1000)} <small>a minute</small>`;
-      this.useEl.textContent = named(manaUse(T));
+      this.useEl.textContent = named(manaUse(T, wait));
       this.useEl.classList.toggle('lost', manaLost(T));
       this.useEl.title = this.incomeEl.title = named(manaTip(T));
       this.prayEl.title = named(prayTip(T));
@@ -233,7 +243,9 @@ export class SpellBar {
       ready += c;
       const on = T.on[t.s] && !full, pct = full ? 100 : Math.min(100, Math.floor((T.stored[t.s] / (S.cost * 1000)) * 100));
       const secs = on && share > 0 ? Math.ceil(((S.cost * 1000 - T.stored[t.s]) * 60) / share) : 0;
-      const key = `${c}|${pct}|${T.on[t.s]}|${full}|${aiming === t.s}|${secs}|${pace}`;
+      // Step 278: a great spell's stone counts down to when it can charge.
+      const until = wait > 0 && isGreat(t.s) && !full && !T.unlimited ? wait : 0;
+      const key = `${until}|${c}|${pct}|${T.on[t.s]}|${full}|${aiming === t.s}|${secs}|${pace}`;
       if (key === t.last) continue;
       t.last = key;
       t.light.style.clipPath = `inset(${full ? -20 : pct ? 100 - pct : 130}% -10px -10px -10px)`;
@@ -245,14 +257,15 @@ export class SpellBar {
         t.el.classList.add('pop');
       }
       t.charges = c;
-      t.el.classList.toggle('on', on);
+      t.el.classList.toggle('on', on && !until);
+      t.el.classList.toggle('held', until > 0);
       t.el.classList.toggle('full', full);
       t.el.classList.toggle('ready', c > 0);
       t.el.classList.toggle('charge', T.on[t.s]);
       t.el.classList.toggle('aim', aiming === t.s);
       t.pace.textContent = pace === 100 ? '' : pace > 100 ? `+${pace - 100}%` : `−${100 - pace}%`;
       t.pace.classList.toggle('slow', pace < 100);
-      t.time.textContent = secs ? clock(secs) : '';
+      t.time.textContent = until ? `in ${mins(until)}` : secs ? clock(secs) : '';
     }
     this.ready = ready;
     const now = performance.now(), dt = this.lastNow ? Math.min(0.1, (now - this.lastNow) / 1000) : 0.016;
