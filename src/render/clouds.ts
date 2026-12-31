@@ -5,7 +5,7 @@ import type { Atmosphere } from './atmosphereGpu';
 import { fogU } from './fogTint';
 import { auroraMarch } from './aurora';
 import { sandMarch } from './sandWall';
-import { cloudCover, flashInCloud, STORM_MORE, sootOver } from './weather';
+import { cloudCover, flashInCloud, sootOver, STORM_MORE, uSoot } from './weather';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import * as shared from './sharedUniforms';
 
@@ -135,11 +135,16 @@ export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture
                 // Step 156: a thunderstorm's cloud is dark, and its lightning lights it from inside.
                 const storm = smoothstep(1, 1 + STORM_MORE * 0.8, cover);
                 const pass = exp(d.mul(len).mul(-SIGMA));
-                // An ash storm's cloud is near black, and embers glow in the hollows of its underside.
-                const soot = sootOver(up).toVar();
-                const ember = vec3(0.42, 0.042, 0.006).mul(noise(p.sub(cloudU.drift).div(61).add(0.2)).sub(0.5).max(0).mul(3.2).pow(2)).mul(h.mul(-1.5).add(1).max(0).pow(2)).mul(soot);
-                const black = mix(vec3(1), vec3(0.17, 0.12, 0.1), soot);
-                lit.addAssign(sunLit.mul(storm.mul(-0.86).add(1)).add(moonLit).add(sky.mul(storm.mul(-0.72).add(1))).mul(black).add(ember).add(flashInCloud(p).mul(2.2).mul(mix(float(1), noise(p.sub(cloudU.drift).div(26).add(0.6)).mul(2).pow(3), soot))).mul(left).mul(pass.oneMinus()));
+                const glow = sunLit.mul(storm.mul(-0.86).add(1)).add(moonLit).add(sky.mul(storm.mul(-0.72).add(1))).toVar();
+                const flash = flashInCloud(p).mul(2.2).toVar();
+                // Step 286: an ash storm's cloud is near black, embers glow in the hollows of its underside, and its flashes are patchy.
+                If(uSoot.greaterThan(0.01), () => {
+                  const soot = sootOver(up).toVar(), q = p.sub(cloudU.drift);
+                  const ember = noise(q.div(61).add(0.2)).sub(0.5).max(0).mul(3.2).pow(2).mul(h.mul(-1.5).add(1).max(0).pow(2)).mul(soot);
+                  glow.assign(glow.mul(mix(vec3(1), vec3(0.17, 0.12, 0.1), soot)).add(vec3(0.42, 0.042, 0.006).mul(ember)));
+                  flash.mulAssign(mix(float(1), noise(q.div(26).add(0.6)).mul(2).pow(3), soot));
+                });
+                lit.addAssign(glow.add(flash).mul(left).mul(pass.oneMinus()));
                 left.mulAssign(pass);
               });
             });

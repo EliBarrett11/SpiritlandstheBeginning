@@ -12,7 +12,7 @@ try {
   const page = await (await browser.newContext({ viewport: { width: Number(process.env.W ?? 1280), height: Number(process.env.H ?? 720) }, deviceScaleFactor: 1 })).newPage();
   page.on('pageerror', (e) => console.log('pageerror', String(e)));
   page.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text().slice(0, 600)); });
-  page.setDefaultTimeout(300000);
+  page.setDefaultTimeout(900000);
   // (The graphics work of whole frames is thrown away but for the pictures, as in looks/session.mjs: frames take seconds here.)
   await page.addInitScript(() => {
     const submit = GPUQueue.prototype.submit, raf = window.requestAnimationFrame.bind(window), wait = [];
