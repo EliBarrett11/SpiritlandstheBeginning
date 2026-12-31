@@ -15,20 +15,21 @@ import type { SpellGhost } from '../render/spellGhost';
 import { queueMaxOf } from '../sim/lodgeLine';
 import { groundHeight } from '../render/planet';
 import { budget } from '../ui/budget';
-import { boxTop, PICK_BOXES, pickBuilding, type PickItem } from './buildingPick';
+import { boxTop, PICK_BOXES, pickBuilding, towerBox, type PickBox, type PickItem } from './buildingPick';
 import {
   EVE_HOME, EVE_INSIDE, EVE_NONE, EVE_SEAT, EVE_DANCE, JOB_BRING, JOB_FETCH, JOB_GROUND, JOB_PILE, JOB_LEVEL, JOB_TREE, JOB_CUT, JOB_WAIT, JOB_WORK,
   unitsFromCm, DO_PRAY, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_TRADE, ORDER_WANDER, type Unit,
   ORDER_ATTACK, ORDER_AMOVE, ORDER_GUARD, ORDER_STAY, ORDER_TRAIN, KIN, ALIVE, DRILL_PRACTICE, DRILL_SIT, isWarrior, ROLE_SHADE,
 } from '../sim/units';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
-import { BERRIES } from '../sim/web';
+import { BERRIES, FISHING } from '../sim/web';
 import type { GameCamera } from '../render/camera';
 import { litFrom, nearestFree, sourceName } from '../ui/settling';
 import { hutFrame, type PlacementGhost } from '../render/hutGame';
+import { lodgeScale } from '../render/hutFrame';
 import type { KinView } from '../render/kin';
 import { R } from '../render/terrainMath';
-import { buildingMark, foreignMark, hallMark, headMark, heapMark, sourceMark, treeMark, vesselMark } from '../ui/markInfo';
+import { buildingMark, foreignMark, hallMark, headMark, heapMark, sourceMark, storeTowerMark, treeMark, vesselMark } from '../ui/markInfo';
 import type { TradeWatch } from '../ui/tradeWatch';
 import type { MarkSpec, MarkWant } from '../ui/marks';
 import { TRIBE_DYES } from '../render/buildings';
@@ -165,6 +166,11 @@ export class BuildInput {
   /** The build bar is open without a selection (B). */
   barOpen = false;
   hutId = -1;
+  /** Step 277 (Elliott): the Storehouse whose own tower was clicked: while it is the chosen building, the tower is what is chosen. */
+  private towerOf = -1;
+  private get onTower(): boolean {
+    return this.hutId >= 0 && this.towerOf === this.hutId;
+  }
   /** Step 133: another tribe's building clicked, to see what it is (-1 none). */
   foeId = -1;
   /** Step 133: whether the player has found a building (fog of war), and a few words about what else the mouse is on; main sets them. */
@@ -196,12 +202,15 @@ export class BuildInput {
   hover: Building | null = null;
   /** Step 212: how far off the building found last is (m), and the canoe or balloon under the cursor (id, 0 none) with whether the selected people can climb in. */
   hitT = Infinity;
+  /** Step 277: whether it was found by its own tower (a Storehouse's), and so for the one under the cursor. */
+  private hitTower = false;
+  private hoverTower = false;
   hoverVessel = 0;
   canBoard = false;
   /** Step 217: the ancient site that was clicked, and the one under the mouse: 'w' and a Watcher Head's id, 'hall', or ''. */
   site = '';
   hoverPlace = '';
-  hoverOrder: '' | 'Be blessed' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Climb in' | 'Go inside' | 'Guard this home' | 'Rest here' | 'Fetch' = '';
+  hoverOrder: '' | 'Be blessed' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Climb in' | 'Go inside' | 'Guard this home' | 'Rest here' | 'Keep watch' | 'Fetch' = '';
   private readonly tag = document.createElement('div');
   private hoverTree = -1;
   private hoverGrove: Grove | null = null;
@@ -316,6 +325,12 @@ export class BuildInput {
     if (!shift) this.stop();
   }
 
+  /** Step 277: the box of a Storehouse's own tower. */
+  private storeBox(b: Building): PickBox | undefined {
+    const F = this.world.units.food;
+    return b.type === STOREHOUSE ? towerBox(F.grove(F.sourceOf(b.id))?.kind === FISHING, lodgeScale(b, R)[0]) : undefined;
+  }
+
   /**
    * 13a-fix: the building under a screen point: the first whose box (fitted to its drawn size, roof included) the
    * camera ray enters, any building of any tribe, or null. Measured as 'building-pick'.
@@ -332,7 +347,7 @@ export class BuildInput {
         live.add(b.id);
         if (this.items.get(b.id)?.type === b.type) continue;
         const { dir, fwd } = hutFrame(b);
-        this.items.set(b.id, { id: b.id, type: b.type, up: dir, fwd, base: groundHeight(this._g.set(dir[0], dir[1], dir[2])), progress: b.progress });
+        this.items.set(b.id, { id: b.id, type: b.type, up: dir, fwd, base: groundHeight(this._g.set(dir[0], dir[1], dir[2])), progress: b.progress, tower: this.storeBox(b) });
       }
       for (const id of this.items.keys()) if (!live.has(id)) this.items.delete(id);
       this.itemList = [...this.items.values()];
@@ -347,6 +362,7 @@ export class BuildInput {
     const hit = pickBuilding([o.x, o.y, o.z], [d.x, d.y, d.z], this.itemList, R);
     budget.report('building-pick', performance.now() - t0);
     this.hitT = hit ? hit.t : Infinity;
+    this.hitTower = !!hit?.tower;
     return hit ? list.find((b) => b.id === hit.id) ?? null : null;
   }
 
@@ -399,6 +415,7 @@ export class BuildInput {
   clickEmpty(x: number, y: number): void {
     const b = this.hutAt(x, y);
     this.hutId = b ? b.id : -1;
+    this.towerOf = b && this.hitTower ? b.id : -1;
     this.foeId = b ? -1 : (this.foeAt(x, y)?.id ?? -1);
     this.site = b || this.foeId >= 0 ? '' : this.placeAt(x, y);
     // Step 254 (Elliott): a Food source; one that has a building of yours stands for that building.
@@ -552,10 +569,10 @@ export class BuildInput {
     return true;
   }
 
-  /** Step 14d: the player's finished Watch Tower under a screen point (warriors right-click it to man it), or null. */
+  /** Step 14d: the player's finished Watch Tower (step 277: or a Storehouse's own tower) under a screen point (warriors right-click it to man it), or null. */
   towerAt(x: number, y: number): Building | null {
     const b = this.hutAt(x, y);
-    return b && this.world.units.towerReady(b) && this.world.units.villageOfSite(b) === PLAYER_VILLAGE ? b : null;
+    return b && this.world.units.towerReady(b) && (b.type === TOWER || this.hitTower) && this.world.units.villageOfSite(b) === PLAYER_VILLAGE ? b : null;
   }
 
   /** Step 16a: the player's finished Dock or Balloon Hut under a screen point (Kin right-click it to make a vessel), or null. */
@@ -724,7 +741,7 @@ export class BuildInput {
         this.foeId = -1;
         this.ring.hide();
       }
-    } else this.ring.showBuilding(b, [1, 0.82, 0.45]); // step 50: square to the building (diagonal Huts too)
+    } else this.ring.showBuilding(b, [1, 0.82, 0.45], this.onTower ? this.storeBox(b) : undefined); // step 50: square to the building (diagonal Huts too)
     this.hoverUpdate(pointer);
     this.look(pointer);
     this.mark();
@@ -744,6 +761,7 @@ export class BuildInput {
     this.hoverVessel = v && v.gone < 0 ? v.id : 0;
     this.canBoard = false;
     const b = on && !this.hoverVessel ? this.buildingAt(pointer.x, pointer.y) : null;
+    this.hoverTower = !!b && this.hitTower;
     this.hoverPlace = on && !this.hoverVessel && !b ? this.placeAt(pointer.x, pointer.y) : '';
     const mine = !!b && U.villageOfSite(b) === PLAYER_VILLAGE;
     const kinSel = this.orders.own().some((id) => {
@@ -765,6 +783,8 @@ export class BuildInput {
     }
     // (Elliott: units but Kin rest at a Campfire.)
     if (!order && b && mine && b.type === CAMPFIRE && b.progress >= PROGRESS_FULL && this.orders.warriors().length) order = 'Rest here';
+    // Step 277: warriors or your Spiritcaller go up a tower.
+    if (!order && b && mine && U.towerReady(b) && (b.type === TOWER || this.hoverTower) && this.orders.movers().some((id) => { const u = U.byId(id); return !!u && U.towerKind(u) >= 0; })) order = 'Keep watch';
     // Step 217: anyone prays at a Watcher Head; your Spiritcaller at the Hall.
     if (this.hoverPlace) order = this.orders.siteOrder(this.hoverPlace);
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.heapAt(pointer.x, pointer.y)) order = 'Fetch';
@@ -824,16 +844,21 @@ export class BuildInput {
       // (The words are worked out ten times a second; where they stand, every frame.)
       next.push({ key, spec: had && had.pinned === pinned && this.frame % 6 ? had.spec : spec(), base, top: base.clone().addScaledVector(this._n.copy(base).normalize(), up), r, pinned });
     };
-    const building = (b: Building, pinned: boolean): void => {
+    const building = (b: Building, pinned: boolean, tower: boolean): void => {
       if (b.state === DESTROYED) return;
       const own = U.villageOfSite(b) === v;
       if (!own && !this.known(b)) return;
+      const top = tower && own && U.towerReady(b) ? this.storeBox(b) : undefined;
+      if (top) {
+        const c = U.platform(b).c;
+        return add(`l${b.id}`, this._g.set(c[0], c[1], c[2]), top.y1 + 0.3, top.hx + 0.6, pinned, () => storeTowerMark(w, b));
+      }
       const d = hutFrame(b).dir, box = PICK_BOXES[b.type];
       add(`b${b.id}`, this._g.set(d[0], d[1], d[2]), box ? boxTop(box, b.progress) + 0.3 : 5, box ? Math.max(box.hx, box.hz) + 0.6 : 4, pinned, () => (own ? buildingMark(w, b, dye, this.trade) : foreignMark(w, b, this.seen(b), pinned, this.orders.shadeOnly())));
     };
     if (!this.placing && !this.orders.debug) {
       const id = this.hutId >= 0 ? this.hutId : this.foeId, picked = id >= 0 ? this.asSeen.buildings.byId(id) : undefined;
-      if (picked) building(picked, true);
+      if (picked) building(picked, true, this.onTower);
       const p = (q: readonly number[]): THREE.Vector3 => this._g.set(q[0], q[1], q[2]);
       const heap = this.hoverHeap, grove = this.hoverGrove;
       // Step 212: the canoe or balloon that is chosen, and the one under the mouse.
@@ -858,7 +883,7 @@ export class BuildInput {
       if (this.site) site(this.site, true);
       if (this.source) source(this.source, true);
       if (this.hoverVessel && !this.settings.open && !this.orders.mode) vessel(this.hoverVessel, false);
-      else if (this.hover && !this.settings.open && !this.orders.mode) building(this.hover, false);
+      else if (this.hover && !this.settings.open && !this.orders.mode) building(this.hover, false, this.hoverTower);
       else if (this.hoverPlace && !this.settings.open && !this.orders.mode) site(this.hoverPlace, false);
       else if (this.hoverSite && U.sky) {
         const [title, ...rest] = this.hoverSite.split(/: | · /);
@@ -902,6 +927,7 @@ export class BuildInput {
     else if (id === 'make' || id === 'make3') this.makeVessels(id === 'make' ? 1 : 3);
     else if (id === 'show') this.showReady();
     else if (id.startsWith('tower')) this.towerAct(id);
+    else if (id === 'lookout') this.towerOf = this.hutId;
   }
 
   /** The choice over a Food Source pressed: a Storehouse goes up on it. */
@@ -931,7 +957,7 @@ export class BuildInput {
       this.kin.selected.add(up.id);
     } else if (U.towerPick(b, role)) this.world.issue({ kind: 'towerCall', tower: b.id, role });
     else {
-      this.orders.say(U.towerAble(b, role).length ? 'There is no way to this Watch Tower on foot for them' : 'Nobody is free to come');
+      this.orders.say(U.towerAble(b, role).length ? 'There is no way to this tower on foot for them' : 'Nobody is free to come');
       this.orders.refused?.();
     }
   }
@@ -945,8 +971,8 @@ export class BuildInput {
     if (this.placing) {
       if (this.placeType === TOWER) at = this.ghost.last;
     } else {
-      const b = selected ?? this.hover;
-      if (b && b.type === TOWER && b.state !== DESTROYED && this.world.units.villageOfSite(b) === PLAYER_VILLAGE) at = b;
+      const b = selected ?? this.hover, store = selected ? this.onTower : this.hoverTower;
+      if (b && (b.type === TOWER || (store && b.type === STOREHOUSE)) && b.state !== DESTROYED && this.world.units.villageOfSite(b) === PLAYER_VILLAGE) at = b;
     }
     const key = at ? `${at.face}:${at.i}:${at.j}:${this.world.terrain.version}` : '';
     if (key === this.reachKey) return;
@@ -954,11 +980,14 @@ export class BuildInput {
     if (!key) return g.hide();
     g.begin();
     if (at) {
+      const store = this.placing ? null : selected ?? this.hover;
       const p = G.idOf[at.face][pointIndex(at.i, at.j)];
       const c = this._g.set(G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]).normalize().multiplyScalar(R).clone();
       const throws = (COMBAT.fireRangeCm * LAND.perchRangePct) / 10000;
-      g.ring(c, throws - 0.22, throws + 0.22, REACH_FIRE, 0.75, 0.75, 120);
-      g.ring(c, throws - 3, throws - 0.22, REACH_FIRE, 0, 0.14, 120);
+      // (From a Storehouse's tower the fire goes out from the tower; it is seen from as from its middle.)
+      const q = store?.type === STOREHOUSE ? this.world.units.platform(store).c : null, f = q ? this._g.set(q[0], q[1], q[2]).normalize().multiplyScalar(R).clone() : c;
+      g.ring(f, throws - 0.22, throws + 0.22, REACH_FIRE, 0.75, 0.75, 120);
+      g.ring(f, throws - 3, throws - 0.22, REACH_FIRE, 0, 0.14, 120);
       g.ring(c, VISION.towerM - 0.18, VISION.towerM + 0.18, REACH_SIGHT, 0.5, 0.5, 160);
     }
     g.end();

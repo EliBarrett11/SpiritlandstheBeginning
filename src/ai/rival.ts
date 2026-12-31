@@ -599,7 +599,7 @@ export class Rival {
     const w = this.world, U = w.units;
     if (!this.plan || this.level === EASY || m.warriors.length < 6 || w.tick % 200 >= this.tune.thinkTicks) return;
     const manned = new Set(m.warriors.map((u) => u.tower));
-    const b = this.ownBuildings().find((x) => U.towerReady(x) && !manned.has(x.id));
+    const b = this.ownBuildings().find((x) => x.type === TOWER && U.towerReady(x) && !manned.has(x.id));
     if (!b || manned.size > Math.trunc(m.warriors.length / 5)) return;
     const at = this.bPos(b);
     const u = this.idleWarriors(m).sort((a, z) => (a.role === ROLE_EMBER ? 0 : 1) - (z.role === ROLE_EMBER ? 0 : 1) || d2(a.p, at) - d2(z.p, at) || a.id - z.id)[0];

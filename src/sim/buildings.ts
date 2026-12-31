@@ -51,6 +51,14 @@ export const STOREHOUSE_CELLS = 5;
 /** A building Wood is kept in, and one with a platform somebody can keep watch on. */
 export const isStore = (type: number): boolean => type === STOREHOUSE;
 export const isLookout = (type: number): boolean => type === TOWER;
+/** Step 277 (Elliott): what people can be called or sent up to keep watch on: a Watch Tower, or a Storehouse's own tower. */
+export const isManned = (type: number): boolean => type === TOWER || type === STOREHOUSE;
+/**
+ * Step 277: a Storehouse's own tower, for a plot STORE_HALF_CM each way: the middle of its platform (cm across, cm along its
+ * frame) and its size in % of a Watch Tower's. A fishing one's stands elsewhere. storeKit.ts draws it by these.
+ */
+export const STORE_HALF_CM = 740;
+export const STORE_TOWER = { court: { x: 460, z: -490, pct: 118 }, fish: { x: 490, z: -460, pct: 115 } } as const;
 export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge', 'Watch Tower', 'Dock', 'Balloon Hut', 'Storehouse'] as const;
 /**
  * Step 16a: the Dock's water rules (cm against sea level). The shore half stands on dry land (above dryCm; a low beach is

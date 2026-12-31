@@ -26,7 +26,7 @@ import { CURSOR_ATTACK, CURSOR_BOARD, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE, CU
 
 const NOBODY: ReadonlySet<number> = new Set();
 /** Step 144: hover orders that show the plain pointer. */
-const GOODS_ORDERS: ReadonlySet<string> = new Set(['Fetch', 'Pray', 'Be blessed', 'Rest here']);
+const GOODS_ORDERS: ReadonlySet<string> = new Set(['Fetch', 'Pray', 'Be blessed', 'Rest here', 'Keep watch']);
 
 /** Step 10b: an order button waiting for a click (Move, Chop; the warriors' Attack, Attack-move, Guard). */
 export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'patrol' | 'repair' | 'fire' | 'mark';
@@ -1155,7 +1155,7 @@ export class OrderInput {
     this.keepChosen();
     if (this.kin.selected.delete(her.id)) this.picked.delete(her.id);
     // (Step 241: up on a Watch Tower she is chosen alone, or an order for the others would bring her down.)
-    else if (her.onTower && this.kin.selected.size) this.say('Your Spiritcaller is up on a Watch Tower: call her down first');
+    else if (her.onTower && this.kin.selected.size) this.say('Your Spiritcaller is up on a tower: call her down first');
     else {
       this.kin.selected.add(her.id);
       this.picked.add(her.id);

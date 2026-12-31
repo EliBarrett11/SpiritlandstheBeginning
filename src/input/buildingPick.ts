@@ -6,7 +6,7 @@
  * Before, a click picked the building whose middle (at sea level) was within 6 m of the ground point under the cursor:
  * with the villages 7-13 m above the sea nothing was ever within reach, and a click on a roof found the ground behind it.
  */
-import { BALLOON_HUT, CAMPFIRE, CIRCLE, DOCK, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE } from '../sim/buildings';
+import { BALLOON_HUT, CAMPFIRE, CIRCLE, DOCK, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, PROGRESS_FULL, STORE_TOWER, STOREHOUSE, TOWER, WOODPILE } from '../sim/buildings';
 
 /** A building's pick box (m, in its frame): centre across (cx) and along (cz), half-widths, and from y0 up to y1 over its ground. */
 export interface PickBox { cx: number; cz: number; hx: number; hz: number; y0: number; y1: number }
@@ -40,8 +40,14 @@ export const PICK_BOXES: Readonly<Record<number, PickBox>> = {
   [BALLOON_HUT]: { cx: 0, cz: 0, hx: 4.3 + M, hz: 4.2 + M, y0: -0.5, y1: 9.8 + M },
 };
 
-/** One building to test: its id, type, frame (unit up, unit door way), ground height over the sphere (m), build progress. */
-export interface PickItem { id: number; type: number; up: readonly number[]; fwd: readonly number[]; base: number; progress: number }
+/** Step 277: the box of a Storehouse's own tower (drawn k times as large as its plan): all of a fishing one's, of another what stands over the hall's eaves. */
+export function towerBox(fish: boolean, k: number): PickBox {
+  const t = fish ? STORE_TOWER.fish : STORE_TOWER.court, s = t.pct / 100;
+  return { cx: (t.x / 100) * k, cz: (t.z / 100) * k, hx: 1.75 * s * k + 0.15, hz: 1.75 * s * k + 0.15, y0: fish ? 0 : 2.8, y1: 7.0 * s + M };
+}
+
+/** One building to test: its id, type, frame (unit up, unit door way), ground height over the sphere (m), build progress; step 277: its own tower's box, if it has one. */
+export interface PickItem { id: number; type: number; up: readonly number[]; fwd: readonly number[]; base: number; progress: number; tower?: PickBox }
 
 /** A box's top while being built: a plot or footings pick low, the whole height once the walls are up. */
 export function boxTop(b: PickBox, progress: number): number {
@@ -49,39 +55,44 @@ export function boxTop(b: PickBox, progress: number): number {
   return Math.max(1.2, b.y1 * Math.min(1, 0.25 + f));
 }
 
+/** How far along the ray (origin o, unit direction d) it enters a box of this building's, or Infinity. */
+function enters(o: readonly number[], d: readonly number[], it: PickItem, b: PickBox, top: number, R: number): number {
+  const u = it.up, f = it.fwd;
+  // x = up x z (the kits' frame).
+  const s = [u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]];
+  const h = R + it.base;
+  const rel = [o[0] - u[0] * h, o[1] - u[1] * h, o[2] - u[2] * h];
+  const lo = [b.cx - b.hx, b.y0, b.cz - b.hz], hi = [b.cx + b.hx, top, b.cz + b.hz];
+  let t0 = 0, t1 = Infinity;
+  for (const [k, ax] of [s, u, f].entries()) {
+    const p = rel[0] * ax[0] + rel[1] * ax[1] + rel[2] * ax[2];
+    const v = d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2];
+    if (Math.abs(v) < 1e-9) {
+      if (p < lo[k] || p > hi[k]) return Infinity;
+      continue;
+    }
+    let a = (lo[k] - p) / v, c = (hi[k] - p) / v;
+    if (a > c) [a, c] = [c, a];
+    if (a > t0) t0 = a;
+    if (c < t1) t1 = c;
+    if (t0 > t1) return Infinity;
+  }
+  return t0;
+}
+
 /**
  * The building whose box the ray (origin o, unit direction d) enters first, and the distance to it (m), or null.
- * R: the sphere's radius (the items' base is over it).
+ * R: the sphere's radius (the items' base is over it). Step 277: `tower`: on a finished Storehouse's own tower (its big box
+ * is mostly open court, so the tower wins wherever the ray meets it).
  */
-export function pickBuilding(o: readonly number[], d: readonly number[], items: readonly PickItem[], R: number): { id: number; t: number } | null {
-  let best: { id: number; t: number } | null = null;
+export function pickBuilding(o: readonly number[], d: readonly number[], items: readonly PickItem[], R: number): { id: number; t: number; tower: boolean } | null {
+  let best: { id: number; t: number; tower: boolean } | null = null;
   for (const it of items) {
     const b = PICK_BOXES[it.type];
     if (!b) continue;
-    const u = it.up, f = it.fwd;
-    // x = up x z (the kits' frame).
-    const s = [u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]];
-    const h = R + it.base;
-    const rel = [o[0] - u[0] * h, o[1] - u[1] * h, o[2] - u[2] * h];
-    const lo = [b.cx - b.hx, b.y0, b.cz - b.hz], hi = [b.cx + b.hx, boxTop(b, it.progress), b.cz + b.hz];
-    let t0 = 0, t1 = Infinity;
-    for (const [k, ax] of [s, u, f].entries()) {
-      const p = rel[0] * ax[0] + rel[1] * ax[1] + rel[2] * ax[2];
-      const v = d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2];
-      if (Math.abs(v) < 1e-9) {
-        if (p < lo[k] || p > hi[k]) {
-          t0 = Infinity;
-          break;
-        }
-        continue;
-      }
-      let a = (lo[k] - p) / v, c = (hi[k] - p) / v;
-      if (a > c) [a, c] = [c, a];
-      if (a > t0) t0 = a;
-      if (c < t1) t1 = c;
-      if (t0 > t1) break;
-    }
-    if (t0 <= t1 && t0 < Infinity && (!best || t0 < best.t)) best = { id: it.id, t: t0 };
+    const up = it.tower && it.progress >= PROGRESS_FULL ? enters(o, d, it, it.tower, it.tower.y1, R) : Infinity;
+    const t = Math.min(up, enters(o, d, it, b, boxTop(b, it.progress), R));
+    if (t < Infinity && (!best || t < best.t)) best = { id: it.id, t, tower: up < Infinity };
   }
   return best;
 }

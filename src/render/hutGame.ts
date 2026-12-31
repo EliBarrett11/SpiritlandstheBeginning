@@ -356,8 +356,8 @@ export class PlacementGhost {
    * Step 50 (Elliott: a diagonal Hut's selection outline was a staircase): the selected building's ring as a rectangle
    * square to the building itself (its frame, as it is drawn), just outside its plot, following the ground.
    */
-  showBuilding(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing' | 'cells'>, rgb: readonly number[]): void {
-    const key = `rect:${b.face},${b.cx16},${b.cy16},${b.facing},${b.cells.length}`;
+  showBuilding(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing' | 'cells'>, rgb: readonly number[], part?: { cx: number; cz: number; hx: number; hz: number }): void {
+    const key = `rect:${b.face},${b.cx16},${b.cy16},${b.facing},${b.cells.length}${part ? ',part' : ''}`;
     if (key === this.key && this.mesh.visible) return;
     this.key = key;
     const fr = hutFrame(b);
@@ -377,9 +377,13 @@ export class PlacementGhost {
       hx *= 0.8;
       hz *= 0.8;
     }
+    // Step 277: round a part of it only (a Storehouse's tower).
+    const ox = part?.cx ?? 0, oz = part?.cz ?? 0;
+    if (part) [hx, hz] = [part.hx, part.hz];
     const m = 0.25, w = 0.28, SEG = 6;
     let q = 0;
-    const put = (a: number, c: number): void => {
+    const put = (a0: number, c0: number): void => {
+      const a = a0 + ox, c = c0 + oz;
       const p = [u[0] * R + x[0] * a + z[0] * c, u[1] * R + x[1] * a + z[1] * c, u[2] * R + x[2] * a + z[2] * c];
       const l = Math.hypot(p[0], p[1], p[2]);
       const n = [p[0] / l, p[1] / l, p[2] / l];

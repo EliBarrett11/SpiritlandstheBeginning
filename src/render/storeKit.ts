@@ -15,10 +15,11 @@ import {
   WOODPILE_STEP, type HutModel, type KitGeometry, type LodOpts, type PartInfo, type V3,
 } from './hutKit';
 import { buildTower, gablePoint, gableThatch, plotStakes, trample, type GableSpec } from './lodgeKit';
+import { STORE_HALF_CM, STORE_TOWER } from '../sim/buildings';
 import type { Dress } from './tribeDress';
 
 /** Half its plot (m). */
-export const STORE_HALF = 7.4;
+export const STORE_HALF = STORE_HALF_CM / 100;
 /** The kinds of food, as web.ts has them: berries, meat, fish. */
 type Food = 0 | 1 | 2;
 
@@ -207,7 +208,8 @@ function home(P: Piece, at: V3, yaw: number, k = 1): V3 {
   P.flames.push(...h.flames.slice(0, 30).map((f) => ({ p: turn(f.p), spread: f.spread })));
   return turn(h.hearth);
 }
-const tower = (P: Piece, seed: number, at: V3, yaw: number, k: number): void => put(P.O, P.C, null, buildTower(P.L, seed + 5, P.T, { plot: 0, more: () => {} }), at, yaw, k, 0.1, 1);
+/** Its tower, where the rules have people stand on it (STORE_TOWER). */
+const tower = (P: Piece, seed: number, t: { x: number; z: number; pct: number }, yaw: number): void => put(P.O, P.C, null, buildTower(P.L, seed + 5, P.T, { plot: 0, more: () => {} }), [t.x / 100, 0, t.z / 100], yaw, t.pct / 100, 0.1, 1);
 const poles = (P: Piece, pts: V3[], h: number): void => { for (const p of pts) post(P, add(p, [0, -0.3, 0]), add(p, [0, h, 0]), 0.09); };
 function storehouse(L: LodOpts, seed: number, T: Dress | undefined, flag: V3, f: (P: Piece) => V3): HutModel {
   let hearth: V3 = [0, 0.5, 0];
@@ -228,7 +230,7 @@ export function buildStorehouse(L: LodOpts, seed: number, T?: Dress): HutModel {
   return storehouse(L, seed, T, [-6.9, 0, 6.95], (P) => {
     sub2(P, [-6.6, 0, -5.0], Math.PI / 2, 1, (Q) => hall(Q, seed + 11, { long: 13.2, hw: 2.15, ye: 2.3, top: 4.9, walls: { r: 1.9 } }));
     sub2(P, [-5.2, 0, -3.4], 0, 1, (Q) => hall(Q, seed + 12, { long: 6.4, hw: 1.7, ye: 2.0, top: 3.8, walls: { l: 1.7 } }));
-    tower(P, seed, [4.6, 0, -4.9], 0, 1.18);
+    tower(P, seed, STORE_TOWER.court, 0);
     return home(P, [-4.6, 0, 5.0], Math.PI / 2 + 0.2);
   });
 }
@@ -236,7 +238,7 @@ export function buildStorehouse(L: LodOpts, seed: number, T?: Dress): HutModel {
 export function buildFishhouse(L: LodOpts, seed: number, T?: Dress): HutModel {
   return storehouse(L, seed, T, [-1.7, 0, 6.95], (P) => {
     sub2(P, [-4.9, 0, -7.4], 0, 1, (Q) => hall(Q, seed + 11, { long: 11.6, hw: 2.15, ye: 2.3, top: 4.9, walls: { l: 1.9 } }));
-    tower(P, seed, [4.9, 0, -4.6], -Math.PI / 2, 1.15);
+    tower(P, seed, STORE_TOWER.fish, -Math.PI / 2);
     for (const [x, far, n] of [[-0.6, -23, 31], [2.6, -19.5, 32]] as const) deck(P, x - 0.8, x + 0.8, far, -3.2, JETTY_Y, seed + n);
     for (const z of [-1.8, 0.4, 2.6]) { poles(P, [[-1.4, 0, z], [2.9, 0, z]], 2.3); hung(P, 2, [-1.6, 2.2, z], [3.15, 2.2, z], seed + 7 + z, 0.27); }
     for (let k = 0; k < 7; k++) wares(P, 2, [-4.6, 0.02, -6.4 + k * 1.5], 0.4, 20 + k);

@@ -95,6 +95,7 @@ export const CONTROLS: readonly Group[] = [
   ]],
   ['Watch Towers', [
     ['Click a Watch Tower', 'Call the nearest of a kind to keep watch, choose whoever is up, or bring them down'],
+    ['Click the tower of a Storehouse', 'The same: it is chosen apart from the Storehouse'],
     ['Right-click it', 'The nearest of the chosen warriors goes up, or your Spiritcaller if she is chosen'],
     ['Someone on a tower', 'Is left out when you choose people near by: click the tower to choose them'],
   ]],

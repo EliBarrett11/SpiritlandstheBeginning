@@ -54,7 +54,7 @@ import { ASH_RULES, ventPoints } from './ash';
 import { markLeviathan } from './shoreMarks';
 import { landmarkSpots } from './ease';
 import { KIND_FOREST, KIND_NEEDLE, type BoulderList } from './boulders';
-import { isLookout, isStore, BUILDING_RULES, byJoin, foldSpot, typeCells, CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
+import { isLookout, isManned, isStore, STORE_HALF_CM, STORE_TOWER, BUILDING_RULES, byJoin, foldSpot, typeCells, CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
 import { BUILD, COMBAT, COMBAT2, EASE, ECONOMY, FOOD, FORMATION, HERD, HOME_WAR, PATHING, START, TRADE, WAR, WEB } from './economy';
@@ -552,6 +552,8 @@ export interface SiteInfo {
   readonly drop: V;
   readonly door: V;
   readonly village: number;
+  /** Step 277: half its plot, as the drawing measures it (units; hutFrame.ts lodgeScale). */
+  readonly half: number;
 }
 
 export interface Unit {
@@ -5770,6 +5772,7 @@ export class Units {
           hx = Math.max(hx, Math.abs(Math.trunc(dot(d, f.x) / Q)));
           hz = Math.max(hz, Math.abs(Math.trunc(dot(d, f.z) / Q)));
         }
+    const half = b.facing & 1 ? Math.trunc((Math.min(hx, hz) * 7071) / 10000) : Math.min(hx, hz);
     if (b.facing & 1) {
       // A diagonal plot is a staircase: its corners reach further out than its walls.
       hx = Math.trunc((hx * 4) / 5);
@@ -5794,6 +5797,7 @@ export class Units {
       drop: at(-(hx + unitsFromCm(115)), -Math.trunc((hz * 11) / 20)),
       door: at(0, hz + unitsFromCm(110)),
       village: b.village >= 0 ? b.village : this.villageOf(f.c),
+      half,
     };
     this.infos.set(b.id, s);
     return s;
@@ -8008,9 +8012,41 @@ export class Units {
   }
 
   /** The warriors among some ids (alive, of any village). */
-  /** Step 14d: a finished, standing Watch Tower. */
+  /** Step 14d: a finished, standing Watch Tower (step 277: or Storehouse, for its tower). */
   towerReady(b: Building): boolean {
-    return isLookout(b.type) && b.progress >= PROGRESS_FULL && b.state !== DESTROYED;
+    return isManned(b.type) && b.progress >= PROGRESS_FULL && b.state !== DESTROYED;
+  }
+
+  /** Step 277: the platform whoever keeps watch stands on: its middle, and how high it is over the plot (cm). */
+  platform(b: Building): { c: V; deckCm: number } {
+    if (b.type !== STOREHOUSE) return { c: this.info(b).c, deckCm: WAR.towerDeckCm };
+    const { x, z, pct } = this.storeTower(b), k = this.storeScale(b);
+    return { c: Units.local(this.siteFrame(b), Math.trunc((x * k) / 1000), Math.trunc((z * k) / 1000)), deckCm: Math.trunc((WAR.towerDeckCm * pct) / 100) };
+  }
+
+  private storeTower(b: Building): { x: number; z: number; pct: number } {
+    return this.food.grove(this.food.sourceOf(b.id))?.kind === FISHING ? STORE_TOWER.fish : STORE_TOWER.court;
+  }
+
+  /** How large a Storehouse is drawn on its plot (thousandths; hutFrame.ts lodgeScale). */
+  private storeScale(b: Building): number {
+    return Math.max(750, Math.min(1150, Math.trunc((this.info(b).half * 1000) / unitsFromCm(STORE_HALF_CM))));
+  }
+
+  /**
+   * Step 277: where people climb up: a Watch Tower's door, or beside the plot next to a Storehouse's tower (the side, else
+   * behind it), dry and with a way there from the Storehouse's door; else that door.
+   */
+  towerFoot(b: Building): V {
+    const s = this.info(b);
+    if (b.type !== STOREHOUSE) return s.door;
+    const land = this.paths.reachFrom(this.pointOf(s.door)), f = this.siteFrame(b), t = this.storeTower(b), k = this.storeScale(b);
+    const out = Math.trunc((STORE_HALF_CM * k) / 1000) + 110, x = Math.trunc((t.x * k) / 1000), z = Math.trunc((t.z * k) / 1000);
+    for (const [a, c] of [[out, z], [out, z >> 1], [x, -out], [out, 0]]) {
+      const p = Units.local(f, a, c), point = this.pointOf(p);
+      if (land[point] === 1 && this.free(p, point, unitsFromCm(10))) return p;
+    }
+    return s.door;
   }
 
   /** Step 241: which kind someone counts as for a Watch Tower: 1-4 the warriors, 0 the Spiritcaller, -1 nobody it takes. */
@@ -8036,7 +8072,7 @@ export class Units {
   towerPick(b: Building, role: number): Unit | null {
     const able = this.towerAble(b, role);
     if (!able.length) return null;
-    const door = this.info(b).door, land = this.paths.reachFrom(this.pointOf(door));
+    const door = this.towerFoot(b), land = this.paths.reachFrom(this.pointOf(door));
     const busy = (u: Unit): number => (u.order !== ORDER_NONE || u.board || u.lookout || u.chantOn || u.disguisedAs >= 0 ? 1 : 0);
     return able.filter((u) => land[u.point] === 1).sort((a, z) => busy(a) - busy(z) || dist2(a.p, door) - dist2(z.p, door) || a.id - z.id)[0] ?? null;
   }
@@ -8173,7 +8209,7 @@ export class Units {
       case 'postTower': {
         const b = this.building(cmd.tower);
         if (!b || !this.towerReady(b)) return;
-        const door = this.info(b).door;
+        const door = this.towerFoot(b);
         const us = this.warriorsOf(cmd.ids);
         us.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
         // Step 54 (Elliott): a Spiritcaller of the tower's village climbs in (first; whoever was up comes down to its foot).
@@ -8207,7 +8243,7 @@ export class Units {
         const u = this.towerPick(b, cmd.role);
         if (!u) return;
         for (const w of this.towerFolk(b.id)) if (!w.onTower) this.leaveTower(w);
-        const door = this.info(b).door;
+        const door = this.towerFoot(b);
         if (u.type === CALLER) {
           this.herToTower(u, b.id, door);
           break;
@@ -11735,7 +11771,8 @@ export class Units {
     let dropCm = 0, aloft = false;
     // Step 54 (Elliott): a push knocks someone off a tower's platform (the fall hurts like any other).
     if (u.onTower) {
-      dropCm = WAR.towerDeckCm;
+      const b = this.building(u.tower);
+      dropCm = b ? this.platform(b).deckCm : WAR.towerDeckCm;
       this.offTower(u);
     }
     if (u.vessel) {
@@ -12242,7 +12279,10 @@ export class Units {
   /** Where a fireball is seen to leave: off a vessel's floor (step 212), or from the top of a Watch Tower (step 265, Elliott). */
   private leavesFrom(u: Unit): Pick<Ball, 'fromFloor' | 'fromTop'> {
     const b = u.onTower ? this.building(u.tower) : undefined;
-    if (b) return { fromFloor: b.levelCm + WAR.towerDeckCm, fromTop: this.info(b).c };
+    if (b) {
+      const top = this.platform(b);
+      return { fromFloor: b.levelCm + top.deckCm, fromTop: top.c };
+    }
     return { fromFloor: u.vessel ? this.vessels.byId(u.vessel)?.altCm : undefined };
   }
 

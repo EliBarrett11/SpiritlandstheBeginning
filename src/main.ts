@@ -112,7 +112,6 @@ import { lobbyUrl } from './ui/lobby';
 import { OnlineGame } from './net/onlineGame';
 import { online } from './net/session';
 import { newLuck, POP_LIMITS, readSetup, rivalsOf, startOf, START_SIZES } from './ui/matchSetup';
-import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
@@ -508,6 +507,11 @@ async function boot(): Promise<void> {
   console.info('[rocks]', world.boulders.count, 'boulders from the rules');
   // Step 144: the food groves (the rules place them as the match starts).
   // Step 270: fruit trees, a herd or shoals at each source; a Storehouse (as last seen) stands in the clearing.
+  /** Where someone keeping watch on a tower stands. */
+  const onPlatform = (b: Building): { dir: THREE.Vector3; groundM: number } => {
+    const { c, deckCm } = world.units.platform(b);
+    return { dir: new THREE.Vector3(c[0], c[1], c[2]).normalize(), groundM: (b.levelCm + deckCm) / 100 };
+  };
   const frameOfSource = (g: Grove): SourceFrame => sourceFrame(world.units.graph, g);
   const storeOn = (g: Grove): Building | undefined => shown.buildings.list.find((b) => b.type === STOREHOUSE && b.state !== DESTROYED && b.face === g.face && b.i === g.i && b.j === g.j);
   const groveView = new GroveView(shown.units.food, plantTextures, (x, y, z) => heightField.groundDir(x, y, z), frameOfSource, (g) => !!storeOn(g), world.trees);
@@ -2792,6 +2796,8 @@ async function boot(): Promise<void> {
         return b.id;
       },
       info: () => world.buildings.list.filter((b) => b.type === TOWER).map((b) => ({ id: b.id, progress: b.progress, dir: hutFrame(b).dir, manned: world.units.list.some((u) => u.onTower && u.tower === b.id) })),
+      /** Step 277: the player's Storehouses: where the platform of each one's tower is, and who is up there. */
+      stores: () => world.buildings.list.filter((b) => isStore(b.type) && world.units.towerReady(b) && world.units.villageOfSite(b) === PLAYER_VILLAGE).map((b) => { const at = onPlatform(b); return { id: b.id, mid: hutFrame(b).dir, fwd: hutFrame(b).fwd, dir: at.dir.toArray(), m: R + at.groundM, up: world.units.towerFolk(b.id).filter((u) => u.onTower).map((u) => u.id) }; }),
     },
     kin: {
       stats: () => ({ ...kin.stats, ...unitTimes, count: world.units.list.length }),
@@ -3865,7 +3871,7 @@ async function boot(): Promise<void> {
         } else if (u.onTower) {
           // Step 54: up on a Watch Tower's platform.
           const b = world.buildings.byId(u.tower);
-          if (b) callers.perched.set(u.id, { dir: new THREE.Vector3(...hutFrame(b).dir).normalize(), groundM: b.levelCm / 100 + TW.deck });
+          if (b) callers.perched.set(u.id, onPlatform(b));
         }
       budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
       kin.reservedLights = callers.nearLights;
@@ -3902,7 +3908,7 @@ async function boot(): Promise<void> {
       for (const u of kinUnits)
         if (u.onTower) {
           const b = world.buildings.byId(u.tower);
-          if (b) kin.perched.set(u.id, { dir: new THREE.Vector3(...hutFrame(b).dir).normalize(), groundM: b.levelCm / 100 + TW.deck });
+          if (b) kin.perched.set(u.id, onPlatform(b));
         }
       // Step 16a: people aboard a canoe or balloon row or stand in their places, facing along it.
       for (const u of kinUnits)

@@ -148,6 +148,7 @@ function storeMark(w: World, b: Building, trade?: TradeWatch): MarkSpec {
       ...(routes.length ? [{ icon: ICON_GOODS, on: !raided && !cut, l: some(routes.length, 'route'), tip: `Linked with ${some(routes.length, 'Storehouse')} next to it: one trader for each, and one more place here. ${n} linked in all, ${FOOD.huts} Huts each` }] : []),
       ...litSign(w, b),
     ],
+    actions: U.towerReady(b) ? [{ id: 'lookout', label: 'Tower', face: ICON_LOOKOUT, tip: 'Its tower: call someone up to keep watch' }] : [],
     foot: foot || (list.length ? '' : 'Nobody works here'), tone: work.text && !raided ? (work.short ? 'bad' : 'warn') : foot ? 'bad' : list.length ? undefined : 'warn',
   };
 }
@@ -219,6 +220,20 @@ function towerActions(U: World['units'], b: Building, up: Unit | undefined, comi
   return rings;
 }
 
+/** Who keeps watch on a tower, who is on the way, and the rings that call them. */
+function watchSpec(U: World['units'], b: Building, spec: MarkSpec): MarkSpec {
+  const folk = U.towerFolk(b.id), up = folk.find((u) => u.onTower), coming = folk.find((u) => !u.onTower);
+  const named = (u: Unit): string => (u.type === CALLER ? 'Your Spiritcaller' : `${u.role === 2 ? 'An' : 'A'} ${ROLE_ONE[u.role] ?? 'warrior'}`);
+  spec.left = { icon: up ? (up.type === CALLER ? ICON_CALLER : ROLE_ICONS[up.role] ?? ICON_KIN) : ICON_KIN, v: up ? '1 of 1' : '0 of 1', l: 'on guard' };
+  spec.right = { icon: ICON_LOOKOUT, v: '45 m', l: 'sight' };
+  spec.foot ||= coming ? `${named(coming)} is on the way${up ? ' to take over' : ''}` : up ? `${named(up)} keeps watch` : 'Nobody keeps watch: click it to call someone';
+  if (U.towerReady(b)) spec.actions = towerActions(U, b, up, coming);
+  return spec;
+}
+
+/** Step 277 (Elliott): a Storehouse's own tower, chosen apart from it: a Watch Tower in all but the building. */
+export const storeTowerMark = (w: World, b: Building): MarkSpec => watchSpec(w.units, b, { title: 'Storehouse tower' });
+
 /** What floats over a building of the player's own. */
 export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWatch): MarkSpec {
   const U = w.units;
@@ -229,14 +244,8 @@ export function buildingMark(w: World, b: Building, dye: string, trade?: TradeWa
   if (isYard(b.type)) return yardMark(w, b, dye);
   const work = workLine(w, b);
   const spec: MarkSpec = { title: BUILDING_TYPE_NAMES[b.type] ?? 'Building', foot: work.text, tone: work.text ? (work.short ? 'bad' : 'warn') : undefined };
-  if (b.type === TOWER) {
-    const folk = U.towerFolk(b.id), up = folk.find((u) => u.onTower), coming = folk.find((u) => !u.onTower);
-    const named = (u: Unit): string => (u.type === CALLER ? 'Your Spiritcaller' : `${u.role === 2 ? 'An' : 'A'} ${ROLE_ONE[u.role] ?? 'warrior'}`);
-    spec.left = { icon: up ? (up.type === CALLER ? ICON_CALLER : ROLE_ICONS[up.role] ?? ICON_KIN) : ICON_KIN, v: up ? '1 of 1' : '0 of 1', l: 'on guard' };
-    spec.right = { icon: ICON_LOOKOUT, v: '45 m', l: 'sight' };
-    spec.foot ||= coming ? `${named(coming)} is on the way${up ? ' to take over' : ''}` : up ? `${named(up)} keeps watch` : 'Nobody keeps watch: click it to call someone';
-    if (U.towerReady(b)) spec.actions = towerActions(U, b, up, coming);
-  } else if (b.type === CIRCLE) {
+  if (b.type === TOWER) watchSpec(U, b, spec);
+  else if (b.type === CIRCLE) {
     const n = prayingHere(w, b);
     spec.ring = { icon: ICON_MANA, v: `+${prayerMana(w, b)}`, part: Math.min(100, (n * 100) / 20), tint: 'spirit' };
     spec.left = { icon: ICON_PRAY, v: String(n), l: 'praying' };
