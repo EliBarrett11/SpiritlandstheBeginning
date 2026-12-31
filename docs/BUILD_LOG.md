@@ -19,14 +19,16 @@ The list Elliott approved: https://claude.ai/artifact/1FsH2ATnFFjGLbXBa51gWP
 
 **Code:** `src/ui/names.ts` (one table, `NAMES`): the rules, the code and the tests keep the English names, and the interface passes what it shows through `named`. No rule changes.
 
-**Tests:** TESTS_HERE
+**Tests:** the full tests ran once for this step and the title screen (273) together: 1,603 passed; the three speed tests of the rules (10a, 10b, 12a) miss on this slow cloud machine, as before. After that run only styles (`look.css`) and notes changed. New: `test/names272.test.ts`.
 **Seen** in the game on the software GPU: title, new match window, spells, building, marks, controls. Speed not measured (cloud machine).
 
 **Time report** (minutes, a rough guess)
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
-TIME_HERE
+| 5 | 12 | 20 | 30 | 4 | about 50 (some at the same time) |
+
+Wasted: the Chrome look is very slow on the software GPU (about 8 minutes a screen while the tests ran beside it).
 
 ## Step 271: a child is born, seen and heard (2026-12-31)
 
