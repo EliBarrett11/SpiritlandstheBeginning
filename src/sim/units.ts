@@ -1839,7 +1839,7 @@ export class Units {
       let lo = Infinity, hi = -Infinity;
       if (!rough.has(pt)) {
         for (const [q] of Spells.disc(g, pt, at(pt), u(S.easeCm))) {
-          const h = this.paths.isDry(q) ? this.heightAt(q) : -10000;
+          const h = this.paths.isDry(q) && this.heightAt(q) >= FOOD.minHeightCm ? this.heightAt(q) : -10000; // (No shore is shaped.)
           lo = Math.min(lo, h);
           hi = Math.max(hi, h);
         }
