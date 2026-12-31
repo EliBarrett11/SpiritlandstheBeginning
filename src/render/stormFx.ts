@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { RainbowView } from './rainbow';
-import { uFlash } from './weather';
+import { FLASH, RED_FLASH, uFlash, uFlashTint } from './weather';
 import { depthIn, type FrontNow } from './weatherLook';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
@@ -112,7 +112,8 @@ export class StormView {
    */
   update(fronts: readonly FrontNow[], focus: THREE.Vector3, camera: THREE.Vector3, sun: THREE.Vector3, light: number, flashes: boolean, dt: number): void {
     const storms = fronts.filter((f) => f.storm > 0.35);
-    this.lightning(storms, focus, camera, light, flashes, dt);
+    // (An ash storm's is red, and never leaves the cloud.)
+    this.lightning(fronts.some((f) => f.soot > 0.35) ? fronts.filter((f) => f.storm > 0.35 || f.soot > 0.35) : storms, focus, camera, light, flashes, dt);
     this.bow.update(storms, focus, camera, sun, dt);
   }
 
@@ -142,11 +143,13 @@ export class StormView {
     const near = seen.reduce((a, b) => (depthIn(a, look) >= depthIn(b, look) ? a : b));
     const f = Math.random() < 0.75 ? near : seen[Math.floor(Math.random() * seen.length)];
     this.strikes = false;
+    const red = f.soot > f.storm;
+    uFlashTint.value.setRGB(...(red ? RED_FLASH : FLASH));
     for (let k = 0; k < 6; k++) {
       this.spot(f, this.hit);
       if (k === 0) this.at.copy(this.hit);
       const h = this.h.ground(this.hit.x, this.hit.y, this.hit.z);
-      if (!boltMayHit(h) || this.h.taken(this.hit, CLEAR_M)) continue;
+      if (red || !boltMayHit(h) || this.h.taken(this.hit, CLEAR_M)) continue;
       this.at.copy(this.hit);
       this.build(this.hit, Math.max(0, h));
       this.strikes = true;

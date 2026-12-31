@@ -370,6 +370,7 @@ export class SparkView {
   readonly mesh: THREE.Mesh;
   amount = 1;
   private readonly box = new AirBox();
+  private readonly uCalm = uniform(0.6);
   private readonly uAlpha = uniform(0);
   private readonly blow = new THREE.Vector3();
 
@@ -394,7 +395,7 @@ export class SparkView {
     // (They come in patches, and fewer float while ash falls.)
     const patch = smoothstep(-0.1, 0.5, sin(foot.x.mul(0.09).add(foot.y.mul(0.05))).mul(sin(foot.z.mul(0.08).sub(foot.y.mul(0.06)))));
     const a = varying(shareAt(up, h).ash.mul(edge).mul(flick).mul(patch).mul(smoothstep(0, 0.08, life)).mul(smoothstep(1, 0.55, life))
-      .mul(float(1).sub(fallAt(p0).mul(0.6))).mul(smoothstep(1.5, 4, dist)).mul(this.uAlpha));
+      .mul(float(1).sub(fallAt(p0).mul(this.uCalm))).mul(smoothstep(1.5, 4, dist)).mul(this.uAlpha));
     const q: N = varying(vec2(positionGeometry.x, positionGeometry.y.sub(0.5)));
     const near = smoothstep(0.5, 0.05, length(q));
     m.colorNode = vec4(mix(vec3(1.5, 0.3, 0.04), vec3(2.4, 0.85, 0.16), near.mul(near)), near.mul(a));
@@ -406,13 +407,15 @@ export class SparkView {
   }
 
   /** `ash`: how much of the land about is Ashlands (0..1; 0 with the weather Off). */
-  update(focus: THREE.Vector3, altitude: number, ash: number, wind: THREE.Vector3, light: number, dt: number): void {
+  update(focus: THREE.Vector3, altitude: number, ash: number, wind: THREE.Vector3, light: number, dt: number, soot = 0): void {
     const near = 1 - Math.min(1, Math.max(0, (altitude - 60) / 50));
+    // (An ash storm tears them along, and there are as many as between fronts.)
+    this.uCalm.value = 0.6 * (1 - soot);
     this.mesh.visible = ash > 0.02 && near > 0 && this.amount >= 0.3;
     if (!this.mesh.visible) return this.box.stop();
-    this.blow.copy(wind).addScaledVector(focus, -wind.dot(focus)).multiplyScalar(dt * 0.6);
+    this.blow.copy(wind).addScaledVector(focus, -wind.dot(focus)).multiplyScalar(dt * (0.6 + 5 * soot));
     this.box.move(focus, this.ground(focus.x, focus.y, focus.z), Math.min(110, Math.max(34, altitude * 1.6)), 1, this.blow);
-    this.uAlpha.value = near * (1 - 0.35 * light);
+    this.uAlpha.value = near * (1 - 0.35 * light) * (1 + 0.8 * soot);
     (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(SPARKS * this.amount);
   }
 }

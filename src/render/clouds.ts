@@ -5,13 +5,13 @@ import type { Atmosphere } from './atmosphereGpu';
 import { fogU } from './fogTint';
 import { auroraMarch } from './aurora';
 import { sandMarch } from './sandWall';
-import { cloudCover, flashInCloud, STORM_MORE } from './weather';
+import { cloudCover, flashInCloud, STORM_MORE, sootOver } from './weather';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import * as shared from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
-const { Break, Fn, If, Loop, clamp, dot, exp, float, getViewPosition, interleavedGradientNoise, length, max, min, normalize, screenCoordinate, smoothstep, sqrt, texture3D, uv, vec3, vec4 } = TSL as any;
+const { Break, Fn, If, Loop, clamp, dot, exp, float, getViewPosition, interleavedGradientNoise, length, max, min, mix, normalize, screenCoordinate, smoothstep, sqrt, texture3D, uv, vec3, vec4 } = TSL as any;
 const { uniform } = shared as any;
 
 /** The cloud lies between these heights above the sea (m). */
@@ -135,7 +135,11 @@ export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture
                 // Step 156: a thunderstorm's cloud is dark, and its lightning lights it from inside.
                 const storm = smoothstep(1, 1 + STORM_MORE * 0.8, cover);
                 const pass = exp(d.mul(len).mul(-SIGMA));
-                lit.addAssign(sunLit.mul(storm.mul(-0.86).add(1)).add(moonLit).add(sky.mul(storm.mul(-0.72).add(1))).add(flashInCloud(p).mul(2.2)).mul(left).mul(pass.oneMinus()));
+                // An ash storm's cloud is near black, and embers glow in the hollows of its underside.
+                const soot = sootOver(up).toVar();
+                const ember = vec3(0.62, 0.075, 0.012).mul(noise(p.sub(cloudU.drift).div(43).add(0.2)).sub(0.42).max(0).mul(3).pow(2)).mul(h.mul(-1.5).add(1).max(0).pow(2)).mul(soot);
+                const black = mix(vec3(1), vec3(0.5, 0.36, 0.29), soot);
+                lit.addAssign(sunLit.mul(storm.mul(-0.86).add(1)).add(moonLit).add(sky.mul(storm.mul(-0.72).add(1))).mul(black).add(ember).add(flashInCloud(p).mul(2.2)).mul(left).mul(pass.oneMinus()));
                 left.mulAssign(pass);
               });
             });
