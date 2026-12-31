@@ -14,7 +14,7 @@ import { CAMPFIRE_LAYOUT } from '../src/sim/gathering';
 import { World } from '../src/sim/world';
 import { allowed } from '../src/net/orders';
 import { postAt, type Post } from '../src/render/foodWork';
-import { routeMarks } from '../src/render/routeMarks';
+import { routePoles } from '../src/render/routeMarks';
 import { buildingMark, homesLost } from '../src/ui/markInfo';
 import { openRegions } from '../src/ui/settling';
 
@@ -174,17 +174,21 @@ describe('trade routes', () => {
     expect(mine(w).some((u) => u.way)).toBe(false);
   }, 180_000);
 
-  it('stones and posts stand along it, both sides, clear of its ends and only where it is drawn', () => {
+  it('poles stand down one side of it, evenly, clear of its ends and only where it is drawn', () => {
     const at = (x: number): [number, number, number] => { const l = Math.hypot(x, 200); return [x / l, 0, 200 / l]; };
     const line = Array.from({ length: 21 }, (_, k) => at(k * 4)), depth = new Uint8Array(20).fill(2);
-    const m = routeMarks({ line, depth, village: 1, seed: 0.3 }), x = m.map((q) => (q.dir[0] / q.dir[2]) * 200);
-    expect(m.filter((q) => q.kind === 'stone').length).toBeGreaterThan(30);
-    expect(m.filter((q) => q.kind === 'post').length).toBeGreaterThanOrEqual(3);
+    const m = routePoles({ line, depth, village: 1, seed: 0.3 }), x = m.map((q) => (q.dir[0] / q.dir[2]) * 200);
+    expect(m.length).toBeGreaterThanOrEqual(6);
     expect(Math.min(...x)).toBeGreaterThan(9);
     expect(Math.max(...x)).toBeLessThan(71);
-    expect(m.some((q) => q.dir[1] > 0) && m.some((q) => q.dir[1] < 0)).toBe(true);
-    for (const q of m) expect(Math.abs(q.dir[1]) * 200).toBeGreaterThan(1.6);
-    expect(routeMarks({ line, depth: new Uint8Array(20), village: 1, seed: 0.3 })).toHaveLength(0);
+    expect(new Set(m.map((q) => Math.sign(q.dir[1]))).size).toBe(1);
+    for (const q of m) expect(Math.abs(q.dir[1]) * 200).toBeGreaterThan(1.9);
+    for (let k = 1; k < x.length; k++) { expect(x[k] - x[k - 1]).toBeGreaterThan(5); expect(x[k] - x[k - 1]).toBeLessThan(12); }
+    // Water in the middle (not drawn there): the poles on either side are no neighbours, so no rope crosses.
+    depth.fill(0, 8, 12);
+    const two = routePoles({ line, depth, village: 1, seed: 0.3 });
+    expect(two.some((q, k) => k > 0 && q.n > two[k - 1].n + 1)).toBe(true);
+    expect(routePoles({ line, depth: new Uint8Array(20), village: 1, seed: 0.3 })).toHaveLength(0);
   });
 });
 
@@ -292,13 +296,12 @@ describe('resting at a Campfire (Elliott, 31 December)', () => {
 });
 
 describe('drawn at work', () => {
-  it('goes between its two places and back at a walk, round the plants, never jumping', () => {
-    const P: Post = { a: [3, 0], b: [-1, 3], fa: [2, 0], fb: [-0.7, 2], act: 1, round: true };
+  it('goes between its two places and back at a walk, never jumping', () => {
+    const P: Post = { a: [3, 0], b: [-1, 3], fa: [2, 0], fb: [-0.7, 2], act: 1 };
     let was = postAt(P, 0).at, moved = 0;
     for (let t = 1; t < 1200; t++) {
       const q = postAt(P, t).at, d = Math.hypot(q[0] - was[0], q[1] - was[1]);
       expect(d).toBeLessThan(0.35);
-      expect(Math.hypot(...q)).toBeGreaterThan(2.9);
       if (d > 0) moved++;
       was = q;
     }

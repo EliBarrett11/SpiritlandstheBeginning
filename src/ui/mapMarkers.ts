@@ -17,7 +17,8 @@
  * the far side of the planet are skipped. The sprites are drawn once into small canvases; a frame is drawImage calls.
  */
 import * as THREE from 'three/webgpu';
-import { ICON_BALLOON, ICON_CAMP, ICON_CANOE, ICON_EMBER, ICON_FOOD, ICON_GOODS, ICON_HERD, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER, ICON_SKY, ICON_STORE, ICON_TRADE } from './icons';
+import { stampToken, TOKEN } from './foodBadge';
+import { ICON_BALLOON, ICON_CAMP, ICON_CANOE, ICON_EMBER, ICON_GOODS, ICON_HERD, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER, ICON_SKY, ICON_STORE, ICON_TRADE } from './icons';
 import { ARMY_LEAST, ArmyGroups, type ArmyGroup, type GroupPoint } from './armyGroups';
 
 /** The tribes' marker dyes (Bison red, Lion blue, Serpent green, Owl ochre), brightened for small sizes; Wanderers grey. */
@@ -55,11 +56,13 @@ export interface MarkerSources {
   buildings: (each: (top: THREE.Vector3, tribe: number, type: number, done: boolean, mine: boolean, lost?: boolean) => void) => void;
 }
 
-/** Badge mark by building type (rules types 0 Hut .. 11 Storehouse, 12 Outpost, then a food grove; Campfire and Woodpile get none). */
-const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_TRADE, ICON_FOOD, ICON_HERD, ICON_GOODS, ICON_SKY, ICON_CAMP];
+/** Badge mark by building type (rules types 0 Hut .. 11 Storehouse, 12 Outpost, then none (13), a herd; Campfire and Woodpile get none). */
+const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_TRADE, null, ICON_HERD, ICON_GOODS, ICON_SKY, ICON_CAMP];
 /** Step 182: the marks after the buildings' own, and their colours (none of them a tribe's). */
-export const MARK_FOOD = 13, MARK_HERD = 14, MARK_GOODS = 15, MARK_SKY = 16, MARK_CAMP = 17;
-const THING_DYE: Readonly<Record<number, string>> = { [MARK_FOOD]: '#b8562a', [MARK_HERD]: '#94713f', [MARK_GOODS]: '#6f5a3c', [MARK_SKY]: '#7d5cc4', [MARK_CAMP]: '#6d6a66' };
+export const MARK_HERD = 14, MARK_GOODS = 15, MARK_SKY = 16, MARK_CAMP = 17;
+/** Step 270: a Food Source: this and its kind (0 to 2). It has a painted token of its own (foodBadge.ts), larger than the badges. */
+export const MARK_FOOD = 18;
+const THING_DYE: Readonly<Record<number, string>> = { [MARK_HERD]: '#94713f', [MARK_GOODS]: '#6f5a3c', [MARK_SKY]: '#7d5cc4', [MARK_CAMP]: '#6d6a66' };
 /** People shorter than this on screen (px) are gathered into army badges, wholly so from ARMY_PX - 5. */
 const ARMY_PX = 17;
 /** How close together on screen (px) a band's warriors stand. */
@@ -292,6 +295,23 @@ export class MapMarkers {
       const persp = camera as THREE.PerspectiveCamera;
       const f = H / 2 / Math.tan(THREE.MathUtils.degToRad((persp.fov ?? 35) / 2));
       this.src.buildings((top, tribe, type, done, mine, lost = false) => {
+        if (type >= MARK_FOOD) {
+          // Shown from near by to the whole planet; it gives way only to a camera right in front of the place.
+          const d = top.distanceTo(cam), a = Math.min(1, Math.max(0, (d - 26) / 14));
+          if (a <= 0.02 || behind([top.x, top.y, top.z])) return;
+          const q = this.v.copy(top).project(camera);
+          if (q.z > 1 || Math.abs(q.x) > 1.1 || Math.abs(q.y) > 1.1) return;
+          const s = Math.max(TOKEN.far, Math.min(TOKEN.near, (TOKEN.near * 95) / d)), x = ((q.x + 1) / 2) * W, y = ((1 - q.y) / 2) * H - s * 0.68;
+          g.globalAlpha = a;
+          g.fillStyle = 'rgba(20,10,4,.75)';
+          g.beginPath();
+          g.moveTo(x - s * 0.12, y + s * 0.49);
+          g.lineTo(x + s * 0.12, y + s * 0.49);
+          g.lineTo(x, y + s * 0.68);
+          g.fill();
+          stampToken(g, type - MARK_FOOD, x, y, s);
+          return;
+        }
         const mark = BUILDING_MARK[type];
         if (!mark) return;
         const d = top.distanceTo(cam);

@@ -287,11 +287,19 @@ export const WEB = {
   fishPct: 33,
   shoreCm: 7000,
   shoreGapPct: 60,
-  /** Shores at most so high are shaped for one: its ground so high over the sea, the water under its jetties so deep, and into the land as it was over so many half cells. */
+  /** Step 270: shores at most so high become a sandy bay for one (Units.cove): its Storehouse's ground so high over the sea, the
+   *  water's edge so far behind its middle, the beach so wide to each side, the shallows so far out; the Dock's end of the
+   *  beach starts dockCm to the side. Into the land from landCm ahead, over fadeCm. Beds: cm out, cm deep. */
   shoreRiseCm: 400,
-  coveCm: 230,
-  coveDeepCm: -130,
-  coveEdge: 11,
+  coveCm: 110,
+  bayCm: 1200,
+  beachCm: 2100,
+  shoalCm: 1500,
+  landCm: 1200,
+  fadeCm: 1500,
+  dockCm: 1300,
+  SHOAL_BED: [[0, 0], [150, -22], [900, -45], [1500, -75], [2100, -190], [3200, -420]] as readonly (readonly [number, number])[],
+  DOCK_BED: [[0, 0], [150, -30], [300, -75], [600, -150], [1200, -260], [3200, -520]] as readonly (readonly [number, number])[],
   /** Hunting: at least so many trees within woodsCm. */
   woods: 6,
   woodsCm: 3200,
@@ -350,9 +358,10 @@ export const TRADE = {
 /** Step 146: the herds that graze by the hunting sources (src/sim/herds.ts). Lengths in cm, times in ticks. */
 export const HERD = {
   minHeightCm: 60,
-  /** Its grazing places: how many, how far from the source's middle, and how far apart at least. */
-  places: 3,
-  legCm: [1500, 3000] as const,
+  /** Its place beside the source, once a Storehouse stands there: so far from the middle (nearest, furthest). */
+  asideCm: [1800, 3600] as const,
+  /** Places tried, for the herd and for one animal. */
+  tries: 12,
   /** The most grid points looked at for a way between two places; ground lower than this is no way for it. */
   routePoints: 30000,
   wadeCm: 5,
@@ -362,16 +371,19 @@ export const HERD = {
   /** Ticks an animal can swim (one whose land was sunk). */
   swimTicks: 300,
   /** Animals in a herd; ticks to a young one, and to a new herd once it is gone. */
-  max: 5,
-  newSize: 3,
+  max: 9,
+  newSize: 4,
   breedTicks: 300,
   newTicks: 3000,
-  /** It grazes at least this long at a place, up to twice that; within roamCm of its middle, a few steps every strayTicks. */
-  grazeTicks: 700,
-  roamCm: 500,
-  strayTicks: 130,
+  /** It looks this often whether it stands in the way; they stand within roamCm of its middle, apartCm from each other, and take
+   *  a few steps (strayFarCm at most) every strayTicks. */
+  lookTicks: 20,
+  roamCm: 950,
+  apartCm: 330,
+  strayFarCm: 350,
+  strayTicks: 450,
   /** Speeds a tick: straying, walking on, running (Kin run 33). */
-  strayCm: 7,
+  strayCm: 6,
   walkCm: 11,
   runCm: 60,
 } as const;

@@ -13,54 +13,60 @@ import { CANOE_T, type HutTarget } from './buildings';
 import { hutFrame, lodgeScale } from './hutFrame';
 import { rowOf, type Row } from './rowing';
 import { R } from './terrainMath';
+import { JETTY_TOP } from './storeKit';
 import { VK } from './vesselKit';
 
 type P2 = readonly [number, number];
 /** Two places in the court (m: across, towards the door) one of them goes between, what each looks at, and what they do there. */
-export interface Post { a: P2; b: P2; fa: P2; fb: P2; act: number; /** On a jetty, with a spear. */ jetty?: boolean; /** Goes round the court's middle, not across it. */ round?: boolean }
+export interface Post { a: P2; b: P2; fa: P2; fb: P2; act: number; /** On a jetty, with a spear. */ jetty?: boolean }
 const HUNT_POSTS: readonly Post[] = [
-  { a: [-1.9, -1.5], b: [-0.6, -1.85], fa: [-2.0, -2.5], fb: [-0.5, -2.7], act: DO_GATHER },
-  { a: [2.0, -1.2], b: [2.0, 0.5], fa: [2.8, -1.2], fb: [2.8, 0.5], act: DO_GATHER },
-  { a: [1.5, 1.05], b: [1.5, 1.05], fa: [1.5, 1.8], fb: [1.5, 1.8], act: DO_HUNT },
-  { a: [-1.75, 1.0], b: [-0.6, 1.4], fa: [-1.8, 1.8], fb: [-0.7, 2.2], act: DO_GATHER },
-  { a: [3.45, -1.1], b: [3.45, 0.4], fa: [2.7, -1.1], fb: [2.7, 0.4], act: DO_GATHER },
-  { a: [-0.7, -0.1], b: [0.3, 1.0], fa: [0.3, -0.1], fb: [0.3, 0], act: DO_GATHER },
-  { a: [-2.2, -3.0], b: [-1.0, -3.3], fa: [-2.1, -2.2], fb: [-0.9, -2.5], act: DO_GATHER },
-  { a: [2.4, 1.9], b: [2.4, 1.9], fa: [2.0, 2.3], fb: [2.0, 2.3], act: DO_GATHER },
-  { a: [-1.6, 2.6], b: [-0.5, 3.0], fa: [-1.5, 1.8], fb: [-0.4, 2.2], act: DO_GATHER },
+  { a: [-1.8, -0.7], b: [0.1, -0.75], fa: [-1.8, -1.5], fb: [0.1, -1.5], act: DO_GATHER },
+  { a: [1.6, 0.4], b: [1.6, 0.4], fa: [0.4, 0.4], fb: [0.4, 0.4], act: DO_HUNT },
+  { a: [2.3, -0.7], b: [2.3, 1.4], fa: [2.3, -1.5], fb: [2.3, 2.2], act: DO_GATHER },
+  { a: [-1.8, 3.0], b: [0.0, 3.0], fa: [-1.8, 2.2], fb: [0.0, 2.2], act: DO_GATHER },
+  { a: [-2.6, -3.4], b: [2.3, -3.4], fa: [-2.6, -4.4], fb: [2.3, -4.4], act: DO_GATHER },
+  { a: [-0.7, 0.3], b: [-0.6, 1.4], fa: [0.4, 0.4], fb: [-0.6, 2.2], act: DO_GATHER },
+  { a: [-1.9, -2.3], b: [0.8, -2.3], fa: [-1.9, -1.5], fb: [0.8, -1.5], act: DO_GATHER },
+  { a: [2.4, 3.0], b: [1.2, 3.0], fa: [2.4, 2.2], fb: [1.2, 2.2], act: DO_GATHER },
+  { a: [-3.4, -2.2], b: [-3.4, 0.9], fa: [-4.9, -2.2], fb: [-4.9, 0.9], act: DO_GATHER },
+];
+/** Between the bushes under the arbour (groveView.ts COURT_BUSHES), picking. */
+const BERRY_POSTS: readonly Post[] = [
+  { a: [-0.35, -0.45], b: [-0.35, 0.35], fa: [-1.1, -0.9], fb: [0.5, 0.9], act: DO_GATHER },
+  { a: [1.2, -0.9], b: [1.25, -1.6], fa: [2, -0.9], fb: [0.4, -1.75], act: DO_GATHER },
+  { a: [-1.25, 1.2], b: [-1.8, -0.2], fa: [-1, 2.1], fb: [-2.2, 0.6], act: DO_GATHER },
+  { a: [1.05, 1.75], b: [0.15, 1.8], fa: [1.9, 2], fb: [0.5, 0.9], act: DO_GATHER },
+  { a: [2.4, -0.1], b: [2.1, 0.5], fa: [2, -0.9], fb: [3, 0.6], act: DO_GATHER },
+  { a: [2.9, 1.5], b: [2.7, 2.4], fa: [3, 0.6], fb: [1.9, 2], act: DO_GATHER },
+  { a: [-0.45, -2.3], b: [-1.2, -1.8], fa: [0.4, -1.75], fb: [-1.1, -0.9], act: DO_GATHER },
+  { a: [-0.2, 2.75], b: [1.1, 2.7], fa: [-1, 2.1], fb: [1.9, 2], act: DO_GATHER },
+  { a: [-3.1, 0.2], b: [-1.95, 2.6], fa: [-2.2, 0.6], fb: [-1, 2.1], act: DO_GATHER },
 ];
 const FISH_POSTS: readonly Post[] = [
-  { a: [-0.95, -15.4], b: [-0.95, -9.5], fa: [-0.95, -19], fb: [-4, -10], act: DO_HUNT, jetty: true },
-  { a: [1.55, -12.2], b: [1.55, -7.8], fa: [1.55, -16], fb: [5, -8.4], act: DO_HUNT, jetty: true },
-  { a: [1.8, -1.0], b: [1.8, 0.4], fa: [2.6, -1.0], fb: [2.6, 0.4], act: DO_GATHER },
-  { a: [-1.4, -1.65], b: [0.0, -1.65], fa: [-1.4, -2.5], fb: [0, -2.5], act: DO_GATHER },
-  { a: [1.15, -10.4], b: [1.15, -6.4], fa: [-2, -10.8], fb: [-2, -6.8], act: DO_HUNT, jetty: true },
-  { a: [0.2, -0.5], b: [0.2, 0.5], fa: [0.9, -0.5], fb: [0.9, 0.5], act: DO_GATHER },
-  { a: [-0.55, -12.8], b: [-0.55, -7.0], fa: [3, -13.2], fb: [3, -7.4], act: DO_HUNT, jetty: true },
-  { a: [3.2, -1.0], b: [3.2, 0.6], fa: [2.5, -1.0], fb: [2.5, 0.6], act: DO_GATHER },
-  { a: [-1.7, 1.3], b: [-1.7, 1.3], fa: [-1.9, 0.5], fb: [-1.9, 0.5], act: DO_GATHER },
+  { a: [-0.95, -21.8], b: [-0.95, -16.4], fa: [-0.95, -26], fb: [-5, -17], act: DO_HUNT, jetty: true },
+  { a: [2.95, -18.4], b: [2.95, -15.6], fa: [2.95, -22], fb: [7, -17], act: DO_HUNT, jetty: true },
+  { a: [2.2, -1.0], b: [0.2, -1.0], fa: [2.2, -1.8], fb: [0.2, -1.8], act: DO_GATHER },
+  { a: [-0.8, 1.2], b: [1.4, 1.2], fa: [-0.8, 0.4], fb: [1.4, 0.4], act: DO_GATHER },
+  { a: [-0.25, -19.4], b: [-0.25, -15.8], fa: [4, -20], fb: [4, -16.5], act: DO_HUNT, jetty: true },
+  { a: [2.4, 1.8], b: [0.4, 1.8], fa: [2.4, 2.6], fb: [0.4, 2.6], act: DO_GATHER },
+  { a: [2.25, -17.4], b: [2.25, -15.8], fa: [-1.5, -18], fb: [-1.5, -16.5], act: DO_HUNT, jetty: true },
+  { a: [-0.8, 3.4], b: [2.2, 3.4], fa: [-0.8, 2.6], fb: [2.2, 2.6], act: DO_GATHER },
+  { a: [-3.4, -4.8], b: [-3.4, 0.9], fa: [-4.6, -4.9], fb: [-4.6, 1.1], act: DO_GATHER },
 ];
-/** The jetties' planks over the plot (m; storeKit.ts). */
-const JETTY_M = 0.27;
+/** The jetties' planks over the plot (m). */
+const JETTY_M = JETTY_TOP;
 /** Ticks at one place, and metres a tick between them. */
 const STAY = 190, PACE = 0.1;
 
 /** Where someone at `post` is at a tick: the place (m), where they look, and whether they are walking. */
 export function postAt(P: Post, tick: number): { at: P2; look: P2; walking: boolean } {
-  const ra = Math.hypot(...P.a), rb = Math.hypot(...P.b), aa = Math.atan2(P.a[1], P.a[0]);
-  let turn = Math.atan2(P.b[1], P.b[0]) - aa;
-  turn -= Math.PI * 2 * Math.round(turn / (Math.PI * 2));
-  const way = P.round ? Math.abs(turn) * Math.max(ra, rb) + Math.abs(ra - rb) : Math.hypot(P.a[0] - P.b[0], P.a[1] - P.b[1]);
+  const way = Math.hypot(P.a[0] - P.b[0], P.a[1] - P.b[1]);
   if (way < 0.05) return { at: P.a, look: P.fa, walking: false };
   const go = Math.ceil(way / PACE), t = tick % (2 * (STAY + go));
   if (t < STAY) return { at: P.a, look: P.fa, walking: false };
   if (t >= STAY + go && t < 2 * STAY + go) return { at: P.b, look: P.fb, walking: false };
   const k = t < STAY + go ? (t - STAY) / go : 1 - (t - 2 * STAY - go) / go, back = t >= STAY + go;
-  const spot = (q: number): P2 => {
-    if (!P.round) return [P.a[0] + (P.b[0] - P.a[0]) * q, P.a[1] + (P.b[1] - P.a[1]) * q];
-    const r = Math.max(3.25, ra + (rb - ra) * q), a = aa + turn * q, ease = Math.min(1, Math.min(q, 1 - q) * 6), rr = (ra + (rb - ra) * q) * (1 - ease) + r * ease;
-    return [Math.cos(a) * rr, Math.sin(a) * rr];
-  };
+  const spot = (q: number): P2 => [P.a[0] + (P.b[0] - P.a[0]) * q, P.a[1] + (P.b[1] - P.a[1]) * q];
   const at = spot(k), n = spot(Math.min(1, Math.max(0, k + (back ? -0.03 : 0.03))));
   return { at, look: [at[0] + (n[0] - at[0]) * 40, at[1] + (n[1] - at[1]) * 40], walking: true };
 }
@@ -84,16 +90,7 @@ export class FoodWorkers {
       const d = (g.p[0] * dir.x + g.p[1] * dir.y + g.p[2] * dir.z) / SPHERE_UNITS;
       if (d > bd) { bd = d; src = g; }
     }
-    const local = (p: readonly number[]): P2 => {
-      const v = new THREE.Vector3(p[0], p[1], p[2]).normalize().sub(dir).multiplyScalar(R / k);
-      return [v.dot(x), v.dot(z)];
-    };
-    const plants = (src?.plants ?? []).map((q) => ({ p: local(q.p), s: local(q.stand) })).filter((q) => Math.hypot(...q.p) > 1);
-    const posts = src?.kind === FISHING ? FISH_POSTS : src?.kind === HUNTING || plants.length < 2 ? HUNT_POSTS
-      : Array.from({ length: 9 }, (_, n): Post => {
-          const a = plants[(n * 2) % plants.length], c = plants[(n * 2 + 1) % plants.length], off = n * 2 >= plants.length ? 0.55 : 0, by = (q: P2): P2 => [q[0] - q[1] * off * 0.2, q[1] + q[0] * off * 0.2];
-          return { a: by(a.s), b: by(c.s), fa: a.p, fb: c.p, act: DO_GATHER, round: true };
-        });
+    const posts = src?.kind === FISHING ? FISH_POSTS : src?.kind === HUNTING ? HUNT_POSTS : BERRY_POSTS;
     const c = { key, posts, dir, x, z, k, level: b.levelCm / 100 };
     this.courts.set(b.id, c);
     return c;

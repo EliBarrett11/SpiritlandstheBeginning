@@ -7,11 +7,11 @@
 import {
   add, addRoomBasics, buildAnnex, Builder, cross, DOOR_H, DOOR_W, flamesOn, gableEnd, gableOutline, groundDecals, KIND, KL, lashing, lerp3, lodOpts, LODS, logPile, mul,
   norm, pole, rng, roofNormal, roofPoint, SMALL, smokeHoleCollar, smooth, stone, sub, surface, thatchRoof, wall, wallPoint,
-  type HutModel, type LodOpts, type PartInfo, type RoofSpec, type V3, type WallSpec,
+  MODEL_NAMES, type HutModel, type LodOpts, type PartInfo, type RoofSpec, type V3, type WallSpec,
 } from './hutKit';
 
 /** Their place in BuildingView's models: after hutKit's, each tribe's small, annex, large in MODEL's order. */
-export const TRIBE_HUTS = 22;
+export const TRIBE_HUTS = MODEL_NAMES.length;
 
 type Piece = { readonly id: number };
 type LockName = `lock${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}`;

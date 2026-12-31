@@ -90,6 +90,8 @@ export interface HutTarget {
   logs?: number;
   stalls?: number;
   heart?: number;
+  /** The kinds of food its trade routes bring, in the order of its market's bays. */
+  trades?: readonly number[];
 }
 
 interface Shown extends HutTarget {
@@ -446,7 +448,7 @@ function tribeModel(m: number, tribe: number): number {
 }
 
 /** Step 8: the models a building draws: a Hut by its size and progress, the Campfire and Spirit Circle whole. */
-function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number; tribe: number; ruinS?: number; shownLogs?: number; shownStalls?: number; heart?: number }): { model: number; p: number; down: boolean }[] {
+function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number; tribe: number; ruinS?: number; shownLogs?: number; shownStalls?: number; heart?: number; trades?: readonly number[] }): { model: number; p: number; down: boolean }[] {
   // Step 57: one the Kin are still building shows its plot's marking stakes and cord (a Hut's, or a 3 x 3 building's)
   // until it is finished.
   if ((s.type === 1 || s.type === 2) && s.shownP < FINISHED_P - 1e-3) return [{ model: s.type === 1 ? MODEL.small : MODEL.balloonHut, p: Math.min(s.shownP, 0.2), down: false }];
@@ -463,11 +465,12 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   // Step 16a: the Dock and Balloon Hut (rules types 9, 10) and the vessels (render-only types).
   if (s.type === 9) return [{ model: tribeModel(MODEL.dock, s.tribe), p: s.shownP, down: false }];
   if (s.type === 10) return [{ model: tribeModel(MODEL.balloonHut, s.tribe), p: s.shownP, down: false }];
-  // The Storehouse (rules type 11): one for a fishing place, or one with its court; its logs, and a stall for each trade route.
+  // The Storehouse (rules type 11): one for a fishing place, or one with its court; its logs, and a bay of its market for each trade route, its own food and the other's in it.
   if (s.type === STOREHOUSE) {
     const fish = s.heart === 2, out = [{ model: tribeModel(fish ? MODEL.fishhouse : MODEL.storehouse, s.tribe), p: s.shownP, down: false }];
     if (!fish) out.push({ model: s.heart === 1 ? MODEL.huntyard : MODEL.berryyard, p: s.shownP, down: false });
-    if (s.shownP >= 1 && (s.ruinS ?? -1) < 0) out.push({ model: MODEL.storelogs, p: s.shownLogs ?? 0, down: false }, { model: MODEL.market, p: s.shownStalls ?? 0, down: false });
+    if (s.shownP >= 1 && (s.ruinS ?? -1) < 0) out.push({ model: MODEL.storelogs, p: s.shownLogs ?? 0, down: false }, { model: tribeModel(MODEL.market, s.tribe), p: s.shownStalls ?? 0, down: false }, { model: MODEL.ownwares + (s.heart ?? 0), p: s.shownStalls ?? 0, down: false });
+    if (s.shownP >= 1 && (s.ruinS ?? -1) < 0) s.trades?.slice(0, 3).forEach((food, k) => out.push({ model: MODEL.inwares + k * 3 + food, p: s.shownStalls ?? 0, down: false }));
     return out;
   }
   if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
