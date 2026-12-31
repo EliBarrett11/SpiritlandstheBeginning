@@ -9,7 +9,7 @@ import {
 } from './hutKit';
 import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTower, buildTruthLodge } from './lodgeKit';
 import { buildBalloonHut, buildDock } from './vesselKit';
-import { buildFishhouse, buildStorehouse, homeOf } from './storeKit';
+import { buildFishhouse, buildMarket, buildStorehouse, homeOf } from './storeKit';
 import { BISON, buildBisonHuts } from './bisonHut';
 import { buildLionHuts, LION } from './lionHut';
 import { buildOwlHuts, OWL } from './owlHut';
@@ -47,7 +47,7 @@ export interface Dress extends Pick<LodgeLook, 'front' | 'emblem' | 'foot' | 'ca
 
 const SPACING = [0.3, 0.42, 0.62] as const;
 
-function dress(K: LodgeLook): Dress {
+export function dress(K: LodgeLook): Dress {
   const wallAt = (W: WallSpec): Path => {
     if (W.n <= 2) return { a: (u) => W.doorA + K.footGap + (Math.PI * 2 - 2 * K.footGap) * u, length: (W.rx + W.rz) * Math.PI };
     const side = Math.atan2(W.rz, 0.95);
@@ -140,9 +140,9 @@ function dress(K: LodgeLook): Dress {
 }
 
 /** The other buildings a tribe dresses, in this order (buildings.ts finds them by hutKit's MODEL numbers). */
-const BUILDERS = [buildCampfire, buildCircle, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower, buildDock, buildBalloonHut, buildStorehouse, buildFishhouse] as const;
+const BUILDERS = [buildCampfire, buildCircle, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower, buildDock, buildBalloonHut, buildStorehouse, buildFishhouse, buildMarket] as const;
 /** hutKit's MODEL number of each of BUILDERS. */
-export const DRESSED_MODELS = [3, 4, 7, 8, 9, 10, 11, 12, 13, 16, 19] as const;
+export const DRESSED_MODELS = [3, 4, 7, 8, 9, 10, 11, 12, 13, 16, 19, 18] as const;
 /** The tribes, in the tribes' order. */
 const LOOKS = [BISON, LION, SERPENT, OWL] as const;
 export const DRESSED_TRIBES = LOOKS.length;

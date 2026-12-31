@@ -1219,6 +1219,12 @@ const NO_PUSH: V = [0, 0, 0];
 /** Step 207: the sides of an enemy, from the way one comes: cos and sin x Q, the nearest first (45 degrees apart). */
 const ROUND: readonly (readonly [number, number])[] = [[1024, 0], [724, 724], [724, -724], [0, 1024], [0, -1024], [-724, 724], [-724, -724], [-1024, 0]];
 
+/** How deep (cm, negative) a bed is so far out from the water's edge. */
+function lineOf(bed: readonly (readonly [number, number])[], out: number): number {
+  for (let k = 1; k < bed.length; k++) if (out <= bed[k][0]) return bed[k - 1][1] + Math.trunc(((bed[k][1] - bed[k - 1][1]) * (out - bed[k - 1][0])) / (bed[k][0] - bed[k - 1][0]));
+  return bed[bed.length - 1][1];
+}
+
 // ---------------------------------------------------------------- the units
 export class Units {
   readonly list: Unit[] = [];
@@ -7139,30 +7145,53 @@ export class Units {
   /** Which way each fishing source faces (by grid point), once its shore is shaped. */
   private readonly coves = new Map<number, number>();
   /**
-   * Shapes the shore at a fishing source: level ground for the Storehouse, low over the sea, then down into water under its
-   * jetties, and gently into the land as it was all round. False, and nothing changed: something stands there, or it does not fit.
+   * Step 270: shapes the shore at a fishing source into a sandy bay: level ground for the Storehouse low over the sea, a
+   * beach to both sides, clear shallows full of fish as far as WEB.shoalCm out, and at one end of the beach a steeper bed
+   * where a Dock fits. It runs gently into the land and the sea floor all round. False, and nothing changed: something
+   * stands there, or it does not fit.
    */
   private cove(p: number, fixed: Uint8Array, eased: Set<number>, fits: (p: number, facing: number) => boolean): boolean {
     const facing = this.shoreFacing(p);
     if (facing < 0) return false;
     const g = this.graph, f = g.face[p], i = g.idx[p] % (N + 1), j = Math.trunc(g.idx[p] / (N + 1)), [di, dj] = FACING_DIRS[facing];
-    // (In half cells from the plot's middle: ahead of it, and to its side.)
-    const { coveCm, coveDeepCm, coveEdge } = WEB, ahead = 8, back = -18, side = 7, was = new Map<number, number>(), to = new Map<number, number>();
-    for (let y = -16; y <= 16; y++)
-      for (let x = -16; x <= 16; x++) {
-        const a = (2 * x - 1) * di + (2 * y - 1) * dj, b = Math.abs((2 * x - 1) * dj - (2 * y - 1) * di);
-        const out = Math.max(0, a - ahead, back - a) + Math.max(0, b - side);
-        if (out >= coveEdge) continue;
+    const { coveCm, bayCm, beachCm, shoalCm, fadeCm, landCm, dockCm, SHOAL_BED, DOCK_BED } = WEB, half = 150;
+    const each = (f2: (q: number, a: number, b: number) => void): void => {
+      // (Centimetres from the plot's middle: ahead of it, and to its right.)
+      for (let y = -17; y <= 17; y++) for (let x = -17; x <= 17; x++) {
         const q = g.at(f, i + x, j + y);
-        if (q < 0) continue;
-        if (!fixed[q]) {
-          if (out) continue;
-          return false;
-        }
-        const h = this.heightAt(q), level = a >= -6 ? coveCm : a <= -9 ? Math.min(h, coveDeepCm) : coveCm + Math.trunc(((coveDeepCm - coveCm) * (-6 - a)) / 3);
-        const z = h + Math.trunc(((level - h) * smooth1000(Math.trunc(((coveEdge - out) * 1000) / coveEdge))) / 1000);
-        if (z !== h) { was.set(q, h); to.set(q, z); }
+        if (q >= 0) f2(q, ((2 * x - 1) * di + (2 * y - 1) * dj) * half, ((2 * x - 1) * dj - (2 * y - 1) * di) * half);
       }
+    };
+    // The Dock's end of the beach: where the land is lower.
+    let low = 0;
+    each((q, a, b) => { if (a < 0 && a > -2000 && Math.abs(b) > 1200 && Math.abs(b) < 2600) low += b > 0 ? Math.max(-300, this.heightAt(q)) : -Math.max(-300, this.heightAt(q)); });
+    const end = low <= 0 ? 1 : -1, was = new Map<number, number>(), to = new Map<number, number>();
+    let ok = true;
+    each((q, a, b) => {
+      const w = Math.abs(b), away = Math.max(0, a - landCm, -a - (bayCm + shoalCm + 1000)) + Math.max(0, w - beachCm);
+      if (away >= fadeCm) return;
+      const core = w <= 1100 && a >= -1100 && a <= 1200;
+      if (!fixed[q]) {
+        if (core || (w <= 900 && a < 0 && a > -2000)) ok = false;
+        return;
+      }
+      const h = this.heightAt(q);
+      // (The water's edge bends in towards the Storehouse; `s`: how far inland of it.)
+      const s = a + bayCm + Math.trunc((450 * Math.min(beachCm, w) * Math.min(beachCm, w)) / (beachCm * beachCm));
+      let level: number;
+      if (core) level = coveCm;
+      else if (s >= 0) level = Math.min(coveCm, 6 + Math.trunc((s * 13) / 100));
+      else {
+        const d = Math.min(1000, Math.max(0, Math.trunc(((b * end - dockCm + 300) * 1000) / 300)));
+        level = Math.trunc((lineOf(SHOAL_BED, -s) * (1000 - d) + lineOf(DOCK_BED, -s) * d) / 1000);
+        if (-s > shoalCm) level = Math.min(level, h);
+      }
+      // (From the Storehouse's ground down to the beach and the water it slopes gently: a step would be grass, not sand.)
+      if (!core) level = Math.max(level, coveCm - Math.trunc((Math.max(0, w - 1100, -1100 - a) * 22) / 100));
+      const z = h + Math.trunc(((level - h) * smooth1000(Math.trunc(((fadeCm - away) * 1000) / fadeCm))) / 1000);
+      if (z !== h) { was.set(q, h); to.set(q, z); }
+    });
+    if (!ok) return false;
     for (const [q, z] of to) this.putHeight(q, z);
     this.paths.refreshPoints([...to.keys()]);
     if (fits(p, facing)) {
@@ -7282,7 +7311,6 @@ export class Units {
         const [x, z] = polarCm(rCm, a % 60);
         return this.offset(c, this.basis(c), unitsFromCm(x), unitsFromCm(z));
       },
-      terrainAt: (p) => this.terrain.terrainAt(g.face[p], g.idx[p]),
       // (Above the water, a hill lake's or a stream's too.)
       heightAt: (p) => this.wetAt(p),
       dry: (c, p) => !this.below(c, p, HERD.wadeCm),

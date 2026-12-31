@@ -7,6 +7,8 @@ import { R } from './terrainMath';
 import { seaTime } from './sea';
 import type { PlantTextures } from './groundcover';
 import type { Food, Grove } from '../sim/food';
+import { BERRIES } from '../sim/web';
+import type { SourceFrame } from './sourceFrame';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
@@ -33,20 +35,56 @@ export interface GroveLook {
 
 /** By terrain (planetSettings GREENWOOD ..). */
 export const GROVE_LOOKS: readonly GroveLook[] = [
-  { name: 'Berry thickets', cards: ['leafy-shrub', 'berry-shrub'], leaf: 1.9, lift: 0, fruit: 'bush', r: 0.062, n: 34, colours: [0xa3121c, 0x8a0f2a, 0xb8231a] },
+  { name: 'Fruit trees', cards: ['leafy-shrub', 'berry-shrub'], leaf: 1.9, lift: 0, fruit: 'bush', r: 0.062, n: 34, colours: [0xa3121c, 0x8a0f2a, 0xb8231a] },
   { name: 'Date palms', cards: ['young-palm'], leaf: 2.6, lift: 2.3, fruit: 'bunch', r: 0.065, n: 42, colours: [0x8f4a14, 0xa8621c, 0x6e3510], long: 1.5 },
-  { name: 'Jungle fruit', cards: ['leafy-shrub', 'elephant-ear'], leaf: 2.2, lift: 0.7, fruit: 'bush', r: 0.11, n: 20, colours: [0xe07a12, 0xd8520f, 0xe39a1c] },
-  { name: 'Wild melons', cards: ['bog-creeper', 'beach-creeper'], leaf: 1.15, lift: 0, fruit: 'ground', r: 0.21, n: 9, colours: [0x7f9a2e, 0x9aa63a, 0xb8a23c], long: 1.25 },
-  { name: 'Cloudberries', cards: ['bearberry', 'dwarf-birch'], leaf: 0.95, lift: 0, fruit: 'bush', r: 0.055, n: 40, colours: [0xe58a1c, 0xeba33a, 0xd9661a] },
-  { name: 'Marsh roots', cards: ['arrow-leaf'], leaf: 1.5, lift: 0, fruit: 'ground', r: 0.13, n: 9, colours: [0xc9b48e, 0xb58ea0, 0xd6c6a4], long: 1.5 },
-  { name: 'Ashfigs', cards: ['ash-shrub', 'leafy-shrub'], leaf: 1.9, lift: 0.4, fruit: 'bush', r: 0.075, n: 28, colours: [0x3a1736, 0x54203f, 0x2a1230], long: 1.2, tint: [0.72, 0.68, 0.62] },
+  { name: 'Jungle fruit trees', cards: ['leafy-shrub', 'elephant-ear'], leaf: 2.2, lift: 0.7, fruit: 'bush', r: 0.11, n: 20, colours: [0xe07a12, 0xd8520f, 0xe39a1c] },
+  { name: 'Golden fruit trees', cards: ['bog-creeper', 'beach-creeper'], leaf: 1.15, lift: 0, fruit: 'ground', r: 0.21, n: 9, colours: [0x7f9a2e, 0x9aa63a, 0xb8a23c], long: 1.25 },
+  { name: 'Amber fruit trees', cards: ['bearberry', 'dwarf-birch'], leaf: 0.95, lift: 0, fruit: 'bush', r: 0.055, n: 40, colours: [0xe58a1c, 0xeba33a, 0xd9661a] },
+  { name: 'Marsh fruit trees', cards: ['arrow-leaf'], leaf: 1.5, lift: 0, fruit: 'ground', r: 0.13, n: 9, colours: [0xc9b48e, 0xb58ea0, 0xd6c6a4], long: 1.5 },
+  { name: 'Ashfruit trees', cards: ['ash-shrub', 'leafy-shrub'], leaf: 1.9, lift: 0.4, fruit: 'bush', r: 0.075, n: 28, colours: [0x3a1736, 0x54203f, 0x2a1230], long: 1.2, tint: [0.72, 0.68, 0.62] },
   { name: 'Nut trees', cards: ['berry-shrub', 'red-huckleberry'], leaf: 2.3, lift: 1.1, fruit: 'bush', r: 0.06, n: 36, colours: [0x8a5a24, 0xa8743a, 0x6e4318] },
-  { name: 'Cragberries', cards: ['bilberry', 'leafy-shrub'], leaf: 1.15, lift: 0, fruit: 'bush', r: 0.055, n: 38, colours: [0xb01226, 0x8f0e30, 0xc7302a] },
+  { name: 'Crag fruit trees', cards: ['bilberry', 'leafy-shrub'], leaf: 1.15, lift: 0, fruit: 'bush', r: 0.055, n: 38, colours: [0xb01226, 0x8f0e30, 0xc7302a] },
   { name: 'Palm fruit', cards: ['young-palm'], leaf: 2.7, lift: 1.6, fruit: 'bunch', r: 0.1, n: 21, colours: [0xd9741a, 0xb84a14, 0xe0962a] },
 ];
 
-/** Beyond this from the camera a grove is not drawn (m). */
-const REACH = 230;
+const RED = [0xc2121c, 0xa80f22, 0xd8301f], BLACK = [0x5a1a3a, 0x401a4a, 0x7a1f3a], GOLD = [0xf08a18, 0xe8a024, 0xd86a14];
+/** Plants of one sort in a grove: how they look, where they stand (m across, m ahead in the source's frame). */
+export interface GroveRow { look: GroveLook; at: readonly (readonly [number, number])[] }
+type P2 = readonly [number, number];
+const plant = (base: GroveLook, l: Partial<GroveLook>): GroveLook => ({ ...base, cards: ['leafy-shrub', 'berry-shrub'], fruit: 'bush', long: 1, ...l });
+/** A fruit tree: a few stems from one foot, their crowns grown together into a round head: [across, ahead, how high]. */
+const STEMS = [[0, 0, 2.6], [0.85, 0.2, 1.7], [-0.5, 0.75, 1.9], [-0.55, -0.7, 1.6], [0.35, -0.85, 2.0]] as const;
+/** The bushes in the court of the Storehouse, under its arbour (storeKit.ts), and the free places between them for its workers (foodWork.ts). */
+export const COURT_BUSHES: readonly P2[] = [[-1.1, -0.9], [2, -0.9], [-1.0, 2.1], [0.4, -1.75], [1.9, 2.0], [3.0, 0.6], [-2.2, 0.6], [0.5, 0.9]];
+
+/**
+ * Step 270 (Elliott's choice): what a berry source is made of: fruit trees heavy with fruit round a clearing, low bushes
+ * between them (palms where the land's own fruit grows on palms). `held`: a Storehouse stands in the clearing: its bushes
+ * stand under the arbour and the trees go on round the building. Pure, for tests.
+ */
+export function groveRows(terrain: number, seed: number, held: boolean): GroveRow[] {
+  const own = GROVE_LOOKS[terrain] ?? GROVE_LOOKS[0], palm = own.fruit === 'bunch', warm = terrain === 2 || terrain === 3 || terrain === 4;
+  const main = warm ? GOLD : RED, side = warm ? RED : GOLD, trees: P2[] = [], low: P2[] = [];
+  // (The way in at the front stays free, and with a Storehouse the side where its market grows.)
+  const free = ([x, z]: P2): boolean => (held ? !(z > 0 && Math.abs(x) < 4) && !(x > 5 && z > -5) && Math.max(Math.abs(x), Math.abs(z)) > 9 : !(z > 0 && Math.abs(x) < 1.6));
+  for (let k = 0; k < (held ? 8 : 9); k++) {
+    const a = 0.7 + ((k + 0.3 * hash(k + seed)) / (held ? 8 : 9)) * Math.PI * 2, r = held ? 10.8 + hash(k * 3 + seed) : k % 2 ? 6.2 : 9.4;
+    trees.push([Math.sin(a) * r, Math.cos(a) * r]);
+  }
+  const stand = trees.filter(free);
+  for (let k = 0; k < 400 && low.length < (held ? 9 : 12); k++) {
+    const a = hash(seed + k * 1.3) * Math.PI * 2, r = held ? 9.2 + 2.6 * hash(seed + k * 2.7) : Math.sqrt(10 + 100 * hash(seed + k * 2.7)), p: P2 = [Math.cos(a) * r, Math.sin(a) * r];
+    if (free(p) && stand.every((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) > 1.8) && low.every((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) > 2.1)) low.push(p);
+  }
+  const T = own.tint, rows: GroveRow[] = palm ? [{ look: own, at: stand }]
+    : STEMS.map(([dx, dz, lift]) => ({ look: plant(own, { leaf: 1.55, lift, r: 0.125, n: 30, colours: main, tint: T }), at: stand.map(([x, z], k): P2 => { const c = Math.cos(k * 2.1), q = Math.sin(k * 2.1); return [x + dx * c - dz * q, z + dx * q + dz * c]; }) }));
+  rows.push({ look: plant(own, { leaf: 1.5, lift: 0, r: 0.11, n: 34, colours: side, tint: T }), at: low });
+  if (held) [RED, BLACK, GOLD].forEach((colours, k) => rows.push({ look: plant(own, { leaf: 1.7 - 0.1 * k, lift: 0, r: 0.105, n: 40, colours, tint: T }), at: COURT_BUSHES.filter((_, n) => n % 3 === k) }));
+  return rows.filter((q) => q.at.length);
+}
+
+/** Beyond this from the camera a grove is not drawn (m); from FINE on it has fewer, larger and simpler fruit. */
+const REACH = 230, FINE = 48;
 const smooth = (x: number): number => x * x * (3 - 2 * x);
 function hash(x: number): number {
   const s = Math.sin(x * 12.9898) * 43758.5453;
@@ -118,7 +156,12 @@ interface Drawn {
   group: THREE.Group;
   leaves: THREE.Mesh;
   fruit: THREE.InstancedMesh;
+  /** The same, for further off. */
+  rough: THREE.InstancedMesh;
   n: number;
+  held: boolean;
+  /** Each plant's place (unit directions). */
+  at: THREE.Vector3[];
   /** The ground under each plant when it was last built (m). */
   lay: number[];
   /** Step 182: its leaves as balls (world), for the line round it, and how often it has been built. */
@@ -138,14 +181,16 @@ export class GroveView {
   private readonly trunkMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0, vertexColors: true });
   private readonly fruitMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.45, metalness: 0 });
   private readonly ball = new THREE.IcosahedronGeometry(1, 1);
+  private readonly lump = new THREE.IcosahedronGeometry(1.6, 0);
   private readonly layers = new Map<string, { layer: number; aspect: number }>();
   private check = 0;
   /** Tools: every grove drawn as this terrain's (-1: its own). */
   private as = -1;
-  private sample: Drawn | null;
+  private sample: Pick<Drawn, 'group'> | null;
   private builds = 0;
 
-  constructor(private readonly food: Food, plants: PlantTextures, private readonly ground: (x: number, y: number, z: number) => number) {
+  constructor(private readonly food: Food, plants: PlantTextures, private readonly ground: (x: number, y: number, z: number) => number,
+    private readonly frame: (g: Grove) => SourceFrame, private readonly held: (g: Grove) => boolean, private readonly wood: { readonly count: number; readonly pos: ArrayLike<number> } | null = null) {
     this.group.name = 'groves';
     for (const c of plants.manifest.cards) this.layers.set(c.name, c);
     const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.8, metalness: 0, alphaTest: 0.4 });
@@ -164,15 +209,25 @@ export class GroveView {
     // Step 182: the trunks and the fruit of the grove under the cursor are in the outline mask (its leaves: hoverShape.ts).
     for (const m of [this.trunkMat, this.fruitMat]) m.mrtNode = outlineMask((userData as N)('hl', 'float'));
     // One plant out of sight until the match has its groves, so the shaders are ready with the rest (warmPipelines).
-    this.sample = this.build({ id: 1, owner: -1, p: [0, 1, 0], point: 0, face: 0, i: 0, j: 0, facing: 0, kind: 0, terrain: 1, plants: [], links: [], bare: false });
+    this.sample = this.make([{ look: plant(GROVE_LOOKS[0], { lift: 1, n: 3 }), at: [new THREE.Vector3(0, 1, 0)] }], 17.3);
     this.sample.group.visible = false;
   }
 
-  private build(g: Grove): Drawn {
-    const look = GROVE_LOOKS[this.as >= 0 ? this.as : g.terrain] ?? GROVE_LOOKS[0];
-    const layers = look.cards.map((c) => this.layers.get(c)!).filter(Boolean);
+  private build(g: Grove): Omit<Drawn, 'g' | 'up'> {
+    if (g.kind !== BERRIES) return this.make([], 0);
+    const held = this.held(g), F = this.frame(g), W = this.wood, near: THREE.Vector3[] = [];
+    for (let k = 0; W && k < W.count; k++) {
+      const v = new THREE.Vector3(W.pos[k * 3], W.pos[k * 3 + 1], W.pos[k * 3 + 2]).normalize();
+      if (v.distanceTo(F.up) * R < 16) near.push(v);
+    }
+    // (Not in the water, nor through a tree of the wood.)
+    const rows = groveRows(this.as >= 0 ? this.as : g.terrain, g.id, held).map((q) => ({ look: q.look, at: q.at.map(([x, z]) => F.dir(x, z)).filter((d) => this.ground(d.x, d.y, d.z) > 0.25 && near.every((t) => t.distanceTo(d) * R > 1.4)) }));
+    return { ...this.make(rows, g.id * 17.3), held };
+  }
+
+  private make(rows: readonly { look: GroveLook; at: readonly THREE.Vector3[] }[], from: number): Omit<Drawn, 'g' | 'up'> {
     const group = new THREE.Group();
-    group.name = `grove ${look.name}`;
+    group.name = 'grove';
     const pos: number[] = [], nor: number[] = [], uvs: number[] = [], lay: number[] = [], tint: number[] = [], sway: number[] = [], idx: number[] = [];
     const trunks: THREE.BufferGeometry[] = [];
     const spots: { m: THREE.Matrix4; c: THREE.Color; k: number }[] = [];
@@ -180,11 +235,10 @@ export class GroveView {
     const balls: number[] = [];
     const up = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), foot = new THREE.Vector3(), q = new THREE.Quaternion(), v = new THREE.Vector3();
     const frame = new THREE.Matrix4();
-    const T = look.tint ?? [1, 1, 1];
-    // The plants the pickers work at, and small ones filling the middle.
-    const places: { p: readonly number[]; k: number }[] = [...g.plants.map((p) => ({ p: p.p as readonly number[], k: 1 })), { p: g.p, k: 1.12 }];
+    const places = rows.flatMap(({ look, at }) => at.map((p) => ({ look, p, k: 1, layers: look.cards.map((c) => this.layers.get(c)!).filter(Boolean) })));
     places.forEach((pl, i) => {
-      up.set(pl.p[0], pl.p[1], pl.p[2]).normalize();
+      const { look, layers } = pl, T = look.tint ?? [1, 1, 1];
+      up.copy(pl.p);
       const h = this.ground(up.x, up.y, up.z);
       lays.push(h);
       e1.set(0, 0, 1).cross(up);
@@ -194,7 +248,7 @@ export class GroveView {
       e2.crossVectors(e1, up);
       foot.copy(up).multiplyScalar(R + h);
       frame.makeBasis(e1, up, e2).setPosition(foot);
-      const seed = g.id * 17.3 + i * 5.7;
+      const seed = from + i * 5.7;
       const s = plantShape(look, layers, seed);
       for (const c of s.cards) {
         const b = pos.length / 3;
@@ -269,14 +323,24 @@ export class GroveView {
     });
     fruit.receiveShadow = true;
     fruit.computeBoundingSphere();
-    fruit.count = g.bare ? 0 : spots.length;
-    group.add(fruit);
+    const rough = new THREE.InstancedMesh(this.lump, this.fruitMat, 1);
+    rough.name = 'grove-fruit-far';
+    if (spots.length) { rough.instanceMatrix = fruit.instanceMatrix; rough.instanceColor = fruit.instanceColor; }
+    rough.receiveShadow = true;
+    rough.boundingSphere = fruit.boundingSphere;
+    rough.visible = false;
+    group.add(fruit, rough);
+    if (!places.length) group.clear();
     for (const o of group.children) o.userData.hl = 0;
     this.group.add(group);
-    return { g, up: new THREE.Vector3(g.p[0], g.p[1], g.p[2]).normalize(), group, leaves, fruit, n: spots.length, lay: lays, balls, built: this.builds++ };
+    return { group, leaves, fruit, rough, n: spots.length, held: false, at: places.map((q) => q.p), lay: lays, balls, built: this.builds++ };
   }
 
-  private drop(d: Drawn): void {
+  private add(g: Grove): Drawn {
+    return { ...this.build(g), g, up: new THREE.Vector3(g.p[0], g.p[1], g.p[2]).normalize() };
+  }
+
+  private drop(d: Pick<Drawn, 'group'>): void {
     this.group.remove(d.group);
     d.group.traverse((o) => {
       if (o instanceof THREE.InstancedMesh) o.dispose();
@@ -293,28 +357,25 @@ export class GroveView {
       if (this.sample) this.drop(this.sample);
       this.sample = null;
       // (One a frame: no long frame as the match begins.)
-      this.drawn.push(this.build(this.food.groves[this.drawn.length]));
+      this.drawn.push(this.add(this.food.groves[this.drawn.length]));
       this.seen = -1;
     }
     if (!this.drawn.length) return;
-    for (const d of this.drawn) d.group.visible = this.v.copy(d.up).multiplyScalar(R).distanceTo(camera) < REACH;
-    if (this.seen !== this.food.version) {
-      this.seen = this.food.version;
-      for (const d of this.drawn) {
-        const n = d.g.bare ? 0 : d.n;
-        if (n !== d.fruit.count) d.fruit.count = n;
-      }
+    const bare = this.seen !== this.food.version;
+    this.seen = this.food.version;
+    for (const d of this.drawn) {
+      const far = this.v.copy(d.up).multiplyScalar(R).distanceTo(camera), n = d.g.bare ? 0 : d.n;
+      d.group.visible = d.n > 0 && far < REACH;
+      d.fruit.visible = n > 0 && far < FINE;
+      d.rough.visible = n > 0 && far >= FINE;
+      if (bare) { d.fruit.count = n; d.rough.count = Math.ceil(n * 0.36); }
     }
     const i = this.check++ % this.drawn.length, d = this.drawn[i];
-    const at = [...d.g.plants.map((p) => p.p), d.g.p];
-    for (let k = 0; k < at.length; k++) {
-      this.v.set(at[k][0], at[k][1], at[k][2]).normalize();
-      if (Math.abs(this.ground(this.v.x, this.v.y, this.v.z) - d.lay[k]) < 0.04) continue;
-      this.drop(d);
-      this.drawn[i] = this.build(d.g);
-      this.seen = -1;
-      return;
-    }
+    if (d.g.kind !== BERRIES) return;
+    if (d.held === this.held(d.g) && d.at.every((p, k) => Math.abs(this.ground(p.x, p.y, p.z) - d.lay[k]) < 0.04)) return;
+    this.drop(d);
+    this.drawn[i] = this.add(d.g);
+    this.seen = -1;
   }
 
   /** Step 182: the grove under the cursor (null: none): what the line goes round, or null when it is not drawn. */

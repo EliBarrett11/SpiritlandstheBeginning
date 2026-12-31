@@ -2,13 +2,13 @@
  * The herds that graze by the hunting sources (step 146; no longer hunted by anyone's order since the Food web: who works
  * at a Storehouse there is drawn hunting). Pure, integer-only and deterministic, like the rest of src/sim.
  *
- * A herd grazes at one place for a while, then walks on to the next of its places, round and round.
+ * Step 270 (Elliott): a herd of wild oxen stands on its Food Source, so everyone sees what it is; each takes a few steps now
+ * and then. Once a Storehouse goes up there they walk a little to the side and stay by it, and come back if it is gone.
  */
 import { isqrt, SPHERE_UNITS } from './cube';
 import { HERD } from './economy';
 import { HUNTING } from './web';
 import { woodUnits } from './wood';
-import { EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWOOD, STONECROWN, SUNSCAR } from './planetSettings';
 
 type V = [number, number, number];
 const d2 = (a: readonly number[], b: readonly number[]): number => {
@@ -16,11 +16,6 @@ const d2 = (a: readonly number[], b: readonly number[]): number => {
   return x * x + y * y + z * z;
 };
 const sq = (cm: number): number => woodUnits(cm) * woodUnits(cm);
-
-/** The terrains that have herds, and what walks there (the renderer's animal). */
-export const HERD_KINDS: Readonly<Record<number, 'deer' | 'antelope' | 'zebra' | 'caribou' | 'goat'>> = {
-  [GREENWOOD]: 'deer', [SUNSCAR]: 'antelope', [GOLDGRASS]: 'zebra', [FROSTMOOR]: 'caribou', [EMBERLEAF]: 'deer', [STONECROWN]: 'goat',
-};
 
 /** What a herd is doing. */
 export const HERD_GRAZE = 0;
@@ -40,13 +35,12 @@ export interface Beast {
 export interface Herd {
   /** The number of the Food Source it grazes round. */
   readonly id: number;
-  terrain: number;
-  /** Its grazing places (grid points), and the one it is at or going to. */
+  /** The source itself and the place beside it (grid points), and the one it is at or going to. */
   readonly places: readonly number[];
   at: number;
   readonly p: V;
   mode: number;
-  /** The tick it walks on. */
+  /** The tick it looks again whether it stands in the way. */
   until: number;
   route: number[];
   /** The grid points it came by last. */
@@ -64,7 +58,6 @@ export interface HerdGround {
   /** Whether one can step from a point to its neighbour. */
   step(a: number, b: number): boolean;
   around(c: readonly number[], rCm: number, a: number): V;
-  terrainAt(point: number): number;
   heightAt(point: number): number;
   /** Whether p (its nearest point given) is out of the water. */
   dry(p: readonly number[], point: number): boolean;
@@ -95,30 +88,23 @@ export class Herds {
     const g = w.graph;
     for (const o of sources) {
       if (o.kind !== HUNTING) continue;
-      // Places round the source, apart from each other, that it can walk between.
-      const lo = sq(HERD.legCm[0]), hi = sq(HERD.legCm[1]), out: number[] = [];
-      const cand: number[] = [];
+      // The source's own middle, and the nearest open place to the side of its Storehouse that they can walk to.
+      const lo = sq(HERD.asideCm[0]), hi = sq(HERD.asideCm[1]), out: number[] = [g.nearest(o.p, g.locate(o.p))];
+      const cand: [number, number][] = [];
       for (let p = 0; p < g.count; p++) {
         const d = d2(this.pos(p), o.p);
-        if (d >= lo && d <= hi && w.heightAt(p) >= HERD.minHeightCm && w.open(p)) cand.push(p);
+        if (d >= lo && d <= hi && w.heightAt(p) >= HERD.minHeightCm && w.open(p)) cand.push([d, p]);
       }
-      const near = cand.map(() => Number.MAX_SAFE_INTEGER);
-      while (out.length < HERD.places) {
-        let b = -1;
-        for (let k = 0; k < cand.length; k++) if (near[k] > 0 && (b < 0 || near[k] > near[b])) b = k;
-        if (b < 0 || (out.length && near[b] < lo)) break;
-        const p = cand[b];
-        if (out.length && !this.route(out[out.length - 1], p).length) { near[b] = 0; continue; }
-        out.push(p);
-        for (let k = 0; k < cand.length; k++) near[k] = Math.min(near[k], d2(this.pos(cand[k]), this.pos(p)));
-      }
+      cand.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      for (let k = 0, step = Math.max(1, Math.trunc(cand.length / HERD.tries)); k < cand.length; k += step)
+        if (this.route(out[0], cand[k][1]).length) { out.push(cand[k][1]); break; }
       if (!out.length) continue;
-      // (What walks there: a terrain without grazers of its own has deer.)
-      const t = w.terrainAt(out[0]);
       const h: Herd = {
-        id: o.id, terrain: HERD_KINDS[t] ? t : 0, places: out, at: 0, p: this.pos(out[0]), mode: HERD_GRAZE, until: HERD.grazeTicks + this.list.length * 170,
+        id: o.id, places: out, at: out.length > 1 && !w.open(out[0]) ? 1 : 0, p: [0, 0, 0], mode: HERD_GRAZE, until: HERD.lookTicks + this.list.length,
         route: [], trail: [], beasts: [], breed: 0,
       };
+      const p = this.pos(out[h.at]);
+      h.p[0] = p[0]; h.p[1] = p[1]; h.p[2] = p[2];
       for (let k = 0; k < HERD.max; k++) this.born(h);
       this.list.push(h);
     }
@@ -156,25 +142,26 @@ export class Herds {
     return (h ^ (h >>> 13)) >>> 0;
   }
 
-  /** A spot by the herd's middle for one animal (salt: another each time). */
-  private spot(h: Herd, id: number, salt: number, rCm: number): V {
+  /** A spot for one animal within rCm of c, still in the herd and clear of the others (salt: another each time); null: none found. */
+  private spot(h: Herd, id: number, salt: number, c: readonly number[], rCm: number): V | null {
     const w = this.ground!;
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < HERD.tries; k++) {
       const m = Herds.mix(id, salt, k);
-      const q = w.around(h.p, 150 + (m % rCm), (m >>> 12) % 60);
+      const q = w.around(c, 100 + (m % rCm), (m >>> 12) % 60);
+      if (d2(q, h.p) > sq(HERD.roamCm) || h.beasts.some((o) => o.id !== id && d2(o.goal, q) < sq(HERD.apartCm))) continue;
       const at = w.graph.nearest(q, w.graph.locate(q));
       if (w.open(at) && w.dry(q, at)) return q;
     }
-    return [h.p[0], h.p[1], h.p[2]];
+    return null;
   }
 
   private born(h: Herd): void {
-    const id = this.nextBeast++, p = this.spot(h, id, 0, HERD.roamCm), g = this.ground!.graph;
+    const id = this.nextBeast++, p = this.spot(h, id, 0, h.p, HERD.roamCm) ?? h.p, g = this.ground!.graph;
     h.beasts.push({ id, p: [p[0], p[1], p[2]], point: g.nearest(p, g.locate(p)), goal: [p[0], p[1], p[2]], wet: 0 });
     this.version++;
   }
 
-  /** Off to its next place, walking or (frightened) running. */
+  /** Off to its other place. */
   private leave(h: Herd, run: boolean, tick: number): void {
     const g = this.ground!.graph;
     const from = g.nearest(h.p, g.locate(h.p));
@@ -192,7 +179,7 @@ export class Herds {
     }
     // Shut in (walls of buildings, or water all round): it stays.
     h.mode = HERD_GRAZE;
-    h.until = tick + HERD.grazeTicks;
+    h.until = tick + HERD.lookTicks;
   }
 
   /** Moves p towards goal by at most `units`; true once there. */
@@ -224,11 +211,11 @@ export class Herds {
         if (++h.breed >= HERD.newTicks) {
           h.breed = 0;
           if (!live) {
-            h.at = (h.at + 1) % h.places.length;
+            h.at = h.places.length > 1 && !w.open(h.places[0]) ? 1 : 0;
             const p = this.pos(h.places[h.at]);
             h.p[0] = p[0]; h.p[1] = p[1]; h.p[2] = p[2];
             h.mode = HERD_GRAZE;
-            h.until = tick + HERD.grazeTicks;
+            h.until = tick + HERD.lookTicks;
           }
           while (Herds.live(h) < HERD.newSize) this.born(h);
         }
@@ -236,12 +223,16 @@ export class Herds {
       // The herd's middle: grazing, or on its way.
       const units = woodUnits(h.mode === HERD_RUN ? HERD.runCm : HERD.walkCm);
       if (h.mode === HERD_GRAZE) {
-        if (live && tick >= h.until) this.leave(h, false, tick);
+        // (In the way of a Storehouse, or free to go back to where it was?)
+        if (live && tick >= h.until) {
+          h.until = tick + HERD.lookTicks;
+          if (h.places.length > 1 && w.open(h.places[0]) !== (h.at === 0)) this.leave(h, false, tick);
+        }
       } else {
         const to = h.route[0];
         if (to === undefined) {
           h.mode = HERD_GRAZE;
-          h.until = tick + HERD.grazeTicks + (Herds.mix(h.id, tick) % HERD.grazeTicks);
+          h.until = tick + HERD.lookTicks;
         } else if (Herds.go(h.p, this.pos(to), units)) {
           h.trail.push(to);
           if (h.trail.length > HERD.trail) h.trail.shift();
@@ -267,13 +258,13 @@ export class Herds {
       if (h.mode === HERD_GRAZE) {
         // A few steps to fresh grass now and then.
         if ((tick + b.id * 37) % HERD.strayTicks === 0 || d2(b.goal, h.p) > sq(HERD.roamCm + 400)) {
-          const q = this.spot(h, b.id, tick, HERD.roamCm);
+          const q = (d2(b.goal, h.p) > sq(HERD.roamCm + 400) ? null : this.spot(h, b.id, tick, b.p, HERD.strayFarCm)) ?? this.spot(h, b.id, tick, h.p, HERD.roamCm) ?? b.goal;
           b.goal[0] = q[0]; b.goal[1] = q[1]; b.goal[2] = q[2];
         }
         if (d2(b.p, h.p) > sq(HERD.roamCm + 300)) cm = HERD.walkCm * 2;
       } else {
         // On the way each keeps its own place in the herd.
-        const m = Herds.mix(b.id, 7), q = w.around(h.p, 100 + (m % 420), (m >>> 12) % 60);
+        const m = Herds.mix(b.id, 7), q = w.around(h.p, 100 + (m % 600), (m >>> 12) % 60);
         b.goal[0] = q[0]; b.goal[1] = q[1]; b.goal[2] = q[2];
         cm = Math.trunc(((h.mode === HERD_RUN ? HERD.runCm : HERD.walkCm) * (d2(b.p, q) > sq(400) ? 130 : 105)) / 100);
       }

@@ -1,5 +1,7 @@
 import { GroveView } from './render/groveView';
 import { HerdView } from './render/herdView';
+import { ShoalView } from './render/shoals';
+import { sourceFrame, type SourceFrame } from './render/sourceFrame';
 import { NomadCamps } from './render/nomads';
 import { showCasters, warmPipelines } from './render/warmup';
 import { EmptyMeshes } from './render/emptyMeshes';
@@ -11,6 +13,8 @@ import { isElder, ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, CRAGBERR
 import { createRenderer, probeChip } from './render/gpu';
 import { PRESETS, PRESET_NAMES, SlowCheck, pixelRatioFor, presetOf, startPreset, stepDown, type Graphics, type Preset } from './ui/graphics';
 import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { aimLight, buildScene } from './render/scene';
 import { Atmosphere, mistU } from './render/atmosphereGpu';
 import { Sea, bakeHeightCube, lakeField, rebakeHeightCube } from './render/sea';
@@ -161,7 +165,7 @@ import { InlandWaterMap, setInlandWater } from './render/lakeGround';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir, dirToFace } from './render/terrainMath';
-import { MAT, forestMask, materialWeights, numOps, villageMask, buildingSites, earthMask } from './render/groundRules';
+import { MAT, forestMask, materialWeights, numOps, villageMask, buildingSites, earthMask, SITE_STRIDE } from './render/groundRules';
 import { GRID_N } from './sim/planetConstants';
 import { TerrainView } from './render/terrain';
 import { loadTerrainTextures, setHalfTextures } from './render/terrainTextures';
@@ -184,6 +188,7 @@ import { FoodWorkers, TradeBoats } from './render/foodWork';
 import { RouteMarkView } from './render/routeMarks';
 import { WILD_NORMAL } from './sim/wild';
 import type { Building } from './sim/buildings';
+import type { Grove } from './sim/food';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, setHutClock, spawnHuts, toNextStage } from './render/hutGame';
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
 import { STAGE_STARTS } from './sim/buildings';
@@ -220,7 +225,8 @@ async function boot(): Promise<void> {
   const tooling = (navigator as Navigator & { webdriver?: boolean }).webdriver === true;
   let gfx: Graphics;
   let gfxNote = '';
-  if (gfxParam && gfxParam in PRESETS) gfx = { ...PRESETS[gfxParam as Preset] };
+  if (params.has('studio')) gfx = { ...PRESETS.medium, renderScale: 1, antialias: gfxParam === 'fine', ambientShadows: gfxParam === 'fine', shadows: 'high' };
+  else if (gfxParam && gfxParam in PRESETS) gfx = { ...PRESETS[gfxParam as Preset] };
   else if (tooling) gfx = { ...PRESETS.ultra };
   else if (settings.graphics) gfx = { ...PRESETS.ultra, ...settings.graphics };
   else {
@@ -499,11 +505,16 @@ async function boot(): Promise<void> {
   scene.add(rocks.group);
   console.info('[rocks]', world.boulders.count, 'boulders from the rules');
   // Step 144: the food groves (the rules place them as the match starts).
-  const groveView = new GroveView(shown.units.food, plantTextures, (x, y, z) => heightField.groundDir(x, y, z));
+  // Step 270: fruit trees, a herd or shoals at each source; a Storehouse (as last seen) stands in the clearing.
+  const frameOfSource = (g: Grove): SourceFrame => sourceFrame(world.units.graph, g);
+  const storeOn = (g: Grove): Building | undefined => shown.buildings.list.find((b) => b.type === STOREHOUSE && b.state !== DESTROYED && b.face === g.face && b.i === g.i && b.j === g.j);
+  const groveView = new GroveView(shown.units.food, plantTextures, (x, y, z) => heightField.groundDir(x, y, z), frameOfSource, (g) => !!storeOn(g), world.trees);
   scene.add(groveView.group);
   // Step 146: the herds, drawn where the player sees them now.
   const herdView = new HerdView(world.units.food.herds, (x, y, z) => heightField.groundDir(x, y, z), (point) => !fogMap || world.vision.sees(playerTribe, point));
   scene.add(herdView.group);
+  const shoalView = new ShoalView(world.units.food, (x, y, z) => heightField.groundDir(x, y, z), frameOfSource, (point) => !fogMap || world.vision.knows(playerTribe, point));
+  scene.add(shoalView.group);
   // Step 148: goods lying on the ground, as the player last saw them.
   // The Wanderers' camps (only a look) and their smoke, where the player sees them now.
   const nomadCamps = new NomadCamps({
@@ -516,6 +527,7 @@ async function boot(): Promise<void> {
   scene.add(nomadCamps.group);
   budget.register('Food groves', 0.1);
   budget.register('Herds', 0.1);
+  budget.register('Shoals', 0.1);
   budget.register('Nomad camps', 0.05);
   // Step 62: the Watcher Heads (ancient sites from the rules).
   budget.register('Watcher Heads', 0.1);
@@ -564,7 +576,11 @@ async function boot(): Promise<void> {
   /** Step 203: trade trails worn into the ground: when last looked at, and whether they have to be drawn anew. */
   const trails = new TrailGround();
   /** The Food web: what stands along the trade routes, the people at work in the Storehouses' courts, the traders' canoes. */
-  const routeMarks = new RouteMarkView((x, y, z) => heightField.groundDir(x, y, z));
+  const routeMarks = new RouteMarkView((x, y, z) => heightField.groundDir(x, y, z), (d) => {
+    for (let k = 0, s = yards; k < s.length; k += SITE_STRIDE) if (Math.hypot(s[k] - d[0], s[k + 1] - d[1], s[k + 2] - d[2]) * R < Math.max(s[k + 6], s[k + 7]) + 2.5) return true;
+    return false;
+  });
+  let yards: Float32Array = new Float32Array(0);
   scene.add(routeMarks.group);
   const foodWorkers = new FoodWorkers(), tradeBoats = new TradeBoats();
   let trailsAt = 0, trailsNew = false;
@@ -1417,7 +1433,7 @@ async function boot(): Promise<void> {
         markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + up);
         each(markerTop, -1, type, true, true, lost);
       };
-      for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(tribe, o.point)) thing(o.p, 4, MARK_FOOD);
+      for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(tribe, o.point)) { if (!storeOn(o)) thing(o.p, 4.5, MARK_FOOD + o.kind); };
       // Step 182: goods on the ground, herds where they were last seen, the Sky Stone.
       for (const o of shown.units.food.heaps) thing(o.p, 1.5, MARK_GOODS, !!fogMap && !world.vision.sees(tribe, o.point));
       lookForCamps();
@@ -1947,7 +1963,7 @@ async function boot(): Promise<void> {
       const home = world.units.villageOfSite(b), t = home >= 0 ? home % 4 : -1;
       out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building', mine: home === PLAYER_VILLAGE, type: b.type, done: b.progress >= PROGRESS_FULL, store: isStore(b.type), hit: home === PLAYER_VILLAGE && (b.fire > 0 || world.tick - (world.units.buildingHurt.get(b.id) ?? -1e9) < HIT_TICKS) });
     }
-    for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) out.push({ p: o.p, tribe: -1, kind: 'food', type: MARK_FOOD });
+    for (const o of world.units.food.groves) if ((!fogMap || world.vision.knows(playerTribe, o.point)) && !storeOn(o)) out.push({ p: o.p, tribe: -1, kind: 'food', type: MARK_FOOD + o.kind });
     for (const h of shown.units.food.heaps) out.push({ p: h.p, tribe: -1, kind: 'goods', type: MARK_GOODS, lost: !!fogMap && !world.vision.sees(playerTribe, h.point) });
     lookForCamps();
     for (const c of campMemory.sights.values()) out.push({ p: c.p, tribe: -1, kind: 'camp', type: MARK_CAMP, lost: !c.now });
@@ -2462,6 +2478,8 @@ async function boot(): Promise<void> {
   // Hooks for tools/ (speed check and screenshots).
   const w = window as unknown as Record<string, unknown>;
   Object.defineProperty(w, '__perf', { get: () => ({ ...stats.snapshot(), gpuInfo, tick: world.tick, checksum: world.checksum() }) });
+  // Tools: the scene's own parts, to try new looks in the real game (tools/looks).
+  if (params.has('studio')) w.__studio = { THREE, tsl: TSL, addons: { mergeGeometries }, scene, huts, groveView, herdView, shoalView, routeMarks, trails, trees, ground, rocks, heightField, world, shown, cam, terrain, plantTextures, kitTextures, textures, renderer, R, foodWorkers, minimap, mapMarkers, mapPanel, hourAt: (dir: V3, hour: number) => { const F = skyRun.frame; setClock(F ? day.hour + hour - localHour(F, frameSun(F, day.hour), dir) : hour, 0); } };
   w.__game = {
     duel,
     /** Step 100, tools: the fronts now (as drawn), the wind, and the weather test page's choices. */
@@ -4075,6 +4093,7 @@ async function boot(): Promise<void> {
     budget.measure('Rocks', () => rocks.update(cam.camera));
     budget.measure('Food groves', () => groveView.update(cam.camera.position));
     budget.measure('Herds', () => herdView.update(dts, cam.camera.position));
+    budget.measure('Shoals', () => shoalView.update(cam.camera.position, performance.now() / 1000));
     budget.measure('Watcher Heads', () => {
       headView.update(now / 1000, dts);
       hallView?.update(now / 1000, dts);
@@ -4095,7 +4114,8 @@ async function boot(): Promise<void> {
           return world.vision.sees(playerTribe, G.nearest(p, G.locate(p)));
         };
         trailsNew = trails.update(world.units.food.trails, (village, d) => !fogMap || village === PLAYER_VILLAGE || inSight(d)) || trailsNew;
-        routeMarks.update(trails.drawn(), `${world.terrain.version}.${B.edits.length}`);
+        yards = hutSites(shown);
+        routeMarks.update(trails.drawn(), `${world.terrain.version}.${B.edits.length}.${B.layoutVersion}`);
       }
       if (layoutNew || trailsNew || (groundNew && now - groundAt > 1500)) {
         const all = hutSpots(shown);

@@ -1,3 +1,4 @@
+import { oxGeometry } from './ox';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sdfGeometry, toModel, type Prim } from './sdfModel';
@@ -1948,6 +1949,7 @@ export const ANIMAL_SHAPES = {
   goose: () => gooseGeometry(),
   eagle: () => eagleGeometry(),
   marmot: () => marmotGeometry(),
+  ox: () => oxGeometry(),
 };
 export const SHORE_SHAPES = {
   crab: () => crabGeometry(),

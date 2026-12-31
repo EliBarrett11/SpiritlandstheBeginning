@@ -1,7 +1,8 @@
 import type { FrontNow } from '../render/weatherLook';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { ARMY_LEAST, ArmyGroups } from './armyGroups';
-import { drawLost, drawSighting, type MapMarkers } from './mapMarkers';
+import { stampToken, TOKEN } from './foodBadge';
+import { drawLost, drawSighting, MARK_FOOD, type MapMarkers } from './mapMarkers';
 import { BIG_CAP_RAD, CAP_RAD, dirToMap, groundColour, unknownColour, MAP_FILTERS, mapFrame, mapToDir, passes, type MapFilter, type MapFrame, type V3 } from './minimapMath';
 
 /** A dot on the minimap: a direction (any length), its tribe (-1 none), and its kind. */
@@ -278,14 +279,8 @@ export class Minimap {
           g.fillRect(q.x - 2.5, q.y - 2.5, 5, 5);
           g.strokeRect(q.x - 2.5, q.y - 2.5, 5, 5);
         } else if (dt.kind === 'food') {
-          // Step 144: a grove found: a ripe fruit.
-          g.fillStyle = '#e2622b';
-          g.strokeStyle = 'rgba(0,0,0,0.7)';
-          g.lineWidth = 1;
-          g.beginPath();
-          g.arc(q.x, q.y, 2.8, 0, Math.PI * 2);
-          g.fill();
-          g.stroke();
+          // Step 144: a Food Source found. Step 270: its painted token.
+          stampToken(g, (dt.type ?? MARK_FOOD) - MARK_FOOD, q.x, q.y, TOKEN.small);
         } else if (dt.kind === 'herd') {
           // Step 146: a herd in sight: a pale hide. Step 182: one lost sight of: only its outline, where it was last seen.
           g.fillStyle = '#d8b27a';
@@ -390,7 +385,8 @@ export class Minimap {
       if (d.kind !== 'food' && d.kind !== 'goods' && d.kind !== 'herd' && d.kind !== 'sky' && d.kind !== 'camp') continue;
       const size = d.kind === 'goods' ? 16 : d.kind === 'sky' ? 24 : 20;
       g.globalAlpha = d.lost ? 0.55 : 1;
-      stamp(art.badge(d.type ?? 0, -1, true), q, size);
+      if (d.kind === 'food') stampToken(g, (d.type ?? MARK_FOOD) - MARK_FOOD, q.x, q.y, TOKEN.big);
+      else stamp(art.badge(d.type ?? 0, -1, true), q, size);
       if (d.lost) drawLost(g, q.x, q.y, size, 1);
       g.globalAlpha = 1;
     }

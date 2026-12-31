@@ -4,6 +4,8 @@ import { ECONOMY } from '../sim/economy';
 import { SITEPILE_LOGS, woodpileProgress } from './hutKit';
 import { marketProgress } from './storeKit';
 import type { World } from '../sim';
+import { FISHING, HUNTING } from '../sim/web';
+import { sourceFrame } from './sourceFrame';
 import {
   CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, HEALTH_FULL, PROGRESS_FULL, SIZE_LARGE, STAGE_STARTS, type Building, type PlaceResult,
 } from '../sim/buildings';
@@ -101,13 +103,14 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       t.finished = false;
       t.use = 0;
     }
-    // A Storehouse's logs, the Food at its heart and a market stall for each trade route (another tribe's as last seen).
+    // A Storehouse's logs, the Food at its heart and a bay of its market for each trade route (another tribe's as last seen).
     if (isStore(b.type)) {
       const t = out[out.length - 1];
       t.logs = woodpileProgress(Math.min(ECONOMY.pileShown, world.woods.pile.get(b.id) ?? 0));
       t.heart = heartOf(world, b, dir);
-      if (isNow(b.id)) routesSeen.set(b.id, world.units.food.routesAt(b.id).length);
-      t.stalls = marketProgress(routesSeen.get(b.id) ?? 0);
+      if (isNow(b.id)) routesSeen.set(b.id, tradesOf(world, b));
+      t.trades = routesSeen.get(b.id) ?? [];
+      t.stalls = marketProgress(t.trades.length);
     }
     // Step 9b: a Hut site's logs lie in a heap beside the plot (the rules' drop point), as many as are on site.
     if (isKinMade(b) && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
@@ -122,7 +125,12 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
   return out;
 }
 
-const routesSeen = new Map<number, number>(), hearts = new Map<number, number>();
+const routesSeen = new Map<number, readonly number[]>(), hearts = new Map<number, number>();
+/** The kinds of food its trade routes bring it, a bay of its market for each. */
+function tradesOf(world: World, b: Building): number[] {
+  const F = world.units.food;
+  return F.routesAt(b.id).map((r) => F.grove(F.sourceOf(r.from === b.id ? r.to : r.from))?.kind ?? 0);
+}
 /** The kind of the Food Source a Storehouse stands on (web.ts), also when it is a ruin. */
 function heartOf(world: World, b: Building, dir: readonly number[]): number {
   let k = hearts.get(b.id);
@@ -155,7 +163,13 @@ function sitePileAt(world: World, b: Building): number[] {
 /** The ground rules' building sites (trampled earth): one per building record. */
 export function hutSites(world: World): Float32Array {
   const list = world.buildings.list;
-  const out = new Float32Array(list.length * SITE_STRIDE);
+  // Step 270: the ground is worn too where a herd or a grove stands free (a fishing ground is sand).
+  const free = world.units.food.groves.filter((g) => g.kind !== FISHING && !list.some((b) => b.face === g.face && b.i === g.i && b.j === g.j));
+  const out = new Float32Array((list.length + free.length) * SITE_STRIDE);
+  free.forEach((g, k) => {
+    const F = sourceFrame(world.units.graph, g);
+    out.set([F.up.x, F.up.y, F.up.z, F.z.x, F.z.y, F.z.z, g.kind === HUNTING ? 5.2 : 3.8, g.kind === HUNTING ? 5.6 : 4.2, (g.id * 0.6180339) % 1, 0.85], (list.length + k) * SITE_STRIDE);
+  });
   list.forEach((b, k) => {
     const { dir, fwd } = hutFrame(b);
     const large = b.size === SIZE_LARGE;
@@ -164,7 +178,7 @@ export function hutSites(world: World): Float32Array {
     const [hw, hl] = b.type === CAMPFIRE ? [5.4, 5.4] : b.type === CIRCLE ? [5.2, 5.2] : b.type === WOODPILE ? [3.8, 2.9]
       : b.type === TOWER ? [2.9, 2.9]
       // Step 16a: the Dock's worn ground is its shed half only (the pier stands in the water); the Balloon Hut's fills its plot.
-      : b.type === DOCK ? [3.0, 2.8] : b.type === BALLOON_HUT || isStore(b.type) ? [4.2, 4.2]
+      : b.type === DOCK ? [3.0, 2.8] : isStore(b.type) ? [6.6, 6.6] : b.type === BALLOON_HUT ? [4.2, 4.2]
             // Step 50: the big lodges' plots are 4 x 4 cells now; the Shade's a small Hut's.
       : b.type === LODGE_SHIELD ? [6.1, 6.1] : b.type === LODGE_EMBER || b.type === LODGE_TRUTH ? [5.9, 5.9] : b.type === LODGE_SHADE ? [2.6, 3.4]
       : large ? [3.2, 6.2] : [3.0, 5.6];
