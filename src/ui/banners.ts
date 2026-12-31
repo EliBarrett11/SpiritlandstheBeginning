@@ -7,6 +7,7 @@
  * Step 265 (Elliott): always a left-click. The number, on its own stone at the bottom left of the banner, chooses the
  * nearest one whatever they are doing; anywhere else on the banner, the nearest idle one.
  */
+import { glossHtml, named } from './names';
 export interface BannerRow { count: number; idle: number; chosen: number }
 /** What your Spiritcaller's banner says; `backIn`: seconds until she is back while she is gone (-1: not on the way). */
 export interface CallerRow { alive: boolean; backIn: number; doing: string; chosen: boolean }
@@ -60,8 +61,8 @@ export class UnitBanners {
     const plant = (kind: string, name: string, title: string): HTMLButtonElement => {
       const el = document.createElement('button');
       el.className = `uc uc-${kind}`;
-      el.title = title;
-      el.innerHTML = `<span class="fr"></span><span class="pn"></span><span class="fg"><img alt="" draggable="false"></span><span class="pl"><span class="nm2 sc">${name}</span><span class="rw"><span class="ct num"></span><span class="id num"></span></span></span><span class="bd"></span>`;
+      el.title = named(title);
+      el.innerHTML = `<span class="fr"></span><span class="pn"></span><span class="fg"><img alt="" draggable="false"></span><span class="pl"><span class="nm2 sc">${named(name)}${glossHtml(name.replace(/s$/, ''))}</span><span class="rw"><span class="ct num"></span><span class="id num"></span></span></span><span class="bd"></span>`;
       el.style.display = 'none';
       this.el.append(el);
       return el;
@@ -81,7 +82,7 @@ export class UnitBanners {
     KINDS.forEach(([kind, name], role) => {
       const el = plant(kind, name, `${name}. Click: the nearest idle one. Click again: one more. Shift + click: every idle one`);
       const count = el.querySelector('.ct') as HTMLElement;
-      count.title = `All your ${name}. Click the number: the nearest one, busy or idle. Click again: one more. Shift + click: all of them`;
+      count.title = named(`All your ${name}. Click the number: the nearest one, busy or idle. Click again: one more. Shift + click: all of them`);
       el.addEventListener('click', (e) => {
         el.blur();
         onTap(role, e.shiftKey, count.contains(e.target as Node));
@@ -107,8 +108,8 @@ export class UnitBanners {
     el.classList.toggle('sel', c.chosen);
     el.classList.toggle('gone', !c.alive);
     big.textContent = c.alive || c.backIn < 0 ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    small.textContent = c.alive ? c.doing : c.backIn < 0 ? 'gone' : 'returns';
-    el.setAttribute('aria-label', `Spiritcaller: ${c.alive ? c.doing : 'gone'}`);
+    small.textContent = c.alive ? named(c.doing) : c.backIn < 0 ? 'gone' : 'returns';
+    el.setAttribute('aria-label', named(`Spiritcaller: ${c.alive ? c.doing : 'gone'}`));
   }
 
   update(tribe: number, rows: readonly BannerRow[], owned: readonly number[]): void {
@@ -130,7 +131,7 @@ export class UnitBanners {
       b.idle.textContent = r.chosen ? `${r.chosen} chosen` : r.idle ? `${r.idle} idle` : r.count ? 'busy' : 'none here';
       b.idle.classList.toggle('none', !r.idle && !r.chosen);
       b.el.classList.toggle('sel', r.chosen > 0);
-      b.el.setAttribute('aria-label', `${KINDS[role][1]}: ${r.count}, ${r.idle} idle, ${r.chosen} chosen`);
+      b.el.setAttribute('aria-label', named(`${KINDS[role][1]}: ${r.count}, ${r.idle} idle, ${r.chosen} chosen`));
     });
   }
 }

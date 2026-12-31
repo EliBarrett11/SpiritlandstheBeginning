@@ -2,6 +2,7 @@
  * Step 154: what your Shades have stolen, as small cards beside the minimap: a tribe's warriors by kind, its food and
  * wood, or its spells ready to cast, kept up to date while the secret lasts, with the time left. Reads the rules only.
  */
+import { named } from './names';
 import type { World } from '../sim';
 import { SECRET_ARMY, SECRET_STORES, type Secret } from '../sim/scouting';
 import { LIVE_SPELLS, SPELLS } from '../sim/spells';
@@ -52,10 +53,10 @@ export class SecretCards {
       const el = document.createElement('div'), head = document.createElement('div'), b = document.createElement('b'), t = document.createElement('span');
       el.className = 'secret-card';
       el.style.borderLeftColor = c.dye;
-      b.textContent = c.title;
+      b.textContent = named(c.title);
       t.textContent = c.left;
       head.append(b, t);
-      el.append(head, ...c.lines.map((l) => Object.assign(document.createElement('p'), { textContent: l })));
+      el.append(head, ...c.lines.map((l) => Object.assign(document.createElement('p'), { textContent: named(l) })));
       return el;
     }));
   }

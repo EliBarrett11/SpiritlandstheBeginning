@@ -1,3 +1,4 @@
+import { named } from '../ui/names';
 import * as THREE from 'three/webgpu';
 import { boarding } from './vesselPick';
 import { BUILD } from '../sim/economy';
@@ -261,7 +262,7 @@ export class OrderInput {
 
   /** Step 10b: a short message over the panel for a few seconds. */
   say(text: string): void {
-    this.sayEl.textContent = text;
+    this.sayEl.textContent = named(text);
     this.sayEl.style.opacity = '1';
     this.sayT = 2.6;
   }

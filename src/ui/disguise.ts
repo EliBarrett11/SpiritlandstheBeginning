@@ -6,6 +6,7 @@
  * its own player, and nobody else, sees a small golden mask over its head.
  * Step 246 (Elliott): beside the faces, Auto-Scout: they explore by themselves. It shows over a scouting one too, to stop it.
  */
+import { named } from './names';
 import * as THREE from 'three/webgpu';
 import { ALIVE, ORDER_NONE, ROLE_SHADE, type Unit } from '../sim/units';
 import { TRIBE_NAMES } from '../sim/matchOptions';
@@ -74,7 +75,7 @@ export class DisguiseUi {
       const el = document.createElement('button');
       el.className = 'dg-f';
       el.style.setProperty('--dye', this.dyes[tribe % this.dyes.length]);
-      el.innerHTML = `<i style="${faceStyle(tribe, 0)}"></i><span class="dg-on">${ic(ICON_DISGUISE, 17)}</span><span class="dg-t">${TRIBE_NAMES[tribe % 4]}</span>`;
+      el.innerHTML = `<i style="${faceStyle(tribe, 0)}"></i><span class="dg-on">${ic(ICON_DISGUISE, 17)}</span><span class="dg-t">${named(TRIBE_NAMES[tribe % 4])}</span>`;
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         el.blur();
@@ -115,13 +116,13 @@ export class DisguiseUi {
         this.key = key;
         this.build(rivals);
       }
-      const scouts = this.spies.every((u) => u.scout), say = scouts ? 'Stop scouting (O)' : 'Explore by itself: the unexplored land nearest the Spirit Circle first (O)';
+      const scouts = this.spies.every((u) => u.scout), say = named(scouts ? 'Stop scouting (O)' : 'Explore by itself: the unexplored land nearest the Spirit Circle first (O)');
       this.eye!.classList.toggle('worn', scouts);
       if (this.eye!.title !== say) this.eye!.title = say;
       for (const f of this.faces) {
         const worn = this.spies.every((u) => u.disguisedAs === f.tribe);
         f.el.classList.toggle('worn', worn);
-        const tip = worn ? 'Take the disguise off (Shift + V)' : `Walk as a Kin of the ${TRIBE_NAMES[f.tribe % 4]} tribe (V)`;
+        const tip = named(worn ? 'Take the disguise off (Shift + V)' : `Walk as a Kin of the ${TRIBE_NAMES[f.tribe % 4]} tribe (V)`);
         if (f.el.title !== tip) f.el.title = tip;
       }
       const k = z * Math.max(0.8, Math.min(1, 45 / this.v.z + 0.45));

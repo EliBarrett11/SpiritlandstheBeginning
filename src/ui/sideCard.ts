@@ -1,4 +1,5 @@
 /** Step 194: the hide card beside the left panel that tells about the stone under the mouse (a spell, a building). */
+import { glossOf, named } from './names';
 type Fact = readonly [value: string, what: string];
 type Line = readonly [kind: 'good' | 'bad' | 'how', text: string] | null;
 
@@ -18,11 +19,12 @@ class SideCard {
     const add = (tag: string, cls: string, t: string, to: HTMLElement = e): HTMLElement => {
       const x = document.createElement(tag);
       x.className = cls;
-      x.textContent = t;
+      x.textContent = named(t);
       to.append(x);
       return x;
     };
-    const head = add('div', 'sc side-head', title);
+    const head = add('div', 'sc side-head', title), small = glossOf(title);
+    if (small) add('small', 'gloss', small, head);
     if (key) add('kbd', '', key, head);
     add('div', 'belt', '');
     const body = add('div', 'side-body', '');

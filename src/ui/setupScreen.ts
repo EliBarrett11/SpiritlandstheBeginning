@@ -4,6 +4,7 @@
  * More options and Change planet. Step 103: it runs before the game is loaded, over the title's painting; the planets are
  * shaped in a worker (setupWorker.ts). May not import anything that derives from the planet's size (src/sim/matchOptions.ts).
  */
+import { glossOf, named } from './names';
 import './setup.css';
 import { TRIBE_NAMES, WEATHER_CALM, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES, WILD_NORMAL } from '../sim/matchOptions';
 import { planetFor } from '../sim/planetConstants';
@@ -34,7 +35,7 @@ const file = (path: string): string => `${import.meta.env.BASE_URL}ui/${path}`;
 const el = (tag: string, cls: string, ...inside: (Node | string)[]): HTMLElement => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  e.append(...inside);
+  e.append(...inside.map((x) => (typeof x === 'string' ? named(x) : x)));
   return e;
 };
 /** A button. `key` finds it again after the page is drawn anew, so it keeps the keyboard's focus. */
@@ -283,7 +284,7 @@ export class SetupScreen {
     const s = this.setup, page = el('div', 'ns-page');
     if (!this.online) {
       page.append(el('h2', '', 'Your tribe'), el('div', 'ns-tribes', ...TRIBE_NAMES.map((name, k) => {
-        const b = picked(button(`tribe${k}`, 'ns-tribe', () => { s.tribe = k; this.changed(true); }, picture(file(`look/${name.toLowerCase()}_caller.webp`)), el('span', 'sc', name)), s.tribe === k);
+        const b = picked(button(`tribe${k}`, 'ns-tribe', () => { s.tribe = k; this.changed(true); }, picture(file(`look/${name.toLowerCase()}_caller.webp`)), el('span', 'sc', name, ...(glossOf(name) ? [el('small', 'gloss', glossOf(name))] : []))), s.tribe === k);
         b.style.setProperty('--c', TRIBE_COLOURS[k]);
         return b;
       })));

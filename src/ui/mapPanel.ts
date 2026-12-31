@@ -2,6 +2,7 @@
  * Step 194: what hangs under the map at the top right: the tribe's mark and people, the time and weather where the
  * player looks, and how full the homes are. Two stones on the map's rim pause the match and open the settings.
  */
+import { named, namedHtml } from './names';
 import type { DayPart } from '../render/timeOfDay';
 import type { SkyState } from '../render/weatherLook';
 import { TRIBE_ART } from './banners';
@@ -41,13 +42,13 @@ export class MapPanel {
 
   constructor(h: { settings(): void; pause(): void }) {
     this.el.className = 'lk map-panel';
-    this.el.innerHTML = `<div class="map-ring pf carved"></div><div class="hide map-hang"><div class="belt"></div><div class="map-body">
+    this.el.innerHTML = namedHtml(`<div class="map-ring pf carved"></div><div class="hide map-hang"><div class="belt"></div><div class="map-body">
       <div class="map-tribe"><img alt="" draggable="false"><div><span class="num map-n"></span> <span class="map-of"></span><br><span class="map-day"></span></div></div>
       <div class="map-note"></div><div class="map-food"></div>
       <div class="map-homes" title="Homes: your people, warriors too, and the places for them. Children come only to homes with a free place: build Huts and care for them so they grow.">
         <div class="map-row">${ic(ICON_HUT, 23)}<span class="num map-h"></span><span class="map-of map-hw"></span></div><div class="groove"><i></i></div></div>
       <div class="map-row map-wood" title="Wood: your tribe's only stockpile, for buildings and bigger homes">${ic(ICON_WOOD, 23)}<span class="num"></span><span class="map-of">Wood</span></div>
-    </div></div>`;
+    </div></div>`);
     this.q = (c) => this.el.querySelector(c) as HTMLElement;
     this.mark = this.q('img') as HTMLImageElement;
     this.pauseBtn.className = 'stone rb map-pause';
@@ -69,7 +70,7 @@ export class MapPanel {
   }
 
   setDay(text: string): void {
-    if (text !== this.day) this.q('.map-day').textContent = this.day = text;
+    if (text !== this.day) this.q('.map-day').textContent = named((this.day = text));
   }
 
   /** The match clock (on hover), the speed when it is not 1, and a line that matters now (her return). */
@@ -77,7 +78,7 @@ export class MapPanel {
     this.q('.map-day').title = `Match time ${clock}`;
     const b = this.pauseBtn.querySelector('b')!, s = speed === 1 ? '' : `${speed}×`;
     if (b.textContent !== s) b.textContent = s;
-    if (note !== this.note) this.q('.map-note').textContent = this.note = note;
+    if (note !== this.note) this.q('.map-note').textContent = named((this.note = note));
   }
 
   update(i: MapPanelInfo): void {
@@ -94,7 +95,7 @@ export class MapPanel {
     this.q('.groove i').style.width = `${Math.min(100, Math.round((i.people * 100) / Math.max(1, i.homes)))}%`;
     this.q('.map-wood .num').textContent = String(i.wood);
     const f = this.q('.map-food');
-    f.textContent = i.food;
+    f.textContent = named(i.food);
     f.classList.toggle('bad', i.hungry);
   }
 }

@@ -2,6 +2,7 @@
  * Elliott: "add a new command to send them home": over chosen people of the player's who are busy or away, one small ring.
  * A click (or L) and they go to the nearest Spirit Circle of their tribe, where Kin are idle, free to train.
  */
+import { named } from './names';
 import * as THREE from 'three/webgpu';
 import { ALIVE, KIN, ORDER_TASK, ORDER_TRADE, type Unit } from '../sim/units';
 import { fit } from './fit';
@@ -36,7 +37,7 @@ export class HomeCall {
     this.pick.innerHTML = '<div class="dg-row"></div><span class="dg-tail"></span>';
     const b = document.createElement('button');
     b.className = 'dg-f dg-scout dg-home';
-    b.title = 'Home, to the nearest Spirit Circle: they are idle there, free to train (L)';
+    b.title = named('Home, to the nearest Spirit Circle: they are idle there, free to train (L)');
     b.innerHTML = `${ic(ICON_HUT, 26)}<span class="dg-t">Send home</span>`;
     b.addEventListener('click', (e) => {
       e.stopPropagation();

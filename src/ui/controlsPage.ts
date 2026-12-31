@@ -3,6 +3,7 @@
  * menu, Settings or F9; closed with F9, Esc, the button or a click beside it. It needs no world, so it works before a
  * match has loaded. A control added to the game belongs in CONTROLS too.
  */
+import { named } from './names';
 type Group = readonly [title: string, rows: readonly (readonly [keys: string, what: string])[]];
 
 export const CONTROLS: readonly Group[] = [
@@ -142,7 +143,7 @@ export function openControls(): void {
   const el = (tag: string, cls: string, text = ''): HTMLElement => {
     const e = document.createElement(tag);
     e.className = cls;
-    e.textContent = text;
+    e.textContent = named(text);
     return e;
   };
   page = el('div', 'match-screen keys-page');

@@ -1,3 +1,4 @@
+import { named } from './ui/names';
 import { GroveView } from './render/groveView';
 import { HerdView } from './render/herdView';
 import { ShoalView } from './render/shoals';
@@ -533,7 +534,7 @@ async function boot(): Promise<void> {
   // Step 62: the Watcher Heads (ancient sites from the rules).
   budget.register('Watcher Heads', 0.1);
   budget.register('Sky Stone', 0.15);
-  const headView = new WatcherHeadView(world.units.heads, textures, (a, b, c) => heightField.groundDir(a, b, c), (s) => (HEAD_SPELLS[s] ? { d: spellGlyph(HEAD_SPELLS[s].name), name: HEAD_SPELLS[s].name } : null));
+  const headView = new WatcherHeadView(world.units.heads, textures, (a, b, c) => heightField.groundDir(a, b, c), (s) => (HEAD_SPELLS[s] ? { d: spellGlyph(HEAD_SPELLS[s].name), name: named(HEAD_SPELLS[s].name) } : null));
   scene.add(headView.group);
   // Step 219: a Watcher Head out of sight stays as it was last seen.
   if (fogOn) headView.sees = (point) => world.vision.sees(PLAYER_VILLAGE % 4, point);
@@ -4525,7 +4526,7 @@ async function boot(): Promise<void> {
           ticks: outAt >= 0 && M.endedAt < 0 ? outAt : M.endedAt,
           rivals: M.sides.length - 1,
           goesOn: !!net && M.endedAt < 0,
-          names: order.map((k) => (netMatch ? netMatch.nameOf(M.sides[k]) : k === mine ? 'Your tribe' : M.sides.length > 2 ? TRIBE_NAMES[M.sides[k] % 4] : 'Rival')),
+          names: order.map((k) => (netMatch ? netMatch.nameOf(M.sides[k]) : k === mine ? 'Your tribe' : M.sides.length > 2 ? named(TRIBE_NAMES[M.sides[k] % 4]) : 'Rival')),
           tallies: order.map((k) => M.tally[k]),
           tribes: order.map((k) => M.sides[k] % 4),
         });

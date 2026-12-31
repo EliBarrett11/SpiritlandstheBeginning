@@ -1,3 +1,4 @@
+import { named } from './names';
 import type { FrontNow } from '../render/weatherLook';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { ARMY_LEAST, ArmyGroups } from './armyGroups';
@@ -130,7 +131,7 @@ export class Minimap {
     for (const [id, name] of MAP_FILTERS) {
       const b = document.createElement('button');
       b.className = 'hud-btn';
-      b.textContent = name;
+      b.textContent = named(name);
       b.addEventListener('click', () => {
         b.blur();
         this.pick(id);

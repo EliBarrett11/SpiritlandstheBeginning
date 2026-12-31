@@ -381,3 +381,8 @@ canvas { display: block; touch-action: none; }
 .map-filters .hud-btn.on { background: #b8874e; color: #1f1209; border-color: rgba(255, 222, 164, 0.8); }
 /* Step 258: your Spiritcaller has fallen: the edges of the view go dark for a moment (under everything that can be read or clicked). */
 .grief-dark { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 38%, rgba(4, 3, 8, 0.5) 68%, rgba(2, 1, 5, 0.9) 100%); }
+
+/* Step 272: the small English line under one of the game's own names (names.ts; more in look.css). */
+.gloss { display: block; font: 500 12px/1.1 'Alegreya Sans', sans-serif; letter-spacing: 0; text-transform: none; color: #d9c8a0; white-space: nowrap; }
+.gloss:empty { display: none; }
+.ns-tribe .gloss { font-size: 14px; }

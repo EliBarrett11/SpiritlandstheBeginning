@@ -6,6 +6,7 @@
  * building that was clicked keeps its mark, with its few things to do as gold rings below (`actions`).
  * Small signs float over homes and routes that need something (`StockSigns`). What the marks say is worked out in markInfo.ts.
  */
+import { glossOf, named } from './names';
 import * as THREE from 'three/webgpu';
 import { fit } from './fit';
 import { TRIBE_ART } from './banners';
@@ -125,12 +126,14 @@ class Mark {
       this.shape = shape;
       this.build(s);
     }
-    const text = (k: string, v: string): void => {
+    const text = (k: string, english: string): void => {
+      const v = named(english);
       const e = this.parts.get(k);
       if (e && e.textContent !== v) e.textContent = v;
     };
     text('title', s.title);
     text('sub', s.sub ?? '');
+    text('gloss', glossOf(s.title ?? ''));
     text('foot', s.foot ?? '');
     text('lv', s.left?.v ?? '');
     text('ll', s.left?.l ?? '');
@@ -154,13 +157,14 @@ class Mark {
     s.folk?.forEach((f) => {
       const e = this.parts.get(`p-${f.id}`)!;
       e.classList.toggle('in', f.inside);
-      const t = `${f.name}, ${f.inside ? 'inside' : 'out'}. Click to go there`;
+      const t = named(`${f.name}, ${f.inside ? 'inside' : 'out'}. Click to go there`);
       if (e.title !== t) e.title = t;
     });
     s.needs?.forEach((n, k) => {
       const e = this.parts.get(`n${k}`)!;
       e.classList.toggle('on', n.on);
-      if (e.title !== n.tip) e.title = n.tip;
+      const tip = named(n.tip);
+      if (e.title !== tip) e.title = tip;
       text(`nl${k}`, n.l);
     });
     if (s.art) {
@@ -178,7 +182,7 @@ class Mark {
       b.classList.toggle('has-wood', !!a.wood);
       b.classList.toggle('on', !!a.on);
       b.disabled = !!a.off;
-      b.title = `${a.tip ?? a.label}${a.key ? ` (${a.key})` : ''}`;
+      b.title = named(`${a.tip ?? a.label}${a.key ? ` (${a.key})` : ''}`);
     }
     this.w = this.at.offsetWidth;
     this.h = this.at.offsetHeight;
@@ -188,12 +192,12 @@ class Mark {
     const ring = s.ring ? `<div class="ring" style="--c: ${TINT[s.ring.tint]}"><svg viewBox="0 0 96 96" width="96" height="96"><circle class="rk" cx="48" cy="48" r="41"/><circle class="tr" cx="48" cy="48" r="41" pathLength="100"/><circle class="pr" data-k="arc" cx="48" cy="48" r="41" pathLength="100"/></svg><span class="rc">${ic(s.ring.icon, 27)}<span class="num" data-k="ring"></span></span></div>` : '';
     const row = s.left || s.right || s.ring ? `<div class="mk-row">${stat('l', s.left)}${ring}${stat('r', s.right)}</div>` : '';
     const pips = s.pips ? `<div class="ds">${ic(s.pips.icon, 20)}${'<span class="dt"></span>'.repeat(s.pips.of)}<span class="lb" data-k="pl"></span></div>` : '';
-    const folk = s.folk ? `<div class="folk of${s.folk.length + (s.free ?? 0) + (s.locked?.length ?? 0)}">${s.folk.map((f) => `<button class="fk" data-k="p-${f.id}" data-act="person${f.id}"><i style="${faceStyle(f.tribe, f.role)}"></i></button>`).join('')}${'<span class="fk none" title="A free place"></span>'.repeat(s.free ?? 0)}${(s.locked ?? []).map((l) => `<span class="fk lock" title="${l.tip}">${ic(l.icon, 24)}</span>`).join('')}</div>` : '';
+    const folk = s.folk ? `<div class="folk of${s.folk.length + (s.free ?? 0) + (s.locked?.length ?? 0)}">${s.folk.map((f) => `<button class="fk" data-k="p-${f.id}" data-act="person${f.id}"><i style="${faceStyle(f.tribe, f.role)}"></i></button>`).join('')}${'<span class="fk none" title="A free place"></span>'.repeat(s.free ?? 0)}${(s.locked ?? []).map((l) => `<span class="fk lock" title="${named(l.tip)}">${ic(l.icon, 24)}</span>`).join('')}</div>` : '';
     const needs = s.needs ? `<div class="needs">${s.needs.map((n, k) => `<span class="nd" data-k="n${k}">${ic(n.icon, 20)}<span data-k="nl${k}"></span></span>`).join('')}</div>` : '';
     const feed = s.feed ? `<div class="feed"><div class="fv num">${ic(ICON_HUT, 26)}<b data-k="fv"></b>${s.feed.then ? `<svg width="24" height="16" viewBox="0 0 26 18"><path d="M2 9h20M15 3l7 6-7 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b class="then" data-k="fn"></b>` : ''}</div>${Array.from({ length: Math.ceil(s.feed.of / 8) }, (_, k) => `<div class="fr">${'<i class="pp"></i>'.repeat(Math.min(8, s.feed!.of - k * 8))}</div>`).join('')}</div>` : '';
     const pill = (a: MarkAction): string => `<button class="grow" data-k="a-${a.id}" data-act="${a.id}">${ic(ICON_WOOD, 22)}<b class="num" data-k="aw-${a.id}"></b><i></i>${ic(a.face!, 23)}<b class="num" data-k="al-${a.id}"></b></button>`;
     const acts = s.actions?.length ? `<div class="mk-acts${s.actions.every((a) => a.pill) ? ' pills' : ''}">${s.actions.map((a) => a.pill ? pill(a) : `<button class="wb" data-k="a-${a.id}" data-act="${a.id}"><span class="plus">${a.face && a.face !== '+' ? ic(a.face, 25) : '+'}</span><span class="wl"><span data-k="al-${a.id}"></span><span class="as" data-k="as-${a.id}"></span><small class="num"><i>${ic(ICON_WOOD, 18)}</i><span data-k="aw-${a.id}"></span><span data-k="at-${a.id}"></span></small></span></button>`).join('')}</div>` : '';
-    this.el.innerHTML = `<span class="veil"></span><div class="mk-in">${s.art ? vehicle(s.art.boat, s.art.dye) : ''}${row}${s.title ? '<div class="nm"><i></i><span class="sc" data-k="title"></span><i class="b"></i></div>' : ''}${s.sub !== undefined ? '<div class="lb mk-sub" data-k="sub"></div>' : ''}${feed}${folk}${needs}${pips}<div class="ft" data-k="foot"></div>${acts}</div><span class="thread"><i></i><i></i><i></i></span>`;
+    this.el.innerHTML = `<span class="veil"></span><div class="mk-in">${s.art ? vehicle(s.art.boat, s.art.dye) : ''}${row}${s.title ? '<div class="nm"><i></i><span class="sc" data-k="title"></span><i class="b"></i></div><small class="gloss" data-k="gloss"></small>' : ''}${s.sub !== undefined ? '<div class="lb mk-sub" data-k="sub"></div>' : ''}${feed}${folk}${needs}${pips}<div class="ft" data-k="foot"></div>${acts}</div><span class="thread"><i></i><i></i><i></i></span>`;
     this.parts.clear();
     this.el.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => this.parts.set(e.dataset.k!, e));
     this.el.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => b.addEventListener('click', (e) => {
@@ -317,7 +321,7 @@ export class StockSigns {
       if (last !== q.last) {
         q.last = last;
         q.el.className = `stock num${s.off ? ' off' : ''}${s.kind ? ` food-sign ${s.kind}` : ''}`;
-        q.el.innerHTML = `${s.food === null ? '' : `<span class="s-food">${ic(ICON_FOOD, 28)}${s.food}</span>`}${s.wood === null ? '' : `<span class="s-wood">${ic(ICON_WOOD, 28)}${s.wood}</span>`}${s.icons?.map((i) => `<i>${ic(i, 17)}</i>`).join('') ?? ''}${s.note ? `<small>${s.note}</small>` : ''}`;
+        q.el.innerHTML = `${s.food === null ? '' : `<span class="s-food">${ic(ICON_FOOD, 28)}${s.food}</span>`}${s.wood === null ? '' : `<span class="s-wood">${ic(ICON_WOOD, 28)}${s.wood}</span>`}${s.icons?.map((i) => `<i>${ic(i, 17)}</i>`).join('') ?? ''}${s.note ? `<small>${named(s.note)}</small>` : ''}`;
       }
       const d = camera.position.distanceTo(s.at);
       // (Nothing shows through the planet.)
