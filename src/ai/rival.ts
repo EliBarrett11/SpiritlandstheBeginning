@@ -65,7 +65,7 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  * Step 247: storesAt: how many people it has when it builds each Storehouse beside food (Easy lives mostly on what lies at
  * its start, Hard goes out for more early). Step 254: carryRows: see nature.ts.
  * Step 154: shades: how many Shades it keeps (spies.ts), and shadeAt: how many people it has when it builds their lodge.
- * Step 265: look: how likely it is to pick out a disguised Shade it sees (per thousand, each second; it clicks on a suspect
+ * Step 266: look: how likely it is to pick out a disguised Shade it sees (per thousand, each second; it clicks on a suspect
  *  as a player would): one that stands or walks about among its buildings, near one of them that burns, and kneeling to light one.
  * Step 157: nightRaids: its waves set off so as to arrive in the dark, and more of its warriors stay home by night.
  * Step 148: raids: every other wave goes for a Storehouse first.
@@ -145,14 +145,14 @@ const TOWER_PEOPLE = 30;
 /** Step 130: at most this share of its Kin (per cent) at the Watcher Heads and the Sky Stone together: the rest work, and live at home. */
 const AWAY_PCT = 12;
 const AWAY_LEAST = 3;
-/** Step 265: a number below 10,000 from three others, evenly spread (the rivals have no dice of their own). */
+/** Step 266: a number below 10,000 from three others, evenly spread (the rivals have no dice of their own). */
 function chance(a: number, b: number, c: number): number {
   let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b, 0xc2b2ae35) ^ Math.imul(c, 0x27d4eb2f);
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return ((h ^ (h >>> 15)) >>> 0) % 10000;
 }
-/** Step 265: a stranger is noticed this near its buildings, and suspected of a fire this near it (cm); one in a third tribe's clothes so many times sooner. */
+/** Step 266: a stranger is noticed this near its buildings, and suspected of a fire this near it (cm); one in a third tribe's clothes so many times sooner. */
 const YARD_CM = 4500;
 const LOOK_CM = 4000;
 const STRANGER = 4;
@@ -658,7 +658,7 @@ export class Rival {
   }
 
   /**
-   * Step 265 (Elliott: it spots Shades as a player would): of the disguised Shades its tribe can see, it may pick one out by what
+   * Step 266 (Elliott: it spots Shades as a player would): of the disguised Shades its tribe can see, it may pick one out by what
    * it does: strolling about among its homes seldom, near a fire often, kneeling to light one most of all.
    */
   private suspect(): void {

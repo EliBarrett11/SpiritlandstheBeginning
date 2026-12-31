@@ -1,6 +1,6 @@
 /**
  * Step 234 (Elliott 2026-12-29): Shades in disguise: a fire lit from behind, slipping away among the people near by, the
- * flight to a safe place when unmasked, Shades up on Watch Towers, and (step 265) rivals that look for them.
+ * flight to a safe place when unmasked, Shades up on Watch Towers, and (step 266) rivals that look for them.
  */
 import { describe, expect, it } from 'vitest';
 import { EASY, HARD, Rival } from '../src/ai/rival';
@@ -175,7 +175,7 @@ function spotted(level: number, n: number, ticks: number, as: number, what: (w: 
   return found;
 }
 
-describe('Step 265: rivals spot Shades as a player would', () => {
+describe('Step 266: rivals spot Shades as a player would', () => {
   it('most of those who light their homes, on Hard; fewer on Easy', () => {
     const light = (w: World, s: Unit, hut: Building): void => { w.issue({ kind: 'setFire', id: s.id, building: hut.id }); };
     const hard = spotted(HARD, 12, 400, 1, light), easy = spotted(EASY, 12, 400, 1, light);
@@ -198,7 +198,7 @@ describe('Step 265: rivals spot Shades as a player would', () => {
   }, 60000);
 });
 
-describe('Step 265: a Shade\'s fire', () => {
+describe('Step 266: a Shade\'s fire', () => {
   it('burns only the building it was sent to; another fire on it spreads as before', () => {
     for (const lone of [true, false]) {
       let caught = 0;

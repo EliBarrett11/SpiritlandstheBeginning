@@ -168,7 +168,7 @@ describe('step 16b: the rival plays a whole match', () => {
     // Of maps 1, 2, 4-6, 8 and 9 Hard is ahead on all 7 and wins outright on 5.
     // Step 254 (Food sources feed rows of homes): map 2: Easy is out at 25 minutes, after two outposts. Of maps 1-8 Hard is
     // ahead on all 8 and wins outright on 5.
-    // Step 265 (a Shade's fire burns one building, rivals spot Shades): map 1, at 26 minutes, after five Outposts. Of maps 1, 2, 4-6 and
+    // Step 266 (a Shade's fire burns one building, rivals spot Shades): map 1, at 26 minutes, after five Outposts. Of maps 1, 2, 4-6 and
     // 8-10 Hard is ahead on all 8 and wins outright on 4 (5 before the step).
     const r = runDuel(1, 24000, [HARD, EASY]);
     const hard = r.sides[0];
