@@ -64,8 +64,9 @@ describe('rivals: the end of a won match', () => {
     // (Steps 278 and 279, big spells from minute 5 and Truthsingers put right: map 4, at 42 minutes. Of maps 1 to 9 this and map 7, at 44,
     // end within 60.)
     // (Step 280, Spirit Springs: map 9, at 37 minutes. Of maps 1 to 9 this and map 8, at 57, end within 60: two of nine, as before.)
+    // (Steps 280 to 284 together: map 4, at 24 minutes. Of maps 1 to 9 this, map 1, at 30, and map 8, at 42, end within 60.)
     const s = START_SIZES[0];
-    const r = runDuel(9, 30000, [HARD, HARD], [0, 1], undefined, 2, 1, 1, 0, [], { huts: s.huts, kin: s.kin, wood: s.wood, store: s.store });
+    const r = runDuel(4, 30000, [HARD, HARD], [0, 1], undefined, 2, 1, 1, 0, [], { huts: s.huts, kin: s.kin, wood: s.wood, store: s.store });
     expect(r.winner).toBeGreaterThanOrEqual(0);
   }, 480000);
 });

@@ -29,13 +29,13 @@ Elliott: "warriors are supposed to counter fire-warriors who counter preachers w
 
 Ten of a kind bring down an empty Hut in: Shieldbearers 9 s, Emberthrowers 19 s (was 8), Shades 15, Kin 21, Truthsingers 29 (`tools/balance-roles.ts`).
 
-**Tests:** @@TESTS@@ New cases in `test/singers279.test.ts`; `combat11a` and `feedback136` brought up to the new rules. No drawing changed; speed not measured (cloud machine). Changes the rules, so saved matches from before this end.
+**Tests:** joined with 280, 281 and 282, the full set passes: 1,661 passed, 20 skipped (the three speed tests of the rules run apart; they miss their limit on the cloud machine, as before). New cases in `test/singers279.test.ts`; `combat11a` and `feedback136` brought up to the new rules. No drawing changed; speed not measured (cloud machine). Changes the rules, so saved matches from before this end.
 
 **Time report** (minutes, a rough guess)
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
-| 2 | 2 | @@T@@ | 0 | 3 | @@S@@ |
+| 2 | 2 | 26 | 0 | 3 | 33 |
 
 ---
 
