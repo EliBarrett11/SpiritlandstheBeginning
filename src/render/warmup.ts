@@ -1,43 +1,30 @@
 import * as THREE from 'three/webgpu';
 
-/** Things built at a time (the clock is looked at in between). */
-const AT_ONCE = 60;
-
 /**
  * Step 14a: build the render pipelines of everything in the scene while the game loads, so the first flight out to the
  * planet (or the first look at something new) does not stall on shader compiles. Objects that are hidden or out of
  * view are briefly shown and not culled for the compile only (nothing is drawn), then put back exactly as they were.
  * `compile` builds what is showing for the passes a frame really has: a pipeline fits one kind of render target only,
  * so ones built for the canvas were built a second time in play (spells froze the game on their first cast).
- * What shows from the start is always built, then what is hidden (effects) until `timeoutMs` is over. (Three cannot stop
- * a compile half way, and one still going spoils the frames drawn meanwhile: so it is done in parts.)
- * Skipped with ?warmup=0. Returns the milliseconds it took.
+ * Step 265: nothing is left out, however long it takes. It stopped after 30 s before, and once the spells' effects no
+ * longer fitted in that, those left over froze the game on their first cast again. All of it is asked for at once: in
+ * parts, each part waited for its slowest shader while the rest of the processor stood idle.
+ * Skipped with ?warmup=0. Returns the milliseconds it took. `npm run check:casts` tells whether a cast still builds anything.
  */
-export async function warmPipelines(scene: THREE.Scene, compile: () => Promise<void>, timeoutMs = 30000): Promise<number> {
+export async function warmPipelines(scene: THREE.Scene, compile: () => Promise<void>): Promise<number> {
   const t0 = performance.now();
   const saved: [THREE.Object3D, boolean, boolean][] = [];
-  const shown: THREE.Object3D[] = [], hidden: THREE.Object3D[] = [];
-  const walk = (o: THREE.Object3D, vis: boolean): void => {
-    vis &&= o.visible;
+  const walk = (o: THREE.Object3D): void => {
     saved.push([o, o.visible, o.frustumCulled]);
-    if ((o as THREE.Mesh).material) (vis ? shown : hidden).push(o);
-    for (const c of o.children) walk(c, vis);
+    for (const c of o.children) walk(c);
   };
-  walk(scene, true);
-  // Those whose turn it is not are taken off every layer (hiding one would hide the lights below it, and change every shader).
-  const all = [...shown, ...hidden], layers = all.map((o) => o.layers.mask);
+  walk(scene);
   try {
     for (const [o] of saved) {
       o.visible = true;
       o.frustumCulled = false;
     }
-    for (const o of all) o.layers.mask = 0;
-    for (let i = 0; i < all.length && (i < shown.length || performance.now() - t0 < timeoutMs); i += AT_ONCE) {
-      const end = Math.min(all.length, i + AT_ONCE);
-      for (let k = i; k < end; k++) all[k].layers.mask = layers[k];
-      await compile();
-      for (let k = i; k < end; k++) all[k].layers.mask = 0;
-    }
+    await compile();
   } catch (e) {
     console.warn('warm-up compile failed (the game carries on):', e);
   } finally {
@@ -45,7 +32,39 @@ export async function warmPipelines(scene: THREE.Scene, compile: () => Promise<v
       o.visible = v;
       o.frustumCulled = f;
     }
-    all.forEach((o, k) => (o.layers.mask = layers[k]));
   }
   return performance.now() - t0;
+}
+
+/**
+ * Step 265: the shaders of shadows are only built by a frame that is really drawn. For the frames behind the loading
+ * screen everything that can throw a shadow is shown (also those nobody is of yet: warriors, a spell's rocks), so the
+ * first of them does not stall the game. Right before drawing; what it returns puts everything back, right after.
+ * What stands in a hidden group with a light in it is left alone: showing a light changes every lit shader.
+ */
+export function showCasters(scene: THREE.Scene): () => void {
+  const saved: [THREE.Object3D, boolean, boolean][] = [];
+  const lit = (o: THREE.Object3D): boolean => { let any = false; o.traverse((x) => { any ||= (x as THREE.Light).isLight === true; }); return any; };
+  const walk = (o: THREE.Object3D): boolean => {
+    if (!o.visible && lit(o)) return false;
+    let any = (o as THREE.Mesh).isMesh === true && o.castShadow;
+    if (any) {
+      saved.push([o, o.visible, o.frustumCulled]);
+      o.visible = true;
+      o.frustumCulled = false;
+    }
+    for (const c of o.children) any = walk(c) || any;
+    if (any && !o.visible) {
+      saved.push([o, false, o.frustumCulled]);
+      o.visible = true;
+    }
+    return any;
+  };
+  walk(scene);
+  return () => {
+    for (const [o, v, f] of saved) {
+      o.visible = v;
+      o.frustumCulled = f;
+    }
+  };
 }

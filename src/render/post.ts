@@ -172,6 +172,8 @@ export class PostChain {
     // Denoised at half resolution too (a texture of its own, so the scene can sample it per pixel).
     this.aoTexture = convertToTexture(denoise(this.aoNode.getTextureNode(), depth, null, this.preCamera));
     this.aoTexture.setResolutionScale(0.5);
+    setUpOnce(this.aoNode, () => this.aoNode.getTextureNode());
+    setUpOnce(this.aoTexture, (b) => THREE.TextureNode.prototype.setup.call(this.aoTexture, b));
 
     this.scenePass = pass(scene, camera);
     // (Transparent things write alpha 0 there, so smoke or sparks in front never cut the mask.)
@@ -306,6 +308,20 @@ export class PostChain {
     fogU.camWorld.value.copy(this.mainCamera.matrixWorld);
     this.pipeline.render();
   }
+}
+
+/**
+ * Step 265: three.js makes the soft shading's own shaders again each time any lit thing's shader is built, since it reads
+ * the shading (a third of a second in the middle of a spell). They never differ, so the first ones are kept.
+ */
+function setUpOnce(node: N, again: (builder: unknown) => unknown): void {
+  const first = node.setup;
+  let done = false;
+  node.setup = (builder: unknown): unknown => {
+    if (done) return again(builder);
+    done = true;
+    return first.call(node, builder);
+  };
 }
 
 /**

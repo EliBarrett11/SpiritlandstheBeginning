@@ -1,7 +1,7 @@
 import { GroveView } from './render/groveView';
 import { HerdView } from './render/herdView';
 import { NomadCamps } from './render/nomads';
-import { warmPipelines } from './render/warmup';
+import { showCasters, warmPipelines } from './render/warmup';
 import { EmptyMeshes } from './render/emptyMeshes';
 import './ui/style.css';
 import './ui/look.css';
@@ -3673,7 +3673,9 @@ async function boot(): Promise<void> {
   veil();
   await loading.stage('light');
   // Step 14a: pipelines built during load, not on the first flight (not on the software GPU: minutes there).
-  if (!software && params.get('warmup') !== '0') {
+  // (?warmup=1: there too, for tools/check-casts.mjs.)
+  let warmed = false;
+  if (software ? params.get('warmup') === '1' : params.get('warmup') !== '0') {
     spellView.quake.photo = spellView.mountain.photo = new GroundPhoto(renderer, terrain.group);
     spellView.prepare();
     tideWater.prepare();
@@ -3681,6 +3683,7 @@ async function boot(): Promise<void> {
     const ms = await warmPipelines(scene, async () => {
       await post.compile(renderer);
     });
+    warmed = true;
     (window as unknown as { __warmupMs?: number }).__warmupMs = Math.round(ms);
   }
 
@@ -4427,7 +4430,9 @@ async function boot(): Promise<void> {
     // (Where everything stands is worked out once, not again for each pass: nothing moves while a frame is drawn.)
     scene.updateMatrixWorld();
     scene.matrixWorldAutoUpdate = false;
+    const casters = warmed && framesDrawn < LOADED_FRAMES ? showCasters(scene) : null;
     post.render();
+    casters?.();
     if (shakeOff) cam.camera.position.sub(shakeOff);
     scene.matrixWorldAutoUpdate = true;
     emptyMeshes.show();

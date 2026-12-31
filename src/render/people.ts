@@ -2791,8 +2791,11 @@ export class PeopleView {
 
   compute(renderer: THREE.WebGPURenderer): void {
     if (this.jobN) renderer.compute(this.gpu.node);
-    if (this.bodyN) renderer.compute(this.gpu.fallen);
+    // (Once at the start with nobody in it: built at the first fall, it held up the first blast. Step 265.)
+    if (this.bodyN || !this.fallenBuilt) renderer.compute(this.gpu.fallen);
+    this.fallenBuilt = true;
   }
+  private fallenBuilt = false;
 
   /** The first frames: every batch once (out of sight), so WebGPU builds the pipelines while the game loads. */
   warm(): void {
