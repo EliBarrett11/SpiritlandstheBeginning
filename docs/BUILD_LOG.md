@@ -31,13 +31,13 @@ Computer tribes, 45 minutes, before and now on the same maps (6 matches each): 1
 
 **Code:** `SPELLS`, `GREAT_COST` (`src/sim/spells.ts`), `HEAD_RULES.perCost100k` (`src/sim/heads.ts`), `small` in `src/ai/rival.ts`.
 
-**Tests:** @@TESTS@@ New: `test/together282.test.ts`; numbers brought up to the new costs in `mana135`, `spellNature158`, `heads62`. Nothing new is drawn, so no pictures.
+**Tests:** full tests on this with 279 and 280 (Spirit Springs): 1,669 of 1,671 passed. `match15b` still asked for the beaten tribe's last person, and is brought up to the way to win of step 276; `room204` comes from step 280 and was handed to it. New: `test/together282.test.ts`; numbers brought up to the new costs in `mana135`, `spellNature158`, `heads62`. Nothing new is drawn, so no pictures.
 
 **Time report** (minutes, a rough guess)
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
-| 2 | 3 | @@T@@ | 0 | 2 | @@TOT@@ |
+| 2 | 3 | 25 | 0 | 2 | about 45 |
 
 ---
 
