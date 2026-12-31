@@ -99,7 +99,7 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'The ground 16 m across flows gently to its average height over 4 s, its edge blending into the land: good building land. People, trees and buildings ride with it unharmed (a building tilted on the way takes a little damage). It smooths Earthshake scars too, but never its deep rifts.' },
   { name: "Sea's Hunger", cost: 1600, pace: 180, max: 2, rangeCm: 2500, castTicks: 14, big: true, page: 0, ready: true, icon: 2, mark: '',
     effect: 'The land 20 m across tears at its rim and sinks under the sea over about 4 s, from the middle out: deep water in the middle, a shallow wading rim, a beach at the edge; inland it leaves a lake. Buildings on it sink and are wrecked, trees topple in, and anyone left in the deep water drowns. For good; friend or foe.' },
-  { name: 'Fire Mountain', cost: 10000, pace: 600, max: 1, rangeCm: 3000, castTicks: 25, big: true, page: 1, ready: true, icon: 3, mark: '',
+  { name: 'Fire Mountain', cost: 8000, pace: 600, max: 1, rangeCm: 3000, castTicks: 25, big: true, page: 1, ready: true, icon: 3, mark: '',
     effect: 'The ground bucks (people near stumble and slow), then heaves up into a volcano 40 m across, flinging and badly hurting everyone on it and wrecking its buildings. It erupts for 20 s: lava pours down every side, killing anyone it touches and burning what it reaches, and lava bombs crash down far around, some of them right on your enemies. It cools to black rock.' },
   { name: 'Earthshake', cost: 3000, pace: 300, max: 2, rangeCm: 3000, castTicks: 15, big: true, page: 1, ready: true, icon: 7, mark: '',
     effect: 'The ground quakes for 8 s, 20 m across: people are thrown off their feet again and again and drop what they carry, those at the middle are hurt, buildings take heavy damage and trees topple. Deep jagged rifts tear open at the middle and split any building there for good; the land is left rough and broken.' },
@@ -217,6 +217,9 @@ export const MANA = {
   idle: 25,
   /** What a tribe starts with, once: it goes to the first spells or lodges that ask for mana, as fast as they can take it. */
   startMilli: 300_000,
+  /** Step 278: the great spells start charging this far into the match (5 minutes), for every tribe alike: saving for one
+   * alone, the first comes at about minute 10. */
+  greatFromTick: 3000,
   /** Elliott: idle Kin pray by themselves, by day: of every 100 people so many, and at least this many. */
   prayPct: 20,
   leastPrayers: 2,
@@ -840,6 +843,14 @@ export class Spells {
     this.version++;
   }
 
+  /** Step 278: the tick the great spells start charging at (the tests of charging set 0). */
+  greatFrom: number = MANA.greatFromTick;
+
+  /** Step 278: the seconds until the great spells start charging (0: they do). */
+  greatWait(): number {
+    return Math.max(0, Math.ceil((this.greatFrom - this.tick) / 10));
+  }
+
   /** One tick of mana for every tribe (its people are counted once a second). */
   private manaTick(): void {
     for (let v = 0; v < this.tribes.length; v++) {
@@ -871,7 +882,8 @@ export class Spells {
    */
   give(T: TribeMagic, g: number, lodges: readonly ManaTaker[] = []): void {
     const charging: number[] = [];
-    for (let s = 0; s < SPELL_COUNT; s++) if (T.on[s] && T.charges[s] < SPELLS[s].max) charging.push(s);
+    const early = this.tick < this.greatFrom;
+    for (let s = 0; s < SPELL_COUNT; s++) if (T.on[s] && T.charges[s] < SPELLS[s].max && !(early && isGreat(s))) charging.push(s);
     if (T.charging !== charging.length || T.training !== lodges.length) this.version++;
     T.charging = charging.length;
     T.training = lodges.length;
