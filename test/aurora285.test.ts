@@ -1,4 +1,4 @@
-/** Step 283: the northern lights: only a rare front over Frostmoor, only by night, high above the land and out of the way. */
+/** Step 285: the northern lights: only a rare front over Frostmoor, only by night, high above the land and out of the way. */
 import { describe, expect, it } from 'vitest';
 import { auroraU, HEM_M, HIGH_M, northOf, setAurora } from '../src/render/aurora';
 import { shareOf } from '../src/render/weatherKinds';
@@ -8,7 +8,7 @@ import { Vector3 } from 'three/webgpu';
 const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 1, snow: 1, storm: 0, rare: 1, sand: 0, north: 1, soot: 0, ...o });
 const night = { x: 0, y: -1, z: 0 }, noon = { x: 0, y: 1, z: 0 };
 
-describe('the northern lights (step 283)', () => {
+describe('the northern lights (step 285)', () => {
   it('are a rare front over Frostmoor by night, and nothing else', () => {
     expect(northOf(front(), 1, night)).toBe(1);
     expect(northOf(front(), 1, noon)).toBe(0);

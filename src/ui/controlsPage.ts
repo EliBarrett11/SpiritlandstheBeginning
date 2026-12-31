@@ -101,8 +101,9 @@ export const CONTROLS: readonly Group[] = [
   ]],
   ['Ancient sites', [
     ['Right-click a Watcher Head', 'Anyone chosen prays there for the spell it shows; more people, sooner (up to ten)'],
+    ['Right-click a Spirit Spring', 'Anyone chosen prays there until it is yours: more mana every minute, until another tribe takes it'],
     ['Right-click the Hall', 'Your Spiritcaller is blessed at its altar, once a match'],
-    ['Click either', 'How it is doing floats over it, with what it can do'],
+    ['Click one', 'How it is doing floats over it, with what it can do'],
   ]],
   ['Lodges', [
     ['T', 'Train one more'],

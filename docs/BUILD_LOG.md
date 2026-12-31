@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 283: northern lights (2026-12-31)
+## Step 285: northern lights (2026-12-31)
 
 The second rare weather event: Frostmoor's, on clear nights. Looks only.
 
@@ -17,9 +17,81 @@ The second rare weather event: Frostmoor's, on clear nights. Looks only.
 
 **Code:** `src/render/aurora.ts` (the march in the clouds' small picture, prepared behind the loading screen; `auroraLight` in `lighting.ts`: sums only, no texture), `FrontNow.north`, `Share.frost`.
 
-**Tests:** all 1,669 passed; the three speed tests of the rules (10a, 10b, 12a) were left out, as they miss their 4 ms on this cloud machine. `npm run check:shaders` on a Frostmoor planet: every shader accepted on Ultra, the ground still at 16 textures. `npm run check:casts` not run. New: `test/aurora283.test.ts`.
-**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): from high up, the middle zoom and by a village, `docs/shots/step-283/`. Not seen in motion.
+**Tests:** all 1,669 passed; the three speed tests of the rules (10a, 10b, 12a) were left out, as they miss their 4 ms on this cloud machine. `npm run check:shaders` on a Frostmoor planet: every shader accepted on Ultra, the ground still at 16 textures. `npm run check:casts` not run. New: `test/aurora285.test.ts`.
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): from high up, the middle zoom and by a village, `docs/shots/step-285/`. Not seen in motion.
 **Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=3220-00001&seed=3`, place "Frostmoor", front "Rare event", by night, view "High". The clouds and the lights together may take 0.6 ms.
+
+---
+
+## Step 284: every unit has its counter, and support counts (2026-12-31)
+
+Elliott: "warriors are supposed to counter fire-warriors who counter preachers who counter warriors [...] We want each unit to feel good and fun, and not feel either is particularly under or over powered." And: Truthsingers that nobody interrupts always convert Shieldbearers, by design; Shieldbearers need support. Elliott chose all four changes on the card:
+
+- **A broken song counts:** whoever is let go can't be caught by any song for 12 s (`COMBAT.wakeTicks`).
+- **One listener every 0.7 s** for each Truthsinger, up to six as before (`listenGap`); fighters sit down before Kin.
+- **Emberthrowers** that choose for themselves throw at a Truthsinger that is singing first.
+- **Fireballs do 20 per cent to buildings** (was 50): Shieldbearers are the ones for buildings.
+- Found on the way and put right: Truthsingers told to sing (K) broke their own song off after a few seconds, to practise.
+
+**Test battles** (`tools/balance.ts`, 6 to 12 fights each; S Shieldbearer, E Emberthrower, T Truthsinger):
+
+| | Before | Now |
+|---|---|---|
+| 12 S v 12 E | 12-0, 10 left | the same |
+| 12 T v 12 S | 12-0 | the same |
+| 12 E v 12 T | 1-11 | 12-0 |
+| 9 S + 3 E v 12 T | 0-12 | 6-6 |
+| 9 S + 3 E v 6 S + 6 T | 0-12 | 5-7 |
+| 4 T v 12 S | 6-0 | 5-1 |
+| 2 T v 12 S | 6-0 | 0-6 |
+| 4 S + 4 E + 4 T v 12 E | 11-1 | 0-12 |
+
+Ten of a kind bring down an empty Hut in: Shieldbearers 9 s, Emberthrowers 19 s (was 8), Shades 15, Kin 21, Truthsingers 29 (`tools/balance-roles.ts`).
+
+**Tests:** joined with 280, 281 and 282, the full set passes: 1,661 passed, 20 skipped (the three speed tests of the rules run apart; they miss their limit on the cloud machine, as before). New cases in `test/singers279.test.ts`; `combat11a` and `feedback136` brought up to the new rules. No drawing changed; speed not measured (cloud machine). Changes the rules, so saved matches from before this end.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 2 | 2 | 26 | 0 | 3 | 33 |
+
+---
+
+## Step 282: cheaper spells, so several charge together (2026-12-31)
+
+Elliott: "I think spells are still to expensive, it's good that we can use two volcanoes in a match but we'll also be wanting to cast other spells on top of that throughout the game and will want to charge multiple spells together."
+
+- **Most spells cost half**: Spirit Bolt 90, Call of Kin 225, Stinging Swarm 350, Sky Spear 450, Whirlwind 600, Earthshake 1500, Ember Rain 1600. **Fire Mountain 3200** (was 8000), Night Drake 2800 (6500). The Last Gathering, which ends a match, stays 20000.
+- The fastest a charge can come stays the same for each, and so does the wait of the big ones until minute 5. So one spell alone comes hardly sooner; what changes is several at once.
+- Computer tribes use it: from minute 8 on they charge as many lesser spells beside their big one as before it (they kept to one). They still seldom cast big ones, and no Fire Mountain in these matches.
+- Watcher Heads: as much prayer for a spell as before, but a quarter of a Fire Mountain now takes 79 s with 5 Kin (was 95).
+- Saved matches from before this end.
+
+**Measured** (scripted player nobody attacks, 4 Storehouses, two maps, 40 minutes; casts in the match, and the minute of the first):
+
+| Charging together | Spell | Before | Now | Now, holding a Spirit Spring |
+|---|---|---|---|---|
+| Spirit Bolt, Sky Spear, Swarm, Whirlwind, Ember Rain, Fire Mountain | Fire Mountain | none | 2, first at 25 | 2, first at 23 |
+| | Ember Rain | 1 or 2, first at 26 | 4 or 5, first at 18 | 5, first at 16 |
+| | Whirlwind | 5, first at 11 | 9, first at 5 | 9, first at 5 |
+| Spirit Bolt, Sky Spear, Ember Rain, Fire Mountain | Fire Mountain | 1, first at 35 | 3, first at 20 | 3, first at 18 |
+| | Ember Rain | 3, first at 21 | 6, first at 14 | 6, first at 12 |
+| Fire Mountain alone | | 3, first at 17 | 3, first at 15 | 3, first at 15 |
+
+A player who casts small spells three times as often still gets both Fire Mountains. With eight at once it is one.
+
+Computer tribes, 45 minutes, before and now on the same maps (6 matches each): 1 ended each time; two big spells fewer or more, about twice the lesser ones on Hard.
+
+**Code:** `SPELLS`, `GREAT_COST` (`src/sim/spells.ts`), `HEAD_RULES.perCost100k` (`src/sim/heads.ts`), `small` in `src/ai/rival.ts`.
+
+**Tests:** full tests on this with 279 and 280 (Spirit Springs): 1,669 of 1,671 passed. `match15b` still asked for the beaten tribe's last person, and is brought up to the way to win of step 276; `room204` comes from step 280 and was handed to it. New: `test/together282.test.ts`; numbers brought up to the new costs in `mana135`, `spellNature158`, `heads62`. Nothing new is drawn, so no pictures.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 2 | 3 | 25 | 0 | 2 | about 45 |
 
 ---
 
@@ -48,6 +120,35 @@ Elliott, of the rare weather events in the weather design they approved: "What k
 | 8 | 12 | 22 | 30 | 6 | about 80 |
 
 Wasted: the first try for pictures ran through WebGL2 and never finished; a small page with only the sand in it (seconds a try) came late.
+
+---
+
+## Step 280: Spirit Springs (2026-12-31)
+
+Elliott: "I would keep spirit springs." The design of 2026-12-19, fitted to today's mana, Food Sources and way to win.
+
+- **Pools of spirit light in no tribe's land:** 3 in a match of two or three tribes, 4 with four. Each lies about as far a walk from its two nearest tribes, at least 60 m from every village and 70 m from the next spring, away from Food Sources and old sites, in the open where it can be.
+- **Whoever holds one gets 120 more mana a minute.** The old design gave 25 % more. A fixed amount is about a quarter more for a small tribe and about a tenth for a full one, so the tribe that is ahead cannot run away with it.
+- **Taken by prayer:** right-click one with anyone chosen but Wanderers, or use the rings of its mark. Five take a free one in about 12 seconds, one that a rival holds in about 24 (their hold is prayed away first); more than ten are no faster. While two tribes pray there nobody wins it. Once it is taken the people get up, and it stays theirs until another tribe takes it. A hold only partly prayed away comes back by itself.
+- **News:** taken, lost, and "another tribe is taking your Spirit Spring". On both maps in its holder's colour, as last seen.
+- **Computer tribes** send a party of five from minutes 8 / 4 / 2.5 (Easy / Normal / Hard), warriors if they can spare them, take back what they lost, and know a holder only from what they saw.
+- **In our language:** Eyalun.
+- Saved matches from before this end.
+
+**Code:** `src/sim/springs.ts` (`SPRING_RULES`; pure), `placeSprings` and `headTick` in `src/sim/units.ts`, `MANA.springMilli`, `seekSprings` in `src/ai/rival.ts`, `src/render/spiritSprings.ts`, `springMark` in `src/ui/markInfo.ts`, `toSpring` in `src/input/orders.ts`. The order is `worship` with `SPRING_ID` + the spring's number, so nothing new goes over the net.
+
+**Tried** in computer matches (two tribes, 4 maps): Normal, 20 minutes: first taken at minutes 5 to 7, changed hands 4 to 8 times. Hard, 40 minutes, with and without springs: 1 of 4 ended either way, the spells cast were 121 with and 124 without, and springs changed hands all match long.
+
+**Tests:** the full tests on this with steps 278 and 279: 1,666 of 1,668 passed. The two misses: `room204` found a real fault (a spring could shape a shore; it now keeps off ground under 60 cm), and `rivalFinish` plays map 9 now (of maps 1 to 9 two end within an hour, as before). Run again after the fix: what the change touches. New: `test/springs280.test.ts`. The three speed tests of the rules (10a, 10b, 12a) were not run (slow cloud machine).
+**Seen** in Chrome (software GPU, `tools/look-280.mjs`): free, being taken, held, by night; `docs/shots/step-280/`. Speed not measured (cloud machine): the budget overlay has a line "Spirit Springs" (0.1 ms). Look at it on the PC with F3.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 10 | 45 | 45 | 5 | about 130 |
+
+Wasted: pictures in high quality take 5 minutes each on the software GPU, and one browser hung as it closed.
 
 ---
 

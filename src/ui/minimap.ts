@@ -12,7 +12,7 @@ export interface MapDot {
   tribe: number;
   /** Step 154: marked by your Shades. */
   marked?: boolean;
-  kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village' | 'food' | 'herd' | 'goods' | 'sky' | 'camp';
+  kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village' | 'food' | 'herd' | 'goods' | 'sky' | 'camp' | 'spring';
   /** Step 182, for the big map: yours; a unit's id and kind (ROLE_*); a badge's type (mapMarkers.ts), whether that
    *  building is finished, whether it is a Storehouse; a herd no longer in sight, where it was last seen. */
   mine?: boolean;
@@ -315,6 +315,22 @@ export class Minimap {
           g.lineWidth = 1;
           g.fillRect(q.x - 1.8, q.y - 1.8, 3.6, 3.6);
           g.strokeRect(q.x - 1.8, q.y - 1.8, 3.6, 3.6);
+        } else if (dt.kind === 'spring') {
+          // Step 280: a Spirit Spring: a drop of light in a ring, in its holder's colour.
+          g.beginPath();
+          g.arc(q.x, q.y, 4.4, 0, Math.PI * 2);
+          g.fillStyle = dt.tribe >= 0 ? col : '#0d3b46';
+          g.fill();
+          g.lineWidth = 3;
+          g.strokeStyle = 'rgba(0,0,0,0.8)';
+          g.stroke();
+          g.lineWidth = 1.4;
+          g.strokeStyle = '#8ff0ff';
+          g.stroke();
+          g.beginPath();
+          g.arc(q.x, q.y, 1.5, 0, Math.PI * 2);
+          g.fillStyle = '#d8fbff';
+          g.fill();
         } else if (dt.kind === 'sky') {
           // Step 182: the Sky Stone: a pale violet star.
           g.fillStyle = '#c9b3ff';
@@ -399,11 +415,11 @@ export class Minimap {
     for (const huts of [true, false])
       for (const { d, q } of at) if (d.kind === 'building' && (d.type === 0) === huts) stamp(art.badge(d.type ?? 0, d.tribe, !!d.mine, d.done), q, huts ? 13 : 19);
     for (const { d, q } of at) {
-      if (d.kind !== 'food' && d.kind !== 'goods' && d.kind !== 'herd' && d.kind !== 'sky' && d.kind !== 'camp') continue;
-      const size = d.kind === 'goods' ? 16 : d.kind === 'sky' ? 24 : 20;
+      if (d.kind !== 'food' && d.kind !== 'goods' && d.kind !== 'herd' && d.kind !== 'sky' && d.kind !== 'camp' && d.kind !== 'spring') continue;
+      const size = d.kind === 'goods' ? 16 : d.kind === 'sky' || d.kind === 'spring' ? 24 : 20;
       g.globalAlpha = d.lost ? 0.55 : 1;
       if (d.kind === 'food') stampToken(g, (d.type ?? MARK_FOOD) - MARK_FOOD, q.x, q.y, TOKEN.big);
-      else stamp(art.badge(d.type ?? 0, -1, true), q, size);
+      else stamp(art.badge(d.type ?? 0, d.kind === 'spring' ? d.tribe : -1, true), q, size);
       if (d.lost) drawLost(g, q.x, q.y, size, 1);
       g.globalAlpha = 1;
     }
@@ -464,7 +480,7 @@ export class Minimap {
       const x = h + m.x * h, y = h - m.y * h;
       if (f.strength <= 0 || Math.hypot(x - h, y - h) > h + r) continue;
       const soft = g.createRadialGradient(x, y, r * 0.35, x, y, r);
-      // (Step 156: a thunderstorm is a darker patch with a small lightning mark. Step 281: a wall of sand is a brown one. Step 283: northern lights are green. An ash storm is near black, and red.)
+      // (Step 156: a thunderstorm is a darker patch with a small lightning mark. Step 281: a wall of sand is a brown one. Step 285: northern lights are green. An ash storm is near black, and red.)
       const wall = f.rare * f.sand > 0.2, grey = f.storm > 0.3 ? '92,100,124' : wall ? '196,132,70' : f.north > 0.3 ? '96,220,150' : f.soot > 0.3 ? '92,34,24' : '196,204,214';
       soft.addColorStop(0, `rgba(${grey},${((f.storm > 0.3 || wall || f.soot > 0.3 ? 0.85 : 0.7) * f.strength).toFixed(3)})`);
       soft.addColorStop(1, `rgba(${grey},0)`);

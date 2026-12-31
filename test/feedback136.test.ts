@@ -119,7 +119,7 @@ describe('Step 136: feedback on the spells and Emberthrowers', () => {
     const em = w.units.list.find((u) => !before.has(u.id))!;
     w.issue({ kind: 'attack', ids: [em.id], building: hut.id });
     let firstHit = 0, lit = 0, gone = 0, hpLit = 0;
-    for (let k = 1; k < 1200 && !gone; k++) {
+    for (let k = 1; k < 3000 && !gone; k++) {
       const h = hut.health;
       w.step();
       if (hut.health < h && !firstHit) firstHit = k;
@@ -128,7 +128,8 @@ describe('Step 136: feedback on the spells and Emberthrowers', () => {
     }
     expect(firstHit).toBeGreaterThan(0);
     expect(gone - firstHit).toBeGreaterThan(200);
-    expect(gone - firstHit).toBeLessThan(700);
+    // (Step 284: fireballs do 20 per cent to buildings, was 50: Shieldbearers are the ones for buildings.)
+    expect(gone - firstHit).toBeLessThan(1600);
     expect(hpLit).toBeLessThanOrEqual(500);
     expect(lit).toBeGreaterThan(firstHit + 50);
     console.log('hut: hit', firstHit, 'lit', lit, 'gone', gone);

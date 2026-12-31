@@ -1,5 +1,5 @@
 /**
- * Step 283 (weather step 5): Frostmoor's rare event on clear nights, the northern lights: curtains of green and violet
+ * Step 285 (weather step 5): Frostmoor's rare event on clear nights, the northern lights: curtains of green and violet
  * light that hang high over the land and sway, and their glow on the snow below. By day a rare front there is a common one.
  *
  * Marched inside the clouds' small picture (clouds.ts), as the wall of sand is: free while there are none, prepared with

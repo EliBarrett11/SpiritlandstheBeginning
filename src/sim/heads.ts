@@ -21,10 +21,10 @@ export const HEAD_RULES = {
   idBase: 1_000_000,
   /** More Kin than this at one head add nothing. */
   capKin: 10,
-  /** Prayer needed for a spell, in Kin-ticks: refKin x 10 x (baseS + cost x perCost100k / 100000) (5 Kin: 15 s + 0.04 s a mana). */
+  /** Prayer needed for a spell, in Kin-ticks: refKin x 10 x (baseS + cost x perCost100k / 100000) (5 Kin: 15 s + 0.08 s a mana; step 282: twice, as spells cost half). */
   refKin: 5,
   baseS: 15,
-  perCost100k: 4000,
+  perCost100k: 8000,
   /** Spells a head gives each time it is awake. */
   perWake: 3,
   /** Ticks it sleeps after its last spell (8 minutes). */

@@ -533,7 +533,7 @@ export const COMBAT = {
   /** Emberthrower: two fireballs (one from each palm) every fireTicks, leaving fireLeave ticks into the push; each does
    *  ballDmg to a body within directCm of where it lands and ballSplash (falling off) within splashCm, which also
    *  knocks bodies back knockCm[0]..knockCm[1] (Step 149: was 150..340). Flight at fireCmPerTick (step 149: was 170, then 120; step 151: 145); reach
-   *  fireRangeCm. Buildings take ballBuildingPct per cent (Step 136: was 300) and catch fire from fireballs only at or
+   *  fireRangeCm. Buildings take ballBuildingPct per cent (step 136: was 300; step 284: 50 to 20, Shieldbearers are the ones for buildings) and catch fire from fireballs only at or
    *  under ballBurnPct per cent of their health (was: at the first hit). */
   /** Step 149 (Elliott): slower fire (was 22), so that Shieldbearers beat Emberthrowers. Step 151: 40 to 43, which makes
    *  up for the faster ball. */
@@ -551,7 +551,7 @@ export const COMBAT = {
   /** (Step 207: was 200; people in a fight stand further apart.) */
   splashCm: 220,
   knockCm: [225, 500] as readonly number[],
-  ballBuildingPct: 50,
+  ballBuildingPct: 20,
   ballBurnPct: 50,
   /** The two balls fly this far apart (cm, each side of the line). */
   twinCm: 30,
@@ -604,6 +604,10 @@ export const COMBAT = {
   /** The chant: reach, the most listeners, ticks to convert a Kin / a warrior, the cooldown after an interruption. */
   chantCm: 700,
   listenMax: 6,
+  /** Step 284 (Elliott's pick, from test battles): a song takes one more listener every listenGap ticks, and whoever is let go
+   *  because it was broken off can't be caught by any song for wakeTicks: interruption counts, so support does. */
+  listenGap: 7,
+  wakeTicks: 120,
   convertKin: 80,
   convertWarrior: 140,
   chantCool: 40,

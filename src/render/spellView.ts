@@ -1207,8 +1207,8 @@ export class SpellView {
       if (u.order !== ORDER_ACT || u.act !== DO_PRAY || !u.acting || (u.type !== KIN && u.actId >= HALL_RULES.actId)) continue;
       if (Math.random() > 0.08) continue;
       // Step 62: Kin praying at a Watcher Head send their motes to its eyes.
-      const head = u.actId >= HEAD_RULES.idBase ? W.units.heads.byActId(u.actId) : undefined;
-      const key = head ? -1 - head.id : u.village;
+      const head = u.actId >= HEAD_RULES.idBase ? W.units.heads.byActId(u.actId) ?? W.units.springs.byActId(u.actId) : undefined;
+      const key = head ? -1 - u.actId : u.village;
       let to = totems.get(key);
       if (to === undefined) {
         const tp = head ? head.p : W.units.totemOf(u.village);

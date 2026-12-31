@@ -25,7 +25,7 @@ export interface FrontNow {
   /** Step 281: how much of a rare event it is now (0 none .. 1), and how much of the land under it is Sunscar's sand (0..1). */
   rare: number;
   sand: number;
-  /** Step 283: how much of the northern lights it brings now (0..1; aurora.ts northOf). */
+  /** Step 285: how much of the northern lights it brings now (0..1; aurora.ts northOf). */
   north: number;
   /** The Ashlands' ash storm: how much of one it is now (0..1). */
   soot: number;

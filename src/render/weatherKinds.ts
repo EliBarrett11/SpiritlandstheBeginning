@@ -30,7 +30,7 @@ export interface Share {
   mire: number;
   ember: number;
   stone: number;
-  /** Step 283: Frostmoor's own share (its rare event is not for the snowy peaks). */
+  /** Step 285: Frostmoor's own share (its rare event is not for the snowy peaks). */
   frost: number;
   /** 0 sea .. 1 land. */
   land: number;
