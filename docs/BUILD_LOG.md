@@ -24,6 +24,26 @@ Elliott, after playing: "The unit banner selections are not clear, remove the ti
 
 ---
 
+## Step 265: Emberthrowers shoot from the top of a Watch Tower (2026-12-31)
+
+Elliott: fireballs from a Watch Tower must shoot down from the top of the tower, not from the ground level.
+
+- **Cause:** a ball knew how high it starts only for canoes and balloons; from a tower it was drawn from the ground at the tower's door.
+- **Now:** it leaves from the middle of the platform, at the thrower's hands, flies out flat over the railing and then falls to its target
+  (`leavesFrom` in `src/sim/units.ts`, `ballPath` in `src/render/combatFx.ts`). The same for shots up at a Night Drake, and from an Outpost.
+- **Drawing only:** range, damage, timing, saves and online play are as they were.
+- **Not changed:** a fireball thrown at someone up on a tower still lands at its foot, as before.
+- `test/towerShot265.test.ts`: the height and place, the railing cleared from 4 m on, the landing.
+
+**Checked:** full tests: 1,566 of 1,566 passed on version 263, the tower and fight tests again on 264; the three tick speed tests (4 ms) fail, as they always do on cloud machines. No speed run and no pictures (cloud machine).
+
+| Part | Minutes |
+|---|---|
+| Reading, planning | about 5 |
+| Code and test | about 5 |
+| Full tests | 20 |
+
+---
 ## Step 264: any terrain on any shape of land (2026-12-30)
 
 Elliott: choosing a "Shape of the land" gave up the terrain chosen before; both should be chosen together, preset or custom, with many more shapes.
