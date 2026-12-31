@@ -54,7 +54,7 @@ describe('rivals: the end of a won match', () => {
     // (Step 238: map 16, at 41 minutes. Of maps 1, 2, 7 to 10 and 18 none ends within 43.)
     // (Step 247: map 7, at 31 minutes; map 9 at 41. Of maps 1, 2, 5, 7 to 9, 16 and 18 these two end.)
     // (Step 254: map 6, at 42 minutes. Of maps 1 to 8 it alone ends within 43.)
-    // (Step 266: map 9, at 45 minutes: a Shade's fire no longer spreads and rivals spot Shades. On three more of 13 maps one or two
+    // (Step 267: map 9, at 45 minutes: a Shade's fire no longer spreads and rivals spot Shades. On three more of 13 maps one or two
     // people of the loser are left by then, guards in a home nobody storms or a last Shieldbearer.)
     const r = runDuel(9, 28000, [HARD, HARD]);
     expect(r.winner).toBeGreaterThanOrEqual(0);

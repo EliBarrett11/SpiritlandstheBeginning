@@ -204,7 +204,7 @@ export interface Building {
   health: number;
   /** Fire strength, 0 (none) .. 1000. */
   fire: number;
-  /** Step 266 (Elliott): lit by a Shade: this fire never spreads (any other fire on top of it does). */
+  /** Step 267 (Elliott): lit by a Shade: this fire never spreads (any other fire on top of it does). */
   lone: boolean;
   /** Tick it was destroyed, or -1. */
   destroyedTick: number;
@@ -259,7 +259,7 @@ export type BuildingCommand =
   /** One step of damage. */
   | { readonly kind: 'damage'; readonly id: number }
   /** Sets it on fire. */
-  | { readonly kind: 'burn'; readonly id: number; /** Step 266: a Shade's fire: it burns this building only. */ readonly lone?: boolean }
+  | { readonly kind: 'burn'; readonly id: number; /** Step 267: a Shade's fire: it burns this building only. */ readonly lone?: boolean }
   /** Step 11a: loses amount of HEALTH_FULL (fighting); a fire lowered by amount (Kin putting it out). */
   | { readonly kind: 'hurt'; readonly id: number; readonly amount: number }
   | { readonly kind: 'douse'; readonly id: number; readonly amount: number }
