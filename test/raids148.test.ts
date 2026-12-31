@@ -107,7 +107,7 @@ describe('step 148: rivals', () => {
     expect(went).toBe(true);
   }, 60000);
 
-  it('every other wave goes for a Storehouse that has stood for a while, by a route that ends at it', () => {
+  it('a wave goes for a Storehouse that has stood for a while, by a route that ends at it; then (step 276) for the last one, shown to all', () => {
     const w = match(1), b = storeBy(w, own(w, 1), 1);
     const r = new Rival(w, 0, 2, 1), v = w.units.villagePos(0);
     w.issue({ kind: 'spawnAt', village: 0, target: [v[0], v[1], v[2]], count: 12, role: 1 });
@@ -120,6 +120,10 @@ describe('step 148: rivals', () => {
     expect(dist(end, storeOf(w, b).centre)).toBeLessThan(unitsFromCm(1500));
     raze(w, b);
     run(w, 11, () => r['attack'](r['people']()));
-    expect(r['raid']).toBe(0);
+    const left = w.buildings.list.filter((s) => s.type === STOREHOUSE && s.state !== DESTROYED && w.units.villageOfSite(s) === 1);
+    expect(left).toHaveLength(1);
+    expect(w.match.shown).toEqual([left[0].id]);
+    run(w, 11, () => r['attack'](r['people']()));
+    expect(r['raid']).toBe(left[0].id);
   }, 60000);
 });

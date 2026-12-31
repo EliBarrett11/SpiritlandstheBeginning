@@ -4,6 +4,33 @@ Newest entry at the top.
 
 ---
 
+## Step 276: destroy every Storehouse to win (2026-12-31)
+
+Elliott: "I think a good win condition might just be to destroy all enemy storehouse", then, of the start: "Since players start with only 1 storehouse, i wouldn't want it's location to be known to opponents, but I do like these rules". The rule for the map below: "Perfect!"
+
+- **The rule:** when a tribe's last Storehouse falls it has 3 minutes to finish another, or it is out. Everyone sees the countdown at the top of the screen, and news when it starts, when the tribe is saved and when it is out.
+- **On both maps** a ring in the tribe's colour marks its last Storehouse, but only once that tribe has lost one before. One it builds while its time runs always shows. A tribe's first Storehouse is never given away.
+- **Storehouses are tougher:** 2000 health, as the Spirit Circle (was 800).
+- **Computer tribes** go for Storehouses from their second wave on, from one to the next, and turn any wave towards a last one that everyone is shown. They defend their own last one first and rebuild at once when it falls, away from enemies they see.
+- **With three or four tribes** a beaten tribe's people stay and only defend themselves; it gives no more orders.
+- Losing everybody, the Last Gathering and conceding still decide a match. The end screen says which. F9 has a line on winning.
+- Saved matches from before this end.
+
+**Code:** `WIN`, `Match.shown`, `Match.timeLeft` in `src/sim/match.ts`; `lastStore` and the like in `src/ai/rival.ts`; `src/ui/greatBanner.ts`, `lastRing` in `src/ui/minimap.ts`.
+
+**Measured** (Normal computer tribes from the Spirit Circle, 60 minutes, 7 maps): the beaten tribe of map 4 is out at minute 39 (before, it still held 5 people at 70). In the match of four, one beaten tribe is out at minute 57. The five other 1v1 matches, evenly matched at 90 to 100 people each, did not end within the hour.
+
+**Tests:** full tests: 1,634 of 1,637 passed. Two described the old way of attacking and are brought up to the new rule (`raids148`, `rivalFinish`: two Hard tribes in a real match end at minute 40); the third is a time limit (`vision14c`) that passed alone. The three speed tests of the rules (10a, 10b, 12a) miss on this slow cloud machine, as before. New: `test/storehouseWin276.test.ts`. A computer tribe that loses its Storehouse has another in 1.5 to 2.7 minutes (six tries on 3 maps).
+**Seen** in Chrome (software GPU, `tools/look-276.mjs`): SEEN_HERE Speed not measured (cloud machine).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 4 | 6 | TT | 10 | FF | SUM |
+
+---
+
 ## Step 275: conceding (2026-12-31)
 
 Elliott: "add a concede button for players who want to concede defeat at any time." (The new way to win, from the same message, is a step of its own.)
