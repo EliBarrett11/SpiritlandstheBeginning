@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { WAR } from '../src/sim/economy';
 import { LODGE_EMBER, LODGE_SHIELD } from '../src/sim/buildings';
-import { LIVE_SPELLS, MANA, shareOut, SPELLS, SPELL_BOLT, SPELL_MOUNTAIN, SPELL_QUAKE, Spells, type ManaCounts, type ManaTaker } from '../src/sim/spells';
+import { LIVE_SPELLS, MANA, shareOut, SPELLS, SPELL_BOLT, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, Spells, type ManaCounts, type ManaTaker } from '../src/sim/spells';
 import { CALLER, DEAD, isWarrior, ORDER_CHOP } from '../src/sim/units';
 import type { World } from '../src/sim/world';
 import { finishedLodge, matchWorld, mine } from './train10b.helpers';
@@ -107,8 +107,8 @@ describe('step 135: where mana goes', () => {
     expect(T.lost).toBe(1000);
     S.toggle(0, SPELL_MOUNTAIN, true);
     expect(T.stored[SPELL_MOUNTAIN]).toBe(0); // nothing was kept
-    S.give(T, 1000);
-    expect(T.stored[SPELL_MOUNTAIN]).toBe(1000);
+    S.give(T, 500);
+    expect(T.stored[SPELL_MOUNTAIN]).toBe(500);
     expect(T.lost).toBe(0);
     // Full: it takes no more.
     S.fill(0);
@@ -126,13 +126,13 @@ describe('step 135: where mana goes', () => {
         S.give(T, 1_000_000);
         t++;
       }
-      expect(Math.abs(t - SPELLS[s].pace * 10)).toBeLessThanOrEqual(2);
+      expect(Math.abs(t - SPELLS[s].pace * 10)).toBeLessThanOrEqual(2 + SPELLS[s].pace / 60); // (The most a tick is rounded up.)
       S.toggle(0, s, false);
       T.stored[s] = T.charges[s] = 0;
     }
     S.toggle(0, SPELL_BOLT, true);
     S.toggle(0, SPELL_MOUNTAIN, true);
-    const g = 1500;
+    const g = Spells.most(SPELL_BOLT) * 2 + 100;
     S.give(T, g);
     expect(T.stored[SPELL_BOLT]).toBe(Spells.most(SPELL_BOLT));
     expect(T.stored[SPELL_MOUNTAIN]).toBe(g - Spells.most(SPELL_BOLT));
@@ -143,7 +143,7 @@ describe('step 135: where mana goes', () => {
     run(w, 100);
     const T = w.units.spells.tribes[0];
     expect(T.start).toBe(MANA.startMilli);
-    w.issue({ kind: 'spellCharge', village: 0, spell: SPELL_BOLT, on: true });
+    for (const spell of [SPELL_BOLT, SPELL_SPEAR, SPELL_SWARM]) w.issue({ kind: 'spellCharge', village: 0, spell, on: true });
     run(w, SPELLS[SPELL_BOLT].pace * 10 + 3);
     expect(T.start).toBeLessThan(MANA.startMilli);
     expect(T.start).toBeGreaterThan(0);

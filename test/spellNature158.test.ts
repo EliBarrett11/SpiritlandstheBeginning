@@ -112,8 +112,8 @@ describe('step 158: charging', () => {
     T.start = 0;
     w.units.spells.greatFrom = 0;
     for (const s of [SPELL_SPEAR, SPELL_EMBERS, SPELL_BOLT]) w.units.spells.toggle(0, s, true);
-    w.units.spells.give(T, 1500);
-    expect([SPELL_SPEAR, SPELL_EMBERS, SPELL_BOLT].map((s) => T.stored[s])).toEqual([750, 335, 500]);
+    w.units.spells.give(T, 900);
+    expect([SPELL_SPEAR, SPELL_EMBERS, SPELL_BOLT].map((s) => T.stored[s])).toEqual([450, 201, 300]);
     // Gone, or she is dead: as ever.
     w.issue({ kind: 'weatherPin' });
     run(w, 12);
@@ -132,11 +132,11 @@ describe('step 158: charging', () => {
     S.toggle(0, SPELL_SPEAR, true);
     S.toggle(0, SPELL_BOLT, true);
     const full = T.charges[SPELL_SPEAR] + 1;
-    // 67 is all it needs of its half of the 600: Spirit Bolt has the rest.
-    S.give(T, 600);
+    // 67 is all it needs of its half of the 360: Spirit Bolt has the rest.
+    S.give(T, 360);
     expect(T.charges[SPELL_SPEAR]).toBe(full);
     expect(T.stored[SPELL_SPEAR]).toBe(0);
-    expect(T.stored[SPELL_BOLT]).toBe(533);
+    expect(T.stored[SPELL_BOLT]).toBe(293);
   });
 
   it('the front must stand over her, not over the village', () => {

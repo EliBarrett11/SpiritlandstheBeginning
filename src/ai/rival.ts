@@ -1120,9 +1120,9 @@ export class Rival {
       .filter((x) => x.v > 0)
       .sort((a, b) => b.v - a.v || a.s - b.s);
     // Step 208: one great spell at a time, the best: shared out between several none would ever be ready. And
-    // from minute SAVE_FROM on only one lesser spell beside it, so that it gets there.
+    // from minute SAVE_FROM on (step 282) all it charges at once beside it: they leave it enough now.
     const great = clock >= SAVE_FROM ? ranked.find((x) => isGreat(x.s))?.s : undefined;
-    const small = ranked.filter((x) => !isGreat(x.s)).slice(0, great === undefined ? this.tune.charging : 1);
+    const small = ranked.filter((x) => !isGreat(x.s)).slice(0, this.tune.charging);
     const want = new Set([...small.map((x) => x.s), ...(great === undefined ? [] : [great])]);
     for (const s of this.tune.spells) {
       const on = want.has(s);
