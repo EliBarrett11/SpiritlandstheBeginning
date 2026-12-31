@@ -1,5 +1,5 @@
 /**
- * Step 103: what a player meets first: the title (Play, Settings) over the village painting, then the match setup. It is
+ * Step 103: what a player meets first: the title (Play, Settings) over its painting (titleArt.ts), then the match setup. It is
  * a small page of its own: nothing of the match (three.js, the rules) runs until Begin; its files are only fetched in the background (step 104). It may not
  * import anything that derives from the planet's size, which Begin decides (test/front103.test.ts checks this).
  */
@@ -18,6 +18,7 @@ import { startShapes } from '../render/shapesAhead';
 import { preloadMatch } from './preloadMatch';
 import { saveSettings, settings } from './settings';
 import { SetupScreen } from './setupScreen';
+import { titleArt, titleName } from './titleArt';
 import { showVersion } from './version';
 
 const el = (tag: string, cls: string, text?: string): HTMLElement => {
@@ -57,9 +58,9 @@ async function settingsBox(close: () => void): Promise<HTMLElement> {
 export function runFront(): Promise<void> {
   return new Promise((begun) => {
     const root = el('div', 'front');
-    root.append(el('div', 'title-art title-drift'));
+    root.append(titleArt(true));
     const menu = el('div', 'title-menu');
-    menu.append(el('h1', 'title-name', 'Spiritlands'), el('div', 'title-sub', 'The Beginning'));
+    menu.append(titleName(), el('div', 'title-sub', 'The Beginning'));
     const buttons = el('div', 'title-buttons');
     menu.append(buttons);
     root.append(menu);
