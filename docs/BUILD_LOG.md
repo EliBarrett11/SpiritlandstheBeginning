@@ -18,6 +18,15 @@ Elliott: "We should use this moment to update and improve our title screen!" and
 
 **Tests:** full `npm test` on this with step 272: 1,603 passed, 20 skipped. The three speed tests of the rules (10a, 10b, 12a) miss on this slow cloud machine, as before; nothing in `src/sim` or `src/ai` changed.
 **Seen** in Chrome at 2560 x 1440, 3440 x 1440, 1600 x 900, 1280 x 1024 and phone sizes. Speed not measured (cloud machine); everything moves by transform and opacity only.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 2 | 4 | 19 | 2 | 1 | about 28 |
+
+---
+
 ## Step 272: Eyadom, and every name in the game's own language (2026-12-31)
 
 Elliott: "we could just give everything a new name based on our original language ... These new names would replace all English names for things and spells
@@ -33,17 +42,12 @@ The list Elliott approved: https://claude.ai/artifact/1FsH2ATnFFjGLbXBa51gWP
 
 **Code:** `src/ui/names.ts` (one table, `NAMES`): the rules, the code and the tests keep the English names, and the interface passes what it shows through `named`. No rule changes.
 
-**Tests:** full `npm test` on this with step 272: 1,603 passed, 20 skipped. The three speed tests of the rules (10a, 10b, 12a) miss on this slow cloud machine, as before; nothing in `src/sim` or `src/ai` changed.
+**Tests:** TESTS_HERE
 **Seen** in the game on the software GPU: title, new match window, spells, building, marks, controls. Speed not measured (cloud machine).
 
-**Time report** (minutes, a rough guess)
-
-| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
-|---|---|---|---|---|---|
-| 2 | 4 | 19 | 2 | 1 | about 28 |
+TIME_HERE
 
 ---
-TIME_HERE
 
 ## Step 271: a child is born, seen and heard (2026-12-31)
 
@@ -69,6 +73,9 @@ finished build. On top of that build: that test, the births and the sounds all p
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
 | 4 | 5 | 20 | 18 | 5 | about 52 |
+
+---
+
 ## Step 270: the looks Elliott chose for Food Sources, Storehouses, markets and trade routes (2026-12-31)
 
 Elliott picked one of three options for each (options page: https://claude.ai/artifact/9gjz7RhMtjtRjvX2EHiehW): berries B,
