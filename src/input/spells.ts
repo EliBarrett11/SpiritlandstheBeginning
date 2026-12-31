@@ -249,7 +249,7 @@ export class SpellInput {
         this.prayTick = this.world.tick;
         this.praying = this.world.units.prayersOf(PLAYER_VILLAGE).length;
       }
-      this.bar.update(T, this.aiming, this.praying);
+      this.bar.update(T, this.aiming, this.praying, S.greatWait());
       this.hud.setSpells(this.bar.ready, id !== null);
     });
     this.bonus.style.display = 'none';
