@@ -4,6 +4,21 @@ Newest entry at the top.
 
 ---
 
+## Step 283: northern lights (2026-12-31)
+
+The second rare weather event: Frostmoor's, on clear nights. Looks only.
+
+- **When:** a rare front (as in step 281) over Frostmoor, once the sun is down there. By day it looks like any other snow front.
+- **The curtains:** three, green with violet tops, 47 to 104 m above the land. They wander and sway slowly, with folds and fine rays running through them. The sky over them clears.
+- **The glow:** wide green bands on the snow follow the curtains, so the lights are seen in the usual view too, which looks down at the land.
+- **They hide nothing:** they only add light, and they fade out between the camera and the ground looked at.
+- The badge says "northern lights", and the minimap shows a green patch.
+- The light snow of the front goes on falling, as the rules have it.
+
+**Code:** `src/render/aurora.ts` (the march in the clouds' small picture, prepared behind the loading screen; `auroraLight` in `lighting.ts`: sums only, no texture), `FrontNow.north`, `Share.frost`.
+
+---
+
 ## Step 281: the wall of sand (2026-12-31)
 
 Elliott, of the rare weather events in the weather design they approved: "What kind of rare weather events? That sounds interesting!" The first of the nine still to build, Sunscar's: "a tall brown front rolls over the dunes and turns the light orange". Looks only.

@@ -49,6 +49,6 @@ try {
     await page.evaluate(async () => { window.__draw = true; const n = window.__frames; while (window.__frames <= n + 1) await new Promise((r) => setTimeout(r, 5)); window.__hold = true; });
     await page.screenshot({ path: `${out}/${name}.jpg`, quality: 88, type: 'jpeg' });
     await page.evaluate(() => { window.__draw = false; window.__free(); });
-    say(name, JSON.stringify(await page.evaluate(() => { const i = window.__game.weather.info(); return { sky: i.sky, rare: i.fronts[0]?.rare, sand: i.fronts[0]?.sand }; })));
+    say(name, JSON.stringify(await page.evaluate(() => { const i = window.__game.weather.info(); return { sky: i.sky, rare: i.fronts[0]?.rare, sand: i.fronts[0]?.sand, north: i.fronts[0]?.north }; })));
   }
 } finally { await browser.close(); preview?.kill(); }

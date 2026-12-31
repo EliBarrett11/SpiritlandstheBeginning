@@ -70,7 +70,7 @@ export function auroraLight(p: N): N {
   let band: N = float(0.3);
   for (const c of CURTAINS) { const q = y.sub(lineAt(x, c)).div(13); band = band.add(exp(q.mul(q).negate()).mul(0.85)); }
   const wave = band.mul(sin(x.mul(0.09).add(uClock.mul(0.3))).mul(0.2).add(0.8));
-  return vec3(0.045, 0.3, 0.165).mul(uWhat.x).mul(wave).mul(smoothstep(1.15, 0.35, d));
+  return vec3(0.05, 0.95, 0.17).mul(uWhat.x).mul(wave).mul(smoothstep(1.15, 0.35, d));
 }
 
 /** Their light along a view ray. `land`: how far the ray goes before something solid (m); `noise`: the clouds' tiling billows (0..1). */
@@ -118,14 +118,14 @@ export function auroraMarch(o: N, rd: N, land: N, noise: (q: N) => N): N {
             const off = length(p.sub(o).sub(see.mul(on)));
             const open = mix(float(1), smoothstep(uClear.w, uClear.w.mul(2.1), off), smoothstep(0, 8, uClear.w));
             // A pink hem, green, then violet as it thins out above.
-            const c = mix(mix(vec3(0.5, 0.35, 0.42), vec3(0.09, 1, 0.42), smoothstep(-2, 3, up)), vec3(0.42, 0.16, 0.95), smoothstep(8, 38, up));
+            const c = mix(mix(vec3(0.5, 0.35, 0.42), vec3(0.03, 1, 0.1), smoothstep(-2, 3, up)), vec3(0.4, 0.07, 0.95), smoothstep(8, 38, up));
             out.addAssign(c.mul(glow.mul(thin).mul(fold).mul(ray.mul(0.8).add(0.2)).mul(ends).mul(open).mul(step)));
           });
           t.addAssign(step);
           If(t.greaterThan(to), () => { Break(); });
         });
         // (Bright enough for a night's exposure, and never dazzling.)
-        out.assign(out.mul(0.055));
+        out.assign(out.mul(0.045));
         out.assign(out.div(out.y.mul(1.1).add(1)).mul(uWhat.z));
       });
     });
