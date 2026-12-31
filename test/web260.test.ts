@@ -271,12 +271,12 @@ it('fishing places face the land and have water behind them', () => {
     n += w.units.food.groves.filter((g) => g.kind === FISHING).length;
   }
   expect(n).toBeGreaterThan(3);
-}, 30_000);
+}, 180_000);
 
 it('the same commands give the same match', () => {
   const play = (): number => { const w = match(2, 0, 16); run(w, 300); expand(w); run(w, 900); return w.checksum(); };
   expect(play()).toBe(play());
-}, 30_000);
+}, 180_000);
 
 describe('only Kin do Kin\'s work (Elliott, 30 December)', () => {
   it('a new plot calls idle Kin and never idle warriors, and warriors told to build or chop do not', () => {

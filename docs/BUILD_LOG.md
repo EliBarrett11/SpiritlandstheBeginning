@@ -16,14 +16,22 @@ Elliott: "Spells seem to freeze the game when cast for the first time, it even h
 - **Also ready now:** the first body thrown to the ground (`people.ts`), and the shadows of people and things not on the map yet (`showCasters`).
 - **New check:** `npm run check:casts` casts all 20 spells once in a match and lists whatever was still built late.
 
-The rules did not change, so saved matches go on.
+This part does not change the rules.
 
-**Checked in the cloud (Ultra, software graphics):** RESULT_CASTS
-RESULT_TESTS
+**Checked in the cloud (Ultra, software graphics), joined with steps 264 to 266:** all 20 spells cast once, one of each building raised, three Food Sources
+settled and trade running: nothing was built late.
+Full tests on the joined version: 1,574; one failed, `vision14c`, a speed limit missed while other work ran (it passes alone). `tick10a`, `tick10b` and `tick12a` miss their 4 ms
+here, as before. Step 266 did not get published by itself: a fishing test took 31 s on GitHub's machine, over its 30; it may take 180 s now, and 266 goes live with this one.
 
-| Longest frame of game code (cloud, nothing drawn; an ordinary one takes 15 to 30 ms) | Before | Now |
+| Built during the match, on the cloud machine | Before | Now |
 |---|---|---|
-RESULT_TABLE
+| The first people to come | 8 | 0 |
+| First Spirit Bolt | 24 | 0 |
+| First Sky Spear | 14 | 0 |
+| First Ember Rain | 3 | 0 |
+
+(Before was stopped after these three spells.) Sky Spear's longest frame of game code went from 322 to 33 ms. Now and then a frame is still held up by Chrome
+clearing its memory (one of about 0.25 s in an Earthshake here); that is not from building.
 
 **Not checked, needs Elliott's PC:** how a first cast feels on the real graphics card, and how long the loading screen takes now. It may be longer than
 before, as it no longer stops at 30 seconds; Chrome keeps the built shaders, so later visits should be quicker.
@@ -33,9 +41,9 @@ before, as it no longer stops at 30 seconds; Chrome keeps the built shaders, so 
 | Reading, planning | 5 |
 | Coding | 8 |
 | Test matches (most of it loading without a graphics card) | 45 |
-| Tests | RESULT_TIME |
+| Tests | 60 |
 
-Wasted: about 10 on a machine that lacked the people's files, and on drawing every frame in the test match.
+Wasted: a full test run of 20 minutes stopped by mistake; about 10 on a machine that lacked the people's files, and on drawing every frame in the test match.
 
 ## Step 267: a Shade's fire burns one building; computer tribes spot Shades (2026-12-31)
 
