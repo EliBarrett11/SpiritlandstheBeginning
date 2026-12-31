@@ -15,6 +15,10 @@ The Ashlands' rare weather event: "black cloud with red lightning inside". Looks
 
 **Code:** `FrontNow.soot`, `sootAt` (`weatherLook.ts`), `setSoot`, `sootOver`, `RED_FLASH` (`weather.ts`), `clouds.ts`, `stormFx.ts`, `SparkView`.
 
+**Tests:** all 1,688 passed; the three speed tests of the rules (10a, 10b, 12a) were left out, as they miss their 4 ms on this cloud machine. `npm run check:shaders` on an Ashlands planet: every shader accepted on Ultra, the ground still at 16 textures. `npm run check:casts` not run. New: `test/ashstorm286.test.ts`.
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): from high up during a flash, and by a village by day and by night, `docs/shots/step-286/`. Not seen in motion.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-000000a00&seed=3`, place "Ashlands", front "Rare event", view "High". The clouds may take 0.6 ms.
+
 ---
 
 ## Step 285: northern lights (2026-12-31)
