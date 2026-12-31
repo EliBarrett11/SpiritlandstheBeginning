@@ -1682,7 +1682,7 @@ async function boot(): Promise<void> {
   /** Step 110: how much of a Mirefen front is over the spot looked at (its low fog thickens, 0..1). */
   let mireRain = 0;
   const weatherAt = [0, 0, 0];
-  orders.banners.onCaller = (double) => spellInput.her(double);
+  orders.banners.onCaller = (double, shift) => (shift ? orders.callerTap() : spellInput.her(double));
   let lakeNow = lake;
   // Spell book, batch 1: the Rushing Tide's standing water (one disc a live tide).
   const tideWater = new TideWater();

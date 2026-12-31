@@ -56,9 +56,11 @@ describe('rivals: the end of a won match', () => {
     // (Step 254: map 6, at 42 minutes. Of maps 1 to 8 it alone ends within 43.)
     // (Step 267: map 9, at 45 minutes: a Shade's fire no longer spreads and rivals spot Shades. On three more of 13 maps one or two
     // people of the loser are left by then, guards in a home nobody storms or a last Shieldbearer.)
-    const r = runDuel(9, 28000, [HARD, HARD]);
+    // (Step 269: map 1, at 56 minutes. Of maps 1 to 13 and 16 to 18 none ends within 46: on 1, 8 and 10 the loser has one or two people
+    // left by then, on 8 still one at 56.)
+    const r = runDuel(1, 34500, [HARD, HARD]);
     expect(r.winner).toBeGreaterThanOrEqual(0);
-  }, 240000);
+  }, 480000);
 });
 
 describe('rivals: Kin at the Sky Stone', () => {

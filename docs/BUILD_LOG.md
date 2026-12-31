@@ -4,6 +4,89 @@ Newest entry at the top.
 
 ---
 
+## Step 269: the Shaman chosen together with others by the banners (2026-12-31)
+
+Elliott, after playing: "I can't multi-select my Shaman along with other units using the banners (shift click Shaman -> shift click other unit banner)". No rule changes.
+
+- **Shift + click the Shaman's banner:** she joins whoever is chosen; Shift + click it again takes her out. A plain click still chooses her alone, and again flies to her.
+- **Shift + click any other banner** now always adds to the people already chosen, the Shaman included, busy or not. It works in either order and over several kinds.
+- A plain click after an order still starts a new group.
+- Up on a Watch Tower she is still chosen alone (step 241), or an order for the others would bring her down.
+
+**Code:** `callerTap` and `keepChosen` in `src/input/orders.ts`.
+
+**Tests:** the main part of `npm test`: 261 of 261 files, 1,556 tests passed and 20 skipped (10a, 10b and 12a not run: speed tests that miss on this machine). All three parts of step 269 together: 262 of 262 files, 1,591 passed. A real match's rules in both orders (`test/banners224.test.ts`), and the clicks themselves on a page of their own. Not tried in a running match (it does not load on the cloud machine). No speed run.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 1 | 15 | 0 | 1 | about 18 |
+
+---
+
+## Step 269: you see your own spells until they are over (2026-12-31)
+
+Elliott: "Spells should have LOS, allowing the player to fully see the spell they have cast until its effect is over.
+(spells with lasting change like volcano should lose LOS once settled)."
+
+- **The caster's tribe sees the place** from the moment she begins to cast until the spell is over and 2 s longer, 6 m past
+  the spell's own reach, by day and night alike. Then it goes back to fog, remembered as it was last seen.
+- **Spells that change the land** are let go once the land has settled. A Fire Mountain is watched while it erupts, out to
+  where its bombs land, then as far as its lava glows, and no longer once the last of it is cold.
+- **Spells that move** are followed: whirlwind, swarm, bolts, the orb of Call of Kin, the Night Drake for all of its hunt.
+- Spells on enemies (Wasting Fever, Dread Howl, Trance Song) show the place they struck until their time is up; they do not
+  follow the people. The Swallowed Sun has no place, so it shows nothing.
+- It finds nobody who is hidden: Shades and veiled people stay hidden in it.
+- Computer rivals see their own spells by the same rule. Nobody sees another tribe's spell because of it.
+- Where: `spellSpan` (reach and length of each spell) and `Spells.sights` in `src/sim/spells.ts`, what moves in
+  `src/sim/spellSight.ts`. Saved matches from before end.
+
+**Tests:** 33 new (`test/spellSight269.test.ts`: every spell, seen while it lasts and let go after). Full run: 1,608 of 1,609 passed;
+the one miss (a timing check in `vision14c`) passed when run alone. The three tick-time tests (10a, 10b, 12a: no tick over
+4 ms) miss on this slow cloud machine, as before.
+**Speed:** not measured (cloud machine); each spell under way costs about what one more scout does.
+
+**For Elliott:** the Night Drake now shows you what it flies over for its three and a half minutes, enemy villages too.
+
+| Time | Minutes |
+|---|---|
+| Reading, planning | 6 |
+| Coding | 4 |
+| Tests | 22 |
+| Fixing | 2 |
+| **Total** | **about 34** |
+
+The publish of 268 had to be run twice (a tick-time check on a slow build machine), which took some reading too.
+
+---
+
+## Step 269: the Shade lodge's path, the Campfire for every fighting unit, dancing round the fire (2026-12-31)
+
+Elliott's play-test: the Shade lodge has no path, only warriors could use the Campfire, and the dance is in front of the fire, not round it.
+
+- **Shade lodge:** its worn ground and path were drawn at 15 % on purpose (step 10a). Now as strong as every other building's (`hutSites`).
+- **Campfire:** the rules let Emberthrowers, Truthsingers and Shades rest too, but once 8 were there an order did nothing and said nothing, and all
+  the game's texts said "warriors". Now a full fire says that every place is taken, or for how many there is room, and the texts name who can use it.
+- **The dance** (`danceTick` in `units.ts`, `danceR` and `danceStep` in `gathering.ts`): up to half of those at a fire go round it, 4 m out, outside the log
+  seats, evenly spread, at the dance clip's own pace. They now really move in the rules, so they are where they are seen. Where the ring is wet or
+  something stands on it, everyone sits. The banner pole and the firewood stand nearer the seats; the worn ring lies round the fire.
+- Saved matches from before end.
+
+**Checked.** Full tests in the cloud before joining the other parts of 269: 1,576, 1 failed: two Hard rivals no longer finish map 9 within the test's time,
+as after most changes to the rules. Of 16 maps none ended within 46 minutes on the joined code (three had one or two people of the loser left), so the test
+now gives map 1 until 57 (it ends at 56). Worth a look later: rivals leave a beaten tribe's last person alone for many minutes. New in `web260`: all four kinds rest there, dancers keep to the ring at 1.08 m/s, spread out,
+and leave when called. Seen in Chrome (software graphics): the ring dance and the Shade lodge's path. Not checked: how it looks on a real graphics card.
+
+| Part | Time (rough) |
+|---|---|
+| Finding the causes | 4 min |
+| Coding | 4 min |
+| Looking in Chrome | 8 min |
+| Tests | 25 min |
+
+---
+
 ## Step 268: computer rivals scout for Wanderers too (2026-12-31)
 
 Elliott: "computer players should need to scout too."

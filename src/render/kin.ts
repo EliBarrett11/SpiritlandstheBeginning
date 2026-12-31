@@ -890,6 +890,7 @@ interface Person {
   /** The rules' chop counter (ticks into the cut); the dance's turn round the fire (rad); the last drawn clip and frame (props, palms). */
   work: number;
   danceA: number;
+  ring: boolean;
   item: (Posed & { scale: number }) | null;
   warSt: string | null;
   /** A Kin-dummy (debug practice target): its last hit seen. */
@@ -1327,6 +1328,9 @@ export class KinView {
       p.turnRate += (turn - p.turnRate) * Math.min(1, dt * 6);
       // Step 238: it is the vessel that moves and turns, not their feet.
       if (perch) p.speed = p.turnRate = 0;
+      // Dancers go round the Campfire in the rules, at the dance clip's own pace.
+      p.ring = u.act === DO_DANCE && u.acting && u.hearth !== 0;
+      if (p.ring) p.speed = p.turnRate = 0;
     }
     for (const [id, p] of this.people) {
       if (p.seen !== this.frameNo && id >= 0) this.people.delete(id);
@@ -1675,7 +1679,7 @@ export class KinView {
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, whirl: new THREE.Vector3(), gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
       lift: 0, floating: false, floatM: 0, sink: 0, fadeMul: 1, veilW: 0, veilOwn: true, feverW: 0, sickW: 0, eve: 0, eveStance: null, sitT: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
-      inside: false, uSneak: false, warSt: null, dummyHit: -1, converted: -2, work: 0, danceA: 0, item: null,
+      inside: false, uSneak: false, warSt: null, dummyHit: -1, converted: -2, work: 0, danceA: 0, ring: false, item: null,
     };
   }
 
@@ -3405,8 +3409,8 @@ export class KinView {
     this.lookAbout(p, d, lead.clip, L[ra] + (L[rb] - L[ra]) * pose.w, L[ra + 1] + (L[rb + 1] - L[ra + 1]) * pose.w);
     const slot = V.slot(sex, S.start[pose.a.clip] + a0, S.start[pose.a.clip] + a1, fa, S.start[pose.b.clip] + b0, S.start[pose.b.clip] + b1, fb, pose.w, { id: p.id, since: p.deadT, dur: p.deadDur, switched }, body ? undefined : p.look3, body ? undefined : this.footing(p, d, lead.clip, S, pose, a0, b0), body);
     let turned = !!body;
-    // The dance travels forward (1.08 m/s): drawn, the dancers turn round the fire's centre at that speed.
-    if (p.act === DO_DANCE && p.acting && p.ust === ALIVE && p.speed < 0.3 && (pose.a.clip === 'dance' || pose.b.clip === 'dance')) {
+    // The dance travels forward (1.08 m/s): away from a Campfire (the debug key), drawn, the dancers turn round the fire's centre at that speed.
+    if (p.act === DO_DANCE && !p.ring && p.acting && p.ust === ALIVE && p.speed < 0.3 && (pose.a.clip === 'dance' || pose.b.clip === 'dance')) {
       turned = true;
       const c = p.face;
       const r = Math.max(1, p.dir.angleTo(c) * R);

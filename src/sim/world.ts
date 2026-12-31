@@ -29,6 +29,7 @@ import { jungleCover, JUNGLE_RULES } from './jungle';
 import { cubePos, pointIndex, spherifyInt } from './cube';
 import { LAND, SPELL_CALL } from './spells';
 import { PATH_BRAZIER, Torches } from './torches';
+import { spellEyes } from './spellSight';
 import { Wild } from './wild';
 import { Weather } from './weather';
 
@@ -324,6 +325,8 @@ export class World {
         if (dark < NIGHT.darkPct) continue;
         out.push({ point: g.idOf[t.face][pointIndex(t.i, t.j)], p: t.p, tribe: t.tribe, sightM: t.kind === PATH_BRAZIER ? NIGHT.brazierM : NIGHT.torchM });
       }
+    // Step 269: a tribe sees the spells it has cast, by day and night, until they are over.
+    spellEyes(this.units, this.tick, out);
     return out;
   }
 

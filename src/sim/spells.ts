@@ -595,11 +595,65 @@ export interface Zone {
   readonly until: number;
 }
 
+/** Step 269: sight a spell gives the tribe that cast it (Elliott): what is within `cm` of `at`, until tick `until`. */
+export interface SpellSight {
+  readonly village: number;
+  readonly spell: number;
+  readonly at: readonly [number, number, number];
+  /** The grid point at its middle. */
+  readonly point: number;
+  cm: number;
+  until: number;
+  /** A Sinking Mire's patch: its sight goes when the mud does (0: none). */
+  readonly patch: number;
+}
+/** How far past a spell's own reach its caster sees, and how long after its end (so its last moment is seen too). */
+export const SPELL_SIGHT = { marginCm: 600, tailTicks: 20 } as const;
+
 /** Spell book batch 2: the blessings that are zones on the ground (the rest stay on people). */
 const BLESS: Readonly<Record<number, { readonly radiusCm: number; readonly ticks: number }>> = {
   [SPELL_FEVER]: LAND.fever, [SPELL_WARD]: LAND.ward, [SPELL_VEIL]: LAND.veil, [SPELL_SWIFT]: LAND.swift,
   [SPELL_MEND]: LAND.mend, [SPELL_HAVEN]: LAND.haven, [SPELL_HUSH]: LAND.hush,
 };
+/**
+ * Step 269: how far a spell reaches from its middle (cm) and how long it is at work (ticks), for its caster's sight. What
+ * changes the land for good counts until the land has settled. Spells that move (bolts, swarms, whirlwinds, drakes, orbs),
+ * the volcano and the ring of the Last Gathering are followed as they go (spellSight.ts); the Swallowed Sun has no place.
+ */
+export function spellSpan(spell: number, pct = 100): { cm: number; ticks: number } {
+  const wide = (cm: number): number => Math.trunc((cm * Math.max(100, pct)) / 100);
+  const B = BLESS[spell];
+  if (B) return { cm: B.radiusCm, ticks: wide(B.ticks) };
+  switch (spell) {
+    case SPELL_BRIDGE: return { cm: LAND.bridge.halfWidthCm + LAND.bridge.skirtCm, ticks: LAND.bridge.riseTicks };
+    case SPELL_LEVEL: return { cm: LAND.level.radiusCm + LAND.level.edgeCm, ticks: LAND.level.ticks };
+    case SPELL_HUNGER: return { cm: wide(LAND.hunger.radiusCm + LAND.hunger.beachCm), ticks: LAND.hunger.ticks };
+    case SPELL_MOUNTAIN: return { cm: LAND.lava.bombMaxCm, ticks: LAND.mountain.ticks };
+    case SPELL_QUAKE: return { cm: wide(LAND.quake.radiusCm), ticks: LAND.quake.ticks };
+    case SPELL_MIRE: return { cm: LAND.mire.radiusCm, ticks: LAND.mire.lastTicks };
+    case SPELL_BOLT: return { cm: MAGIC.bolt.throwCm, ticks: 10 };
+    case SPELL_SWARM: return { cm: wide(MAGIC.swarm.radiusCm), ticks: 0 };
+    case SPELL_WIND: return { cm: MAGIC.wind.throwMaxCm, ticks: 0 };
+    case SPELL_WALL: return { cm: LAND.wall.coreCm + LAND.wall.shoveCm, ticks: LAND.wall.lastTicks + LAND.wall.sinkTicks };
+    case SPELL_TIDE: return { cm: LAND.tide.radiusCm, ticks: LAND.tide.lastTicks };
+    case SPELL_WILD: return { cm: LAND.wild.radiusCm, ticks: 40 };
+    case SPELL_STAR: return { cm: LAND.star.throwCm, ticks: LAND.star.delayTicks + LAND.star.ticks + 10 };
+    case SPELL_SPEAR: return { cm: LAND.spear.pickCm + LAND.spear.chainCm, ticks: 15 };
+    case SPELL_EMBERS: return { cm: wide(LAND.embers.radiusCm), ticks: LAND.embers.lastTicks + LAND.embers.burnTicks };
+    case SPELL_SICK: return { cm: LAND.sick.radiusCm, ticks: LAND.sick.ticks };
+    case SPELL_HOWL: return { cm: LAND.howl.radiusCm, ticks: LAND.howl.ticks };
+    case SPELL_CALL: return { cm: LAND.call.radiusCm, ticks: LAND.call.kneelTicks };
+    case SPELL_TRANCE: return { cm: wide(LAND.trance.radiusCm), ticks: LAND.trance.ticks };
+    case SPELL_BIND: return { cm: LAND.bind.pickCm, ticks: 20 };
+    case SPELL_STEP: return { cm: LAND.step.takeCm, ticks: 20 };
+    case SPELL_GATE: return { cm: LAND.gate.ringCm, ticks: LAND.gate.ticks };
+    case SPELL_FEATHER: return { cm: LAND.feather.radiusCm, ticks: LAND.feather.ticks };
+    case SPELL_DRAKE: return { cm: LAND.drake.fireFromCm, ticks: 20 };
+    // Phantoms and shadow warriors are the caster's own people: they see for themselves.
+    default: return { cm: 500, ticks: 20 };
+  }
+}
+
 export const isBlessing = (spell: number): boolean => BLESS[spell] !== undefined;
 
 const near = (a: readonly number[], b: readonly number[], r: number): boolean => {
@@ -677,6 +731,67 @@ export class Spells {
   darkFor(village: number): boolean {
     return !!this.sun && this.sun.village !== village && this.tick < this.sun.until;
   }
+  /** Step 269: what spells let their casters see now (spellSight.ts makes eyes of them; derived, like all sight). */
+  readonly sights: SpellSight[] = [];
+
+  /** Step 269: a spell shows its caster's tribe the ground round `at` for `ticks` (and a moment longer). */
+  show(spell: number, village: number, at: readonly number[], cm: number, ticks: number, patch = 0): void {
+    const g = this.host.graph;
+    this.sights.push({ village, spell, at: [at[0], at[1], at[2]], point: g.nearest(at, g.locate(at)), cm: cm + SPELL_SIGHT.marginCm, until: this.tick + ticks + SPELL_SIGHT.tailTicks, patch });
+  }
+
+  /** Step 269: the same along a line from a to b, with a look every 8 m or so. */
+  private showLine(spell: number, village: number, a: readonly number[], b: readonly number[], cm: number, ticks: number): void {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], long = cmOf(isqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]));
+    const n = Math.max(1, Math.trunc((long + 799) / 800));
+    for (let k = 0; k <= n; k++) this.show(spell, village, [0, 1, 2].map((x) => a[x] + Math.trunc((d[x] * k) / n)), cm, ticks);
+  }
+
+  /** Step 269: the sight of a spell that has just landed. */
+  private showLanded(spell: number, village: number, from: readonly number[], at: readonly number[], pct: number): void {
+    const { cm, ticks } = spellSpan(spell, pct);
+    if (spell === SPELL_SUN || spell === SPELL_GATHER || spell === SPELL_CALL) return; // (no place, or followed)
+    if (spell === SPELL_BRIDGE) {
+      const r = Spells.ramp(this.host.graph, (p) => this.host.heightAt(p), from, at);
+      if (r) this.showLine(spell, village, r.a, r.b, cm, ticks);
+    } else if (spell === SPELL_WALL) {
+      const [a, b] = Spells.wallEnds(from, at);
+      this.showLine(spell, village, a, b, cm, ticks);
+    } else {
+      this.show(spell, village, at, cm, ticks);
+      if (spell === SPELL_GATE) this.show(spell, village, from, cm, ticks);
+    }
+  }
+
+  /**
+   * Step 269: sights whose spell is over go. A Fire Mountain is watched while it heaves and erupts, then as far out as
+   * its lava still glows, and no longer once the last of it is cold.
+   */
+  private sightTick(): void {
+    let w = 0;
+    for (const s of this.sights) {
+      if (s.spell === SPELL_MOUNTAIN && this.tick % 10 === 0) {
+        const erupting = this.eruptions.some((e) => (e.t0 < 0 || this.tick < e.until) && near(e.at, s.at, 0));
+        let far = -1;
+        if (!erupting) {
+          const g = this.host.graph, most = unitsCm(LAND.lava.bombMaxCm * 2);
+          let d2 = -1;
+          for (const p of this.lava.active) {
+            if (this.lava.own[p] > 0 && this.lava.own[p] !== s.village + 1) continue; // (another's, close by)
+            const d = g.d2(p, s.at);
+            if (d > d2 && d <= most * most) d2 = d;
+          }
+          if (d2 >= 0) far = cmOf(isqrt(d2));
+        }
+        if (erupting || far >= 0) s.until = this.tick + SPELL_SIGHT.tailTicks;
+        if (far >= 0) s.cm = far + SPELL_SIGHT.marginCm; // (it may still be running on)
+      }
+      if (s.patch && !this.mirePatches.some((m) => m.id === s.patch)) s.until = Math.min(s.until, this.tick + SPELL_SIGHT.tailTicks);
+      if (s.until > this.tick) this.sights[w++] = s;
+    }
+    this.sights.length = w;
+  }
+
   /** Height boxes changed since the renderer last looked. */
   readonly edits: GroundEdit[] = [];
   /** Bumped when lava or rock changes (the renderer redraws the volcanic ground). */
@@ -877,14 +992,15 @@ export class Spells {
       this.broke(at);
       return null;
     }
+    // Step 158: how strong it is on this ground (per cent).
+    const pct = this.host.strengthAt(spell, at);
+    if (spell !== SPELL_MIRE) this.showLanded(spell, village, from, at, pct);
     if (spell === SPELL_SPEAR) {
       const hit = this.host.skySpear(at, village);
       this.spears.push({ id: this.nextId++, at: [hit.at[0], hit.at[1], hit.at[2]], tick: this.tick, chain: hit.chain.map((c) => [c[0], c[1], c[2]]) });
       if (this.spears.length > 16) this.spears.shift();
       return null;
     }
-    // Step 158: how strong it is on this ground (per cent).
-    const pct = this.host.strengthAt(spell, at);
     if (spell === SPELL_EMBERS) {
       const g = this.host.graph;
       const r = unitsCm(Math.trunc((LAND.embers.radiusCm * pct) / 100));
@@ -963,7 +1079,11 @@ export class Spells {
         this.mireOf[p] = patch.id;
         patch.pts.push(p);
       }
-      if (patch.pts.length) this.mirePatches.push(patch);
+      if (patch.pts.length) {
+        this.mirePatches.push(patch);
+        const span = spellSpan(SPELL_MIRE);
+        this.show(SPELL_MIRE, village, at, span.cm, span.ticks, patch.id);
+      }
       this.lavaVersion++;
     }
     if (spell === SPELL_TIDE) this.tide(village, at);
@@ -1346,6 +1466,7 @@ export class Spells {
       this.orbs.splice(k--, 1);
       this.zones.push({ id: this.nextId++, spell: SPELL_CALL, village: o.village, at: o.at, r: unitsCm(LAND.call.radiusCm), t0: this.tick, until: this.tick + 20 });
       this.host.mind(SPELL_CALL, o.village, o.at);
+      this.show(SPELL_CALL, o.village, o.at, LAND.call.radiusCm, LAND.call.kneelTicks);
     }
     for (let k = 0; k < this.zones.length; k++) if (this.zones[k].until <= this.tick) this.zones.splice(k--, 1);
     if (this.sun && this.tick >= this.sun.until + 30) this.sun = null;
@@ -1522,6 +1643,7 @@ export class Spells {
     this.lavaTick(tick);
     this.mireTick();
     this.bookTick();
+    this.sightTick();
   }
 
   // ---------------------------------------------------------------- lava

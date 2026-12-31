@@ -33,8 +33,8 @@ export class UnitBanners {
   private last = '';
   private lastCaller = '';
   private readonly her: { el: HTMLButtonElement; big: HTMLElement; small: HTMLElement; img: HTMLImageElement };
-  /** Her banner clicked: chooses her; again, or a double-click: the camera flies to her. */
-  onCaller: (double: boolean) => void = () => {};
+  /** Her banner clicked: chooses her; again, or a double-click: the camera flies to her. `shift`: chosen together with the others. */
+  onCaller: (double: boolean, shift: boolean) => void = () => {};
 
   constructor(onTap: (role: number, all: boolean, anyone: boolean) => void, onScope: () => void) {
     this.el.className = 'lk unit-banners';
@@ -66,18 +66,18 @@ export class UnitBanners {
       this.el.append(el);
       return el;
     };
-    const she = plant('caller', 'Spiritcaller', 'Your Spiritcaller (F4). Click: choose her. Click again: fly to her');
+    const she = plant('caller', 'Spiritcaller', 'Your Spiritcaller (F4). Click: choose her. Click again: fly to her. Shift + click: choose her together with the others');
     she.insertAdjacentHTML('beforeend', '<i class="plume a"></i><i class="plume b"></i>');
     this.her = { el: she, big: she.querySelector('.ct') as HTMLElement, small: she.querySelector('.id') as HTMLElement, img: she.querySelector('img') as HTMLImageElement };
     let wait = 0;
-    she.addEventListener('click', () => {
+    she.addEventListener('click', (e) => {
       she.blur();
       // (The second click of a double-click is the double-click's.)
       if (performance.now() - wait < 300) return;
       wait = performance.now();
-      this.onCaller(false);
+      this.onCaller(false, e.shiftKey);
     });
-    she.addEventListener('dblclick', () => this.onCaller(true));
+    she.addEventListener('dblclick', (e) => { if (!e.shiftKey) this.onCaller(true, false); });
     KINDS.forEach(([kind, name], role) => {
       const el = plant(kind, name, `${name}. Click: the nearest idle one. Click again: one more. Shift + click: every idle one`);
       const count = el.querySelector('.ct') as HTMLElement;

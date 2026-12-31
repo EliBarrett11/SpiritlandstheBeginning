@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { boarding } from './vesselPick';
+import { BUILD } from '../sim/economy';
 import { BOAT, VESSEL_NAMES, type Vessel } from '../sim/vessels';
 import type { World } from '../sim';
 import { HEAP_ID, type Grove, type Heap } from '../sim/food';
@@ -780,9 +781,12 @@ export class OrderInput {
       this.world.issue({ kind: 'pray', ids: kinIds, queue });
       if (given(kinIds)) return true;
     }
-    // The Food web (Elliott): warriors rest at a Campfire of yours. (Kin sent there walk up to it.)
+    // The Food web (Elliott): anyone but Kin rests at a Campfire of yours. (Kin sent there walk up to it.)
     const folk = want ? [] : ids.filter((id) => { const u = this.world.units.byId(id); return !aboard.includes(id) && !!u && isWarrior(u); }), fire = folk.length ? this.hooks.fireAt(x, y) : 0;
     if (fire) {
+      const by = this.world.units.hearths.get(fire)?.by.filter((id) => id) ?? [], fresh = folk.filter((id) => !by.includes(id)).length, room = BUILD.fireFolk - by.length;
+      if (fresh && room <= 0) this.no(`Every place at this Campfire is taken (${BUILD.fireFolk})`);
+      else if (fresh > room) this.say(`Room for only ${room} more at this Campfire`);
       this.world.issue({ kind: 'fireside', ids: folk, fire });
       if (given(folk)) return true;
     }
@@ -1132,15 +1136,42 @@ export class OrderInput {
     this.picked.clear();
   }
 
+  /** Step 269 (Elliott): Shift + click on any banner adds to everyone of yours who is chosen, your Spiritcaller too, busy or not. */
+  private keepChosen(): void {
+    const sel = this.kin.selected, mine = new Set(this.pickable(this.movers()));
+    for (const id of [...sel]) if (!mine.has(id)) sel.delete(id);
+    for (const id of sel) this.picked.add(id);
+  }
+
+  /** Step 269 (Elliott): Shift + click on your Spiritcaller's banner: chosen together with the others, or taken out again. */
+  callerTap(): void {
+    const her = this.world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE && !u.phantomT);
+    if (!her) {
+      this.say('Your Spiritcaller is not here now');
+      return;
+    }
+    this.mode = null;
+    this.keepChosen();
+    if (this.kin.selected.delete(her.id)) this.picked.delete(her.id);
+    // (Step 241: up on a Watch Tower she is chosen alone, or an order for the others would bring her down.)
+    else if (her.onTower && this.kin.selected.size) this.say('Your Spiritcaller is up on a Watch Tower: call her down first');
+    else {
+      this.kin.selected.add(her.id);
+      this.picked.add(her.id);
+    }
+    this.countBanners();
+  }
+
   /**
    * Step 194 (Elliott): a banner clicked: the nearest idle one of that kind is chosen, the next click adds one more, and
-   * so on over several banners; `all` (Shift): every idle one of the kind. A selection with anyone busy in it starts
-   * afresh. "On screen" chooses only from those in view. Step 224: `anyone`: the nearest, idle or busy (not those aboard
+   * so on over several banners; `all` (Shift): every idle one of the kind, added to whoever is chosen. Without Shift a
+   * selection with anyone busy in it starts afresh. "On screen" chooses only from those in view. Step 224: `anyone`: the nearest, idle or busy (not those aboard
    * a canoe or balloon: a click on it chooses them).
    */
   bannerTap(role: number, all: boolean, anyone = false): void {
     const units = this.world.units, sel = this.kin.selected;
-    if (!bannerAdds(sel, this.picked, (id) => {
+    if (all) this.keepChosen();
+    else if (!bannerAdds(sel, this.picked, (id) => {
       const u = units.byId(id);
       return !!u && u.type === KIN && this.idleOf(u, u.role);
     })) sel.clear();

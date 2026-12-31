@@ -63,7 +63,7 @@ import { BERRIES, FISHING, makeWeb } from './web';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_FULL, T_GONE, Woods } from './wood';
-import { isLandSpell, LAND, MAGIC, MANA, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, smooth1000, Spells, type ManaCounts, type ManaTaker } from './spells';
+import { isLandSpell, LAND, MAGIC, MANA, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, spellSpan, smooth1000, Spells, type ManaCounts, type ManaTaker } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT, STOREHOUSE } from './buildings';
 import { ERRAND_FIRE, ERRAND_MARK, ERRAND_STEAL, SCOUT, secretOf, SPY, type Mark, type Secret } from './scouting';
 import { EXPLORE, Survey } from './explore';
@@ -951,7 +951,7 @@ export interface Hearth {
   readonly id: number;
   readonly village: number;
   readonly centre: V;
-  readonly dance: V;
+  readonly frame: { c: V; x: V; z: V };
   readonly spots: V[];
   /** Per place: who has it (unit id, 0 free). */
   readonly by: number[];
@@ -962,6 +962,8 @@ export interface Hearth {
 
 /** Step 247: the first places at a Campfire are its seats; the others dance. How near its place counts as there. */
 const FIRE_SEATS = CAMPFIRE_LAYOUT.benchA.length * CAMPFIRE_LAYOUT.seatOff.length;
+/** The dancers' places in the order they are taken (evenly round the ring). */
+const DANCE_ORDER = [0, 4, 2, 6, 1, 5, 3, 7] as const;
 const FIRE_NEAR_CM = 300;
 
 /** Step 247: work a village has for its Kin: a site, a store's food or wood (`what`, CARRY_*), goods on the ground, or a route. */
@@ -2397,6 +2399,12 @@ export class Units {
     return out;
   }
 
+  /** Step 269: a spell that moved has ended here: its caster sees the last of it. */
+  private showEnd(spell: number, village: number, at: readonly number[]): void {
+    const { cm, ticks } = spellSpan(spell);
+    this.spells.show(spell, village, at, cm, ticks);
+  }
+
   /** Each tick: bolts land, swarms sting, whirlwinds move and strike. */
   private magicTick(): void {
     const T = this.tickNo;
@@ -2408,6 +2416,7 @@ export class Units {
       else b.mark = 0;
       if (T < b.arrive) continue;
       this.bolts.splice(k--, 1);
+      this.showEnd(SPELL_BOLT, b.village, b.to);
       const M = MAGIC.bolt;
       const R = unitsFromCm(M.radiusCm);
       const caster = this.byId(b.caster) ?? null;
@@ -2432,6 +2441,7 @@ export class Units {
       const s = this.swarms[k];
       if (T >= s.until) {
         this.swarms.splice(k--, 1);
+        this.showEnd(SPELL_SWARM, s.village, s.at);
         continue;
       }
       this.swarmTick(s, T);
@@ -2440,6 +2450,7 @@ export class Units {
       const w = this.winds[k];
       if (T >= w.until) {
         this.winds.splice(k--, 1);
+        this.showEnd(SPELL_WIND, w.village, w.p);
         continue;
       }
       this.windTick(w, T);
@@ -3590,6 +3601,7 @@ export class Units {
         this.drakeTick(b);
         continue;
       }
+      this.showEnd(SPELL_DRAKE, b.village, b.p);
       if (b.hp <= 0) {
         this.drakesDown.push({ id: b.id, p: [b.p[0], b.p[1], b.p[2]], at: T });
         if (this.drakesDown.length > 8) this.drakesDown.shift();
@@ -9602,13 +9614,58 @@ export class Units {
     const n = h.by.filter((id) => id !== 0).length;
     if (n >= BUILD.fireFolk) return -1;
     // (Some sit, some dance: every second one.)
+    // (Dancers spread out round the ring; where its ground won't do, all sit.)
+    if ((n & 1) === 1 && this.ringOpen(h)) {
+      for (const o of DANCE_ORDER) if (!h.by[FIRE_SEATS + o]) return FIRE_SEATS + o;
+    }
     let best = -1, bd = Infinity;
-    for (let k = 0; k < h.spots.length; k++) {
-      if (h.by[k] || (k >= FIRE_SEATS) !== ((n & 1) === 1)) continue;
+    for (let k = 0; k < FIRE_SEATS; k++) {
+      if (h.by[k]) continue;
       const d = dist2(h.spots[k], p);
       if (d < bd) { bd = d; best = k; }
     }
     return best;
+  }
+
+  /** A place on the ring the dancers go round a Campfire on, at an angle (60000 = once round). */
+  private onRing(h: Hearth, angle: number): V {
+    const L = CAMPFIRE_LAYOUT, a = ((angle % 60000) + 60000) % 60000, k = Math.trunc(a / 1000), f = a % 1000;
+    const [x0, z0] = polarCm(L.danceR * 10, k), [x1, z1] = polarCm(L.danceR * 10, k + 1);
+    // (Tenths of a centimetre, so the walk is smooth.)
+    const u = unitsFromCm(1), x = Math.trunc(((x0 * (1000 - f) + x1 * f) * u) / 10000), z = Math.trunc(((z0 * (1000 - f) + z1 * f) * u) / 10000);
+    const F = h.frame;
+    return onSphere([
+      F.c[0] + Math.trunc((F.x[0] * x + F.z[0] * z) / Q),
+      F.c[1] + Math.trunc((F.x[1] * x + F.z[1] * z) / Q),
+      F.c[2] + Math.trunc((F.x[2] * x + F.z[2] * z) / Q),
+    ]);
+  }
+  /** Whether the whole ring round a Campfire can be danced on: dry, and nothing stands on it. */
+  private ringOpen(h: Hearth): boolean {
+    for (let k = 0; k < 24; k++) {
+      const p = this.onRing(h, k * 2500), at = this.pointOf(p, this.graph.nearest(h.centre, this.graph.locate(h.centre)));
+      if (this.deep(p, at) || !this.free(p, at, unitsFromCm(30))) return false;
+    }
+    return true;
+  }
+  /** Each tick (Elliott: round the fire, not in front of it): the dancers go round it together, evenly spread (u.work: how far one has come). */
+  private danceTick(): void {
+    const L = CAMPFIRE_LAYOUT;
+    for (const h of this.hearths.values())
+      for (let k = FIRE_SEATS; k < h.by.length; k++) {
+        const u = h.by[k] ? this.byId(h.by[k]) : undefined;
+        if (!u || u.hearth !== h.id || u.seat !== k || u.act !== DO_DANCE || !u.acting || !this.atHearth(u)) continue;
+        // One who joins late hurries (or lingers) a little until it is in its place among the others.
+        const lag = ((((this.tickNo * L.danceStep - u.work) % 60000) + 90000) % 60000) - 30000;
+        const work = (u.work + L.danceStep + Math.max(-60, Math.min(60, lag))) % 60000;
+        const from = Math.trunc(((k - FIRE_SEATS) * 60000) / BUILD.fireFolk), p = this.onRing(h, from + work), at = this.pointOf(p, u.point);
+        if (this.deep(p, at)) continue;
+        const dir = tangent([p[0] - u.p[0], p[1] - u.p[1], p[2] - u.p[2]], p);
+        if (len(dir)) { const f = scaleTo(dir, Q); u.h[0] = f[0]; u.h[1] = f[1]; u.h[2] = f[2]; }
+        u.work = work;
+        u.p[0] = p[0]; u.p[1] = p[1]; u.p[2] = p[2];
+        u.point = at;
+      }
   }
 
   /** Gives a unit place k at a Campfire and sets it on its way. */
@@ -9616,7 +9673,7 @@ export class Units {
     h.by[k] = u.id;
     u.hearth = h.id;
     u.seat = k;
-    const at = k < FIRE_SEATS ? h.centre : h.dance;
+    const at = h.centre;
     this.setTarget(u, h.spots[k]);
     this.seek(u, h.spots[k]);
     u.face[0] = at[0]; u.face[1] = at[1]; u.face[2] = at[2];
@@ -9636,12 +9693,12 @@ export class Units {
       for (let k = 0; k < h.by.length; k++) {
         const u = h.by[k] ? at.get(h.by[k]) : undefined;
         if (!u || u.hearth !== h.id || u.seat !== k) h.by[k] = 0;
-        else if (dist2(u.p, h.spots[k]) <= near) h.folk++;
+        else if (k >= FIRE_SEATS ? u.acting : dist2(u.p, h.spots[k]) <= near) h.folk++;
       }
     }
   }
 
-  /** The player sends warriors to a Campfire: they take the free places there and rest. */
+  /** The player sends people (anyone but Kin and the Spiritcaller) to a Campfire: they take the free places there and rest. */
   private fireside(ids: readonly number[], fire: number): void {
     const h = this.hearths.get(fire);
     if (!h) return;
@@ -9661,6 +9718,7 @@ export class Units {
       this.stopAct(u);
       u.self = 0;
       u.act = k < FIRE_SEATS ? DO_SIT : DO_DANCE;
+      u.work = 0;
       u.order = ORDER_ACT;
       u.running = true;
       u.actId = h.id;
@@ -9894,13 +9952,13 @@ export class Units {
           const [bx, bz] = polarCm(L.bannerR, L.bannerA);
           this.huts.add(Units.local(f, bx, bz), unitsFromCm(15), near);
           if (v < 0) continue;
-          const dance = Units.local(f, 0, L.danceZ), spots = campfireSeats().map((s) => Units.local(f, s.x, s.z));
+          const spots = campfireSeats().map((s) => Units.local(f, s.x, s.z));
           for (let k = 0; k < BUILD.fireFolk; k++) {
             const [x, z] = polarCm(L.danceR, Math.trunc((k * 60) / BUILD.fireFolk));
-            spots.push(Units.local(f, x, L.danceZ + z));
+            spots.push(Units.local(f, x, z));
           }
           const prev = old.get(b.id);
-          this.hearths.set(b.id, { id: b.id, village: v, centre: f.c, dance, spots, by: prev ? prev.by : spots.map(() => 0), homes: prev ? prev.homes : [], folk: prev ? prev.folk : 0 });
+          this.hearths.set(b.id, { id: b.id, village: v, centre: f.c, frame: f, spots, by: prev ? prev.by : spots.map(() => 0), homes: prev ? prev.homes : [], folk: prev ? prev.folk : 0 });
         } else {
           const L = CIRCLE_LAYOUT;
           for (const s of circleStones()) this.huts.add(Units.local(f, s.x, s.z), unitsFromCm(L.stoneBlockR), near);
@@ -10148,6 +10206,7 @@ export class Units {
     if (this.sky && this.tickNo % SKY_RULES.every === 0) this.skyTick();
     if (this.wyrms.length) this.wyrmTick();
     this.workTick();
+    if (this.hearths.size) this.danceTick();
     if (this.food.on) {
       this.food.herds.step(this.tickNo);
       this.goodsTick();
