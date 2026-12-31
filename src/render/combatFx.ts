@@ -31,6 +31,22 @@ function glowMaterial(): THREE.MeshBasicNodeMaterial {
   return m;
 }
 
+const pathA = new THREE.Vector3(), pathUp = new THREE.Vector3(), pathSide = new THREE.Vector3();
+
+/** A ball's way from the thrower (a, at the height of the palms) to its end (z), at flight fraction k: a low arc. Step 264:
+ *  off a Watch Tower it flies out flat over the railing first and then falls. */
+export function ballPath(a: THREE.Vector3, z: THREE.Vector3, side: number, k: number, offTower: boolean, out: THREE.Vector3): THREE.Vector3 {
+  const from = pathA.copy(a), up = pathUp.copy(a).normalize();
+  const fwd = out.copy(z).sub(from);
+  const dist = fwd.length(), rise = fwd.dot(up);
+  fwd.addScaledVector(up, -rise).normalize();
+  // Out of the palm: forward of the body, to its side.
+  pathSide.crossVectors(up, fwd).multiplyScalar(0.17 * side);
+  from.addScaledVector(fwd, 0.75).add(pathSide);
+  const peak = Math.min(BALL_LOOK.arcMax, dist * BALL_LOOK.arcPerM), fall = offTower ? Math.max(0, -rise) : 0;
+  return out.copy(from).lerp(z, k).addScaledVector(up, (4 * peak + fall) * k * (1 - k));
+}
+
 /** The most quads drawn in each of the two instanced meshes. */
 const MAX = 2400;
 
@@ -115,7 +131,6 @@ export class CombatFx {
   private readonly s = new THREE.Vector3();
   private readonly c = new THREE.Color();
   private readonly v1 = new THREE.Vector3();
-  private readonly v2 = new THREE.Vector3();
   private readonly toCam = new THREE.Vector3();
   /** The ball whose two ends are worked out, and them. */
   private endsOf: Ball | null = null;
@@ -168,7 +183,7 @@ export class CombatFx {
     // (Asked for some 30 times a frame for one ball: the ground at both ends is looked up once.)
     if (this.endsOf !== b) {
       this.endsOf = b;
-      this.at(b.from, 1.3, this.endA, b.fromFloor);
+      this.at(b.fromTop ?? b.from, 1.3, this.endA, b.fromFloor);
       // (A Night Drake is as high over the ground as the rules say.)
       this.at(b.to, 0.9 + (b.drake ? b.toCm / 100 : 0), this.endZ, b.toFloor);
       const k = Math.max(0, Math.min(1, (this.nowT - b.t0) / Math.max(1, b.at - b.t0)));
@@ -187,17 +202,7 @@ export class CombatFx {
         }
       }
     }
-    const a = this.v1.copy(this.endA);
-    const z = this.v2.copy(this.endZ);
-    const up = this.s.copy(a).normalize();
-    const fwd = out.copy(z).sub(a);
-    const dist = fwd.length();
-    fwd.addScaledVector(up, -fwd.dot(up)).normalize();
-    // Out of the palm: forward of the body, to its side.
-    const side = new THREE.Vector3().crossVectors(up, fwd).multiplyScalar(0.17 * b.side);
-    a.addScaledVector(fwd, 0.75).add(side);
-    const peak = Math.min(BALL_LOOK.arcMax, dist * BALL_LOOK.arcPerM);
-    return out.copy(a).lerp(z, k).addScaledVector(up, 4 * peak * k * (1 - k));
+    return ballPath(this.endA, this.endZ, b.side, k, !!b.fromTop, out);
   }
 
   update(balls: readonly Ball[], impacts: readonly Impact[], tick: number, alpha: number, camera: THREE.Camera, dt: number): void {

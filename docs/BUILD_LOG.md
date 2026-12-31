@@ -4,6 +4,27 @@ Newest entry at the top.
 
 ---
 
+## Step 264: Emberthrowers shoot from the top of a Watch Tower (2026-12-31)
+
+Elliott: fireballs from a Watch Tower must shoot down from the top of the tower, not from the ground level.
+
+- **Cause:** a ball knew how high it starts only for canoes and balloons; from a tower it was drawn from the ground at the tower's door.
+- **Now:** it leaves from the middle of the platform, at the thrower's hands, flies out flat over the railing and then falls to its target
+  (`leavesFrom` in `src/sim/units.ts`, `ballPath` in `src/render/combatFx.ts`). The same for shots up at a Night Drake, and from an Outpost.
+- **Drawing only:** range, damage, timing, saves and online play are as they were.
+- **Not changed:** a fireball thrown at someone up on a tower still lands at its foot, as before.
+- `test/towerShot264.test.ts`: the height and place, the railing cleared from 4 m on, the landing.
+
+**Checked:** full tests: 1566 passed (1566; the three tick speed tests (4 ms) fail, as they always do on cloud machines. No speed run and no pictures (cloud machine).
+
+| Part | Minutes |
+|---|---|
+| Reading, planning | about 5 |
+| Code and test | about 5 |
+| Full tests | 20 |
+
+---
+
 ## Step 262: Last Gathering's new look (2026-12-30)
 
 The nineteenth and last spell of Elliott's round through all the effects; they asked for the film without a plan first, saw it and said
