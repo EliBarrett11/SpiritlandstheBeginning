@@ -117,8 +117,8 @@ export const CONTROLS: readonly Group[] = [
     ['Right-click, Esc', 'Put it away'],
   ]],
   ['The match', [
-    ['F10 or Pause', 'Pause: speed, controls, save and leave, restart'],
-    ['F10 online', 'The match menu: pause for everyone (three times each), controls, leave'],
+    ['F10 or Pause', 'Pause: speed, controls, save and leave, restart, concede'],
+    ['F10 online', 'The match menu: pause for everyone (three times each), controls, concede, leave'],
     ['- and =', 'Slower, faster (not online)'],
     ['Esc', 'Settings (with nothing selected)'],
     ['F9', 'This page'],

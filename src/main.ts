@@ -665,7 +665,7 @@ async function boot(): Promise<void> {
     screens.setSaveNote(ok ? 'Your match is saved. Continue on the title picks it up.' : 'This browser has no room to save the match.');
     return ok;
   };
-  let endShown = false, netEnded = false;
+  let endShown = false, netEnded = false, concedesTold = 0;
   const beginMatch = (level: number, pop = popLimit, wild = wildLevel, weather = weatherLevel): void => {
     // Step 40: every rival first goes for the nearest other side (ties: the lower village); when that side is out it
     // turns on the next nearest (Rival.retarget).
@@ -696,6 +696,8 @@ async function boot(): Promise<void> {
       location.reload();
     },
     leave: () => { if (netMatch) { netMatch.leave(); return; } keepMatch(true); location.href = leaveUrl(); },
+    concede: () => { world.issue({ kind: 'concede', village: me }); },
+    canConcede: () => world.match.on && world.match.outAt[world.match.sides.indexOf(me)] === -1,
   }, netMatch && { pauseAll: () => netMatch.net.pause(true), pausesLeft: () => netMatch.pausesLeft, lobby: () => netMatch.toLobby() }) : null;
   /** One rules tick, the rival thinking first (its commands go in like a player's). */
   const stepWorld = (): void => {
@@ -4511,6 +4513,11 @@ async function boot(): Promise<void> {
       // Step 40: with more than one rival, your match ends when your side is out (the others play on behind it).
       const outAt = mine >= 0 && M.sides.length > 2 ? M.outAt[mine] : -1;
       if (net && outAt >= 0) net.defeated();
+      // Step 275: word of a tribe that gave up while the match goes on (it leads home, not to a village you may not know).
+      for (; concedesTold < M.conceded.length; concedesTold++) {
+        const v = M.conceded[concedesTold];
+        if (v !== PLAYER_VILLAGE && M.on && !net?.replaying) alerts.tell(`${netMatch ? netMatch.nameOf(v) : `${named(TRIBE_NAMES[v % 4])} tribe`} conceded`, world.units.villagePos(PLAYER_VILLAGE), now / 1000);
+      }
       if (net && M.endedAt >= 0 && !netEnded) {
         // (Shown again when the others finish, now with the way back to the lobby.)
         netEnded = true;
@@ -4528,6 +4535,8 @@ async function boot(): Promise<void> {
           ticks: outAt >= 0 && M.endedAt < 0 ? outAt : M.endedAt,
           rivals: M.sides.length - 1,
           goesOn: !!net && M.endedAt < 0,
+          // (A win is by concession when the last side to go out gave up.)
+          conceded: M.winner === PLAYER_VILLAGE ? M.conceded.some((v) => M.outAt[M.sides.indexOf(v)] === Math.max(...M.outAt)) : M.conceded.includes(PLAYER_VILLAGE),
           names: order.map((k) => (netMatch ? netMatch.nameOf(M.sides[k]) : k === mine ? 'Your tribe' : M.sides.length > 2 ? named(TRIBE_NAMES[M.sides[k] % 4]) : 'Rival')),
           tallies: order.map((k) => M.tally[k]),
           tribes: order.map((k) => M.sides[k] % 4),

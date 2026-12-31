@@ -17,6 +17,10 @@ export interface MatchScreenHandlers {
   restart(): void;
   /** Keeps the match first where it can be kept (step 102: Continue on the title picks it up). */
   leave(): void;
+  /** Step 275: gives the match up. */
+  concede(): void;
+  /** Is the player still in a match that can be given up? */
+  canConcede(): boolean;
 }
 
 /** Step 160: an online match: nobody can stop or speed it up alone. */
@@ -41,6 +45,8 @@ export interface EndInfo {
   tribes: number[];
   /** Step 160: others still play on (online, with more than two tribes). */
   goesOn?: boolean;
+  /** Step 275: you conceded; or (when you won) every rival did. */
+  conceded?: boolean;
 }
 
 const el = (tag: string, cls: string, text?: string): HTMLElement => {
@@ -59,6 +65,7 @@ export function clockOf(ticks: number): string {
 }
 
 const LEAVE = 'Leave the match';
+const CONCEDE = 'Concede';
 
 export class MatchScreens {
   private readonly pauseEl: HTMLElement;
@@ -67,6 +74,7 @@ export class MatchScreens {
   private readonly saveNote: HTMLElement;
   private readonly pauseAll: HTMLButtonElement;
   private readonly leaveBtn: HTMLButtonElement;
+  private readonly concedeBtn: HTMLButtonElement;
   paused = false;
   speedX = 1;
 
@@ -99,10 +107,18 @@ export class MatchScreens {
       if (online && leave.textContent === LEAVE) leave.textContent = 'Really leave?'; else this.h.leave();
     });
     this.leaveBtn = leave;
+    // Step 275: the match given up (asked twice: there is no way back).
+    const concede = el('button', 'match-btn', CONCEDE) as HTMLButtonElement;
+    concede.addEventListener('click', () => {
+      if (concede.textContent === CONCEDE) { concede.textContent = 'Really concede?'; return; }
+      this.setPaused(false);
+      this.h.concede();
+    });
+    this.concedeBtn = concede;
     const keys = el('button', 'match-btn', 'Controls') as HTMLButtonElement;
     keys.addEventListener('click', () => openControls());
     const r2 = el('div', 'match-row');
-    if (online) r2.append(this.pauseAll, keys, leave); else r2.append(leave, keys, again);
+    if (online) r2.append(this.pauseAll, keys, concede, leave); else r2.append(leave, keys, again, concede);
     pb.append(r2);
     this.saveNote = el('div', 'match-hint', '');
     pb.append(this.saveNote);
@@ -141,6 +157,8 @@ export class MatchScreens {
   setPaused(on: boolean): void {
     this.paused = on;
     this.pauseEl.style.display = on ? '' : 'none';
+    this.concedeBtn.textContent = CONCEDE;
+    this.concedeBtn.disabled = !this.h.canConcede();
     if (on && this.online) {
       const n = this.online.pausesLeft();
       this.pauseAll.textContent = `Pause for everyone (${n} left)`;
@@ -167,7 +185,7 @@ export class MatchScreens {
     e.replaceChildren();
     const box = el('div', 'match-box hud-wood');
     box.append(el('div', `match-head match-${info.result}`, info.result === 'win' ? 'Victory' : info.result === 'lose' ? 'Defeat' : 'Draw'));
-    box.append(el('div', 'match-sub', info.result === 'win' ? ((info.rivals ?? 1) > 1 ? 'The rival tribes are gone from the land.' : 'The rival tribe is gone from the land.') : info.result === 'lose' ? (info.goesOn ? 'Your village is gone. The others play on.' : 'Your village is gone.') : 'No one is left.'));
+    box.append(el('div', 'match-sub', info.conceded ? (info.result === 'win' ? ((info.rivals ?? 1) > 1 ? 'The last of your rivals conceded.' : 'Your rival conceded.') : info.goesOn ? 'You conceded. The others play on.' : 'You conceded.') : info.result === 'win' ? ((info.rivals ?? 1) > 1 ? 'The rival tribes are gone from the land.' : 'The rival tribe is gone from the land.') : info.result === 'lose' ? (info.goesOn ? 'Your village is gone. The others play on.' : 'Your village is gone.') : 'No one is left.'));
     box.append(el('div', 'match-label', `Match time ${clockOf(info.ticks)}`));
     const table = el('table', 'match-table');
     const head = document.createElement('tr');

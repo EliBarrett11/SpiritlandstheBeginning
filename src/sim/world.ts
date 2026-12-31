@@ -57,6 +57,12 @@ export interface MatchCommand {
   readonly night?: number;
 }
 
+/** Step 275: a village gives the match up. */
+export interface ConcedeCommand {
+  readonly kind: 'concede';
+  readonly village: number;
+}
+
 /** Step 158, the weather test page only: a front standing still over a place (none: at left out). */
 export interface WeatherPinCommand {
   readonly kind: 'weatherPin';
@@ -65,7 +71,7 @@ export interface WeatherPinCommand {
   readonly storm?: boolean;
 }
 
-export type Command = BuildingCommand | UnitCommand | ClockCommand | MatchCommand | WeatherPinCommand;
+export type Command = BuildingCommand | UnitCommand | ClockCommand | MatchCommand | ConcedeCommand | WeatherPinCommand;
 
 /** A command stamped with the tick it runs on (the rules apply them in the order they were issued). */
 export interface QueuedCommand {
@@ -236,6 +242,7 @@ export class World {
         }
         if (cmd.weather) this.weather.start(cmd.weather, cmd.villages.map((v) => ({ village: v, site: this.terrain.villages[v] })), this.tick);
       }
+      else if (cmd.kind === 'concede') this.match.concede(cmd.village, this.tick);
       else if (cmd.kind === 'weatherPin') this.weather.pin(cmd.at ? { at: [cmd.at[0], cmd.at[1], cmd.at[2]], radiusM: cmd.radiusM ?? 75, storm: !!cmd.storm } : null);
       else if (UNIT_COMMAND_KINDS.has(cmd.kind)) this.units.apply(cmd as UnitCommand);
       else this.buildings.apply(cmd as BuildingCommand);

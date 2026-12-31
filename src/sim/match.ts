@@ -4,6 +4,7 @@
  *
  * A side is out when it has nobody left: no Kin and no warriors (Kin training inside a lodge count). Empty Huts
  * bring nobody into the world once the whole tribe is gone (birthRoom), and a Spiritcaller alone does not keep a side in.
+ * Step 275: a side that concedes is out at once, whoever it has left.
  * The match is over when one side is left (it wins), or none (a draw), or when a Last Gathering is won (step 167).
  */
 import { DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, STOREHOUSE, TOWER, type Buildings } from './buildings';
@@ -41,6 +42,8 @@ export class Match {
   /** Per side: out (and the tick it went out), or -1. */
   readonly outAt: number[] = [];
   readonly tally: SideTally[] = [];
+  /** Step 275: the villages that conceded. */
+  readonly conceded: number[] = [];
   /** The winning village, -1 none yet, -2 a draw. */
   winner = -1;
   /** The tick the match ended (-1 still on). */
@@ -54,7 +57,7 @@ export class Match {
 
   /** Starts a match between these villages (from the next check). */
   start(villages: readonly number[]): void {
-    this.sides.length = this.outAt.length = this.tally.length = 0;
+    this.sides.length = this.outAt.length = this.tally.length = this.conceded.length = 0;
     for (const v of villages) {
       this.sides.push(v);
       this.outAt.push(-1);
@@ -68,6 +71,14 @@ export class Match {
 
   get on(): boolean {
     return this.sides.length > 1 && this.endedAt < 0;
+  }
+
+  /** Step 275: a village gives the match up: it is out now (the end itself comes with the next check). */
+  concede(village: number, tick: number): void {
+    const k = this.sides.indexOf(village);
+    if (!this.on || k < 0 || this.outAt[k] >= 0) return;
+    this.outAt[k] = tick;
+    this.conceded.push(village);
   }
 
   /** Once every MATCH_EVERY ticks: the tallies, who is out, and the end. */
@@ -155,5 +166,6 @@ export class Match {
       mix(t.peak); mix(t.lost); mix(t.built); mix(t.razed); mix(t.trained); mix(t.kills); mix(t.logs); mix(t.casts);
     }
     mix(this.winner); mix(this.endedAt);
+    for (const v of this.conceded) mix(v);
   }
 }

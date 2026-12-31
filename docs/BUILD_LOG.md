@@ -4,6 +4,32 @@ Newest entry at the top.
 
 ---
 
+## Step 275: conceding (2026-12-31)
+
+Elliott: "add a concede button for players who want to concede defeat at any time." (The new way to win, from the same message, is a step of its own.)
+
+- **Concede** stands in the match menu (F10, or the pause stone by the map), alone and online. It asks "Really concede?" first.
+- **Between two tribes** the match ends at once: the other tribe wins, and the end screens say "You conceded." and "Your rival conceded."
+- **Among three or four** the tribe is out and the others play on, with a note in the news. The conceder may keep watching. Its people stay where they are and still defend themselves; nobody has to hunt them down.
+- Online, a player can give up only their own tribe. It is one more order (`concede`), so saved matches and every player's game carry it. Matches saved before this update still continue.
+
+**Code:** `Match.concede` in `src/sim/match.ts`, the order in `src/sim/world.ts` and `src/net/orders.ts`, the button in `src/ui/matchScreens.ts`.
+
+**Measured** for the new way to win: Normal computer tribes from the Spirit Circle, 70 minutes: none of 6 matches ended (five 1v1, one with four tribes). In one, 14 people stood against 100 at minute 30, and the match still ran at minute 70.
+
+**Tests:** full tests: 1,630 of 1,631 passed; the one miss was a time limit (`vision14c`) while computer matches ran beside it, and it passed alone. The three speed tests of the rules (10a, 10b, 12a) miss their 4 ms on this slow cloud machine, as before. New: `test/concede275.test.ts`.
+**Seen** in Chrome (software GPU, `tools/look-275.mjs`): the button, the question, and the Defeat screen, against one rival. Three tribes and online: by the tests of the rules only. Speed not measured (cloud machine).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 3 | 25 | 5 | 22 | about 60 |
+
+Wasted: the game would not load here until the people's files were fetched (`npm run people`), which cost two long waits.
+
+---
+
 ## Step 274: the names said aloud (2026-12-31)
 
 Elliott: "it would be cool of the units would say their names where relevant ... when the player places a building the Kin constructing it say its name. When a Kin is commanded to train as a unit they say the name of it. In a natural way that sounds like they are confirming with you". No rule changes.
