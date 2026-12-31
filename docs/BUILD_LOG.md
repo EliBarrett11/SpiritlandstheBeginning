@@ -45,9 +45,11 @@ The list Elliott approved: https://claude.ai/artifact/1FsH2ATnFFjGLbXBa51gWP
 **Tests:** TESTS_HERE
 **Seen** in the game on the software GPU: title, new match window, spells, building, marks, controls. Speed not measured (cloud machine).
 
-TIME_HERE
+**Time report** (minutes, a rough guess)
 
----
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+TIME_HERE
 
 ## Step 271: a child is born, seen and heard (2026-12-31)
 
@@ -73,9 +75,6 @@ finished build. On top of that build: that test, the births and the sounds all p
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
 | 4 | 5 | 20 | 18 | 5 | about 52 |
-
----
-
 ## Step 270: the looks Elliott chose for Food Sources, Storehouses, markets and trade routes (2026-12-31)
 
 Elliott picked one of three options for each (options page: https://claude.ai/artifact/9gjz7RhMtjtRjvX2EHiehW): berries B,
