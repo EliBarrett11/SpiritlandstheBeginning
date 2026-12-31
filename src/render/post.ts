@@ -311,7 +311,7 @@ export class PostChain {
 }
 
 /**
- * Step 265: three.js makes the soft shading's own shaders again each time any lit thing's shader is built, since it reads
+ * Step 267: three.js makes the soft shading's own shaders again each time any lit thing's shader is built, since it reads
  * the shading (a third of a second in the middle of a spell). They never differ, so the first ones are kept.
  */
 function setUpOnce(node: N, again: (builder: unknown) => unknown): void {

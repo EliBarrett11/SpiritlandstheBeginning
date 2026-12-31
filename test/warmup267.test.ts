@@ -8,7 +8,7 @@ const mesh = (cast = false, visible = true): THREE.Mesh => {
   return m;
 };
 
-describe('step 265: nothing is left to build in a match', () => {
+describe('Step 267: nothing is left to build in a match', () => {
   it('builds every hidden effect, however many there are, and puts them back', async () => {
     const scene = new THREE.Scene(), all: THREE.Mesh[] = [];
     for (let g = 0; g < 40; g++) {

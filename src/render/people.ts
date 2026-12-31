@@ -2791,7 +2791,7 @@ export class PeopleView {
 
   compute(renderer: THREE.WebGPURenderer): void {
     if (this.jobN) renderer.compute(this.gpu.node);
-    // (Once at the start with nobody in it: built at the first fall, it held up the first blast. Step 265.)
+    // (Once at the start with nobody in it: built at the first fall, it held up the first blast. Step 267.)
     if (this.bodyN || !this.fallenBuilt) renderer.compute(this.gpu.fallen);
     this.fallenBuilt = true;
   }

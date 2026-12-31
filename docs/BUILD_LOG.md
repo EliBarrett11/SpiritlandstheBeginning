@@ -4,6 +4,39 @@ Newest entry at the top.
 
 ---
 
+## Step 267: no freeze at a spell's first cast (2026-12-31)
+
+Elliott: "Spells seem to freeze the game when cast for the first time, it even happened with just the blast spell."
+
+- **Why:** the loading screen builds every effect's shaders ahead (`warmup.ts`, step 184), but stopped after 30 seconds. With the new looks of the last
+  weeks there is more than fits, so what was left was built at its first cast. Spirit Bolt was among the effects left over on the cloud machine.
+- **Nothing is left out now,** and all of it is asked for at once instead of in parts of 60, each of which waited for its slowest shader.
+- **A second pause, found on the way:** three.js made the soft shading's shaders again whenever any new lit thing appeared (`setUpOnce` in `post.ts`).
+  In Sky Spear that alone was a third of a second on the cloud machine; it could happen at any time in a match, not only with spells.
+- **Also ready now:** the first body thrown to the ground (`people.ts`), and the shadows of people and things not on the map yet (`showCasters`).
+- **New check:** `npm run check:casts` casts all 20 spells once in a match and lists whatever was still built late.
+
+The rules did not change, so saved matches go on.
+
+**Checked in the cloud (Ultra, software graphics):** RESULT_CASTS
+RESULT_TESTS
+
+| Longest frame of game code (cloud, nothing drawn; an ordinary one takes 15 to 30 ms) | Before | Now |
+|---|---|---|
+RESULT_TABLE
+
+**Not checked, needs Elliott's PC:** how a first cast feels on the real graphics card, and how long the loading screen takes now. It may be longer than
+before, as it no longer stops at 30 seconds; Chrome keeps the built shaders, so later visits should be quicker.
+
+| Part | Minutes, about |
+|---|---|
+| Reading, planning | 5 |
+| Coding | 8 |
+| Test matches (most of it loading without a graphics card) | 45 |
+| Tests | RESULT_TIME |
+
+Wasted: about 10 on a machine that lacked the people's files, and on drawing every frame in the test match.
+
 ## Step 264: any terrain on any shape of land (2026-12-30)
 
 Elliott: choosing a "Shape of the land" gave up the terrain chosen before; both should be chosen together, preset or custom, with many more shapes.

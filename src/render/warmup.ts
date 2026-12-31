@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
  * view are briefly shown and not culled for the compile only (nothing is drawn), then put back exactly as they were.
  * `compile` builds what is showing for the passes a frame really has: a pipeline fits one kind of render target only,
  * so ones built for the canvas were built a second time in play (spells froze the game on their first cast).
- * Step 265: nothing is left out, however long it takes. It stopped after 30 s before, and once the spells' effects no
+ * Step 267: nothing is left out, however long it takes. It stopped after 30 s before, and once the spells' effects no
  * longer fitted in that, those left over froze the game on their first cast again. All of it is asked for at once: in
  * parts, each part waited for its slowest shader while the rest of the processor stood idle.
  * Skipped with ?warmup=0. Returns the milliseconds it took. `npm run check:casts` tells whether a cast still builds anything.
@@ -37,7 +37,7 @@ export async function warmPipelines(scene: THREE.Scene, compile: () => Promise<v
 }
 
 /**
- * Step 265: the shaders of shadows are only built by a frame that is really drawn. For the frames behind the loading
+ * Step 267: the shaders of shadows are only built by a frame that is really drawn. For the frames behind the loading
  * screen everything that can throw a shadow is shown (also those nobody is of yet: warriors, a spell's rocks), so the
  * first of them does not stall the game. Right before drawing; what it returns puts everything back, right after.
  * What stands in a hidden group with a light in it is left alone: showing a light changes every lit shader.
