@@ -4,6 +4,32 @@ Newest entry at the top.
 
 ---
 
+## Step 274: the names said aloud (2026-12-31)
+
+Elliott: "it would be cool of the units would say their names where relevant ... when the player places a building the Kin constructing it say its name. When a Kin is commanded to train as a unit they say the name of it. In a natural way that sounds like they are confirming with you". No rule changes.
+
+- **Building, canoes, balloons:** whoever is sent answers "Mirutala, tandu!" or "Eh-ya, Mirutala!".
+- **Training:** "Gorven, aylo!" or "Ha, Gorven!". **Selected:** units sometimes answer with their own name.
+- They speak only once the rules have taken the order. A new name is said at once; the same name again comes less and less often, with the ordinary answers between.
+- With Plain names on, nobody says them.
+- **Spirit Bolt is "Zhek"**: a new word from the Shaman, on the spell too. Elliott chose tries A and C.
+- To listen: https://claude.ai/artifact/26CNRDSEL7KeqT1f7uCgLU
+
+**Code:** `src/render/namedWork.ts` (which orders), `nextName` in `src/ui/voices.ts` (how often), `art/sound/record_names.py` (records new lines in the voices the game has, on any computer; Qwen3-TTS, Apache 2.0). 157 new files, 322 voice files in all, about 3.6 MB.
+
+**Tests:** full tests: 1,607 passed, 20 skipped (one time limit, `vision14c`, missed while the machine was busy and passed alone). The three speed tests of the rules (10a, 10b, 12a) miss on this slow cloud machine, as before; nothing in `src/sim` or `src/ai` changed. New: `test/names274.test.ts`, and a line in `npm run check:sound`. **In the real game** (built, software GPU): builders sent to a War Lodge and a Fire Lodge each said its name.
+**The lines** were checked by a speech recogniser and by likeness to the voices they carry on. Elliott heard them all: "These all sound perfect! We should get these live for sure!"
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Recording | Tests | Fixing | Total |
+|---|---|---|---|---|---|
+| 8 | 10 | 40 | 35 | 8 | about 100 |
+
+Wasted: the voice model's address was blocked at first, and one recording run waited on itself.
+
+---
+
 ## Step 273: a new title screen (2026-12-31)
 
 Elliott: "We should use this moment to update and improve our title screen!" and, of the painting: "absolutely perfect ... let's use this!" No rule changes.
