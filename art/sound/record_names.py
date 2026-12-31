@@ -45,7 +45,7 @@ def lines():
         yield f'{k}-pick4', k, 'Meeroo-en!'
         for who, name in BECOME.items():
             yield f'{who}-{v}-pick3', f'{who}-{v}', f'{name}.'
-    yield 'shaman-pick3', 'shaman', 'Ehya-ven.'
+    yield 'shaman-pick3', 'shaman', 'Eh-yah-ven.'
     for n in (1, 2):
         yield f'word-bolt{n}', 'word', 'Zhek!'
 
@@ -95,14 +95,14 @@ def level(x):
 
 
 def keep(out):
-    """Of the takes whose words a listener (Whisper) hears best, the one whose voice is most like the voice's own."""
+    """The take whose voice is most like the voice's own, of those a listener (Whisper) hears the words of."""
     import re
     from difflib import SequenceMatcher
     import librosa
     import torch
     from qwen_tts import Qwen3TTSModel
     from transformers import pipeline
-    hears = pipeline('automatic-speech-recognition', LISTENER)
+    hears = pipeline('automatic-speech-recognition', LISTENER, dtype=torch.bfloat16)
     model = Qwen3TTSModel.from_pretrained(MODEL, device_map='cpu', dtype=torch.float32).model
     # (Sounds a listener spells in many ways count as one.)
     plain = lambda t: re.sub(r'(.)\1+', r'\1', re.sub('[aeiouy]+', 'a', re.sub('h(?![aeiou])|[^a-z]', '', t.lower().replace('ck', 'k').replace('c', 'k').replace('j', 'zh'))))
@@ -115,11 +115,14 @@ def keep(out):
             continue
         if voice not in own:
             own[voice] = like(reference(voice)[0])
-        heard = [r['text'] for r in hears([librosa.resample(t, orig_sr=RATE, target_sr=16000) for t in takes], batch_size=len(takes))]
-        clear = [SequenceMatcher(None, plain(text), plain(h)).ratio() for h in heard]
         near = [float(like(t) @ own[voice]) for t in takes]
-        order = sorted(range(len(takes)), key=lambda i: -(clear[i] + near[i]))
-        i = order[0]
+        heard, clear = {}, {}
+        for i in sorted(range(len(takes)), key=lambda i: -near[i]):  # the truest voice first, until one is heard clearly
+            heard[i] = hears(librosa.resample(takes[i], orig_sr=RATE, target_sr=16000))['text']
+            clear[i] = SequenceMatcher(None, plain(text), plain(heard[i])).ratio()
+            if clear[i] > 0.9:
+                break
+        i = max(clear, key=lambda i: clear[i] + near[i])
         print(f'{file}\t{text}\t{heard[i].strip()}\t{clear[i]:.2f}\t{near[i]:.2f}\t{len(takes[i]) / RATE:.2f}', flush=True)
         t = takes[i]
         t = np.clip(t * (want / max(1e-4, level(t))), -0.97, 0.97)
