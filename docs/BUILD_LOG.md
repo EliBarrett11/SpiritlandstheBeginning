@@ -4,6 +4,51 @@ Newest entry at the top.
 
 ---
 
+## Step 270: the looks Elliott chose for Food Sources, Storehouses, markets and trade routes (2026-12-31)
+
+Elliott picked one of three options for each (options page: https://claude.ai/artifact/9gjz7RhMtjtRjvX2EHiehW): berries B,
+hunting C, fishing A, Storehouse B, market A, Trade Route B, badges C.
+
+- **Berry grove:** fruit trees of several stems and low bushes in a natural grove. A Storehouse there keeps bushes under an
+  arbour in its court, berries hung from the rails.
+- **Hunting ground:** wild oxen, with calves, standing still at the Source itself. They step aside while a Storehouse stands there.
+- **Fishing ground:** the shore is shaped into a sandy bay with clear shallows full of fish that swim, leap and drop back
+  with rings, gulls over them, and deeper water at one end so that a Dock fits. Tried on 6 maps: 34 fishing grounds, each with 12 or more places for a Dock.
+- **Storehouse:** a courtyard longhouse: a tall hall and a wing round the court, the tribe's own Hut as its home, a lookout.
+  Berries: the arbour. Hunting: antlers, a fire pit, racks of meat and hides, a gate of tusks. Fishing: open to the water, racks of fish, two jetties.
+- **Market:** a hall built on to the Storehouse's right side, one bay further for each trade route. In each bay its own food
+  lies on one side and what that route brings on the other.
+- **Trade route:** no stones. Tall poles down one side joined by a sagging rope hung with small cloths in the tribe's dye.
+- **Badges:** painted tokens, 17 px on the small map (a 6 px dot before), 28 on the big map, 29 to 46 over the land (24 at most before).
+  Where a Storehouse stands, its own badge takes over.
+- The rules changed (the bays, where herds stand): saved matches from before end.
+
+**Where:** see "What it looks like" in CLAUDE.md. The bench for trying looks in the running game: `tools/looks/session.mjs`.
+
+**Tests:** full run (all 266 test files at once): 1,613 of 1,618 passed. Of the five misses, one was real (the bays raised the deep sea
+floor far out: fixed; `room204` now allows the bay's 60 m), one (`vision14c`, a timing check) passes alone, and three are the tick-time
+tests 10a, 10b and 12a (no tick over 4 ms), which miss on this machine as before. After the fix `room204`, `web260`, `looks270`, `spot182`,
+`raids148`, `ember94`, `jungle83` and `warLook` were run again and pass. New: `test/looks270.test.ts`.
+**Shader check:** 101 shaders on the ten-terrain planet, none refused, at most 16 textures.
+**Seen in Chrome** (software GPU): free Sources and Storehouses of all three kinds, a market with three routes, the pennants, the tokens on
+the small map and over the land. Screenshots: `docs/shots/step-270/` (`market.png`, `storehouse.png`, `badges.png`). No speed run (cloud machine).
+
+**Found and fixed on the way:** the tribes' buildings were looked up by a fixed number that new models moved (now `MODEL_NAMES.length`);
+moving parts of instanced meshes must use `positionGeometry`, because `positionLocal` already holds the piece's place in the world.
+
+**For Elliott:** please check the frame rate with F3 near a large settlement, and the looks for the other three tribes and on other
+terrains (seen here: the Bison Clan on green land only).
+
+**Time report** (minutes, a rough guess; much of it ran side by side)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 8 | 22 | 30 | 25 | 10 | about 80 |
+
+Lost time: about 8 minutes to an old picture-taking session that kept answering in place of the new one, and the shader check running this machine out of memory beside the tests.
+
+---
+
 ## Step 269: the Shaman chosen together with others by the banners (2026-12-31)
 
 Elliott, after playing: "I can't multi-select my Shaman along with other units using the banners (shift click Shaman -> shift click other unit banner)". No rule changes.

@@ -7187,7 +7187,8 @@ export class Units {
         if (-s > shoalCm) level = Math.min(level, h);
       }
       // (From the Storehouse's ground down to the beach and the water it slopes gently: a step would be grass, not sand.)
-      if (!core) level = Math.max(level, coveCm - Math.trunc((Math.max(0, w - 1100, -1100 - a) * 22) / 100));
+      const off = Math.max(0, w - 1100, -1100 - a);
+      if (!core && off < 800) level = Math.max(level, coveCm - Math.trunc((off * 22) / 100));
       const z = h + Math.trunc(((level - h) * smooth1000(Math.trunc(((fadeCm - away) * 1000) / fadeCm))) / 1000);
       if (z !== h) { was.set(q, h); to.set(q, z); }
     });
