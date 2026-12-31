@@ -12037,6 +12037,7 @@ export class Units {
       return;
     }
     if (chantNow) {
+      if (!u.chant) u.listenT = T + COMBAT.listenLead;
       u.chant = true;
       return;
     }
@@ -12201,8 +12202,14 @@ export class Units {
       if (w === u || w.vessel || w.listen || w.onTower || !this.fightable(w) || !this.hostile(u, w) || this.unseen(u, w)) return;
       const d = dist2(u.p, w.p);
       if (d > r * r) return;
-      if (w.hp < bh || (w.hp === bh && best && (d < bd || (d === bd && w.id < best.id)))) {
-        bh = w.hp;
+      let hp = w.hp;
+      if (COMBAT.spreadFire) {
+        let n = 0;
+        for (const x of this.fighters) if (x !== u && x.role === ROLE_EMBER && x.tribe === u.tribe && x.foeU === w.id && x.swing >= 0 && this.tickNo - x.swing <= 15) n++;
+        if (n * COMBAT.spreadFire >= w.hp) hp += 1000;
+      }
+      if (hp < bh || (hp === bh && best && (d < bd || (d === bd && w.id < best.id)))) {
+        bh = hp;
         bd = d;
         best = w;
       }
@@ -12709,11 +12716,12 @@ export class Units {
       s.chant = true;
       let n = listeners.get(s.id) ?? 0;
       for (const f of this.fighters) {
-        if (n >= COMBAT.listenMax) break;
+        if (n >= COMBAT.listenMax || this.tickNo < s.listenT) break;
         if (f.state !== ALIVE || f.listen || f.vessel || f.type === CALLER || f.role === ROLE_SINGER || !this.hostile(s, f) || f.wardT > this.tickNo || f.feverT > this.tickNo || this.atBlows(f)) continue;
         // (Step 152: whatever its orders, it stops and listens; only one trading blows does not hear.)
         if (dist2(f.p, s.p) > R2) continue;
         this.startListen(f, s);
+        s.listenT = this.tickNo + COMBAT.listenGap;
         n++;
       }
       listeners.set(s.id, n);

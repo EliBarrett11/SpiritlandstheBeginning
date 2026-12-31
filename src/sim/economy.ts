@@ -604,6 +604,9 @@ export const COMBAT = {
   /** The chant: reach, the most listeners, ticks to convert a Kin / a warrior, the cooldown after an interruption. */
   chantCm: 700,
   listenMax: 6,
+  listenGap: 0,
+  listenLead: 0,
+  spreadFire: 0,
   convertKin: 80,
   convertWarrior: 140,
   chantCool: 40,
