@@ -403,14 +403,41 @@ def sounds(m):
         # Practice on straw and staves: light and dry.
         return far(add((swish(r, 0.1, 600, 2600, 0.85), 0, 0.3), (thock(r, 280, 1700, 0.018, 0.2), 0.09, 1), (leafy(r, 0.15), 0.09, 0.4)), r, 0.25, 3500, 0.1)
 
+    def breath(r, d, shape, tract, size=1.0, hum=None):
+        """Air through a person's throat and mouth: rushing noise, shaped moment by moment by the mouth's hollows.
+
+        `shape(u)`: how hard they breathe, `tract(u)`: the hollows' places (Hz) for a man's mouth, both by u from 0 to 1;
+        `size` 1.17 for a woman's; `hum`: a trace of voice in it, its pitch (Hz) by u and how much."""
+        n, hop = 1024, 256
+        x = white(r, int(d * SR) + 2 * n)
+        t = np.arange(len(x)) / SR - n / SR
+        u = np.clip(t / d, 0, 1)
+        if hum:
+            ph = 2 * np.pi * np.cumsum(hum[0](u) * (1 + 0.012 * np.interp(t, np.arange(0, d + 0.1, 0.03), r.standard_normal(len(np.arange(0, d + 0.1, 0.03)))))) / SR
+            x = x + hum[1] * sum(np.sin(k * ph) / k ** 1.6 for k in range(1, 14)) * 3
+        f, win, y = np.fft.rfftfreq(n, 1 / SR), np.hanning(n + 1)[:n], np.zeros(len(x))
+        for a in range(0, len(x) - n, hop):
+            v = np.clip((a + n / 2 - n) / SR / d, 0, 1)
+            h = np.ones(len(f), complex)
+            for k, c in enumerate(tract(v)):
+                c, w = c * size, (190, 170, 230, 320, 420)[k]
+                h *= c * c / (c * c - f * f + 1j * f * w)
+            # (The hollows above those, the lips, and the hiss of the teeth fading off.)
+            m = np.abs(h) ** 0.8 * (f / 700) ** 0.9 * (1 + (f / 5200) ** 2) ** 0.7 / (1 + (f / 9500) ** 6) * (f > 120)
+            y[a:a + n] += np.fft.irfft(np.fft.rfft(x[a:a + n] * win) * m, n) * win
+        y, u = y[n:n + int(d * SR)], u[n:n + int(d * SR)]
+        # It is never quite even: small flutters of the air.
+        return y / y.std() * shape(u) * (0.82 + 0.18 * slow(r, d, 0.035, -1, 1)[: len(y)])
+
     def born(r, i):
-        # A child is born: a heart beats twice, the hearth breathes in, a few low voices welcome it, seeds shaken over it.
-        d = 1.9
-        heart = add((drumhit(r, 58), 0, 0.8), (drumhit(r, 52), 0.21, 0.55))
-        t = secs(d)
-        breath = band(pink(r, len(t)), 160, 1300) * np.sin(np.pi * np.minimum(1, t / d)) ** 2
-        hum = throats(r, ((50, 57), (52, 59))[i], d, lambda u: -3 * np.clip(1 - u * 3.2, 0, 1) ** 2, 760) * np.minimum(1, t / 0.45)
-        return far(add((heart, 0, 0.75), (breath, 0.3, 0.16), (hum, 0.42, 1.1), (rattle(r, 1.1, 0.35, 75), 0.75, 0.4)), r, 1.3, 2800, 0.3)
+        # The first breath (Elliott: "a natural human sound ... a sharp inhale then exhale"): two women and two men.
+        size, pitch, quick = ((1.17, 205, 1.0), (1.0, 118, 1.08), (1.13, 228, 0.92), (0.97, 104, 1.0))[i]
+        draw, out = 0.34 * quick, 0.82 * quick
+        inhale = breath(r, draw, lambda u: np.minimum(1, u / 0.3) ** 1.3 * np.minimum(1, (1 - u) / 0.14) ** 0.8 * (0.75 + 0.25 * u),
+                        lambda v: (520 + 160 * v, 1500 + 250 * v, 2550, 3500, 4500), size)
+        exhale = breath(r, out, lambda u: np.minimum(1, u / 0.07) * np.exp(-2.9 * np.maximum(0, u - 0.1)) * np.minimum(1, (1 - u) / 0.35),
+                        lambda v: (720 - 230 * v, 1230 + 60 * v, 2500, 3400, 4400), size, (lambda u: pitch * (1 - 0.2 * u), 0.05))
+        return far(add((inhale, 0, 0.8), (exhale, draw + 0.07, 1)), r, 0.35, 5000, 0.07)
 
     def grown(r, i):
         return far(add((peg(r, 0.9), 0, 0.9), (peg(r, 1.0), 0.18, 1), (beam(r, 0), 0.2, 0.7), (clap(r), 0.98, 0.5)), r, 0.6, 4000, 0.18)
@@ -601,7 +628,7 @@ def sounds(m):
         return far(add((air * np.minimum(1, t / 0.06), 0, 0.9), (push(48, 0.14, 0.6, 1.2), 0.62, 1.3), (throats(r, (57, 62, 69), 2.4, lambda v: -5 * np.clip(1 - v * 2.2, 0, 1)), 0.45, 0.8)), r, 3, 4800, 0.5)
 
     return dict(staffbreak=(staffbreak, 2), spiritout=(spiritout, 2), triumph=(triumph, 1), farhorn=(farhorn, 1), descend=(descend, 1), pluck=(pluck, 3), carve=(carve, 2), logdown=(logdown, 3), basket=(basket, 2), hollow=(hollow, 3), hide=(hide, 2), paddle=(paddle, 3), beach=(beach, 1), burner=(burner, 2), settle=(settle, 1),
-                aboard=(aboard, 2), wreckcanoe=(wreckcanoe, 1), wreckballoon=(wreckballoon, 1), chant=(chant, 2), spar=(spar, 4), born=(born, 2), grown=(grown, 1), hidein=(hidein, 1), hideout=(hideout, 1),
+                aboard=(aboard, 2), wreckcanoe=(wreckcanoe, 1), wreckballoon=(wreckballoon, 1), chant=(chant, 2), spar=(spar, 4), born=(born, 4), grown=(grown, 1), hidein=(hidein, 1), hideout=(hideout, 1),
                 prayer=(prayer, 2), dance=(dance, 2), camp=(camp, 2), greet=(greet, 1), hooves=(hooves, 1), charged=(lambda r, i: power(r, 0), 1), greatready=(lambda r, i: power(r, 1), 1), nope=(nope, 1),
                 thump=(thump, 4), shield=(shield, 3), collapse=(collapse, 2), timber=(timber, 2), click=(click, 2), good=(good, 1), note=(note, 1), warn=(warn, 2), won=(won, 1),
                 hammer=(hammer, 4), beam=(beam, 2), chop=(chop, 4), split=(split, 3), dig=(dig, 3), hunt=(hunt, 3), douse=(douse, 3), doused=(doused, 1), stone=(stone, 3),

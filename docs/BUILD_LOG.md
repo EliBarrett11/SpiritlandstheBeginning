@@ -10,8 +10,9 @@ Elliott: "Can we add a new sound and nice visual effect for when new Kin are bor
 
 - **What is seen:** the hearth flares up and its light spills out of the door over the newborn and the ground, a stream of embers comes out with
   it, winds round the newborn and climbs away over the roof. One ember in four bears the tribe's colour. About four seconds. People near still wave, as before.
-- **What is heard:** two soft heartbeats on a hide drum, a breath of the hearth, a few low voices in welcome, and seeds shaken in a gourd (two takes;
-  nothing that rings). The old sound, two faint coos, could only be heard from very near. Several births together sound once.
+- **What is heard:** the first breath: a sharp inhale, then an exhale (Elliott: "a natural human sound ... a sharp inhale then exhale"). Four takes, two women
+  and two men, worked out from moving air in a throat and mouth: no recording, nobody else's sound. The first try (heartbeats, voices, a rattle) is gone, and
+  so are the old faint coos. Several births together sound once.
 - A rival's birth shows and sounds only where you can see their home. A saved match does not show its old births again when it is continued.
 - Storehouses house families too, so their births show the same way.
 
