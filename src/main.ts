@@ -1639,7 +1639,7 @@ async function boot(): Promise<void> {
     // Step 281: a wall of sand has hardly any cloud over it: the sun stands on its face.
     f.sand = sand / n;
     f.cloud *= 1 - 0.75 * f.rare * f.sand;
-    // Step 283: northern lights stand in a clear sky.
+    // Step 285: northern lights stand in a clear sky.
     f.north = northOf(f, frost / n, sunV);
     f.cloud *= 1 - 0.95 * f.north;
     f.rain = here.rain;

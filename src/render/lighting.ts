@@ -110,7 +110,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
       .mul(skyShade()) // step 100: under a weather front (never below the night's floor)
       .add(floor)
       .add(flashLight(p)) // step 156: lightning
-      .add(auroraLight(p)) // step 283: the northern lights' glow
+      .add(auroraLight(p)) // step 285: the northern lights' glow
       .add(nightFill.mul(nightUnderCloud()).mul(nightAt(p, sun)).mul(dot(n, p.normalize()).mul(0.3).add(0.7)));
     builder.context.irradiance.addAssign(irr);
     if (builder.material?.userData?.nightRim) {
