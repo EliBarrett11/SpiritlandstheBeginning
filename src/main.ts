@@ -49,6 +49,7 @@ import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { TorchPostView } from './render/torchPosts';
 import { CombatFx } from './render/combatFx';
 import { RazeFx } from './render/razeFx';
+import { BirthFx, newBirths } from './render/birthFx';
 import { DizzyFx } from './render/dizzyFx';
 import { TerritoryBorder } from './render/territoryBorder';
 import { CombatOverlay } from './ui/combatOverlay';
@@ -567,7 +568,7 @@ async function boot(): Promise<void> {
   scene.add(routeMarks.group);
   const foodWorkers = new FoodWorkers(), tradeBoats = new TradeBoats();
   let trailsAt = 0, trailsNew = false;
-  const birthAt = new THREE.Vector3();
+  const birthAt = new THREE.Vector3(), birthOut = new THREE.Vector3(), birthUp = new THREE.Vector3(), birthTop = new THREE.Vector3();
   const spotById = new Map<number, { x: number; y: number; z: number; r: number }>();
   const groundRedoLog: { ms: number; region: boolean; layout: boolean; spots?: number; t: number }[] = [];
   const hutsParam = params.get('huts');
@@ -754,6 +755,10 @@ async function boot(): Promise<void> {
   let placeSeen: (x: number, y: number, z: number) => boolean = () => true;
   const razeFx = new RazeFx(kin.fire, huts, (x, y, z) => heightField.groundDir(x, y, z), (x, y, z) => placeSeen(x, y, z));
   scene.add(razeFx.mesh);
+  // A child is born: the hearth flares in the doorway and embers wind up round the newborn (birthFx.ts).
+  budget.register('Births', 0.05);
+  const birthFx = new BirthFx();
+  scene.add(birthFx.mesh);
   // Step 49 (Elliott): dizzy stars over the nearly dead.
   const dizzyFx = new DizzyFx();
   scene.add(dizzyFx.mesh);
@@ -2906,6 +2911,7 @@ async function boot(): Promise<void> {
         kin: [...world.units.population],
         housing: [...world.units.housing],
         births: world.units.births.length,
+        birthsShown: birthFx.shown,
         busy: [...world.units.busy],
         lodges: world.buildings.list.filter((b) => isLodge(b.type)).map((b) => ({ id: b.id, type: b.type, progress: b.progress, crew: world.units.crewOf(b.id), siteWood: b.siteWood, woodUsed: b.woodUsed, woodNeed: b.woodNeed, levelWork: b.levelWork, levelNeed: b.levelNeed, dir: hutFrame(b).dir })),
         huts: world.buildings.list.filter((b) => b.type === HUT).map((b) => ({
@@ -3661,7 +3667,7 @@ async function boot(): Promise<void> {
   };
 
   // Step 219: what stands on land never seen is not drawn, and spells and fires only where the tribe sees now (animals: wildView.inSight).
-  const magic = [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group];
+  const magic = [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, birthFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group];
   // Step 236: looked at before every frame, so a piece made during a match is never drawn unveiled (each is done once).
   budget.register('Fog over spells', 0.1);
   const veilMagic = (): void => {
@@ -4178,14 +4184,21 @@ async function boot(): Promise<void> {
       // Step 9b: a newborn steps out of the door: people standing near sometimes wave.
       const bl = world.units.births;
       if (bl.length && bl[bl.length - 1].tick > birthSeen) {
-        for (const bt of bl) {
-          if (bt.tick <= birthSeen) continue;
+        for (const bt of newBirths(bl, birthSeen, world.tick)) {
           const hb = world.units.building(bt.hut);
           if (!hb || (lastSeen && !lastSeen.isNow(hb.id))) continue;
-          const dv = world.units.info(hb).door;
+          const site = world.units.info(hb), dv = site.door, mid = site.c;
           birthAt.set(dv[0], dv[1], dv[2]).normalize();
           birthAt.multiplyScalar(R + heightField.groundDir(birthAt.x, birthAt.y, birthAt.z));
           kin.waveNear(birthAt, 12);
+          // (Embers and light: straight out of the door, and up past the roof.)
+          birthUp.set(mid[0], mid[1], mid[2]).normalize();
+          birthOut.copy(birthUp).multiplyScalar(R + heightField.groundDir(birthUp.x, birthUp.y, birthUp.z));
+          const top = huts.roofTop(birthOut, birthTop) ? birthTop.distanceTo(birthOut) : 4;
+          birthUp.copy(birthAt).normalize();
+          birthOut.subVectors(birthAt, birthOut);
+          birthOut.addScaledVector(birthUp, -birthOut.dot(birthUp)).normalize();
+          birthFx.born(birthAt, birthOut, world.units.villageOfSite(hb) % 4, top);
         }
         birthSeen = bl[bl.length - 1].tick;
       }
@@ -4324,6 +4337,7 @@ async function boot(): Promise<void> {
         spellView.update(now, dts, world.tick, fireSrc, Math.min(1, accumulator / TICK_MS));
         tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));
         blessView.update(dts, world.tick, fireSrc);
+        budget.measure('Births', () => birthFx.update(dts, cam.camera, fireSrc));
         greatBanner.update();
         // Spell book: trees Wildwood grew (spare places in the tree list), growing to full size.
         const grown = shown.woods.grown;

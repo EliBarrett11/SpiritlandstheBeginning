@@ -404,13 +404,13 @@ def sounds(m):
         return far(add((swish(r, 0.1, 600, 2600, 0.85), 0, 0.3), (thock(r, 280, 1700, 0.018, 0.2), 0.09, 1), (leafy(r, 0.15), 0.09, 0.4)), r, 0.25, 3500, 0.1)
 
     def born(r, i):
-        # A little one: two small coos, and a soft rattle.
-        def coo(f, d):
-            t = secs(d)
-            ph = 2 * np.pi * np.cumsum(f * (0.85 + 0.4 * np.sin(np.pi * t / d)) * (1 + 0.02 * np.sin(2 * np.pi * 7 * t))) / SR
-            x = sum(np.sin(k * ph) / k ** 0.6 for k in range(1, 12)) + white(r, len(t)) * 0.5
-            return (band(x, 350, 900) + band(x, 1100, 1900) * 0.7) * np.sin(np.pi * np.minimum(1, t / d + 0.04)) ** 0.8
-        return far(add((coo(400, 0.32), 0, 0.6), (coo(450, 0.5), 0.42, 0.7), (rattle(r, 0.4, 0.4, 60), 0.95, 0.35)), r, 0.7, 4000, 0.22)
+        # A child is born: a heart beats twice, the hearth breathes in, a few low voices welcome it, seeds shaken over it.
+        d = 1.9
+        heart = add((drumhit(r, 58), 0, 0.8), (drumhit(r, 52), 0.21, 0.55))
+        t = secs(d)
+        breath = band(pink(r, len(t)), 160, 1300) * np.sin(np.pi * np.minimum(1, t / d)) ** 2
+        hum = throats(r, ((50, 57), (52, 59))[i], d, lambda u: -3 * np.clip(1 - u * 3.2, 0, 1) ** 2, 760) * np.minimum(1, t / 0.45)
+        return far(add((heart, 0, 0.75), (breath, 0.3, 0.16), (hum, 0.42, 1.1), (rattle(r, 1.1, 0.35, 75), 0.75, 0.4)), r, 1.3, 2800, 0.3)
 
     def grown(r, i):
         return far(add((peg(r, 0.9), 0, 0.9), (peg(r, 1.0), 0.18, 1), (beam(r, 0), 0.2, 0.7), (clap(r), 0.98, 0.5)), r, 0.6, 4000, 0.18)
@@ -601,7 +601,7 @@ def sounds(m):
         return far(add((air * np.minimum(1, t / 0.06), 0, 0.9), (push(48, 0.14, 0.6, 1.2), 0.62, 1.3), (throats(r, (57, 62, 69), 2.4, lambda v: -5 * np.clip(1 - v * 2.2, 0, 1)), 0.45, 0.8)), r, 3, 4800, 0.5)
 
     return dict(staffbreak=(staffbreak, 2), spiritout=(spiritout, 2), triumph=(triumph, 1), farhorn=(farhorn, 1), descend=(descend, 1), pluck=(pluck, 3), carve=(carve, 2), logdown=(logdown, 3), basket=(basket, 2), hollow=(hollow, 3), hide=(hide, 2), paddle=(paddle, 3), beach=(beach, 1), burner=(burner, 2), settle=(settle, 1),
-                aboard=(aboard, 2), wreckcanoe=(wreckcanoe, 1), wreckballoon=(wreckballoon, 1), chant=(chant, 2), spar=(spar, 4), born=(born, 1), grown=(grown, 1), hidein=(hidein, 1), hideout=(hideout, 1),
+                aboard=(aboard, 2), wreckcanoe=(wreckcanoe, 1), wreckballoon=(wreckballoon, 1), chant=(chant, 2), spar=(spar, 4), born=(born, 2), grown=(grown, 1), hidein=(hidein, 1), hideout=(hideout, 1),
                 prayer=(prayer, 2), dance=(dance, 2), camp=(camp, 2), greet=(greet, 1), hooves=(hooves, 1), charged=(lambda r, i: power(r, 0), 1), greatready=(lambda r, i: power(r, 1), 1), nope=(nope, 1),
                 thump=(thump, 4), shield=(shield, 3), collapse=(collapse, 2), timber=(timber, 2), click=(click, 2), good=(good, 1), note=(note, 1), warn=(warn, 2), won=(won, 1),
                 hammer=(hammer, 4), beam=(beam, 2), chop=(chop, 4), split=(split, 3), dig=(dig, 3), hunt=(hunt, 3), douse=(douse, 3), doused=(doused, 1), stone=(stone, 3),
