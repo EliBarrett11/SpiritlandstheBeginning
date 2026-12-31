@@ -8,7 +8,7 @@ import { MAX_NAME, type LobbySettings, type SlotInfo, type StartInfo } from '../
 import { cleanCode, inviteLink, lastingRejoin, online, OnlineSession, relayUrl } from '../net/session';
 import { TRIBE_NAMES, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES } from '../sim/matchOptions';
 import { newLuck, readSetup, setupUrl, START_SIZES, type MatchSetup } from './matchSetup';
-import { presetOf, terrainNames } from './planetChoices';
+import { presetOf, terrainNames, withShape } from './planetChoices';
 import { saveSettings, settings } from './settings';
 
 const AI_NAMES = ['Easy', 'Normal', 'Hard'] as const;
@@ -65,7 +65,7 @@ export function lobbyUrl(href: string, code: string | null): string {
 /** The settings in a line of words. */
 export function settingsLine(s: LobbySettings): string {
   const c = setupOf(s);
-  const planet = presetOf(c.planet)?.name ?? terrainNames(c.planet).join(', ');
+  const planet = withShape(presetOf(c.planet)?.name ?? terrainNames(c.planet).join(', '), c.planet);
   return [
     `Map ${c.seed}`, planet, `up to ${c.pop} people each`, `start: ${START_SIZES[c.start].name}`, c.fog ? 'fog of war' : 'no fog',
     `wild men ${WILD_LEVEL_NAMES[c.wild].toLowerCase()}`, `weather ${WEATHER_LEVEL_NAMES[c.weather].toLowerCase()}`, `speed ${c.speed}×`,

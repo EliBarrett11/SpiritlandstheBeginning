@@ -12,7 +12,8 @@ import { carveHotSprings, onHotSprings, type HotSprings } from './hotsprings';
 import { beachMarks, paintShore, shapeShore, siteBeaches, type ShoreShapes } from './shore';
 import { placeShoreLandmarks, type ShoreMarks } from './shoreMarks';
 import { carveHollow, type Hollow } from './hollow';
-import { bigLandmarks, CLASSIC, cleanSettings, isClassic, mountainPercent, seaPercentile, type PlanetSettings } from './planetSettings';
+import { bigLandmarks, CLASSIC, cleanSettings, isClassic, type PlanetSettings } from './planetSettings';
+import { FRAMED, frameOf, MOUNTAIN_WALLS, mountainWall, shapedField, SHAPE, type ShapeFrame } from './landShape';
 import { dealTerrain, type TerrainMap } from './terrainMap';
 import { carveDesertLandmarks, carveOases, shapeDesert, type DesertShapes } from './desert';
 import { placeJungleLandmarks, raiseTowers, shapeJungle, type JungleShapes } from './jungle';
@@ -277,6 +278,10 @@ interface Seeds {
   ramps: number;
   /** Terrain types update: mountain height, percent of the classic planet's (100 = as ever). */
   mtnPct: number;
+  /** Step 264: what the land's shape changes (landShape.ts SHAPE). */
+  shape: (typeof SHAPE)[number];
+  /** Step 264: Mountain Walls: ranges along the borders between the tribes (null: none). */
+  walls: ShapeFrame | null;
 }
 
 const KNEE_CM = 4500;
@@ -319,7 +324,7 @@ export function cosFx(a: number): number {
 /** Raw generated height (before villages), in cm, for a point with sphere position s. */
 function baseHeight(s: Vec3i, dRaw: number, coastScale: number, cliffBoost: number, seeds: Seeds): { h: number; mtn: number } {
   const [x, y, z] = s;
-  const d = coastD(dRaw);
+  const d = coastD(dRaw < 0 ? dRaw * seeds.shape.deeper : dRaw);
   if (d <= -coastScale) return { h: MIN_HEIGHT_CM + 200, mtn: 0 }; // open sea: flat deep floor (saves the noise below)
   // Cliffiness: mostly 0 or 1, so a coast is either a beach or a cliff.
   const cl = fbm(x, y, z, CLIFF_CELL, 3, seeds.cliff);
@@ -338,16 +343,19 @@ function baseHeight(s: Vec3i, dRaw: number, coastScale: number, cliffBoost: numb
   let h = shore + Math.floor((t * 1500) / ONE);
   if (d < band) h = mixFx(sea, h, smooth(-band, band, d));
   // Rolling hills, fading in away from the shore so beaches stay flat.
-  const hills = fbm(x, y, z, HILL_CELL, 4, seeds.hills);
+  const hills = Math.floor((fbm(x, y, z, HILL_CELL, 4, seeds.hills) * seeds.shape.hillPct) / 100);
   h += Math.floor((hills * Math.floor((mixFx(tBeach, ONE, cliff) * 650) / ONE)) / 20000) ;
   // Mountains: ridged crests inside a low-frequency mask, only well inland.
-  const mm = fbm(x, y, z, MTN_MASK_CELL, 2, seeds.mtnMask);
+  let mm = fbm(x, y, z, MTN_MASK_CELL, 2, seeds.mtnMask) + seeds.shape.mountainMore;
+  if (seeds.walls) mm = mountainWall(s, seeds.walls);
   // (They start a quarter of the coast scale inland and are full at three quarters: 1/4 and 6/5 on the old planet,
   // where landmasses were wider.)
-  const mtn = Math.floor((smooth(5500, 12500, mm) * smooth(Math.floor(coastScale / 4), Math.floor((coastScale * 3) / 4), d)) / ONE);
+  // (Step 264: Mountain Walls run on nearly to the shore, or everyone would walk round them.)
+  const inland = seeds.walls ? smooth(Math.floor(coastScale / 12), Math.floor(coastScale / 3), d) : smooth(Math.floor(coastScale / 4), Math.floor((coastScale * 3) / 4), d);
+  const mtn = Math.floor((smooth(5500, 12500, mm) * inland) / ONE);
   if (mtn > 0) {
     const r = ridged(x, y, z, RIDGE_CELL, 4, seeds.ridges);
-    const r2 = Math.floor((r * r) / ONE);
+    const r2 = Math.max(Math.floor((r * r) / ONE), seeds.shape.ridgeMin);
     const lift = Math.floor((mtn * 500) / ONE) + Math.floor((Math.floor((mtn * r2) / ONE) * 5200) / ONE);
     h += seeds.mtnPct === 100 ? lift : Math.floor((lift * seeds.mtnPct) / 100);
   }
@@ -371,7 +379,9 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
     undulate: rng.nextU32() | 0,
     terrace: 0,
     ramps: 0,
-    mtnPct: mountainPercent(planet),
+    mtnPct: SHAPE[planet.shape].mountainPct[planet.mountains],
+    shape: SHAPE[planet.shape],
+    walls: null,
   };
   // Step 63: drawn after the others, so every planet's coasts, hills and villages stay as they were.
   seeds.terrace = rng.nextU32() | 0;
@@ -392,6 +402,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
         p[k * 3 + 1] = s[1];
         p[k * 3 + 2] = s[2];
         c[k] = fbm(s[0], s[1], s[2], CONTINENT_CELL, CONTINENT_OCTAVES, seeds.continent);
+        // (Step 264: the shapes made of noise alone; those laid out round the tribes come after the villages.)
+        if (planet.shape && !FRAMED(planet.shape)) c[k] = shapedField(planet.shape, s, c[k], seeds.continent, null);
       }
     }
     pos.push(p);
@@ -400,29 +412,37 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   const sOf = (f: number, k: number): Vec3i => [pos[f][k * 3], pos[f][k * 3 + 1], pos[f][k * 3 + 2]];
 
   // 2. Sea level: a continent value just above the median gives about half land. Coast scale from the spread above it.
-  const sub: number[] = [];
-  for (let f = 0; f < 6; f++) for (let k = 0; k < FACE_POINTS; k += 7) sub.push(cont[f][k]);
-  sub.sort((a, b) => a - b);
   // (55%, not the median: the land lifted around the three meadow villages adds a few percent back.)
-  // (Terrain types update: the Water setting moves this, 40-70%; Normal is the classic 55%.)
-  const thr = sub[Math.floor((sub.length * seaPercentile(planet)) / 100)];
-  const coastScale = Math.max(1, sub[Math.floor((sub.length * 85) / 100)] - thr);
-
+  // (Terrain types update: the Water setting moves this, 40-70%; Normal is the classic 55%. Step 264: each shape has its own.)
+  let thr = 0;
+  let coastScale = 1;
   // 3. Coarse samples for choosing villages.
-  const samples: Sample[] = [];
-  for (let f = 0; f < 6; f++) {
-    for (let j = 0; j <= GRID_N; j += 4) {
-      for (let i = 0; i <= GRID_N; i += 4) {
-        const k = pointIndex(i, j);
-        const s = sOf(f, k);
-        const d = cont[f][k] - thr;
-        const b = baseHeight(s, d, coastScale, 0, seeds);
-        // d is kept in coast units (metres from the shore read the same as on the old planet).
-        samples.push({ p: { face: f, i, j }, s, d: coastD(d), h: b.h, mtn: b.mtn });
+  let samples: Sample[] = [];
+  let buckets = new Buckets(1, samples);
+  const survey = (shape: number): void => {
+    const row = SHAPE[shape];
+    const sub: number[] = [];
+    for (let f = 0; f < 6; f++) for (let k = 0; k < FACE_POINTS; k += 7) sub.push(cont[f][k]);
+    sub.sort((a, b) => a - b);
+    thr = sub[Math.floor((sub.length * row.seaPct[planet.water]) / 100)];
+    coastScale = row.coastScale || Math.max(1, sub[Math.floor((sub.length * 85) / 100)] - thr);
+    samples = [];
+    for (let f = 0; f < 6; f++) {
+      for (let j = 0; j <= GRID_N; j += 4) {
+        for (let i = 0; i <= GRID_N; i += 4) {
+          const k = pointIndex(i, j);
+          const s = sOf(f, k);
+          const d = cont[f][k] - thr;
+          const b = baseHeight(s, d, coastScale, 0, seeds);
+          // d is kept in coast units (metres from the shore read the same as on the old planet).
+          samples.push({ p: { face: f, i, j }, s, d: coastD(d), h: b.h, mtn: b.mtn });
+        }
       }
     }
-  }
-  const buckets = new Buckets(m(140 * VS), samples);
+    buckets = new Buckets(m(140 * VS), samples);
+  };
+  // (Step 264: a shape laid out round the tribes finds their sites on the natural planet.)
+  survey(FRAMED(planet.shape) ? 0 : planet.shape);
 
   // 4. Village 0 candidates: headlands. Land within 54 m; between 58 and 105 m, a quarter to a half is sea, mostly
   //    on one side. (On the old 120 m sites: 72, 78 and 140 m.) Best-scoring first.
@@ -462,6 +482,13 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   //    walk apart. The spin around village 0 is chosen for the best natural land at the three sites; the land
   //    there is then lifted gently where needed (step 6) so each site is dry ground.
   const villages = placeVillages(headlands.map((h) => h.c), samples, buckets, coastScale);
+  // Step 264: a shape laid out round the tribes: the land is made anew about the four sites, which stay where they are.
+  if (FRAMED(planet.shape)) {
+    const frame = frameOf(villages.map((v) => v.s), seeds.continent);
+    if (planet.shape === MOUNTAIN_WALLS) seeds.walls = frame;
+    for (let f = 0; f < 6; f++) for (let k = 0; k < FACE_POINTS; k++) cont[f][k] = shapedField(planet.shape, sOf(f, k), cont[f][k], seeds.continent, frame);
+    survey(planet.shape);
+  }
   const v0 = villages[0];
   const targets = villages.map((v, idx) => {
     if (idx === 0) return 1000;
@@ -492,7 +519,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
       const s = sOf(f, k);
       let d = cont[f][k] - thr;
       // Meadow sites (villages 1-3): land well past the site and its blend (71 m), fading to the natural land by 90 m.
-      for (let v = 1; v < villages.length; v++) {
+      // (Step 264: on a shaped planet village 0's too, so no tribe starts on a sliver of land.)
+      for (let v = planet.shape ? 0 : 1; v < villages.length; v++) {
         const d2 = dist2(s, villages[v].s);
         if (d2 >= m(LIFT_OUT_M) * m(LIFT_OUT_M)) continue;
         d = Math.max(d, mixFx(liftRaw, 0, smooth(m(LIFT_IN_M), m(LIFT_OUT_M), isqrt(d2))));
@@ -790,8 +818,6 @@ export const TERRACE = {
   stepCm: [700, 1100] as readonly [number, number],
   /** The riser takes this share of the climb (per mille): 10 % of a gentle hill's width becomes a cliff face. */
   riserPm: 110,
-  /** No terraces nearer a village than fromM, full strength beyond toM (a village and its blend reach 110 m). */
-  villageM: [125, 150] as readonly [number, number],
   /** Only on land this high (cm): beaches and low coasts keep their shapes. */
   landCm: [250, 700] as readonly [number, number],
   /** Ramps: gullies where a winding noise crosses zero (cell in metres; the band in fixed point, about 8-12 m wide). */
@@ -809,11 +835,11 @@ function terraceWeight(s: Vec3i, h: number, villages: readonly Sample[], seeds: 
   if (h < TERRACE.landCm[0]) return 0;
   let near = Infinity;
   for (const v of villages) near = Math.min(near, dist2(s, v.s));
-  const vf = m(TERRACE.villageM[0]);
+  const vf = m(seeds.shape.terraceM[0]);
   if (near <= vf * vf) return 0;
-  const patch = smooth(TERRACE.patch[0], TERRACE.patch[1], fbm(s[0], s[1], s[2], m(TERRACE.cellM), 2, seeds.terrace));
+  const patch = smooth(TERRACE.patch[0], TERRACE.patch[1], fbm(s[0], s[1], s[2], m(TERRACE.cellM), 2, seeds.terrace) + seeds.shape.terraceMore);
   if (patch === 0) return 0;
-  const away = smooth(vf, m(TERRACE.villageM[1]), isqrt(near));
+  const away = smooth(vf, m(seeds.shape.terraceM[1]), isqrt(near));
   const land = smooth(TERRACE.landCm[0], TERRACE.landCm[1], h);
   const g = gradNoise(s[0], s[1], s[2], m(TERRACE.rampCellM), seeds.ramps);
   const ramp = smooth(TERRACE.ramp[0], TERRACE.ramp[1], g < 0 ? -g : g);
