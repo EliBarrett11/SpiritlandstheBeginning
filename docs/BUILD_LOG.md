@@ -4,6 +4,43 @@ Newest entry at the top.
 
 ---
 
+## Step 268: computer rivals scout for Wanderers too (2026-12-31)
+
+Elliott: "computer players should need to scout too."
+
+- Rivals used to be told by the smoke where every camp within 100 m of their Spiritcaller was. Now they know only what
+  their people see, as a player does, at every strength.
+- **How they look** (`src/ai/seek.ts`): with no camp known, one Kin at a time walks round the home, the nearest unseen land
+  first, ring by ring (55, 85, 115 m). A camp it comes across is remembered for up to 10 minutes, or until the rival sees
+  that it is gone; then its Spiritcaller walks out and calls. After minute 12 it needs 20 people to spare one.
+- The smoke rule (`Wild.smokeFrom`) is gone: nothing uses it any more.
+- Saved matches from before end, as with every update to how rivals play.
+
+**Old against new**, headless, 4 seeds, 12 minutes from the Spirit Circle, Wanderers Normal, people on both sides added up:
+
+| | Old | New |
+|---|---|---|
+| First camp called | minute 0.3 to 0.4 | minute 0.1 to 5.3, mostly under 2.5 |
+| People after 12 minutes, Easy | 266 | 274 |
+| Normal | 475 | 435 |
+| Hard | 487 | 483 |
+
+**Tests:** 1,575 passed. The three tick-time tests (10a, 10b, 12a: no tick over 4 ms) miss on this slow cloud machine, as before.
+**Speed:** not measured (cloud machine); a few dozen look-ups each time a rival thinks.
+
+**For Elliott:** you may meet a single rival Kin walking far from home early on: it is looking for Wanderers.
+
+| Time | Minutes |
+|---|---|
+| Reading, planning | 5 |
+| Coding | 6 |
+| Tests | 16 |
+| Fast matches | 5 |
+| Fixing | 1 |
+| **Total** | **about 33** |
+
+---
+
 ## Step 267: no freeze at a spell's first cast (2026-12-31)
 
 Elliott: "Spells seem to freeze the game when cast for the first time, it even happened with just the blast spell."

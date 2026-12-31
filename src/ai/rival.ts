@@ -42,6 +42,7 @@ import { CLOCK, inWindow } from '../sim/dayClock';
 import { NIGHT } from '../sim/night';
 import { SECRET_ARMY, SECRET_SPELLS, SECRET_STORES } from '../sim/scouting';
 import { Spies } from './spies';
+import { Seeker } from './seek';
 import { Hunt } from './hunt';
 import { Band } from './band';
 import { NATURES, planned, type Character, type Plan, type Tune } from './nature';
@@ -255,9 +256,10 @@ const DUSK_SPARE = 300;
 const MARCH_DETOUR_PCT = 130;
 /** A wave out longer than this (ticks, 8 min) comes home. */
 const WAVE_TICKS = 4800;
-/** Step 80: wild men it saw (or whose camp's smoke: step 209) are remembered this long (ticks); it fetches those within WILD_TRIP_CM of home, walking
+/** Step 80: wild men it saw are remembered this long (ticks), unless it sees that they have gone (step 268: as a player's mark
+ * on the map is; it looks for them itself, seek.ts); it fetches those within WILD_TRIP_CM of home, walking
  * her to within WILD_CLOSE_CM of them (her own eyes must see them to cast). */
-const WILD_MEMORY_TICKS = 1800;
+const WILD_MEMORY_TICKS = 6000;
 const WILD_TRIP_CM = 13500;
 /** ... and as far as this for a large band. */
 const WILD_FAR_CM = 19000;
@@ -372,7 +374,8 @@ export class Rival {
   /** The Kin it sent to look at a grove. */
   private scout = 0;
   /** Step 80: wild men it has seen: id -> where and when. */
-  private readonly wildMem = new Map<number, { p: [number, number, number]; at: number }>();
+  private readonly wildMem = new Map<number, { p: [number, number, number]; point: number; at: number }>();
+  private seeker: Seeker | null = null;
 
   /** Where it last saw its foe's people: id -> where, when, and whether armed. */
   private readonly known = new Map<number, { p: [number, number, number]; at: number; armed: boolean; role: number }>();
@@ -469,6 +472,7 @@ export class Rival {
     }
     this.fetchWood(mine);
     this.crewSites(mine);
+    this.seekWild(mine);
   }
 
   // ---------------------------------------------------------------- its character: plans and grudges
@@ -2328,30 +2332,42 @@ export class Rival {
 
   private fetchWild(m: { caller: Unit | null }): void {
     const w = this.world, c = m.caller;
-    // Step 209: the smoke of camps far off tells it where they are, as it tells a player.
-    if (c) for (const b of w.wild.smokeFrom(c.p)) for (const id of b.ids) this.wildMem.set(id, { p: [b.camp[0], b.camp[1], b.camp[2]], at: w.tick });
-    for (const u of this.wanderersSeen(null, 0)) this.wildMem.set(u.id, { p: [u.p[0], u.p[1], u.p[2]], at: w.tick });
-    for (const [id, x] of this.wildMem) {
-      const u = w.units.byId(id);
-      if (!u || u.state !== ALIVE || u.role !== ROLE_WANDERER || w.tick - x.at > WILD_MEMORY_TICKS) this.wildMem.delete(id);
-    }
     if (!c || c.order === ORDER_CAST || c.vessel || c.board || this.onWave.size) return;
     const T = w.units.spells.tribes[this.village];
     // (Easy never charges Call of Kin, but uses the one it starts with.)
     if (!T || T.charges[SPELL_CALL] <= 0) return;
     const home = w.units.villagePos(this.village);
     let best: [number, number, number] | null = null, bestD = 0;
-    const known = [...this.wildMem.values()];
-    for (const x of known) {
-      const far = d2(x.p, home);
-      if (far > r2(WILD_FAR_CM)) continue;
-      if (far > r2(WILD_TRIP_CM) && known.filter((o) => d2(o.p, x.p) <= r2(LAND.call.radiusCm)).length < WILD.midMin) continue;
+    for (const x of this.wildNear(home)) {
       const d = d2(x.p, c.p);
       if (!best || d < bestD) { best = x.p; bestD = d; }
     }
     if (!best || bestD <= r2(WILD_CLOSE_CM + 300)) return;
     if (c.order === ORDER_MOVE && c.walking) return;
     w.issue({ kind: 'moveUnits', ids: [c.id], target: this.waypointFrom(best, c.p, WILD_CLOSE_CM) });
+  }
+
+  /** Those it remembers that are worth the walk from home: near enough, or a large band. */
+  private wildNear(home: V): { p: [number, number, number] }[] {
+    const all = [...this.wildMem.values()];
+    return all.filter((x) => {
+      const far = d2(x.p, home);
+      return far <= r2(WILD_TRIP_CM) || (far <= r2(WILD_FAR_CM) && all.filter((o) => d2(o.p, x.p) <= r2(LAND.call.radiusCm)).length >= WILD.midMin);
+    });
+  }
+
+  /** Step 268: what it knows of the Wanderers is what its people see, as for a player; with none known, one Kin goes looking. */
+  private seekWild(m: { kin: Unit[] }): void {
+    const w = this.world;
+    if (!w.wild.level) return;
+    for (const u of this.wanderersSeen(null, 0)) this.wildMem.set(u.id, { p: [u.p[0], u.p[1], u.p[2]], point: u.point, at: w.tick });
+    for (const [id, x] of this.wildMem) if (w.tick - x.at > WILD_MEMORY_TICKS || (x.at < w.tick && w.vision.sees(this.tribe, x.point))) this.wildMem.delete(id);
+    const T = w.units.spells.tribes[this.village];
+    if (!T || (T.charges[SPELL_CALL] <= 0 && !this.tune.spells.includes(SPELL_CALL))) return;
+    const idle = (u: Unit): number => (u.order === ORDER_WANDER || u.order === ORDER_NONE ? 0 : 1);
+    const free = m.kin.filter((u) => (!idle(u) || u.self === 1) && !u.log && !u.basket && !u.vessel && !u.inside).sort((a, b) => idle(a) - idle(b) || a.id - b.id);
+    this.seeker ??= new Seeker(w, this.village);
+    this.seeker.step(this.wildNear(w.units.villagePos(this.village)).length > 0, w.units.population[this.village], free);
   }
 
   /** Wanderers it sees (within r cm of a point, or anywhere). */

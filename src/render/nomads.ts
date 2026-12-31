@@ -1,7 +1,7 @@
 /**
  * The Wanderers' things (2026-12-29): the tall gnarled staff each of them carries, and the camps where their bands rest:
  * a small fire in a ring of stones, furs laid out to sleep on, a low windbreak of hide on poles, a bundle, and a thin
- * trail of smoke that shows from afar, even over land the player does not see (the rules say which: Wild.smokeFrom).
+ * trail of smoke (seen, as all of it, only where the player's people see).
  * Only a look: nothing here blocks anyone. A camp grows as a band settles and is gone soon after it moves on.
  */
 import * as THREE from 'three/webgpu';

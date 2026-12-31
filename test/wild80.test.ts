@@ -189,8 +189,7 @@ describe('wild men (step 80)', () => {
   });
 
   it('a camp shows on the map once seen and not by its smoke, fades when lost sight of and goes once its place is seen empty (step 209)', () => {
-    const w = match(1, WILD_NORMAL), home = w.units.villagePos(0), M = new HerdMemory();
-    expect(w.wild.smokeFrom(home).map((b) => b.home)).toEqual([0, 0]); // (60 and 90 m; the third is too far off to see from the village)
+    const w = match(1, WILD_NORMAL), M = new HerdMemory();
     const n = w.wild.bands.length, look = (sees: boolean): void => campsSeen(M, w.wild.bands, (id) => w.units.byId(id), () => sees);
     look(false);
     expect(M.sights.size).toBe(0);
@@ -231,6 +230,21 @@ describe('wild men (step 80)', () => {
 });
 
 describe('wild men and the rival AI (step 80)', () => {
+  it('knows no camp its people have not seen, and sends one Kin at a time to look for them (step 268)', () => {
+    const went = new Set<number>();
+    let calls = 0, most = 0;
+    runDuel(3, 1500, [1, 1], [0, 1], (w, rivals) => {
+      const r = rivals[0] as unknown as { wildMem: Map<number, { p: number[]; at: number }>; seeker: { who: number; walks: number } | null };
+      for (const [id, x] of r.wildMem) if (x.at === w.tick) expect(w.vision.explored[0][w.units.byId(id)!.point]).toBe(1);
+      if (r.seeker?.who) went.add(r.seeker.who);
+      most = Math.max(most, r.seeker?.walks ?? 0);
+      calls = w.units.spells.tribes[0].charges[SPELL_CALL];
+    }, WILD_NORMAL);
+    expect(most).toBeGreaterThan(1);
+    expect(went.size).toBeGreaterThan(0);
+    expect(went.size).toBeLessThan(most);
+    expect(calls).toBe(0); // (It found one and called.)
+  }, 60000);
   // Step 209: every strength uses the one it starts with, and those that charge it go on calling.
   for (const [level, least] of [[0, 5], [1, 10], [2, 10]] as const)
     it(`a rival of strength ${level} calls the camps near its home`, () => {

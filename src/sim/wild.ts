@@ -10,7 +10,7 @@
  * - For the first earlyTicks, every earlyEvery ticks a new camp comes to each side that has fewer than at the start
  *   (it called some); after that one band at a time, every arriveEvery ticks while there are fewer than at the start,
  *   near the side with the fewest people (taking turns when no side is behind).
- * - The smoke of a resting camp is seen from smokeCm away (smokeFrom): that is how a tribe finds it.
+ * - Nothing tells a tribe where a camp is: it has to come across it (step 268, computer rivals too).
  * - A band rests at its camp (most of it sitting round the middle, which stays free for the fire), then walks a short
  *   hop together to a new camp, on gentle ground and clear of every building (buildingCm); it runs from fights and from being hurt, and a
  *   camp that is built up to (crowdCm) moves off.
@@ -54,8 +54,6 @@ export const WILD = {
   crowdCm: 1800,
   /** Nobody sits or stands this near the middle of a camp (cm): the fire's place. */
   fireCm: WILD_FIRE_CM,
-  /** How far the smoke of a resting camp is seen (cm). */
-  smokeCm: 10000,
   /** ... at least this far from every Spirit Circle, distances to the two sides within spreadPct of each other. */
   midMinCm: 10000,
   spreadPct: [10, 20, 35] as const,
@@ -398,12 +396,6 @@ export class Wild {
       this.arrivals++;
       this.addBand(to, units, match.sides[0], tick, WILD.homeSize, v, Math.max(WILD.holdTicks, tick + WILD.holdNewTicks));
     });
-  }
-
-  /** Step 209: the resting camps whose smoke is seen from p. */
-  smokeFrom(p: readonly number[]): WildBand[] {
-    const r = sq(WILD.smokeCm);
-    return this.bands.filter((b) => b.state === REST && d2(b.camp, p) <= r);
   }
 
   /** A new band walks in near the side that is behind (or the next side in turn). */
