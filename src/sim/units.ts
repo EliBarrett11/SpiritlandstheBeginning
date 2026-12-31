@@ -12728,7 +12728,8 @@ export class Units {
     this.stand(u, c);
     if (++u.work < COMBAT.setFireTicks) return;
     u.veilT = 0;
-    this.buildings.apply({ kind: 'burn', id: b.id });
+    // Step 266 (Elliott): only the building it was sent to burns.
+    this.buildings.apply({ kind: 'burn', id: b.id, lone: true });
     this.buildingHurt.set(b.id, this.tickNo);
     u.work = 0;
     if (u.disguisedAs >= 0 && this.stealable(u, b)) this.learn(u, b);
@@ -13295,12 +13296,12 @@ export class Units {
     }
   }
 
-  /** Fire spreads between buildings within 3 m (edge to edge), once a second. */
+  /** Fire spreads between buildings within 3 m (edge to edge), once a second; step 266: a Shade's fire never does. */
   private spreadFire(): void {
     const list = this.buildings.list;
     const gap = unitsFromCm(COMBAT.spreadCm);
     for (const a of list) {
-      if (a.fire < 200 || a.state === DESTROYED) continue;
+      if (a.fire < 200 || a.lone || a.state === DESTROYED) continue;
       const ca = this.info(a).c, ra = this.bRadius(a);
       for (const b of list) {
         if (b === a || b.fire > 0 || b.state === DESTROYED || !isKinBuilt(b.type) || b.progress <= 0) continue;

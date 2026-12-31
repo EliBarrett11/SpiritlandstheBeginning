@@ -1,9 +1,9 @@
 /**
  * Step 234 (Elliott 2026-12-29): Shades in disguise: a fire lit from behind, slipping away among the people near by, the
- * flight to a safe place when unmasked, Shades up on Watch Towers, and rivals looking for whoever lit a fire.
+ * flight to a safe place when unmasked, Shades up on Watch Towers, and (step 266) rivals that look for them.
  */
 import { describe, expect, it } from 'vitest';
-import { HARD, Rival } from '../src/ai/rival';
+import { EASY, HARD, Rival } from '../src/ai/rival';
 import { idleSpies, nextLook } from '../src/ui/disguise';
 import { shadeLook } from '../src/render/peopleClips';
 import { HUT, LODGE_SHIELD, TOWER, type Building } from '../src/sim/buildings';
@@ -158,18 +158,76 @@ describe('Step 234: unmasked', () => {
   });
 });
 
-it('Step 234: a Hard rival picks out some of those who light its homes', () => {
+/** How many of `n` Shades a rival has picked out by the end, doing `what`. */
+function spotted(level: number, n: number, ticks: number, as: number, what: (w: World, s: Unit, hut: Building) => void): number {
   let found = 0;
-  for (let seed = 1; seed <= 8; seed++) {
-    const { w, hut } = village(seed), r = new Rival(w, 1, HARD, 0);
-    const s = spyAt(w, from(w.units.info(hut).door, 5, 5));
-    w.issue({ kind: 'setFire', id: s.id, building: hut.id });
-    run(w, 400, () => r.step());
+  for (let k = 0; k < n; k++) {
+    const { w, hut } = village(1 + (k % 4)), r = new Rival(w, 1, level, 0);
+    if (k >= 4) run(w, k); // (another time, another chance)
+    const s = spyAt(w, from(w.units.info(hut).door, 5, 5), as);
+    what(w, s, hut);
+    for (let t = 0; t < ticks && s.revealed < 0; t++) {
+      r.step();
+      w.step();
+    }
     if (s.revealed >= 0) found++;
   }
-  console.log('found out', found, 'of 8');
-  expect(found).toBeGreaterThan(1);
-}, 60000);
+  return found;
+}
+
+describe('Step 266: rivals spot Shades as a player would', () => {
+  it('most of those who light their homes, on Hard; fewer on Easy', () => {
+    const light = (w: World, s: Unit, hut: Building): void => { w.issue({ kind: 'setFire', id: s.id, building: hut.id }); };
+    const hard = spotted(HARD, 12, 400, 1, light), easy = spotted(EASY, 12, 400, 1, light);
+    console.log('by a fire: Hard', hard, 'Easy', easy, 'of 12');
+    expect(hard).toBeGreaterThanOrEqual(8);
+    expect(easy).toBeLessThan(hard);
+  }, 120000);
+
+  it('one that hangs about among their homes sooner or later; one in a third tribe\'s clothes soon', () => {
+    const nothing = (): void => {};
+    const short = spotted(HARD, 12, 100, 1, nothing), long = spotted(HARD, 12, 1800, 1, nothing), stranger = spotted(HARD, 12, 400, 2, nothing);
+    console.log('strolling: 10 s', short, '3 min', long, '; a stranger, 40 s', stranger, 'of 12');
+    expect(short).toBeLessThan(6);
+    expect(long).toBeGreaterThanOrEqual(8);
+    expect(stranger).toBeGreaterThanOrEqual(7);
+  }, 120000);
+
+  it('never one they cannot see', () => {
+    expect(spotted(HARD, 4, 900, 2, (w) => { w.vision.sees = () => false; })).toBe(0);
+  }, 60000);
+});
+
+describe('Step 266: a Shade\'s fire', () => {
+  it('burns only the building it was sent to; another fire on it spreads as before', () => {
+    for (const lone of [true, false]) {
+      let caught = 0;
+      for (const seed of [1, 2, 3]) {
+        const { w, hut } = village(seed);
+        w.issue({ kind: 'burn', id: hut.id, ...(lone ? { lone } : {}) } as never);
+        // A neighbour wall to wall with it.
+        const I = w.units.info(hut), near = w.buildings.list.find((b) => b !== hut && b.type === HUT)!;
+        const real = w.units.info.bind(w.units);
+        w.units.info = (b: Building) => (b === near ? { ...real(b), c: from(I.c, 7, 0) } : real(b)) as ReturnType<typeof real>;
+        run(w, 250);
+        if (near.fire > 0 || near.health === 0) caught++;
+      }
+      expect(caught > 0, lone ? 'alone' : 'spreading').toBe(!lone);
+    }
+  });
+
+  it('from an order leaves every other building whole', () => {
+    const { w, hut } = village(), s = spyAt(w, from(w.units.info(hut).door, 5, 5));
+    w.issue({ kind: 'setFire', id: s.id, building: hut.id });
+    let lit = false;
+    run(w, 900, () => {
+      lit ||= hut.fire > 0 && hut.lone;
+      for (const b of w.buildings.list) if (b !== hut) expect(b.fire).toBe(0);
+    });
+    expect(lit).toBe(true);
+    expect([s.disguisedAs, s.fireB]).toEqual([1, 0]);
+  });
+});
 
 it('Step 234: the same commands give the same world', () => {
   const go = (): number => {

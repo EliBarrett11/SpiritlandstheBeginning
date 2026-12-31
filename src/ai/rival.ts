@@ -65,8 +65,8 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  * Step 247: storesAt: how many people it has when it builds each Storehouse beside food (Easy lives mostly on what lies at
  * its start, Hard goes out for more early). Step 254: carryRows: see nature.ts.
  * Step 154: shades: how many Shades it keeps (spies.ts), and shadeAt: how many people it has when it builds their lodge.
- * Step 234: look: how long after a fire starts on one of its buildings it looks at the strangers near by (ticks), and how often
- *  (per cent) it picks out the Shade among them, as a player clicking on a suspect would.
+ * Step 266: look: how likely it is to pick out a disguised Shade it sees (per thousand, each second; it clicks on a suspect
+ *  as a player would): one that stands or walks about among its buildings, near one of them that burns, and kneeling to light one.
  * Step 157: nightRaids: its waves set off so as to arrive in the dark, and more of its warriors stay home by night.
  * Step 148: raids: every other wave goes for a Storehouse first.
  * crewAfter: how long a building of its stands without builders before it sends some (ticks); sitePct: the share of its
@@ -77,17 +77,17 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
 export const RIVAL = [
   {
     thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 12, freeHomes: 3, armyPct: 25, armyMax: 20, prayers: 0, heads: 4, sky: 0, crewAfter: 3000, sitePct: 0,
-    shades: 0, shadeAt: 0, look: [80, 20], lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, nightRaids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storesAt: [0, 80], carryRows: 1, carryCm: 13000,
+    shades: 0, shadeAt: 0, look: [3, 20, 30], lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, nightRaids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storesAt: [0, 80], carryRows: 1, carryCm: 13000,
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
     thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 24, freeHomes: 6, armyPct: 35, armyMax: 40, prayers: 0, heads: 5, sky: 8, crewAfter: 3000, sitePct: 25,
-    shades: 2, shadeAt: 34, look: [50, 45], lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, nightRaids: true, charging: 2, careful: 40, outnumbered: 170, train: 2, storesAt: [0, 34, 60], carryRows: 1, carryCm: 13000,
+    shades: 2, shadeAt: 34, look: [8, 50, 80], lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, nightRaids: true, charging: 2, careful: 40, outnumbered: 170, train: 2, storesAt: [0, 34, 60], carryRows: 1, carryCm: 13000,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP, SPELL_VEIL, SPELL_BRIDGE],
   },
   {
     thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 32, freeHomes: 9, armyPct: 45, armyMax: 60, prayers: 0, heads: 6, sky: 10, crewAfter: 3000, sitePct: 25,
-    shades: 3, shadeAt: 28, look: [35, 70], lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, nightRaids: true, charging: 3, careful: 50, outnumbered: 140, train: 3, storesAt: [0, 24, 42, 70, 110], carryRows: 1, carryCm: 13000,
+    shades: 3, shadeAt: 28, look: [16, 90, 150], lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, nightRaids: true, charging: 3, careful: 50, outnumbered: 140, train: 3, storesAt: [0, 24, 42, 70, 110], carryRows: 1, carryCm: 13000,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_DRAKE, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
@@ -145,8 +145,17 @@ const TOWER_PEOPLE = 30;
 /** Step 130: at most this share of its Kin (per cent) at the Watcher Heads and the Sky Stone together: the rest work, and live at home. */
 const AWAY_PCT = 12;
 const AWAY_LEAST = 3;
-/** Step 234: how far round a fire a rival looks for whoever lit it (cm). */
-const LOOK_CM = 2000;
+/** Step 266: a number below 10,000 from three others, evenly spread (the rivals have no dice of their own). */
+function chance(a: number, b: number, c: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b, 0xc2b2ae35) ^ Math.imul(c, 0x27d4eb2f);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) % 10000;
+}
+/** Step 266: a stranger is noticed this near its buildings, and suspected of a fire this near it (cm); one in a third tribe's clothes so many times sooner. */
+const YARD_CM = 4500;
+const LOOK_CM = 4000;
+const STRANGER = 4;
 /** Step 154: at most one Shade trained in this long (ticks): lost ones don't drain its Kin. */
 const SHADE_EVERY = 900;
 /**
@@ -648,21 +657,24 @@ export class Rival {
     this.hunt.end();
   }
 
-  /** Step 234: the fires on its buildings: when it looks round each one (-1: it has). */
-  private readonly alight = new Map<number, number>();
-  /** A fire at home: Shades in its own people's clothes are its first thought. */
+  /**
+   * Step 266 (Elliott: it spots Shades as a player would): of the disguised Shades its tribe can see, it may pick one out by what
+   * it does: strolling about among its homes seldom, near a fire often, kneeling to light one most of all.
+   */
   private suspect(): void {
-    const w = this.world, [wait, pct] = this.tune.look;
-    for (const id of this.alight.keys()) if (!w.buildings.byId(id)?.fire) this.alight.delete(id);
-    for (const b of this.ownBuildings()) {
-      if (!b.fire) continue;
-      const at = this.alight.get(b.id);
-      if (at === undefined) this.alight.set(b.id, w.tick + wait);
-      if (at === undefined || at < 0 || w.tick < at) continue;
-      this.alight.set(b.id, -1);
-      if ((b.id * 7919 + at * 31) % 100 >= pct) continue;
-      const u = w.units.list.find((x) => x.role === ROLE_SHADE && x.disguisedAs === this.tribe && x.state === ALIVE && d2(x.p, this.bPos(b)) <= r2(LOOK_CM));
-      if (u) w.issue({ kind: 'reveal', id: u.id });
+    const w = this.world, [stroll, fire, kneel] = this.tune.look;
+    let mine: Building[] | null = null;
+    for (const u of w.units.list) {
+      if (u.role !== ROLE_SHADE || u.disguisedAs < 0 || u.tribe === this.tribe || u.state !== ALIVE || u.inside || u.vessel || !w.vision.sees(this.tribe, u.point)) continue;
+      mine ??= this.ownBuildings();
+      let odds = 0;
+      for (const b of mine) {
+        const d = d2(u.p, this.bPos(b));
+        if (u.fireB === b.id && u.work > 0) odds = Math.max(odds, kneel);
+        else if (b.fire > 0 && d <= r2(LOOK_CM)) odds = Math.max(odds, fire);
+        else if (d <= r2(YARD_CM)) odds = Math.max(odds, u.disguisedAs === this.tribe ? stroll : stroll * STRANGER);
+      }
+      if (odds && chance(w.seed, u.id, w.tick) < odds * this.tune.thinkTicks) w.issue({ kind: 'reveal', id: u.id });
     }
   }
 

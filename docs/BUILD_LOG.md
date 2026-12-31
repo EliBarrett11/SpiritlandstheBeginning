@@ -114,6 +114,35 @@ showed it in 15 seconds.
 
 ---
 
+## Step 266: a Shade's fire burns one building; computer tribes spot Shades (2026-12-31)
+
+Elliott, after a play-test: "The spy can only burn down one building at a time and needs to be commanded to do the next, the fire
+should not spread", and "I'm not sure if the AI is able to spot my Spy at all, it needs to spot them as a player would."
+
+- **The fire** of a Shade never leaves the building it was lit on (`Building.lone`). Before, any building within 3 m could catch it.
+  Fires from spells and fireballs spread as they did, also when they hit a building a Shade has lit.
+- **Spotting:** a computer tribe looked once, 5 seconds after a fire began, and only within 20 m of it. Now it watches every
+  disguised Shade its tribe can see (`suspect` and `look` in `src/ai/rival.ts`) and may click on it, each second, by what it does:
+
+| Chance a second | Easy | Normal | Hard |
+|---|---|---|---|
+| Strolling or standing within 45 m of its buildings | 0.3 % | 0.8 % | 1.6 % |
+| The same, dressed as a third tribe | 1.2 % | 3.2 % | 6.4 % |
+| Within 40 m of its burning building | 2 % | 5 % | 9 % |
+| Kneeling to light a fire | 3 % | 8 % | 15 % |
+
+  So on Normal a Shade has about two minutes among the homes, and seldom stays long by its own fire. Out of the tribe's sight
+  (fog, night) it is never spotted. Found out, it runs and hides as before. Shades on Watch Towers still see through every disguise.
+
+This changes the rules: old saves end, and online both players need this version.
+
+**Tests:** 1,579 tests pass, joined with step 264 (one speed check, `vision14c`, only when run on its own). The three tick speed tests
+(`tick10a`, `tick10b`, `tick12a`) miss their 4 ms limit on this cloud machine, as the live version does here. New:
+`test/spy234.test.ts` (fires, spotting, never a Shade out of sight). Hard against Easy on 8 maps: ahead on all 8, 4 won outright (5 before).
+Two whole-match tests moved to other maps. Not tried in the running game: only the rules changed.
+
+**Time report** (minutes, about): reading 5, coding 10, tests 55, fixing 10; total 80. Lost time: whole-match tests on new maps, twice.
+
 ## Step 264: any terrain on any shape of land (2026-12-30)
 
 Elliott: choosing a "Shape of the land" gave up the terrain chosen before; both should be chosen together, preset or custom, with many more shapes.
