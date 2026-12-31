@@ -15,6 +15,10 @@ Frostmoor's rare weather event by day ("white, sideways snow"); by night it is t
 
 **Code:** `FrontNow.white`, `whiteAt` (`weatherLook.ts`), `setWheel` (`clouds.ts`), `SnowView` (`white`) and `SandView` ('snow') in `airFx.ts`, `rainMistU.reach` (`post.ts`).
 
+**Tests:** together with 286, all 1,690 passed; the three speed tests of the rules (10a, 10b, 12a) were left out, as they miss their 4 ms on this cloud machine. `npm run check:shaders` on a Frostmoor planet: every shader accepted on Ultra, the ground still at 16 textures. `npm run check:casts` not run. New: `test/blizzard287.test.ts`.
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): from high up and by a village, `docs/shots/step-287/`. Not seen in motion.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=3220-00001&seed=3`, place "Frostmoor", front "Rare event", by day, View "High" and close by. The clouds may take 0.6 ms, the falling and drifting snow 0.5 ms.
+
 ---
 
 ## Step 286: ash storm (2026-12-31)
