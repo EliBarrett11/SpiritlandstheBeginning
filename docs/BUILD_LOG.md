@@ -4,6 +4,55 @@ Newest entry at the top.
 
 ---
 
+## Step 273: a new title screen (2026-12-31)
+
+Elliott: "We should use this moment to update and improve our title screen!" and, of the painting: "absolutely perfect ... let's use this!" No rule changes.
+
+- **The painting:** the Shaman holding the small planet in her hands, the only light in the dark. Elliott made it from our prompt; it replaces the village on the title and the loading screen.
+- **The name:** Eyadom in lettering drawn for this game: bone strokes, the Y a pair of bison horns, a turquoise bead in the A.
+- **The menu:** plain carved words with a turquoise bead by the one chosen, in place of the brown buttons.
+- **It moves a little:** the planet's light and her eyes slowly breathe, embers rise, the view drifts in. Off when the computer asks for less motion.
+- The loading bar stands small at the left, clear of the painting. Upright windows (a phone) get the menu under the planet.
+
+**Code:** `src/ui/titleArt.ts`, the `.title-*` and `.loading-*` rules in `src/ui/style.css`; the painting as it came and the letter script in `art/title`.
+
+**Tests:** full `npm test` on this with step 272: 1,603 passed, 20 skipped. The three speed tests of the rules (10a, 10b, 12a) miss on this slow cloud machine, as before; nothing in `src/sim` or `src/ai` changed.
+**Seen** in Chrome at 2560 x 1440, 3440 x 1440, 1600 x 900, 1280 x 1024 and phone sizes. Speed not measured (cloud machine); everything moves by transform and opacity only.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 2 | 4 | 19 | 2 | 1 | about 28 |
+
+---
+
+## Step 272: Eyadom, and every name in the game's own language (2026-12-31)
+
+Elliott: "we could just give everything a new name based on our original language ... These new names would replace all English names for things and spells
+would take the names we made previously." The game's title is now **Eyadom** (Elliott's pick), "A world shaped by spirits" beneath it.
+The list Elliott approved: https://claude.ai/artifact/1FsH2ATnFFjGLbXBa51gWP
+
+- **New names** for units, tribes, buildings, vehicles, spells, Food Sources, ancient sites, mana and terrains. Spells are called by the words the Spiritcaller shouts.
+- **A small English line** under a name where there is room: spell stones, building stones, unit banners, the side card, the marks over the land, the tribes.
+- **Plain names** in Settings (title and match) brings the English names back. The page reloads for it from the title; in a match it counts from the next visit.
+- Wood, food and the menus stay English. The developer tools and the Graphics menu too.
+- **Spirit Bolt shows "Tek"** for now, the word she shouts today. It becomes "Zhek" once that word is recorded.
+- Not done: a trademark search for "Eyadom".
+
+**Code:** `src/ui/names.ts` (one table, `NAMES`): the rules, the code and the tests keep the English names, and the interface passes what it shows through `named`. No rule changes.
+
+**Tests:** the full tests ran once for this step and the title screen (273) together: 1,603 passed; the three speed tests of the rules (10a, 10b, 12a) miss on this slow cloud machine, as before. After that run only styles (`look.css`) and notes changed. New: `test/names272.test.ts`.
+**Seen** in the game on the software GPU: title, new match window, spells, building, marks, controls. Speed not measured (cloud machine).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 12 | 20 | 30 | 4 | about 50 (some at the same time) |
+
+Wasted: the Chrome look is very slow on the software GPU (about 8 minutes a screen while the tests ran beside it).
+
 ## Step 271: a child is born, seen and heard (2026-12-31)
 
 Elliott: "Can we add a new sound and nice visual effect for when new Kin are born from huts?" No rule changes.

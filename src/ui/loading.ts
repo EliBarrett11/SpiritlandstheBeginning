@@ -6,6 +6,7 @@
  * (preload.ts fetches them all together) and the work stages below that are done. A slow drift, run by CSS so that it
  * keeps moving while the page is busy, goes some way into the stage under way. The bar never goes back.
  */
+import { titleArt } from './titleArt';
 import { named } from './names';
 import { preload } from '../render/preload';
 
@@ -48,7 +49,8 @@ class Loading {
     if (this.el) return;
     this.el = document.createElement('div');
     this.el.className = 'loading';
-    this.el.innerHTML = '<div class="title-art"></div><div class="loading-foot"><div class="loading-row"><span class="loading-text" role="status"></span><span class="loading-pct"></span></div><div class="loading-track"><div class="loading-bar"></div></div></div>';
+    this.el.innerHTML = '<div class="loading-foot"><div class="loading-row"><span class="loading-text" role="status"></span><span class="loading-pct"></span></div><div class="loading-track"><div class="loading-bar"></div></div></div>';
+    this.el.prepend(titleArt(false));
     this.bar = this.el.querySelector('.loading-bar')!;
     this.text = this.el.querySelector('.loading-text')!;
     this.pct = this.el.querySelector('.loading-pct')!;
