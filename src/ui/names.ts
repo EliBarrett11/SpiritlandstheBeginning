@@ -45,6 +45,7 @@ const NAMES: readonly (readonly [english: string, ours: string, gloss?: string])
   ['Fishing water|Fishing ground|Fishing grounds|fishing ground|fishing grounds', 'Lunsama', 'fishing ground'],
   ['mana|Mana', 'Eyune', 'mana'],
   ['Watcher Head|Watcher Heads', 'Sendom', 'stone head'],
+  ['Spirit Spring|Spirit Springs', 'Eyalun', 'spirit spring'],
   ['Hall of the First Ones|Hall', 'Orutala', 'ancient hall'],
   ['Sky Stone', 'Vaidom', 'sky stone'],
   ['Starwyrm|Starwyrms', 'Vaivrai', 'sky beast'],

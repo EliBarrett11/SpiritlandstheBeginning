@@ -4,6 +4,25 @@ Newest entry at the top.
 
 ---
 
+## Step 280: Spirit Springs (2026-12-31)
+
+Elliott: "I would keep spirit springs." The design of 2026-12-19, fitted to today's mana, Food Sources and way to win.
+
+- **Pools of spirit light in no tribe's land:** 3 in a match of two or three tribes, 4 with four. Each lies about as far a walk from its two nearest tribes, at least 60 m from every village and 70 m from the next spring, away from Food Sources and old sites, in the open where it can be.
+- **Whoever holds one gets 120 more mana a minute.** The old design gave 25 % more. A fixed amount is about a quarter more for a small tribe and about a tenth for a full one, so the tribe that is ahead cannot run away with it.
+- **Taken by prayer:** right-click one with anyone chosen but Wanderers, or use the rings of its mark. Five take a free one in about 12 seconds, one that a rival holds in about 24 (their hold is prayed away first); more than ten are no faster. While two tribes pray there nobody wins it. Once it is taken the people get up, and it stays theirs until another tribe takes it. A hold only partly prayed away comes back by itself.
+- **News:** taken, lost, and "another tribe is taking your Spirit Spring". On both maps in its holder's colour, as last seen.
+- **Computer tribes** send a party of five from minutes 8 / 4 / 2.5 (Easy / Normal / Hard), warriors if they can spare them, take back what they lost, and know a holder only from what they saw.
+- **In our language:** Eyalun.
+- Saved matches from before this end.
+
+**Code:** `src/sim/springs.ts` (`SPRING_RULES`; pure), `placeSprings` and `headTick` in `src/sim/units.ts`, `MANA.springMilli`, `seekSprings` in `src/ai/rival.ts`, `src/render/spiritSprings.ts`, `springMark` in `src/ui/markInfo.ts`, `toSpring` in `src/input/orders.ts`. The order is `worship` with `SPRING_ID` + the spring's number, so nothing new goes over the net.
+
+**Tried** in computer matches (two tribes, 4 maps): Normal, 20 minutes: first taken at minutes 5 to 7, changed hands 4 to 8 times. Hard, 40 minutes, with and without springs: 1 of 4 ended either way, the spells cast were 121 with and 124 without, and springs changed hands all match long.
+
+
+---
+
 ## Step 277: the Storehouse's own tower keeps watch (2026-12-31)
 
 Elliott: "is it possible to be able to select the watchtower section of the storehouse separately from the storehouse and have it behave like a watch tower allowing me to move units or find units to occupy it?" Yes: both kinds of Storehouse, the one with a court and the fishing one.

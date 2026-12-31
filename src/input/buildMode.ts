@@ -9,6 +9,7 @@ import { COMBAT } from '../sim/economy';
 import type { Grove, Heap } from '../sim/food';
 import { GROVE_LOOKS } from '../render/groveView';
 import { LAND } from '../sim/spells';
+import { SPRING_ID } from '../sim/springs';
 import { VISION } from '../sim/vision';
 import { T_FALLEN } from '../sim/wood';
 import type { SpellGhost } from '../render/spellGhost';
@@ -30,7 +31,7 @@ import { hutFrame, type PlacementGhost } from '../render/hutGame';
 import { lodgeScale } from '../render/hutFrame';
 import type { KinView } from '../render/kin';
 import { R } from '../render/terrainMath';
-import { buildingMark, foreignMark, hallMark, headMark, heapMark, sourceMark, storeTowerMark, treeMark, vesselMark } from '../ui/markInfo';
+import { buildingMark, foreignMark, hallMark, headMark, heapMark, sourceMark, springMark, storeTowerMark, treeMark, vesselMark } from '../ui/markInfo';
 import type { TradeWatch } from '../ui/tradeWatch';
 import type { MarkSpec, MarkWant } from '../ui/marks';
 import { TRIBE_DYES } from '../render/buildings';
@@ -872,7 +873,8 @@ export class BuildInput {
       vessel(this.orders.vessel, true);
       // Step 217: the ancient sites, as buildings: clicked, or under the mouse.
       const site = (s: string, pinned: boolean): void => {
-        const h = s === 'hall' ? null : U.heads.list[Number(s.slice(1))], H = U.hall, seen = this.orders.hooks.seen;
+        const h = s === 'hall' ? null : U.heads.list[Number(s.slice(1))], H = U.hall, seen = this.orders.hooks.seen, spring = U.springs.list[Number(s.slice(1)) - SPRING_ID];
+        if (spring) return add(s, p(spring.p), 5.2, 4.4, pinned, () => springMark(w, v, spring, seen(spring.point)));
         if (h) add(s, p(h.p), 5.6, 3.9, pinned, () => headMark(w, v, h, seen(h.point)));
         else if (H && s === 'hall') add(s, p(H.p), 6.6, 7.4, pinned, () => hallMark(w, v, H, seen(H.point)));
       };

@@ -60,6 +60,7 @@ import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } 
 import { BUILD, COMBAT, COMBAT2, EASE, ECONOMY, FOOD, FORMATION, HERD, HOME_WAR, PATHING, START, TRADE, WAR, WEB } from './economy';
 import { CARRY_WOOD, Food, HEAP_ID, linkKey, type Grove, type Heap, type Plant, type Route, type Trail } from './food';
 import { BERRIES, FISHING, makeWeb } from './web';
+import { SPRING_ID, SPRING_RULES, springActId, Springs } from './springs';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_FULL, T_GONE, Woods } from './wood';
@@ -1547,6 +1548,8 @@ export class Units {
       } else if ((u.stay && u.inside) || (u.homeId && u.order === ORDER_WANDER)) c.resting++; // In a Hut, or at home in the village.
       else c.idle++;
     }
+    const springs = this.springs.heldBy(v);
+    if (springs) c.springs = springs;
     return c;
   }
 
@@ -1743,14 +1746,15 @@ export class Units {
   /**
    * People kneel and pray round a Watcher Head (refused while it sleeps): places in rings round it about 1.1 m apart,
    * facing it; the nearest to the nearest place. Step 217 (Elliott): anyone of a tribe's, not only Kin: warriors and the
-   * Spiritcaller pray as well as they do.
+   * Spiritcaller pray as well as they do. Step 280: from SPRING_ID on, a Spirit Spring (refused to a tribe whose own it is
+   * already, whole).
    */
   private worship(ids: readonly number[], headId: number): void {
-    const h = this.heads.list[headId];
-    if (!h || !this.heads.awake(h)) return;
-    const list = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.role !== ROLE_WANDERER && !u.phantomT && !u.vessel && !this.casting(u));
+    const spring = this.springs.list[headId - SPRING_ID], h = spring ?? this.heads.list[headId];
+    if (!h || (!spring && !this.heads.awake(this.heads.list[headId]))) return;
+    const list = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.role !== ROLE_WANDERER && !u.phantomT && !u.vessel && !this.casting(u) && (!spring || this.springs.wants(spring, u.village)));
     if (!list.length) return;
-    const actId = HEAD_RULES.idBase + h.id, g = this.graph;
+    const actId = HEAD_RULES.idBase + headId, g = this.graph;
     const c: V = [h.p[0], h.p[1], h.p[2]];
     const n0 = g.nList[g.nStart[h.point]];
     const z = scaleTo(tangent([g.pos[n0 * 3] - c[0], g.pos[n0 * 3 + 1] - c[1], g.pos[n0 * 3 + 2] - c[2]], c), Q);
@@ -1759,7 +1763,7 @@ export class Units {
     for (const w of this.list) if (w.order === ORDER_ACT && w.act === DO_PRAY && w.actId === actId && !list.includes(w)) taken.push([w.target[0], w.target[1], w.target[2]]);
     const slots: V[] = [];
     let start = h.point;
-    for (const r of HEAD_RULES.rings) {
+    for (const r of spring ? SPRING_RULES.rings : HEAD_RULES.rings) {
       const n = Math.max(6, Math.trunc((6283 * r) / 1000 / 110));
       for (let k = 0; k < n; k++) {
         const [x, zz] = polarCm(r, Math.trunc((k * 60) / n));
@@ -1796,6 +1800,91 @@ export class Units {
       this.seek(u, slots[best]);
       u.face[0] = c[0]; u.face[1] = c[1]; u.face[2] = c[2];
     }
+  }
+
+  // ---------------------------------------------------------------- step 280: Spirit Springs
+  /** The Spirit Springs (none until a match with food begins). */
+  readonly springs = new Springs();
+
+  /**
+   * Lays out the Spirit Springs at the start of a match: each where the two tribes nearest to it have about as far to walk,
+   * not too far, spread over the planet, and shared out evenly between the tribes. The ground there is made level.
+   */
+  placeSprings(sides: readonly number[]): void {
+    const S = SPRING_RULES, g = this.graph, want = S.count[Math.min(4, sides.length)];
+    if (!want) return this.springs.place([], this.terrain.villages.length);
+    const u = unitsFromCm, at = (pt: number): V => [g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]];
+    const cm = (a: readonly number[], b: readonly number[]): number => Math.trunc((isqrt(dist2(a, b)) * 1000) / u(1000));
+    const homes = sides.map((v) => this.villagePos(v)), walks = homes.map((c) => this.paths.walkFrom(g.nearest(c, g.locate(c))));
+    const off: [readonly number[], number][] = [
+      ...this.terrain.villages.map((_, v): [readonly number[], number] => [this.villagePos(v), S.villageCm]),
+      ...this.food.groves.map((o): [readonly number[], number] => [o.p, S.foodCm]),
+      ...[...this.heads.list, ...(this.sky ? [this.sky] : []), ...(this.hall ? [this.hall] : [])].map((o): [readonly number[], number] => [o.p, S.siteCm + (o === this.hall ? HALL_RULES.talusCm : 0)]),
+      ...this.buildings.list.filter((b) => b.state !== DESTROYED).map((b): [readonly number[], number] => [this.info(b).c, S.siteCm]),
+    ];
+    const fixed = this.fixedGround([]);
+    // Every place one could lie: its two nearest tribes (by the walk there; over water, a longer way as the bird flies).
+    const cands: { pt: number; p: V; a: number; b: number; cost: number }[] = [];
+    for (let pt = 0; pt < g.count; pt++) {
+      if (fixed[pt] < 2 || this.heightAt(pt) < 150 || this.paths.blocked[pt]) continue;
+      const p = at(pt);
+      if (!this.free(p, pt, u(300)) || off.some(([q, r]) => dist2(p, q) < u(r) * u(r))) continue;
+      const far = homes.map((c, k) => (walks[k][pt] >= 0 ? walks[k][pt] : 10000 + cm(p, c) * 2)), order = far.map((_, k) => k).sort((x, y) => far[x] - far[y] || x - y);
+      const [a, b] = order;
+      cands.push({ pt, p, a, b, cost: 4 * (far[b] - far[a]) + ((far[a] + far[b]) >> 1) });
+    }
+    const near = sides.map(() => 0), out: typeof cands = [];
+    const rough = new Map<number, number>();
+    const uneven = (pt: number): number => {
+      let lo = Infinity, hi = -Infinity;
+      if (!rough.has(pt)) {
+        for (const [q] of Spells.disc(g, pt, at(pt), u(S.easeCm))) {
+          const h = this.paths.isDry(q) ? this.heightAt(q) : -10000;
+          lo = Math.min(lo, h);
+          hi = Math.max(hi, h);
+        }
+        rough.set(pt, hi - lo);
+      }
+      return rough.get(pt)!;
+    };
+    while (out.length < want) {
+      const scored = cands.map((c, k): [number, number] => {
+        let gap: number = S.spreadCm;
+        for (const o of out) gap = Math.min(gap, cm(o.p, c.p));
+        return [gap < S.apartCm ? Infinity : c.cost + (S.spreadCm - gap) * 2 + S.shareCm * (near[c.a] + near[c.b]), k];
+      }).filter((s) => s[0] < Infinity).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+      // Of the best ones on even ground, one in the open: trees close by hide the pool.
+      const even: [number, number][] = [];
+      for (const [cost, k] of scored) {
+        if (uneven(cands[k].pt) <= S.reliefCm) even.push([cost + S.treeCm * this.treesNear(cands[k].p, u(S.openCm)), k]);
+        if (even.length >= S.choices) break;
+      }
+      const got = even.sort((x, y) => x[0] - y[0] || x[1] - y[1])[0];
+      if (!got) break;
+      const c = cands[got[1]];
+      out.push(c);
+      near[c.a]++;
+      near[c.b]++;
+    }
+    const moved: number[] = [];
+    for (const o of out) {
+      const inner = u(S.flatCm), outer = u(S.easeCm), pts = Spells.disc(g, o.pt, o.p, outer);
+      let sum = 0, n = 0;
+      for (const [q, d] of pts) if (d <= inner) { sum += this.heightAt(q); n++; }
+      const level = Math.trunc(sum / Math.max(1, n));
+      for (const [q, d] of pts) {
+        const h = this.heightAt(q), w = d <= inner ? 1000 : smooth1000(Math.trunc(((outer - d) * 1000) / (outer - inner)));
+        this.putHeight(q, h + Math.trunc(((level - h) * w) / 1000));
+        moved.push(q);
+      }
+      this.easedSpots.push(o.p);
+      this.fixed.add(o.p, u(S.stoneCm), o.pt);
+      const ix = g.idx[o.pt];
+      this.buildings.blockStone(g.face[o.pt], ix % (N + 1), Math.trunc(ix / (N + 1)), 3);
+    }
+    this.paths.refreshPoints(moved);
+    this.rebuildAreas(moved);
+    this.springs.place(out.map((o) => ({ point: o.pt, p: o.p, turn: hash32(o.pt, 0x5b21) % 360 })), this.terrain.villages.length);
   }
 
   // ---------------------------------------------------------------- step 65: the Sky Stone and its Starwyrm
@@ -2177,23 +2266,30 @@ export class Units {
 
   /** Step 62: counts the Kin praying at each head; a filled prayer gives its tribe one charge; a head that falls asleep sends its Kin home. */
   private headTick(): void {
-    const H = this.heads;
-    if (!H.list.length) return;
+    const H = this.heads, S = this.springs;
+    if (!H.list.length && !S.list.length) return;
     const nv = this.terrain.villages.length;
-    const counts = H.list.map(() => new Array<number>(nv).fill(0));
+    const none = (): number[] => new Array<number>(nv).fill(0);
+    const counts = H.list.map(none), at = S.list.map(none);
     for (const u of this.list) {
-      if (u.order !== ORDER_ACT || u.act !== DO_PRAY || !u.acting || u.state !== ALIVE || u.actId < HEAD_RULES.idBase) continue;
-      const h = H.byActId(u.actId);
-      if (h && u.village >= 0 && u.village < nv) counts[h.id][u.village]++;
+      if (u.order !== ORDER_ACT || u.act !== DO_PRAY || !u.acting || u.state !== ALIVE || u.actId < HEAD_RULES.idBase || u.village < 0 || u.village >= nv) continue;
+      const h = H.byActId(u.actId), s = h ? undefined : S.byActId(u.actId);
+      if (h) counts[h.id][u.village]++;
+      else if (s) at[s.id][u.village]++;
     }
     const { gifts, slept } = H.step(this.tickNo, counts);
     for (const gft of gifts) this.spells.gift(gft.village, gft.spell);
-    for (const id of slept) {
-      const actId = HEAD_RULES.idBase + id;
-      for (const u of this.list) if (u.order === ORDER_ACT && u.act === DO_PRAY && u.actId === actId && u.state === ALIVE) {
-        if (this.armedUnit(u)) this.endPrayer(u);
-        else this.goLife(u);
-      }
+    for (const id of slept) this.riseFrom(HEAD_RULES.idBase + id, -1);
+    // Step 280: whoever won a Spirit Spring for their tribe goes back to their day (warriors stand there).
+    S.step(this.tickNo, HEAD_RULES.every, at);
+    for (const s of S.list) for (let v = 0; v < nv; v++) if (s.praying[v] && !S.wants(s, v)) this.riseFrom(springActId(s.id), v);
+  }
+
+  /** Everyone at prayer at an ancient site (its actId) gets up: of one village, or (-1) of all. */
+  private riseFrom(actId: number, village: number): void {
+    for (const u of this.list) if (u.order === ORDER_ACT && u.act === DO_PRAY && u.actId === actId && u.state === ALIVE && (village < 0 || u.village === village)) {
+      if (this.armedUnit(u)) this.endPrayer(u);
+      else this.goLife(u);
     }
   }
 
@@ -13635,6 +13731,7 @@ export class Units {
     mix(this.magicId);
     this.spells.checksum(mix);
     this.heads.checksum(mix);
+    this.springs.checksum(mix);
     hallChecksum(this.hall, mix);
     skyChecksum(this.sky, mix);
     for (const w of this.wyrms) { mix(w.id); mix(w.p[0]); mix(w.p[1]); mix(w.p[2]); mix(w.foe); mix(w.rest); mix(w.kills); mix(w.roam[0]); }

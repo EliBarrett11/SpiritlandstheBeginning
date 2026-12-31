@@ -7,6 +7,7 @@ import type { World } from '../sim';
 import { HEAP_ID, type Grove, type Heap } from '../sim/food';
 import { isGreat, SPELLS } from '../sim/spells';
 import { HEAD_RULES } from '../sim/heads';
+import { SPRING_ID, type Spring } from '../sim/springs';
 import { atSite, walkTo } from '../ui/markInfo';
 import { ALIVE, CALLER, DEAD, DOWN, DROWNED, inFight, isWarrior, KIN, ORDER_CAST, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, unitsFromCm, type Unit } from '../sim/units';
 import { livingCaller } from '../ui/ownCaller';
@@ -867,7 +868,8 @@ export class OrderInput {
 
   /** Step 217: people sent to pray at a Watcher Head: says why not when it sleeps, or when they cannot walk there. */
   toHead(head: number, ids: readonly number[], queue: boolean): void {
-    const U = this.world.units, H = U.heads, h = H.list[head];
+    const U = this.world.units, H = U.heads, h = H.list[head], spring = U.springs.list[head - SPRING_ID];
+    if (spring && ids.length) return this.toSpring(spring, ids, queue);
     if (!h || !ids.length) return;
     if (!H.awake(h)) return this.no(`The Watcher Head sleeps (it wakes in ${Math.max(1, Math.ceil((h.sleepUntil - this.world.tick) / 600))} min)`);
     const land = queue ? null : walkTo(this.world, h.point);
@@ -877,6 +879,18 @@ export class OrderInput {
     // Step 208: a great spell is not handed over whole.
     const s = H.showing(h), n = go.length;
     this.say(`${n === 1 ? 'One goes' : `${n} go`} to pray for ${isGreat(s) ? 'a quarter of the mana for ' : ''}${SPELLS[s].name}${n < ids.length ? ` (${ids.length - n} cannot walk there)` : ''}`);
+  }
+
+  /** Step 280: people sent to take a Spirit Spring: says why not when it is theirs already, or when they cannot walk there. */
+  private toSpring(s: Spring, ids: readonly number[], queue: boolean): void {
+    const U = this.world.units;
+    if (!U.springs.wants(s, PLAYER_VILLAGE)) return this.no('This Spirit Spring is yours already');
+    const land = queue ? null : walkTo(this.world, U.springs.beside(s, U.graph));
+    const go = ids.filter((id) => { const u = U.byId(id); return !!u && (!land || land[u.point] === 1 || u.floatT > this.world.tick); });
+    if (!go.length) return this.no('There is no way to that Spirit Spring on foot: go by canoe or balloon, or raise a path to it');
+    this.world.issue({ kind: 'worship', ids: go, head: SPRING_ID + s.id, queue });
+    const n = go.length;
+    this.say(`${n === 1 ? 'One goes' : `${n} go`} to pray at the Spirit Spring${n < ids.length ? ` (${ids.length - n} cannot walk there)` : ''}`);
   }
 
   /** Step 217: your Spiritcaller sent to pray at the Hall: its rock is too steep to walk up, and that is said. */
@@ -897,24 +911,26 @@ export class OrderInput {
       else this.toHall(her.id);
       return;
     }
-    const h = U.heads.list[Number(site.slice(1))];
+    const no = Number(site.slice(1)), spring = U.springs.list[no - SPRING_ID], h = spring ?? U.heads.list[no];
     if (!h) return;
     if (id === 'headback') {
-      const there = atSite(this.world, PLAYER_VILLAGE, HEAD_RULES.idBase + h.id), kin = there.filter((u) => u.type === KIN && !isWarrior(u)).map((u) => u.id), others = there.filter((u) => !kin.includes(u.id)).map((u) => u.id);
+      const there = atSite(this.world, PLAYER_VILLAGE, HEAD_RULES.idBase + no), kin = there.filter((u) => u.type === KIN && !isWarrior(u)).map((u) => u.id), others = there.filter((u) => !kin.includes(u.id)).map((u) => u.id);
       if (kin.length) this.world.issue({ kind: 'wander', ids: kin, on: true });
       if (others.length) this.world.issue({ kind: 'stop', ids: others });
       return;
     }
     const d = (u: Unit): number => (u.p[0] - h.p[0]) ** 2 + (u.p[1] - h.p[1]) ** 2 + (u.p[2] - h.p[2]) ** 2;
-    const idle = U.list.filter((u) => this.idleKin(u)), land = walkTo(this.world, h.point), can = idle.filter((u) => land[u.point] === 1);
-    if (!idle.length) return this.no('No idle Kin: choose anyone and right-click the Watcher Head');
-    this.toHead(h.id, (can.length ? can : idle).sort((a, b) => d(a) - d(b) || a.id - b.id).slice(0, id === 'head5' ? 5 : 1).map((u) => u.id), false);
+    const idle = U.list.filter((u) => this.idleKin(u)), land = walkTo(this.world, spring ? U.springs.beside(spring, U.graph) : h.point), can = idle.filter((u) => land[u.point] === 1);
+    if (!idle.length) return this.no('No idle Kin: choose anyone and right-click it');
+    this.toHead(no, (can.length ? can : idle).sort((a, b) => d(a) - d(b) || a.id - b.id).slice(0, id === 'head5' ? 5 : 1).map((u) => u.id), false);
   }
 
   /** Step 217: whether the selected people have business at an ancient site ('w' and a head's id, or 'hall'): the word beside the mouse. */
   siteOrder(site: string): '' | 'Pray' | 'Be blessed' {
     const U = this.world.units, able = this.movers().filter((id) => !U.byId(id)?.vessel);
     if (site === 'hall') return U.hall && !U.hall.used[PLAYER_VILLAGE] && able.some((id) => U.byId(id)?.type === CALLER) ? 'Be blessed' : '';
+    const spring = U.springs.list[Number(site.slice(1)) - SPRING_ID];
+    if (spring) return able.length && U.springs.wants(spring, PLAYER_VILLAGE) ? 'Pray' : '';
     const h = U.heads.list[Number(site.slice(1))];
     return h && able.length && (!this.hooks.seen(h.point) || U.heads.awake(h)) ? 'Pray' : '';
   }
