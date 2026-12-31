@@ -45,6 +45,8 @@ try {
       g.setView({ dir, toward: dir.map((x, i) => x + look[i] * 0.3), altitude: alt });
     }, { alt: +alt, turn: +turn, hour: +hour, m: +m, back: +(back ?? 0) });
     await frames(Number(process.env.FRAMES ?? 20));
+    // (FLASH=1: lightning held at its brightest.)
+    if (process.env.FLASH === '1') { await page.evaluate(() => window.__game.weather.flash(true)); await frames(2); }
     // (Two whole frames: the shadows and the small pictures are a frame behind.)
     await page.evaluate(async () => { window.__draw = true; const n = window.__frames; while (window.__frames <= n + 1) await new Promise((r) => setTimeout(r, 5)); window.__hold = true; });
     await page.screenshot({ path: `${out}/${name}.jpg`, quality: 88, type: 'jpeg' });

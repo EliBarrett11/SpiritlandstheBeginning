@@ -138,8 +138,8 @@ export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture
                 // An ash storm's cloud is near black, and embers glow in the hollows of its underside.
                 const soot = sootOver(up).toVar();
                 const ember = vec3(0.62, 0.075, 0.012).mul(noise(p.sub(cloudU.drift).div(43).add(0.2)).sub(0.42).max(0).mul(3).pow(2)).mul(h.mul(-1.5).add(1).max(0).pow(2)).mul(soot);
-                const black = mix(vec3(1), vec3(0.5, 0.36, 0.29), soot);
-                lit.addAssign(sunLit.mul(storm.mul(-0.86).add(1)).add(moonLit).add(sky.mul(storm.mul(-0.72).add(1))).mul(black).add(ember).add(flashInCloud(p).mul(2.2)).mul(left).mul(pass.oneMinus()));
+                const black = mix(vec3(1), vec3(0.17, 0.12, 0.1), soot);
+                lit.addAssign(sunLit.mul(storm.mul(-0.86).add(1)).add(moonLit).add(sky.mul(storm.mul(-0.72).add(1))).mul(black).add(ember).add(flashInCloud(p).mul(2.2).mul(mix(float(1), noise(p.sub(cloudU.drift).div(26).add(0.6)).mul(2).pow(3), soot))).mul(left).mul(pass.oneMinus()));
                 left.mulAssign(pass);
               });
             });

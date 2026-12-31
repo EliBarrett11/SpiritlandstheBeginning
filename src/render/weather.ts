@@ -47,14 +47,15 @@ export const uHighCloud = uniform(0);
  */
 export const uFlash = uniform(new THREE.Vector4(0, 1, 0, 0));
 /** The flash's colour: a cold white, and red inside an ash storm. */
-export const FLASH = [0.78, 0.88, 1.2] as const, RED_FLASH = [2.1, 0.26, 0.1] as const;
+export const FLASH = [0.78, 0.88, 1.2] as const, RED_FLASH = [0.75, 0.07, 0.025] as const;
 export const uFlashTint = uniform(new THREE.Color(...FLASH));
 /** The flash's light on the ground at a world position: whole within 25 m, gone by 130 m. */
 export const flashLight = (p: N): N => uFlashTint.mul(uFlash.w.mul(smoothstep(Math.cos(130 / PLANET_RADIUS_M), Math.cos(25 / PLANET_RADIUS_M), dot(normalize(p), uFlash.xyz))));
 /** The same inside the cloud at a world position. */
 export function flashInCloud(p: N): N {
-  const d = length(p.sub(uFlash.xyz.mul(PLANET_RADIUS_M + 52))).div(13);
-  return uFlashTint.mul(uFlash.w.div(d.mul(d).add(1)));
+  const d = length(p.sub(uFlash.xyz.mul(PLANET_RADIUS_M + 52))).div(13).toVar();
+  // (In an ash storm it stays round the stroke: the rest of the cloud is black.)
+  return uFlashTint.mul(uFlash.w.div(d.mul(d).mul(d.mul(d).mul(uSoot).mul(0.35).add(1)).add(1)));
 }
 /** Step 156: a thunderstorm's cloud counts for this much more than a whole one: darker below, and how clouds.ts knows it. */
 export const STORM_MORE = 0.08;
@@ -74,7 +75,7 @@ export function setWallLight(f: FrontNow | null, much: number): void {
 /** The ash storm nearest the camera: its disc (as uWallDisc) and how much of one it is (0..1); its light is dim and rusty. */
 const uSootDisc = uniform(new THREE.Vector4(0, 0, 0, -10));
 export const uSoot = uniform(0);
-export const sootOver = (up: N): N => smoothstep(CLOUD_RIM[0], CLOUD_RIM[1], dot(up, uSootDisc.xyz).add(uSootDisc.w)).mul(uSoot);
+export const sootOver = (up: N): N => smoothstep(-0.35, 0.05, dot(up, uSootDisc.xyz).add(uSootDisc.w)).mul(uSoot);
 const SOOT_SUN = [0.9, 0.5, 0.32] as const, SOOT_SKY = [1.0, 0.66, 0.5] as const;
 export function setSoot(fronts: readonly FrontNow[], camera: THREE.Vector3): void {
   let best: FrontNow | null = null, most = 0.01;
