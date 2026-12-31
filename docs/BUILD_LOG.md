@@ -120,6 +120,19 @@ Elliott: "I would keep spirit springs." The design of 2026-12-19, fitted to toda
 
 **Tried** in computer matches (two tribes, 4 maps): Normal, 20 minutes: first taken at minutes 5 to 7, changed hands 4 to 8 times. Hard, 40 minutes, with and without springs: 1 of 4 ended either way, the spells cast were 121 with and 124 without, and springs changed hands all match long.
 
+**Tests:** the full tests on this with steps 278 and 279: 1,666 of 1,668 passed. The two misses: `room204` found a real fault (a spring could shape a shore; it now keeps off ground under 60 cm), and `rivalFinish` plays map 9 now (of maps 1 to 9 two end within an hour, as before). Run again after the fix: what the change touches. New: `test/springs280.test.ts`. The three speed tests of the rules (10a, 10b, 12a) were not run (slow cloud machine).
+**Seen** in Chrome (software GPU, `tools/look-280.mjs`): free, being taken, held, by night; `docs/shots/step-280/`. Speed not measured (cloud machine): the budget overlay has a line "Spirit Springs" (0.1 ms). Look at it on the PC with F3.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 10 | 45 | 45 | 5 | about 130 |
+
+Wasted: pictures in high quality take 5 minutes each on the software GPU, and one browser hung as it closed.
+
+---
+
 ## Step 279: Truthsingers stop, sing and are interrupted as they should (2026-12-31)
 
 Elliott: "The preacher stops when it get in range to convert an enemy unit, and are interrupted by other preachers, shamans or fire-warrior projectiles. Once my preachers begins converting a unit, the unit being converted should not be targeted by my other units to interrupt."
