@@ -198,7 +198,7 @@ export function buildFishhouse(L: LodOpts, seed: number, T?: Dress): HutModel {
         const z = z0 - 0.3 - k * 2.4;
         if (z < far) break;
         for (const s of [-1, 1]) {
-          O.begin('jetty post', { layer: KL.pinebark, kind: KIND.solid, tIn: 0.5 + 0.01 * k, grounded: true, sink: 0.4, tint: [0.7, 0.64, 0.58] });
+          O.begin('jetty post', { layer: KL.pinebark, kind: KIND.solid, tIn: 0.5 + 0.01 * k, grounded: true, sink: 0.3, tint: [0.7, 0.64, 0.58] });
           pole(O, [x + s * 0.62, -4.2, z], [x + s * 0.62, y + (k % 2 ? 0.12 : 0.62), z], 0.1, 0.085, seed + 400 + k * 2 + s, L.sides, 2, 0.02, true);
         }
       }

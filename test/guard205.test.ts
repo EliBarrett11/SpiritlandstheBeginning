@@ -183,7 +183,7 @@ describe('Step 205: Kin and attackers', () => {
     w.issue({ kind: 'moveUnits', ids: foes.map((u) => u.id), target: outFrom(w, b, 25) });
     run(w, 3);
     expect(foes.some((u) => u.inside)).toBe(false);
-    expect(kin.every((u) => u.order !== ORDER_STAY || u.stay === b.id)).toBe(true);
+    expect(kin.every((u) => u.order !== ORDER_STAY || u.stay > 0)).toBe(true); // (Those driven out may shelter in the Storehouse.)
   });
 
   it('a tribe whose last people are knocked over is not beaten yet', () => {

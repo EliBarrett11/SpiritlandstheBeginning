@@ -26,14 +26,14 @@ describe('step 221: starting with the Spirit Circle', () => {
     expect(START_SIZES[readSetup(new URLSearchParams('village=large')).start].key).toBe('large');
   });
 
-  it('gives every tribe Kin and logs, but no home and no Storehouse; a village has both', () => {
+  it('gives every tribe Kin, logs and a Storehouse, but no Hut; a village has some', () => {
     for (const [start, x] of START_SIZES.entries()) {
       const w = match(start);
       for (let t = 0; t < 12; t++) w.step(); // (people are counted once a second)
       for (const v of [0, 1]) {
         expect(w.units.population[v]).toBe(x.kin);
         expect(count(w, v, HUT)).toBe(x.huts);
-        expect(count(w, v, STOREHOUSE)).toBe(x.store);
+        expect(count(w, v, STOREHOUSE)).toBe(1); // (The Food web: every start has one, on its Food Source.)
         expect(w.woods.wood[v]).toBe(x.wood);
       }
     }

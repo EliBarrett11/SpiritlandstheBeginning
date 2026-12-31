@@ -157,6 +157,8 @@ export const BUILD = {
   /** A Hut's birth bar when full (Building.birthT). It stands still, and is kept, while the home raises no child. */
   birthFull: 1000000,
   popCap: 100,
+  /** Kin leave so much Wood for what the player builds next when they make a home bigger. */
+  growKeep: 12,
   /** Wood the next size of a home costs, by how many such steps the homes of its region have already had: the first ones are
    *  cheap, each makes the next dearer (Elliott); after the last number growWoodMore more each time. Kin decide it themselves. */
   growWood: [10, 14, 18, 25, 33, 45, 61, 82] as const,

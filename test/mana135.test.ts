@@ -51,7 +51,7 @@ describe('step 135: who makes mana', () => {
     const ids = mine(w).map((u) => u.id);
     w.issue({ kind: 'moveUnits', ids, target: w.units.villagePos(0) });
     run(w, 1);
-    expect(w.units.manaCounts(0)).toEqual({ ...none, caller: 1, idle: 14 });
+    expect(w.units.manaCounts(0)).toEqual({ ...none, caller: 1, idle: 14, light: 1400 }); // (All 14 live by the start's Campfire.)
     let tree = 0;
     while (!w.woods.hasWork(tree)) tree++;
     w.issue({ kind: 'chop', ids, tree });

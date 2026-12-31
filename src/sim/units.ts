@@ -5591,7 +5591,7 @@ export class Units {
       if (c < cost) { cost = c; best = b; }
     }
     if (!this.food.on && (best = this.nextGrowth({ homes: this.looseHomes(v) }))) cost = this.growCost(best);
-    if (!best || this.pileFree(v) < cost) return;
+    if (!best || this.pileFree(v) < cost + BUILD.growKeep) return;
     const st = this.nearStore(v, this.info(best).c);
     if (!st) return;
     for (let k = 0; k < cost; k++) if (this.takeWood(st)) this.woods.builtIn++;

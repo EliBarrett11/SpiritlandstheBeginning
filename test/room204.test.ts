@@ -43,13 +43,15 @@ describe('step 204: open ground near food', () => {
       const a = begin(3, 0, settings), b = begin(3, 1, settings), g = a.units.graph;
       const far = unitsFromCm(EASE.outerCm + 100), cell = Math.sqrt(g.d2(0, [g.pos[3], g.pos[4], g.pos[5]]));
       const marks = landmarkSpots(a.terrain).map((s) => ({ r: s.r * cell, p: g.idOf[s.face][s.j * Math.round(Math.sqrt(g.idOf[0].length)) + s.i] }));
-      expect(b.units.easedSpots.length).toBe(b.units.food.groves.length);
+      expect(b.units.easedSpots.length).toBe(b.units.food.groves.length + b.units.food.groves.filter((o) => o.kind === 2).length); // (A fishing one's shore is shaped too, behind it.)
+      const shore = b.units.food.groves.filter((o) => o.kind === 2).map((o) => o.p);
       const near = (d: number): boolean => d <= unitsFromCm(START.outerCm + 100) ** 2;
       let moved = 0;
       for (let p = 0; p < g.count; p++) {
         const was = (a.units as any).heightAt(p), now = (b.units as any).heightAt(p);
         if (was === now) continue;
         moved++;
+        if (shore.some((c) => g.d2(p, c) <= unitsFromCm(4500) ** 2)) continue;
         expect(was).toBeGreaterThanOrEqual(FOOD.minHeightCm);
         expect(now).toBeGreaterThanOrEqual(FOOD.minHeightCm);
         // (Step 247: or round a start.)

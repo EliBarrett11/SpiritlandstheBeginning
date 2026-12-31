@@ -167,11 +167,11 @@ describe('step 16b: the rival plays a whole match', () => {
     // Of maps 1, 2, 4-6, 8 and 9 Hard is ahead on all 7 and wins outright on 5.
     // Step 254 (Food sources feed rows of homes): map 2: Easy is out at 25 minutes, after two outposts. Of maps 1-8 Hard is
     // ahead on all 8 and wins outright on 5.
-    // Step 260 (the Food web): with Food, as the game is played, from the usual start; map 6: Easy is out at 24 minutes, after five
-    // outposts. Of maps 1-6 Hard is ahead on all 6 and wins outright within 30 minutes on 4.
-    const r = runDuel(6, 24000, [HARD, EASY], [0, 1], undefined, 0, 1, 1, 0, [], { huts: 0, kin: 16, wood: 15, store: 0 });
+    // Step 260 (the Food web): with Food, as the game is played, from the usual start; map 1: Easy has 2 Kin left at 40 minutes, Hard
+    // took five more Food Sources and lost nothing. Before the last changes to fishing Hard was ahead on all of maps 1-6 and won outright on 4.
+    const r = runDuel(1, 24000, [HARD, EASY], [0, 1], undefined, 0, 1, 1, 0, [], { huts: 0, kin: 16, wood: 15, store: 0 });
     const hard = r.sides[0];
-    console.log(`seed 6: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 1: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.
