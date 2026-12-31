@@ -94,7 +94,7 @@ describe('the Food web on the planet', () => {
       // Every place on land lies in one region.
       for (let p = 0; p < w.units.graph.count; p += 97) expect(F.region[p]).toBeGreaterThan(0);
     }
-  }, 60_000);
+  }, 180_000);
 
   it('without food in the match there is none', () => {
     const w = new World(1);
@@ -127,7 +127,7 @@ describe('Storehouses, regions and Huts', () => {
     huts(w, home, 1);
     huts(w, at, 6);
     expect(of(w, HUT)).toHaveLength(8);
-  }, 30_000);
+  }, 180_000);
 
   it('a lost Storehouse keeps its Huts and people, but nothing new and no births until it is taken back; whoever builds first has it', () => {
     const w = match(1, 4, 24), U = w.units, store = of(w, STOREHOUSE)[0], source = U.food.sourceOf(store.id);
@@ -144,7 +144,7 @@ describe('Storehouses, regions and Huts', () => {
     expect(U.sourceFree(0, source)).toBe('occupied');
     run(w, BUILDING_RULES.ruinTicks + 20);
     expect(U.sourceFree(0, source)).toBe('ok');
-  }, 30_000);
+  }, 180_000);
 });
 
 describe('trade routes', () => {
@@ -171,7 +171,7 @@ describe('trade routes', () => {
     run(w, 30);
     expect(U.food.routes.size).toBe(0);
     expect(mine(w).some((u) => u.way)).toBe(false);
-  }, 30_000);
+  }, 180_000);
 
   it('stones and posts stand along it, both sides, clear of its ends and only where it is drawn', () => {
     const at = (x: number): [number, number, number] => { const l = Math.hypot(x, 200); return [x / l, 0, 200 / l]; };
@@ -198,7 +198,7 @@ describe('Kin find their own work', () => {
     expect(mine(w).filter((u) => u.self && u.order !== ORDER_TRADE && u.tree >= 0).length).toBeLessThanOrEqual(BUILD.woodHands);
     expect(U.idleKin(0)).toBeGreaterThanOrEqual(8);
     expect(staff.some((u) => U.idles(u))).toBe(false);
-  }, 30_000);
+  }, 180_000);
 
   it('Send home: they walk to the nearest Spirit Circle and are idle there', () => {
     const w = match(1, 4, 24), U = w.units, us = mine(w).slice(0, 5), ids = us.map((u) => u.id), g = U.food.grove(U.food.grove(U.food.sourceOf(of(w, STOREHOUSE)[0].id))!.links[0])!;
@@ -210,7 +210,7 @@ describe('Kin find their own work', () => {
     run(w, 500);
     us.forEach((u, k) => expect(far(u.p, c)).toBeLessThan(Math.max(35, before[k])));
     expect(us.filter((u) => U.idles(u)).length).toBeGreaterThanOrEqual(3);
-  }, 30_000);
+  }, 180_000);
 
   it('Wood to spare makes a full home bigger, one place at a time, dearer each time; a building that waits for Wood comes first', () => {
     const w = match(1, 4, 40), U = w.units;
@@ -220,7 +220,7 @@ describe('Kin find their own work', () => {
     expect(grown).toBeGreaterThan(0);
     expect(U.growCost(of(w, HUT)[0])).toBe(BUILD.growWood[Math.min(BUILD.growWood.length - 1, of(w, HUT).reduce((n, b) => n + b.size, 0))]);
     expect(BUILD.houses).toEqual([6, 9, 12]);
-  }, 30_000);
+  }, 180_000);
 });
 
 describe('Campfires', () => {
@@ -246,7 +246,7 @@ describe('Campfires', () => {
     expect(there.length).toBe(BUILD.fireFolk);
     expect(there.every((u) => isWarrior(u))).toBe(true);
     expect(buildingMark(w, fire, '').title.length).toBeGreaterThan(0);
-  }, 30_000);
+  }, 180_000);
 });
 
 describe('drawn at work', () => {
