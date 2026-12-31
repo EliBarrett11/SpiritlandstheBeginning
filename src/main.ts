@@ -60,7 +60,7 @@ import { BirthFx, newBirths } from './render/birthFx';
 import { DizzyFx } from './render/dizzyFx';
 import { TerritoryBorder } from './render/territoryBorder';
 import { CombatOverlay } from './ui/combatOverlay';
-import { MapMarkers, MARK_CAMP, MARK_FOOD, MARK_GOODS, MARK_SKY, TRIBE_MARK } from './ui/mapMarkers';
+import { MapMarkers, MARK_CAMP, MARK_FOOD, MARK_GOODS, MARK_SKY, MARK_SPRING, TRIBE_MARK } from './ui/mapMarkers';
 import { campsSeen, HerdMemory } from './ui/herdMemory';
 import { findText, ScoutFinds, type Foe, type Thing } from './ui/scoutFinds';
 import { HoverShape, logsTarget, treeTarget, type HoverTarget } from './render/hoverShape';
@@ -137,6 +137,8 @@ import { isLookout, isStore, HUT, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_
 import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setAshAt, setEmberAt, setStoneAt, setSaltAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
+import { SpiritSpringsView } from './render/spiritSprings';
+import { SPRING_ID } from './sim/springs';
 import { HallView } from './render/hallView';
 import { onScreen, shakeGate } from './render/shakeGate';
 import { skyNote } from './ui/skyText';
@@ -544,6 +546,11 @@ async function boot(): Promise<void> {
   scene.add(headView.group);
   // Step 219: a Watcher Head out of sight stays as it was last seen.
   if (fogOn) headView.sees = (point) => world.vision.sees(PLAYER_VILLAGE % 4, point);
+  // Step 280: the Spirit Springs (laid out as the match begins; one out of sight stays as it was last seen).
+  budget.register('Spirit Springs', 0.1);
+  const spiritSprings = new SpiritSpringsView(world.units.springs, textures, (a, b, c) => heightField.groundDir(a, b, c));
+  scene.add(spiritSprings.group);
+  if (fogOn) spiritSprings.sees = (point) => world.vision.sees(PLAYER_VILLAGE % 4, point);
   // Step 64f: giant beast bones (look only): one static mesh, built once; no per-frame work.
   const bonesView = new BeastBonesView(world.bones, (a, b, c) => heightField.groundDir(a, b, c));
   scene.add(bonesView.group);
@@ -1192,6 +1199,8 @@ async function boot(): Promise<void> {
     yardAt: (x: number, y: number) => build.yardAt(x, y),
     // Step 217: once the player has found them, with no building or hill in front.
     headAt: (x: number, y: number) => {
+      const pool = spiritSprings.springAt(x, y, cam.camera);
+      if (pool && found(world.units.springs.list[pool.id]) && inFront(x, y, pool.t)) return SPRING_ID + pool.id;
       const hit = headView.headAt(x, y, cam.camera);
       return hit && found(world.units.heads.list[hit.id]) && inFront(x, y, hit.t) ? hit.id : -1;
     },
@@ -1326,7 +1335,10 @@ async function boot(): Promise<void> {
       if (t && treeAtM.setFromMatrixPosition(t.m).distanceTo(cam.camera.position) < TREE_LINE_M) shape = t;
     }
     // Step 217: a Watcher Head or the Hall.
-    if (!shape && unitId < 0 && build.hoverPlace) shape = build.hoverPlace === 'hall' ? hallView.target() : headView.target(Number(build.hoverPlace.slice(1)));
+    if (!shape && unitId < 0 && build.hoverPlace) {
+      const no = Number(build.hoverPlace.slice(1));
+      shape = build.hoverPlace === 'hall' ? hallView.target() : no >= SPRING_ID ? spiritSprings.target(no - SPRING_ID) : headView.target(no);
+    }
     if (!shape && T?.heap) shape = logsTarget(T.heap, world.woods.ground, (x, y, z) => heightField.groundDir(x, y, z));
     hoverShape.show(shape);
     herdView.hoverId = T?.grove?.id ?? -1;
@@ -1378,6 +1390,7 @@ async function boot(): Promise<void> {
     for (const [id, c] of campMemory.sights) things.push({ key: `c${id}`, p: c.p, what: 'camp' });
     const stone = skyFound();
     if (stone) things.push({ key: 'sky', p: stone, what: 'sky' });
+    for (const s of U.springs.list) if (knows(s.point)) things.push({ key: `s${s.id}`, p: s.p, what: 'spring' });
     const met = new Set<number>();
     for (const b of shown.buildings.list) {
       const v = U.villageOfSite(b);
@@ -1446,10 +1459,10 @@ async function boot(): Promise<void> {
         each(markerTop, v < 0 ? -1 : v % 4, b.type, b.progress >= PROGRESS_FULL, v === PLAYER_VILLAGE);
       }
       // Step 144: the groves found (the mark after the buildings').
-      const thing = (p: readonly number[], up: number, type: number, lost = false): void => {
+      const thing = (p: readonly number[], up: number, type: number, lost = false, of = -1): void => {
         markerTop.set(p[0], p[1], p[2]).normalize();
         markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + up);
-        each(markerTop, -1, type, true, true, lost);
+        each(markerTop, of < 0 ? -1 : of % 4, type, true, true, lost);
       };
       for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(tribe, o.point)) { if (!storeOn(o)) thing(o.p, 4.5, MARK_FOOD + o.kind); };
       // Step 182: goods on the ground, herds where they were last seen, the Sky Stone.
@@ -1458,6 +1471,8 @@ async function boot(): Promise<void> {
       for (const c of campMemory.sights.values()) thing(c.p, 4, MARK_CAMP, !c.now);
       const stone = skyFound();
       if (stone) thing(stone, 5, MARK_SKY);
+      // Step 280: the Spirit Springs, in the colour of whoever held them when last seen.
+      for (const s of world.units.springs.list) if (!fogMap || world.vision.knows(tribe, s.point)) thing(s.p, 5, MARK_SPRING, false, spiritSprings.holderShown(s.id));
     },
   });
   if (viewMode || unitView) mapMarkers.canvas.style.display = 'none';
@@ -2022,6 +2037,10 @@ async function boot(): Promise<void> {
     for (const s of scoutFinds.sightings) if (!s.ids.some((id) => markedNow.has(id))) out.push({ p: s.p, tribe: s.tribe, kind: s.caller ? 'caller' : s.role > 0 ? 'warrior' : 'unit', role: s.role, mine: false, lost: true, ids: s.ids });
     const stone = skyFound();
     if (stone) out.push({ p: stone, tribe: -1, kind: 'sky', type: MARK_SKY });
+    for (const s of world.units.springs.list) {
+      const by = spiritSprings.holderShown(s.id);
+      if (!fogMap || world.vision.knows(playerTribe, s.point)) out.push({ p: s.p, tribe: by < 0 ? -1 : by % 4, kind: 'spring', type: MARK_SPRING });
+    }
     for (const u of world.units.list) {
       const marked = markedNow.has(u.id);
       if (u.state !== ALIVE || (!marked && (kin.hidden.has(u.id) || callers.hidden.has(u.id)))) continue;
@@ -3155,6 +3174,8 @@ async function boot(): Promise<void> {
       const H = world.units.hall, k = world.units.hallKneel();
       return H && k ? { dir: new THREE.Vector3(H.p[0], H.p[1], H.p[2]).normalize().toArray(), kneel: [k[0], k[1], k[2]], prayer: [...H.prayer], used: [...H.used], blessed: [...H.blessed] } : null;
     },
+    /** Step 280, tools: the Spirit Springs. */
+    springs: () => world.units.springs.list.map((s) => ({ dir: new THREE.Vector3(s.p[0], s.p[1], s.p[2]).normalize().toArray(), p: [...s.p], turn: s.turn, holder: world.units.springs.holder(s), grip: s.grip, praying: [...s.praying] })),
     heads: () => world.units.heads.list.map((h) => ({ dir: new THREE.Vector3(h.p[0], h.p[1], h.p[2]).normalize().toArray(), spell: world.units.heads.showing(h), done: h.done, sleepUntil: h.sleepUntil })),
     /** Tools: screen pixel (x, y) of a ground point (direction, height m), and whether it faces the camera. */
     project: (dir: number[], h = 0) => {
@@ -3762,7 +3783,7 @@ async function boot(): Promise<void> {
   const veil = (): void => {
     veilMagic();
     if (!fogMap) return;
-    for (const v of [waterfallView, reedView, springView, hotView, desertMarks, jungleMarks, plainsMarks, mireMarks, ashVents, ashMarks, emberMarks, stoneMarks, shoreMarks, rocks, groveView, bonesView, archView, oldGiantView, blowholeView, needleView, headView, hallView])
+    for (const v of [waterfallView, reedView, springView, hotView, desertMarks, jungleMarks, plainsMarks, mireMarks, ashVents, ashMarks, emberMarks, stoneMarks, shoreMarks, rocks, groveView, bonesView, archView, oldGiantView, blowholeView, needleView, headView, spiritSprings, hallView])
       if (v) hideInFog(v.group, fogMap.cube, 'unknown');
     hideInFog(skyView.group, fogMap.cube, 'unknown');
   };
@@ -4162,6 +4183,10 @@ async function boot(): Promise<void> {
     budget.measure('Watcher Heads', () => {
       headView.update(now / 1000, dts);
       hallView?.update(now / 1000, dts);
+    });
+    budget.measure('Spirit Springs', () => {
+      spiritSprings.me = PLAYER_VILLAGE;
+      spiritSprings.update(now / 1000, dts, cam.camera);
     });
     budget.measure('Buildings', () => {
       // A plot placed or a record removed: redo the ground (levelled plot, trampled earth) and the grass round it.

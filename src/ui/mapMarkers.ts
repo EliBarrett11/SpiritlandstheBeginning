@@ -18,7 +18,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { stampToken, TOKEN } from './foodBadge';
-import { ICON_BALLOON, ICON_CAMP, ICON_CANOE, ICON_EMBER, ICON_GOODS, ICON_HERD, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER, ICON_SKY, ICON_STORE, ICON_TRADE } from './icons';
+import { ICON_BALLOON, ICON_CAMP, ICON_CANOE, ICON_EMBER, ICON_GOODS, ICON_HERD, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER, ICON_SKY, ICON_SPRING, ICON_STORE, ICON_TRADE } from './icons';
 import { ARMY_LEAST, ArmyGroups, type ArmyGroup, type GroupPoint } from './armyGroups';
 
 /** The tribes' marker dyes (Bison red, Lion blue, Serpent green, Owl ochre), brightened for small sizes; Wanderers grey. */
@@ -57,12 +57,14 @@ export interface MarkerSources {
 }
 
 /** Badge mark by building type (rules types 0 Hut .. 11 Storehouse, 12 Outpost, then none (13), a herd; Campfire and Woodpile get none). */
-const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_TRADE, null, ICON_HERD, ICON_GOODS, ICON_SKY, ICON_CAMP];
+const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_TRADE, null, ICON_HERD, ICON_GOODS, ICON_SKY, ICON_CAMP, null, null, null, ICON_SPRING];
 /** Step 182: the marks after the buildings' own, and their colours (none of them a tribe's). */
 export const MARK_HERD = 14, MARK_GOODS = 15, MARK_SKY = 16, MARK_CAMP = 17;
 /** Step 270: a Food Source: this and its kind (0 to 2). It has a painted token of its own (foodBadge.ts), larger than the badges. */
 export const MARK_FOOD = 18;
-const THING_DYE: Readonly<Record<number, string>> = { [MARK_HERD]: '#94713f', [MARK_GOODS]: '#6f5a3c', [MARK_SKY]: '#7d5cc4', [MARK_CAMP]: '#6d6a66' };
+/** Step 280: a Spirit Spring (in its holder's colour, or this). */
+export const MARK_SPRING = 21;
+const THING_DYE: Readonly<Record<number, string>> = { [MARK_HERD]: '#94713f', [MARK_GOODS]: '#6f5a3c', [MARK_SKY]: '#7d5cc4', [MARK_CAMP]: '#6d6a66', [MARK_SPRING]: '#1c7f93' };
 /** People shorter than this on screen (px) are gathered into army badges, wholly so from ARMY_PX - 5. */
 const ARMY_PX = 17;
 /** How close together on screen (px) a band's warriors stand. */
@@ -223,7 +225,7 @@ export class MapMarkers {
   /** Step 182: a building's or thing's badge, for the big map (null while its picture loads, or for one without a mark). */
   badge(type: number, tribe: number, mine: boolean, done = true): HTMLCanvasElement | null {
     const mark = BUILDING_MARK[type];
-    return mark ? this.sprite('badge', THING_DYE[type] ?? (tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3]), mine, mark, !done) : null;
+    return mark ? this.sprite('badge', (type === MARK_SPRING && tribe >= 0 ? undefined : THING_DYE[type]) ?? (tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3]), mine, mark, !done) : null;
   }
 
   /** A warrior's shield, or the Spiritcaller's crest, for the big map. */
@@ -328,7 +330,7 @@ export class MapMarkers {
         const bx = ((q.x + 1) / 2) * W, by = ((1 - q.y) / 2) * H - size / 2 - 2;
         if (night > 0.05) {
           g.globalAlpha = a * night * 0.5;
-          g.drawImage(this.glow(THING_DYE[type] ?? (tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3])), bx - size, by - size, size * 2, size * 2);
+          g.drawImage(this.glow((type === MARK_SPRING && tribe >= 0 ? undefined : THING_DYE[type]) ?? (tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3])), bx - size, by - size, size * 2, size * 2);
         }
         g.globalAlpha = a * (lost ? 0.5 : done ? 1 : 0.75);
         g.drawImage(s, bx - size / 2, by - size / 2, size, size);

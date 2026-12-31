@@ -44,12 +44,13 @@ export function manaUse(T: TribeMagic, wait = 0): string {
 /** Step 194: who makes the mana (on hover). */
 function manaTip(T: TribeMagic): string {
   // Step 208: each one's share of the tribe's spirit is its share of the mana that spirit makes.
-  const f = T.from, out: string[] = [], all = Spells.spirit(f), mana = Spells.income(f) - f.caller * MANA.callerMilli;
+  const f = T.from, out: string[] = [], all = Spells.spirit(f), springs = (f.springs ?? 0) * MANA.springMilli, mana = Spells.income(f) - f.caller * MANA.callerMilli - springs;
   const part = (points: number, what: string): void => {
     const m = all ? Math.round((mana * points) / all / 1000) : 0;
     if (m) out.push(`${m} from ${what}`);
   };
   if (f.caller) out.push(`${MANA.callerMilli / 1000} from your Spiritcaller`);
+  if (springs) out.push(`${springs / 1000} from ${f.springs === 1 ? 'a Spirit Spring' : `${f.springs} Spirit Springs`}`);
   part(MANA.pray * f.praying, `${f.praying} Kin at prayer`);
   part(MANA.busy * (f.working + f.resting) + (MANA.busy / 2) * f.homeless + MANA.idle * f.idle, `the daily life of ${f.working + f.resting + f.homeless + f.idle} Kin`);
   part(f.light, 'the light of your homes');

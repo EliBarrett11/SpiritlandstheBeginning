@@ -10,6 +10,7 @@
  * flash on the minimap (the caller passes a ping function). Checked twice a second; reads the rules, writes nothing.
  */
 import { named } from './names';
+import { MANA } from '../sim/spells';
 import type { World } from '../sim';
 import { ALIVE, CALLER, isWarrior, ROLE_WANDERER, unitsFromCm, type Unit } from '../sim/units';
 import { pointIndex } from '../sim/cube';
@@ -250,6 +251,26 @@ export class AlertFeed {
     }
   }
 
+  /** Step 280: Spirit Springs won and lost, and one of yours another tribe prays at (its people feel it, wherever they are). */
+  private watchSprings(me: number, now: number): void {
+    const S = this.world.units.springs, T = this.world.tick;
+    for (const t of S.taken) {
+      if (t.tick <= this.springT) continue;
+      const s = S.list[t.spring];
+      if (!this.primed || !s) continue;
+      if (t.village === me) this.add(`A Spirit Spring is yours: ${MANA.springMilli / 1000} more mana every minute`, s.p, 'good', now);
+      else if (t.from === me) this.add('A Spirit Spring is lost: another tribe prayed your hold on it away', s.p, 'attack', now);
+    }
+    this.springT = T;
+    for (const s of S.list) {
+      if (S.holder(s) !== me || s.pressed < T - 20 || s.pressed < 0) continue;
+      if (this.primed && T - (this.pressTold.get(s.id) ?? -1e9) > 600) this.add('Another tribe is taking your Spirit Spring: send people to it', s.p, 'attack', now);
+      this.pressTold.set(s.id, T);
+    }
+  }
+  private springT = -1;
+  private readonly pressTold = new Map<number, number>();
+
   /** Step 189: a new canoe or balloon of yours, once its maker has left it: where it is and how to use it. */
   private watchVessels(me: number, now: number): void {
     for (const v of this.world.units.vessels.list) {
@@ -366,6 +387,7 @@ export class AlertFeed {
       if (this.primed) this.add(`Your ${BUILDING_TYPE_NAMES[b.type]} has fallen${left}`, this.pos(b), 'attack', now);
     }
     this.watchSky(me, now);
+    this.watchSprings(me, now);
     this.watchNight(me, now);
     this.watchHomes(me, now);
     this.watchNeeds(me, now);

@@ -40,10 +40,10 @@ describe('step 62: Watcher Heads', () => {
     }
   });
 
-  it('needs more prayer for what is worth more (5 Kin: ~22 s Spirit Bolt, 95 s a quarter of a Fire Mountain)', () => {
+  it('needs more prayer for what is worth more (5 Kin: ~22 s Spirit Bolt, 79 s a quarter of a Fire Mountain)', () => {
     expect(prayerNeed(SPELL_BOLT) / (HEAD_RULES.refKin * 10)).toBeGreaterThanOrEqual(21);
     expect(prayerNeed(SPELL_BOLT) / (HEAD_RULES.refKin * 10)).toBeLessThanOrEqual(23);
-    expect(prayerNeed(SPELL_MOUNTAIN) / (HEAD_RULES.refKin * 10)).toBe(95);
+    expect(prayerNeed(SPELL_MOUNTAIN) / (HEAD_RULES.refKin * 10)).toBe(79);
   });
 
   it('gives one charge per prayer, 3 spells, then sleeps 8 minutes and wakes with new ones', () => {

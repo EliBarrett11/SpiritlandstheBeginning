@@ -154,3 +154,49 @@ describe('Step 279: whoever listens is left alone by the singer\'s own side', ()
     expect(foe.hp).toBeLessThan(COMBAT.hp[ROLE_SHIELD]);
   });
 });
+
+describe('Step 284: a broken song counts', () => {
+  it('takes one listener after another, and those let go are deaf to it for a while', () => {
+    const w = new World(3);
+    const foes = army(w, 1, ROLE_SHIELD, 4, at(w, 40, 5));
+    w.issue({ kind: 'holdGround', ids: foes.map((u) => u.id), on: true });
+    const s = army(w, 0, ROLE_SINGER, 1, at(w, 40, 0))[0];
+    const when: number[] = [];
+    let was = 0;
+    for (let k = 0; k < 80 && was < 4; k++) {
+      w.step();
+      const n = foes.filter(sat).length;
+      if (n > was) when.push(w.tick);
+      expect(n - was).toBeLessThanOrEqual(1);
+      was = n;
+    }
+    expect(when.length).toBe(4);
+    expect(when[1] - when[0]).toBeGreaterThanOrEqual(COMBAT.listenGap);
+    // Broken off (it is told to stop), and singing again at once: nobody sits down for wakeTicks.
+    w.issue({ kind: 'stop', ids: [s.id] });
+    run(w, 3);
+    const t0 = w.tick;
+    expect(foes.some(sat)).toBe(false);
+    let again = 0;
+    run(w, COMBAT.wakeTicks + 60, () => {
+      if (!again && foes.some(sat)) again = w.tick - t0;
+    });
+    if (again) expect(again).toBeGreaterThanOrEqual(COMBAT.wakeTicks - 5);
+  });
+
+  it('Emberthrowers beat as many Truthsingers, and throw at one that sings first', () => {
+    let wins = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const w = new World(seed);
+      const e = army(w, 0, ROLE_EMBER, 8, at(w, 40, -11)), s = army(w, 1, ROLE_SINGER, 8, at(w, 40, 11));
+      const side = (v: number): Unit[] => [...e, ...s].filter((u) => u.hp > 0 && u.tribe === v);
+      for (let k = 0; k < 1500 && side(0).length && side(1).length; k++) {
+        if (k % 50 === 0)
+          for (const v of [0, 1]) w.issue({ kind: 'attackMove', ids: side(v).filter((u) => !u.foeU && !u.listen && !u.chant).map((u) => u.id), target: [...side(1 - v)[0].p] as V });
+        w.step();
+      }
+      if (!side(1).length) wins++;
+    }
+    expect(wins).toBeGreaterThanOrEqual(3);
+  }, 60000);
+});

@@ -165,7 +165,13 @@ export function hutSites(world: World): Float32Array {
   const list = world.buildings.list;
   // Step 270: the ground is worn too where a herd or a grove stands free (a fishing ground is sand).
   const free = world.units.food.groves.filter((g) => g.kind !== FISHING && !list.some((b) => b.face === g.face && b.i === g.i && b.j === g.j));
-  const out = new Float32Array((list.length + free.length) * SITE_STRIDE);
+  // Step 280: and round a Spirit Spring, so that nothing grows over its pool.
+  const springs = world.units.springs.list;
+  const out = new Float32Array((list.length + free.length + springs.length) * SITE_STRIDE);
+  springs.forEach((s, k) => {
+    const up = new THREE.Vector3(...s.p).normalize(), z = new THREE.Vector3(0, 1, 0).addScaledVector(up, -up.y).normalize();
+    out.set([up.x, up.y, up.z, z.x, z.y, z.z, 4.5, 4.5, (s.id * 0.6180339) % 1, 0.9], (list.length + free.length + k) * SITE_STRIDE);
+  });
   free.forEach((g, k) => {
     const F = sourceFrame(world.units.graph, g);
     out.set([F.up.x, F.up.y, F.up.z, F.z.x, F.z.y, F.z.z, g.kind === HUNTING ? 5.2 : 3.8, g.kind === HUNTING ? 5.6 : 4.2, (g.id * 0.6180339) % 1, 0.85], (list.length + k) * SITE_STRIDE);

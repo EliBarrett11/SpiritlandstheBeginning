@@ -11,9 +11,10 @@ import type { Heap } from '../sim/food';
 import { HALL_RULES, isBlessed, type Hall } from '../sim/hall';
 import { HEAD_RULES, prayerNeed, prayerSeconds, type WatcherHead } from '../sim/heads';
 import { isGreat, MANA, Spells, SPELLS } from '../sim/spells';
+import { SPRING_RULES, springActId, springLeft, type Spring } from '../sim/springs';
 import { ALIVE, CALLER, DEAD, DO_PRAY, DROWNED, EVE_INSIDE, KIN, ORDER_ACT, ORDER_CHOP, type Unit } from '../sim/units';
 import { T_FALLEN } from '../sim/wood';
-import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CALLER, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_GOODS, ICON_HUT, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_STOP, ICON_STORE, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
+import { glyphIcon, ICON_BALLOON, ICON_BIRTH, ICON_BUILD, ICON_CALLER, ICON_CANOE, ICON_CHOP, ICON_EMBER, ICON_EYE, ICON_FIRE, ICON_GOODS, ICON_HUT, ICON_KIN, ICON_LOOKOUT, ICON_MANA, ICON_PRAY, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_SPRING, ICON_STOP, ICON_STORE, ICON_TIME, ICON_TRAIN, ICON_WOOD } from './icons';
 import { buildingInfo, unitInfo } from './inspect';
 import { spellGlyph } from './spellBar';
 import type { MarkAction, MarkSpec } from './marks';
@@ -307,6 +308,31 @@ export function headMark(w: World, v: number, h: WatcherHead, seen: boolean): Ma
       ...(there.length ? [{ id: 'headback', label: 'All back', face: ICON_STOP, tip: 'Everyone you sent here stops praying' }] : []),
     ],
   };
+}
+
+/** Step 280: a Spirit Spring: whose it is, what it gives, and how the taking of it goes. */
+export function springMark(w: World, v: number, s: Spring, seen: boolean): MarkSpec {
+  const title = 'Spirit Spring', R = SPRING_RULES, S = w.units.springs, mine = S.holder(s) === v;
+  const right = { icon: ICON_MANA, v: `+${MANA.springMilli / 1000}`, l: 'mana a minute' };
+  if (!seen && !mine) return { title, right, foot: 'Out of sight now. Right-click it with anyone chosen to take it' };
+  const there = atSite(w, v, springActId(s.id)), n = there.filter((u) => u.acting).length, coming = there.length - n;
+  const rival = s.praying.some((k, t) => t !== v && k > 0), by = S.holder(s);
+  const left = { icon: ICON_PRAY, v: n > R.capFolk ? String(n) : `${n} of ${R.capFolk}`, l: coming ? `praying, ${coming} coming` : 'praying' };
+  const actions = [
+    { id: 'head1', label: 'Send one', face: '+', tip: 'The nearest idle Kin goes to pray here' },
+    { id: 'head5', label: 'Five more', face: ICON_PRAY, tip: 'The five nearest idle Kin go to pray here' },
+    ...(there.length ? [{ id: 'headback', label: 'All back', face: ICON_STOP, tip: 'Everyone you sent here stops praying' }] : []),
+  ];
+  if (mine && !S.wants(s, v)) return { title, sub: 'Yours', right, ring: { icon: ICON_SPRING, v: 'yours', part: 100, tint: 'spirit' }, foot: 'It is yours until another tribe prays it away: guard it' };
+  const secs = Math.ceil(springLeft(s, v) / (Math.max(1, Math.min(R.capFolk, n || 5)) * 10)), part = Math.floor((s.grip * 100) / R.need);
+  const whose = by < 0 ? "Nobody's" : mine ? 'Yours' : `Held by the ${TRIBE_NAMES[by % 4]} tribe`;
+  let foot = by < 0 ? 'Right-click it with anyone chosen: once they have prayed here it is yours' : mine ? 'Your hold on it was weakened: it comes back by itself' : 'Right-click it with anyone chosen: they pray their hold away, then it is yours', tone: MarkSpec['tone'];
+  if (rival) {
+    foot = n ? 'Another tribe prays here too: nobody wins it' : mine ? 'Another tribe is taking it from you' : 'Another tribe is praying here';
+    tone = 'bad';
+  } else if (n) foot = `Yours soon${n < R.capFolk ? '. More people, sooner' : ''}`;
+  else if (coming) foot = `${some(coming, 'person is', 'people are')} on the way`;
+  return { title, sub: whose, left, right, ring: { icon: ICON_SPRING, v: rival && n ? 'waits' : clock(secs), part, tint: rival && n ? 'bad' : 'spirit' }, foot, tone, actions };
 }
 
 /** The Hall of the First Ones: what its blessing gives, and how the prayer goes. */
