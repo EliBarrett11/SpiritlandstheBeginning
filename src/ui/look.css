@@ -246,8 +246,17 @@
 .uc-caller .plume.a { left: -9px; transform: rotate(188deg); }
 .uc-caller .plume.b { right: -9px; transform: rotate(172deg); }
 .unit-banners .sc2 { margin-right: 8px; }
-/* (Step 224: whom a click takes, then a gap, then where from.) */
-.unit-banners .sc2 .pair-end { margin-bottom: 13px; }
+/* Step 265: the number stands on a stone of its own at the bottom left: a click there takes the nearest one, busy or idle. */
+.lk .uc:not(.uc-caller) .pl { padding: 7px 0 0; }
+.lk .uc:not(.uc-caller) .nm2 { margin: 0; }
+.lk .uc:not(.uc-caller) .rw { position: absolute; left: 0; right: 0; top: 25px; bottom: 0; margin: 0; gap: 0; align-items: flex-start; }
+.lk .uc:not(.uc-caller) .ct { flex: none; width: 49px; height: 100%; padding-top: 6px; box-sizing: border-box; font-size: 28px; border-radius: 0 7px 0 0; background: linear-gradient(180deg, rgba(20, 14, 9, 0.15), rgba(12, 8, 5, 0.55) 60%), url(/ui/stone.jpg) center/170px, #4a453f; box-shadow: 0 0 0 1px #0d0a08, 2px 0 5px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 250, 240, 0.35); transition: filter 0.15s, box-shadow 0.15s; }
+.lk .uc:not(.uc-caller) .ct.many { font-size: 24px; padding-top: 8px; }
+.lk .uc:not(.uc-caller) .ct:hover { filter: brightness(1.3); box-shadow: 0 0 0 1.5px #ffd27a, 0 0 12px rgba(255, 210, 122, 0.55), inset 0 1px 0 rgba(255, 250, 240, 0.5); }
+.lk .uc:not(.uc-caller) .ct:active { filter: brightness(0.9); }
+.lk .uc:not(.uc-caller) .id { flex: 1; min-width: 0; padding-top: 13px; font-size: 15.5px; }
+/* (Over the number only the number lights up.) */
+.lk .uc:not(.sel):has(.ct:hover) .fg img { filter: saturate(1.05) contrast(1.05) drop-shadow(0 3px 5px rgba(0, 0, 0, 0.65)); }
 
 /* the map, its stones and what hangs under it */
 .map-panel { position: fixed; right: 20px; top: 16px; width: 244px; zoom: var(--z); z-index: 6; display: flex; flex-direction: column; align-items: center; }

@@ -9,7 +9,6 @@ import * as tsl from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CampfireSpot } from './campfireFx';
 import type { FireSource } from './fireLight';
-import { smokeMask, throughFog } from './fogTint';
 import { seaTime } from './sea';
 import { R } from './terrainMath';
 import { CUTOUT_LAYER, uWind } from './trees';
@@ -152,7 +151,7 @@ export function bundleGeometry(): THREE.BufferGeometry {
 
 /** The rules' bands, as far as a camp needs them (src/sim/wild.ts). */
 export interface CampBand { readonly id: number; readonly ids: readonly number[]; readonly camp: readonly number[]; readonly state: number }
-interface Camp { key: string; dir: THREE.Vector3; seed: number; point: number; k: number; lives: boolean; seen: boolean; smokes: boolean; smoke: number; burns: boolean; fire: THREE.Vector3; items: [string, THREE.Matrix4][] }
+interface Camp { key: string; dir: THREE.Vector3; seed: number; point: number; k: number; lives: boolean; seen: boolean; smoke: number; burns: boolean; fire: THREE.Vector3; items: [string, THREE.Matrix4][] }
 const CAMPS = 40, REST = 0, PUFFS = 34, SMOKE_TALL = 17;
 /** A camp is laid out in this long (s), and packed up in this long. */
 const GROW_S = 2.2, PACK_S = 1.3;
@@ -168,8 +167,6 @@ export interface CampSource {
   ground(x: number, y: number, z: number): number;
   point(p: readonly number[]): number;
   sees(point: number): boolean;
-  /** The bands whose smoke the player's Spiritcaller sees over land they do not see. */
-  smoke(): readonly CampBand[];
 }
 
 export class NomadCamps {
@@ -210,7 +207,7 @@ export class NomadCamps {
 
   /** The smoke: soft puffs one over the other in a thin line, climbing slowly, bending with the wind and thinning out. */
   private makeTrail(): { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute } {
-    const { attribute, cameraPosition, float, fract, length, mix, normalize, dot, sin, smoothstep, varying, vec2, vec3, positionWorld } = tsl as any;
+    const { attribute, cameraPosition, float, fract, length, mix, normalize, dot, sin, smoothstep, varying, vec2, vec3 } = tsl as any;
     const geom = new THREE.InstancedBufferGeometry(), corner = new Float32Array(PUFFS * 12), idx: number[] = [];
     for (let q = 0; q < PUFFS; q++) {
       [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([x, y], k) => corner.set([x, y, q], (q * 4 + k) * 3));
@@ -243,10 +240,9 @@ export class NomadCamps {
     const vC = varying(c.xy, 'vTrailC'), vA = varying(vec2(age, k), 'vTrailA');
     const soft = smoothstep(1, 0, length(vC)).pow(1.4), thin = smoothstep(0, 0.05, vA.x).mul(float(1).sub(vA.x).pow(1.25));
     // Pale ash by day, a cool grey at night.
-    mat.colorNode = throughFog(mix(vec3(0.5, 0.5, 0.49), vec3(0.05, 0.062, 0.085), this.night), positionWorld, varying(length(base), 'vTrailR'));
+    mat.colorNode = mix(vec3(0.5, 0.5, 0.49), vec3(0.05, 0.062, 0.085), this.night);
     const covers = soft.mul(thin).mul(vA.y).mul(0.32);
     mat.opacityNode = covers;
-    mat.mrtNode = smokeMask(covers);
     const mesh = new THREE.Mesh(geom, mat);
     mesh.name = 'nomad-smoke';
     mesh.frustumCulled = false;
@@ -289,7 +285,7 @@ export class NomadCamps {
     put('bundle', w + 0.33, 3.3, w * 3, 0.45);
     put('bed', w - 0.85, 3.3, inward(w - 0.85) + 0.25, 0.8);
     if (b.ids.length > 3) put('bed', w + 1.0, 3.4, inward(w + 1.0) - 0.4, 0.8);
-    return { key, dir, seed, point: this.src.point(b.camp), k: 0, lives: true, seen: false, smokes: false, smoke: 0, burns, fire: new THREE.Vector3().setFromMatrixPosition(hearth), items };
+    return { key, dir, seed, point: this.src.point(b.camp), k: 0, lives: true, seen: false, smoke: 0, burns, fire: new THREE.Vector3().setFromMatrixPosition(hearth), items };
   }
 
   /** Per frame: the camera, seconds since the last, and how dark it is (0..1). */
@@ -300,7 +296,7 @@ export class NomadCamps {
     this.camUp.value.set(e[4], e[5], e[6]).normalize();
     const look = this.frame++ % 10 === 0;
     if (look) {
-      for (const c of this.camps.values()) c.lives = c.smokes = false;
+      for (const c of this.camps.values()) c.lives = false;
       for (const b of this.src.bands()) {
         if (b.state !== REST || !b.ids.length) continue;
         const key = `${b.id}:${b.camp[0]},${b.camp[1]},${b.camp[2]}`;
@@ -313,11 +309,7 @@ export class NomadCamps {
         }
         c.lives = true;
       }
-      const far = new Set(this.src.smoke().map((b) => b.id));
-      for (const c of this.camps.values()) {
-        c.seen = this.src.sees(c.point);
-        c.smokes = c.lives && c.burns && (c.seen || far.has(Number(c.key.slice(0, c.key.indexOf(':')))));
-      }
+      for (const c of this.camps.values()) c.seen = this.src.sees(c.point);
     }
     this.fires.length = 0;
     const n = new Map<string, number>(), T = this.trail.a.array as Float32Array;
@@ -325,9 +317,10 @@ export class NomadCamps {
     for (const [key, c] of this.camps) {
       c.k = Math.min(1, Math.max(0, c.k + (c.lives ? dt / GROW_S : -dt / PACK_S)));
       // (The smoke hangs a while over a camp that is gone.)
-      c.smoke = Math.min(1, Math.max(0, c.smoke + (c.smokes ? dt / 4 : -dt / 5)));
+      c.smoke = Math.min(1, Math.max(0, c.smoke + (c.lives && c.burns ? dt / 4 : -dt / 5)));
       if (!c.lives && c.k <= 0 && c.smoke <= 0) { this.camps.delete(key); continue; }
-      if (c.smoke > 0 && t < CAMPS) {
+      // (Only in sight: no smoke shows through the fog of war.)
+      if (c.seen && c.smoke > 0 && t < CAMPS) {
         T.set([c.fire.x, c.fire.y, c.fire.z, Math.round(c.smoke * 100) + c.seed * 0.99], t * 4);
         t++;
       }

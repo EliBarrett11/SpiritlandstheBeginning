@@ -501,17 +501,13 @@ async function boot(): Promise<void> {
   const herdView = new HerdView(world.units.food.herds, (x, y, z) => heightField.groundDir(x, y, z), (point) => !fogMap || world.vision.sees(playerTribe, point));
   scene.add(herdView.group);
   // Step 148: goods lying on the ground, as the player last saw them.
-  // The Wanderers' camps (only a look), and their smoke, which the player's Spiritcaller sees from afar.
+  // The Wanderers' camps (only a look) and their smoke, where the player sees them now.
   const nomadCamps = new NomadCamps({
     bands: () => world.wild.bands,
     people: (b) => b.ids.flatMap((id) => { const u = world.units.byId(id); return u ? [u.p] : []; }),
     ground: (x, y, z) => heightField.groundDir(x, y, z),
     point: (p) => { const G = world.units.graph; return G.nearest(p, G.locate(p)); },
     sees: (point) => !fogMap || world.vision.sees(playerTribe, point),
-    smoke: () => {
-      const her = world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE && !u.phantomT);
-      return her ? world.wild.smokeFrom(her.p) : [];
-    },
   }, await nomadFur());
   scene.add(nomadCamps.group);
   budget.register('Food groves', 0.1);
@@ -854,6 +850,7 @@ async function boot(): Promise<void> {
   // Step 14c: the fog of war. The rules see for every tribe; the player sees their own.
   budget.register('Fog', 0.4);
   const fogMap = fogOn ? new FogMap(world.units.graph, SPHERE_UNITS) : null;
+  if (fogMap) wildView.inSight = (x, y, z) => fogMap.at(x, y, z) > 0.62;
   if (fogMap) {
     post.setFog(fogMap.cube, groundCube);
     fogU.on.value = 1;
@@ -1288,14 +1285,13 @@ async function boot(): Promise<void> {
     herdTick = world.tick;
     herdMemory.update(world.units.food.herds.list, (p) => !fogMap || world.vision.sees(playerTribe, p));
   };
-  // Step 209: the Wanderers' camps, seen or known by their smoke.
+  // Step 209: the Wanderers' camps, where the player has seen them.
   const campMemory = new HerdMemory();
   let campTick = -1;
   const lookForCamps = (): void => {
     if (campTick === world.tick || !world.wild.level) return;
     campTick = world.tick;
-    const G = world.units.graph, her = world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE && !u.phantomT);
-    campsSeen(campMemory, world.wild.bands, her ? world.wild.smokeFrom(her.p) : [], quickUnit, (p) => G.nearest(p, G.locate(p)), (p) => !fogMap || world.vision.sees(playerTribe, p));
+    campsSeen(campMemory, world.wild.bands, quickUnit, (p) => !fogMap || world.vision.sees(playerTribe, p));
   };
   /** The Sky Stone, while it lies there whole and once its ground has been seen. */
   const skyFound = (): readonly number[] | null => {
@@ -3652,7 +3648,7 @@ async function boot(): Promise<void> {
     uv.pending = true;
   };
 
-  // Step 219: what stands on land never seen is not drawn, and spells, fires and animals only where the tribe sees now.
+  // Step 219: what stands on land never seen is not drawn, and spells and fires only where the tribe sees now (animals: wildView.inSight).
   const magic = [spellView.bolts.group, tideWater.group, blessView.group, combatFx.mesh, dizzyFx.mesh, campFx.group, kin.fx.group, kin.fire.group, callers.fx.mesh, callers.aura.group];
   // Step 236: looked at before every frame, so a piece made during a match is never drawn unveiled (each is done once).
   budget.register('Fog over spells', 0.1);
@@ -3668,7 +3664,6 @@ async function boot(): Promise<void> {
     for (const v of [waterfallView, reedView, springView, hotView, desertMarks, jungleMarks, plainsMarks, mireMarks, ashVents, ashMarks, emberMarks, stoneMarks, shoreMarks, rocks, groveView, bonesView, archView, oldGiantView, blowholeView, needleView, headView, hallView])
       if (v) hideInFog(v.group, fogMap.cube, 'unknown');
     hideInFog(skyView.group, fogMap.cube, 'unknown');
-    hideInFog(wildView.group, fogMap.cube, 'live');
   };
   veil();
   await loading.stage('light');

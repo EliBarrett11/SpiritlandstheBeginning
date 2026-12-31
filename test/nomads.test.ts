@@ -39,13 +39,13 @@ describe('their camps', () => {
   const camp = [0, 1000, 0], point = 7;
   it('lights no fire on a cliff', () => {
     const steep = new NomadCamps({
-      bands: () => [{ id: 1, ids: [1, 2, 3], camp, state: 0 }], people: () => [], ground: (x) => x * 400, point: () => point, sees: () => true, smoke: () => [],
+      bands: () => [{ id: 1, ids: [1, 2, 3], camp, state: 0 }], people: () => [], ground: (x) => x * 400, point: () => point, sees: () => true,
     }, { c: new THREE.Texture(), n: new THREE.Texture() });
     for (let k = 0; k < 40; k++) steep.update(new THREE.PerspectiveCamera(), 0.25, 0);
     expect(steep.fires.length).toBe(0);
   });
-  const make = (bands: CampBand[], seen: { v: boolean }, far: CampBand[] = [], people: number[][] = []): NomadCamps => new NomadCamps({
-    bands: () => bands, people: () => people, ground: () => 0, point: () => point, sees: () => seen.v, smoke: () => far,
+  const make = (bands: CampBand[], seen: { v: boolean }, people: number[][] = []): NomadCamps => new NomadCamps({
+    bands: () => bands, people: () => people, ground: () => 0, point: () => point, sees: () => seen.v,
   }, { c: new THREE.Texture(), n: new THREE.Texture() });
   const cam = new THREE.PerspectiveCamera();
   const run = (c: NomadCamps, s: number): void => { for (let t = 0; t < s; t += 0.05) c.update(cam, 0.05, 0); };
@@ -63,18 +63,22 @@ describe('their camps', () => {
     expect(smokes(c)).toBe(0);
   });
   it('never put the fire under someone', () => {
-    const c = make([{ id: 1, ids: [1], camp, state: 0 }], { v: true }, [], [[0, 1000, 0]]);
+    const c = make([{ id: 1, ids: [1], camp, state: 0 }], { v: true }, [[0, 1000, 0]]);
     run(c, 5);
     expect(Math.hypot(c.fires[0].x, c.fires[0].z)).toBeGreaterThan(0.8);
   });
-  it('out of sight nothing shows but the smoke, and that only when the rules say it is seen', () => {
-    const band = { id: 1, ids: [1, 2], camp, state: 0 }, hidden = make([band], { v: false }), far = make([band], { v: false }, [band]);
+  it('out of sight nothing shows, not even the smoke, and in sight again both do', () => {
+    const band = { id: 1, ids: [1, 2], camp, state: 0 }, seen = { v: false }, hidden = make([band], seen);
     run(hidden, 6);
-    run(far, 6);
     expect(hidden.fires).toHaveLength(0);
-    expect(far.fires).toHaveLength(0);
     expect(smokes(hidden)).toBe(0);
-    expect(smokes(far)).toBe(1);
+    seen.v = true;
+    run(hidden, 1);
+    expect(hidden.fires).toHaveLength(1);
+    expect(smokes(hidden)).toBe(1);
+    seen.v = false;
+    run(hidden, 0.6);
+    expect(smokes(hidden)).toBe(0);
   });
 });
 

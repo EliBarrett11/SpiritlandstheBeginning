@@ -37,6 +37,83 @@ before, as it no longer stops at 30 seconds; Chrome keeps the built shaders, so 
 
 Wasted: about 10 on a machine that lacked the people's files, and on drawing every frame in the test match.
 
+## Step 265: the number on a banner is its own button (2026-12-30)
+
+Elliott, after playing: "The unit banner selections are not clear, remove the tiles with the text on them for Idle and Idle or Busy. Selection is always made with a left-click". No rule changes.
+
+- The two stones of step 224 are gone, and so is the right-click.
+- **Click the number** (bottom left of the banner, now on a carved stone that lights up under the mouse): the nearest one of that kind, busy or idle.
+- **Click anywhere else on the banner:** the nearest idle one, as always.
+- Each click still adds one more, and Shift still takes all of them. Whole planet and On screen stay.
+- The controls page (F9) and the message for "nobody is idle" say the same.
+
+**Tests:** the main part of `npm test`: 263 of 263 files, 1,544 tests passed and 20 skipped, before joining step 264. The speed tests of 10a, 10b and 12a were not run (known misses on this machine; nothing in `src/sim` or `src/ai` changed). The banners were clicked and looked at on a page of their own, not in a running match (it does not load on the cloud machine). No speed run.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 1 | 1 | 15 | 1 | 0 | about 18 |
+
+---
+
+## Step 265: Emberthrowers shoot from the top of a Watch Tower (2026-12-31)
+
+Elliott: fireballs from a Watch Tower must shoot down from the top of the tower, not from the ground level.
+
+- **Cause:** a ball knew how high it starts only for canoes and balloons; from a tower it was drawn from the ground at the tower's door.
+- **Now:** it leaves from the middle of the platform, at the thrower's hands, flies out flat over the railing and then falls to its target
+  (`leavesFrom` in `src/sim/units.ts`, `ballPath` in `src/render/combatFx.ts`). The same for shots up at a Night Drake, and from an Outpost.
+- **Drawing only:** range, damage, timing, saves and online play are as they were.
+- **Not changed:** a fireball thrown at someone up on a tower still lands at its foot, as before.
+- `test/towerShot265.test.ts`: the height and place, the railing cleared from 4 m on, the landing.
+
+**Checked:** full tests: 1,566 of 1,566 passed on version 263, the tower and fight tests again on 264; the three tick speed tests (4 ms) fail, as they always do on cloud machines. No speed run and no pictures (cloud machine).
+
+| Part | Minutes |
+|---|---|
+| Reading, planning | about 5 |
+| Code and test | about 5 |
+| Full tests | 20 |
+
+---
+
+## Step 265: no smoke and no black pillars in the fog of war (2026-12-31)
+
+Elliott's play-test, points 4 and 6.
+
+- **Wanderer smoke** is only seen where the player's people see now. The camps' marks on the map no longer come from smoke
+  either: a camp is marked once it has been in sight, and the mark fades when it is lost sight of. (`Wild.smokeFrom` stays
+  in the rules: rivals still find camps by it.)
+- **Black pillars at the fog's edge:** animals out of sight were hidden corner by corner. A bird half across the edge had
+  its hidden corners at the planet's middle, which stretched it into a dark pillar down to the ground while it crossed.
+  Shown on a small test planet, before and after. Animals are now drawn whole or not at all (`inSight`, `wildlife.ts`).
+- **Dark things at the edge:** the part of a tree's crown that hangs over land never seen shows what is behind it instead of
+  standing there black, and rocks and landmarks begin a little further into explored land.
+- Only drawing changed: the rules and saves are untouched.
+
+**Tests:** 1,576 in all: 1,574 passed in one go, the other two after: the sight pass timing (too slow beside the other tests, fine
+alone) and the clip list (this machine had an old copy of the people files). The three tick-time tests (10a, 10b, 12a)
+miss on this slow machine, as before; the rules were not touched. Shaders: all accepted, ground 15 textures.
+**Speed:** not measured (cloud machine). Less work than before: animals out of sight are not drawn, the smoke's shader is simpler.
+**Pictures:** none in the repo.
+
+**For Elliott:** watch birds fly over the edge of what your people see. Nothing dark should flash there now.
+
+| Time | Minutes |
+|---|---|
+| Reading, planning | 5 |
+| Coding | 6 |
+| Tests | 26 |
+| Looking at it | 22 |
+| Fixing | 3 |
+| **Total** | **about 62** |
+
+Wasted: about 18 minutes trying to catch a bird at the edge in the full game on the software GPU; the small test planet
+showed it in 15 seconds.
+
+---
+
 ## Step 264: any terrain on any shape of land (2026-12-30)
 
 Elliott: choosing a "Shape of the land" gave up the terrain chosen before; both should be chosen together, preset or custom, with many more shapes.
@@ -1176,7 +1253,6 @@ Elliott's five points from play-testing. **Ends older saved matches.**
 | 10 | 20 | 25 | 25 | 10 | about 90 |
 
 Slowest: the full test run (10 minutes) and the software GPU, 80 seconds to open the game each time.
-
 
 ---
 
@@ -3730,7 +3806,6 @@ Elliott: "Let's prepare the next terrain as the one in progress is almost done."
 - **Animals** (look only): shaggy white mountain goats with kids, golden eagles circling, marmots that sit up to look round and bolt. Goats and marmots wear real locks of fur (`furLocks` in `src/render/wildlife.ts`).
 - Preset "Stone Heights" (`?land=2220-00000000a`). Tools: `__game.stoneInfo()`.
 - A Stonecrown planet loads all nine tree sets, so its far-tree atlas drops to 96 px a cell (108 on Emberleaf's).
-
 
 **Tests.** New `test/stone96.test.ts` (11): Classic has none of it; same seed, same planet; terraces, tarns and trees are there; more than 85% of the land can be walked to; loose stone slows and high ground sees farther; the trees, plants and animals exist and behave. `test/planetSettingsP1.test.ts` now flips a terrain to "not built" itself, as all nine are built. Full suite: 735 of 739 passed. The 4 failures only measure speed on this machine (tick10a, tick10b, tick12a, and the sight pass of vision14c). The sight pass passes when run alone; the other three fail the same way on the live version here (tick10a: 3.6 ms average on both). After the last look changes (granite tone, fur on the goats and marmots) stone96, vision14c and the wildlife tests were run again: all passed.
 
@@ -8230,7 +8305,6 @@ By kind 5 / 5 / 5 / 5. Kin stop at 80 from minute 13: with the 20 warriors that 
 
 Wasted time: the first video takes were 36–38 s with the loading in them, and the army's camera faced the village instead of the dummies. Adding a trim with Playwright's own ffmpeg, plus a new army scene, cost a second shot pass (about 20 min). The evening tick check also first needed a profile to find that the cost was in 9b's talk rings, not in the warriors.
 
-
 ---
 
 ## Step 10a: the four warrior lodges (2026-12-15)
@@ -9860,7 +9934,6 @@ The numbers are from the third run; runs 1 and 2 are discussed below.
 2. **Height shifts:** 3 / 1 / 0 px measured against your 6 / 6 / 2. Say if you want your values forced.
 
 ---
-
 
 ## Step 5r — Planet resized to 200 m for hour-long 1v1 matches (2026-12-14)
 
