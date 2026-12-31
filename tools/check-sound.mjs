@@ -85,7 +85,7 @@ async function match(name, url, looks) {
       const g = window.__game, mine = g.caller.list()[0].tribe;
       g.village.placeLodges(false);
       return new Promise((done) => setTimeout(() => {
-        const site = g.world.buildings.list.find((b) => b.type >= 4 && b.type <= 7), ids = g.kin.units().filter((u) => u.tribe === mine && u.role === 0).slice(0, 4).map((u) => u.id);
+        const site = g.huts.list().find((b) => b.type >= 4 && b.type <= 7), ids = g.kin.units().filter((u) => u.tribe === mine && u.role === 0).slice(0, 4).map((u) => u.id);
         if (site) g.give({ kind: 'build', ids, site: site.id });
         done(!!site);
       }, 1500));
