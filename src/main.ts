@@ -68,7 +68,8 @@ import { Hearing } from './render/hearing';
 import { Farewell } from './ui/farewell';
 import { Passings } from './render/passing';
 import { type EffectName, EFFECTS, ORDER_SOUNDS, orderSound, type OrderSound, reach } from './ui/effects';
-import { Answers, orderSaid, type Said, type Speaker } from './ui/voices';
+import { NamedWork } from './render/namedWork';
+import { Answers, NAMES_HERE, orderSaid, type Said, type Speaker } from './ui/voices';
 import { CampfireFx, type CampfireSpot } from './render/campfireFx';
 import { hideInFog, offDepth } from './render/fogTint';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
@@ -1882,15 +1883,20 @@ async function boot(): Promise<void> {
   });
   // Step 214: your people answer when you choose them or give them an order (only you hear it, and only your own speak).
   const answers = new Answers();
-  const answer = (ids: Iterable<number>, said: Said): void => {
+  const speakers = (ids: Iterable<number>): Speaker[] => {
     const who: Speaker[] = [];
     for (const id of ids) {
       const u = world.units.byId(id);
       if (u && u.village === PLAYER_VILLAGE && u.state === ALIVE && !u.phantomT) who.push({ id, role: u.role, caller: u.type === CALLER, man: kinLook(u.appearance).man });
     }
-    const line = answers.next(who, said, performance.now() / 1000);
+    return who;
+  };
+  const answer = (ids: Iterable<number>, said: Said): void => {
+    const line = answers.next(speakers(ids), said, performance.now() / 1000);
     if (line) sound.answer(line);
   };
+  // Step 273: work with a name to learn: the Kin who take it on say it.
+  const namedWork = new NamedWork(world, PLAYER_VILLAGE);
   const heardAt = new THREE.Vector3();
   let pickedWas = new Set<number>(), placedWas = -1, placeBy = 0, orderHeard: OrderSound | null = null;
   // (One click can give several orders: the most telling one is heard.)
@@ -1922,6 +1928,11 @@ async function boot(): Promise<void> {
     if (more || kin.selected.size !== pickedWas.size) pickedWas = new Set(kin.selected);
     if (orderHeard) sound.effect(orderHeard);
     orderHeard = null;
+    const work = namedWork.taken();
+    if (work) {
+      const line = answers.nextName(speakers(work.ids), work.name, performance.now() / 1000);
+      if (line) sound.answer(line);
+    }
     // (A plot put down by hand: not the homes a match begins with.)
     let plots = 0;
     for (const b of world.buildings.list) if (b.village === PLAYER_VILLAGE) plots++;
@@ -1932,6 +1943,7 @@ async function boot(): Promise<void> {
     sound.start();
     sound.ready();
     handGave.push((cmd) => {
+      if (NAMES_HERE && namedWork.gave(cmd)) return;
       const said = orderSaid(cmd.kind);
       if (said) answer('ids' in cmd && cmd.ids ? cmd.ids : (cmd.kind === 'setFire' || cmd.kind === 'hallPray') ? [cmd.id] : [], said);
     });

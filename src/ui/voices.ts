@@ -6,12 +6,29 @@
  * Nothing here may import anything that derives from the planet's size (the title loads it; test/front103.test.ts).
  */
 export type Said = 'pick' | 'order' | 'attack';
+/**
+ * Step 273: the names, said by the people given the work ("Gortala, tandu!"), so that players learn them by ear. False until
+ * the recordings are in public/sound/voice (texts and how they are made: art/sound/record_names.py); until then, and with
+ * Plain names on, people answer as they did.
+ */
+export const NAMES_HERE: boolean = false;
+/** One more line for being chosen: what they are ("Gorven!"). */
+const OWN_NAME = NAMES_HERE ? 1 : 0;
 /** What each kind says: how many lines for being selected, ordered and told to attack (by role: ROLE_KIN .. ROLE_SHADE). */
 export const LINES: readonly { readonly who: string; readonly pick: number; readonly order: number; readonly attack: number }[] = [
-  { who: 'kin', pick: 3, order: 3, attack: 2 }, { who: 'shield', pick: 2, order: 2, attack: 2 }, { who: 'ember', pick: 2, order: 2, attack: 2 },
-  { who: 'singer', pick: 2, order: 2, attack: 1 }, { who: 'shade', pick: 2, order: 2, attack: 1 },
+  { who: 'kin', pick: 3 + OWN_NAME, order: 3, attack: 2 }, { who: 'shield', pick: 2 + OWN_NAME, order: 2, attack: 2 }, { who: 'ember', pick: 2 + OWN_NAME, order: 2, attack: 2 },
+  { who: 'singer', pick: 2 + OWN_NAME, order: 2, attack: 1 }, { who: 'shade', pick: 2 + OWN_NAME, order: 2, attack: 1 },
 ];
-export const CALLER_LINES = { who: 'shaman', pick: 2, order: 2, attack: 1 } as const;
+export const CALLER_LINES = { who: 'shaman', pick: 2 + OWN_NAME, order: 2, attack: 1 } as const;
+/** Names by building type (BUILDING_TYPE_NAMES; the old Woodpile has none), by role and by vessel (VESSEL_NAMES). */
+export const BUILDING_KEYS = ['hut', 'fire', 'circle', null, 'shieldlodge', 'emberlodge', 'singerlodge', 'shadelodge', 'tower', 'dock', 'balloonhut', 'store'] as const;
+export const UNIT_KEYS = [null, 'shield', 'ember', 'singer', 'shade'] as const;
+export const VESSEL_KEYS = ['canoe', 'balloon'] as const;
+export type Name = Exclude<(typeof BUILDING_KEYS)[number] | (typeof UNIT_KEYS)[number], null> | (typeof VESSEL_KEYS)[number];
+export const NAMES = [...BUILDING_KEYS, ...UNIT_KEYS, ...VESSEL_KEYS].filter((n): n is Name => n !== null);
+/** Each name is said in this many ways. */
+export const NAME_WAYS = 2;
+
 /** Voices of each sex for each kind: a person keeps the same one for life. */
 export const VOICES_EACH = 2;
 /** Each spell's word is there this many times, so that it does not sound the same each cast. */
@@ -36,6 +53,12 @@ export function lineOf(s: Speaker, said: Said, n: number): string | null {
   return `${voice}-${said}${1 + (n % L[said])}`;
 }
 
+/** Only Kin are given such work, so only their voices have the names. */
+export const nameLine = (s: Speaker, name: Name, n: number): string | null =>
+  (s.caller || s.role !== 0 ? null : `kin-${s.man ? 'm' : 'w'}${1 + (s.id % VOICES_EACH)}-name-${name}${1 + (n % NAME_WAYS)}`);
+
+/** Seconds before the same name is said again: this much more each time it has been said, up to NAME_MOST. */
+const NAME_MORE = 5, NAME_MOST = 40;
 /** Seconds between two answers of the same sort; each answer lately (within LATELY s) adds MORE, up to MOST. */
 const GAP = 1.8, MORE = 1.1, MOST = 9, LATELY = 14;
 /**
@@ -46,8 +69,27 @@ export class Answers {
   private readonly times: number[] = [];
   private readonly last: Record<'pick' | 'order', number> = { pick: -1e9, order: -1e9 };
   private was = '';
+  private readonly named = new Map<Name, { at: number; times: number }>();
 
   constructor(private readonly random: () => number = Math.random) {}
+
+  /**
+   * Step 273: people given work say the name of it. A name not heard yet is said however much was clicked; one often
+   * heard is said less and less, and they answer like to any other order.
+   */
+  nextName(people: readonly Speaker[], name: Name, now: number): string | null {
+    const able = people.filter((p) => nameLine(p, name, 0));
+    if (!able.length) return null;
+    const heard = this.named.get(name);
+    if (heard && now - heard.at < Math.min(NAME_MOST, NAME_MORE * heard.times)) return this.next(able, 'order', now);
+    if (now - this.last.order < GAP) return null;
+    const line = nameLine(able[Math.floor(this.random() * able.length)], name, heard?.times ?? 0)!;
+    this.named.set(name, { at: now, times: (heard?.times ?? 0) + 1 });
+    this.was = line;
+    this.last.order = now;
+    this.times.push(now);
+    return line;
+  }
 
   next(people: readonly Speaker[], said: Said, now: number): string | null {
     const able = people.filter((p) => lineOf(p, said, 0));
@@ -78,4 +120,5 @@ export const VOICE_FILES: readonly string[] = [
   ...WORDS.flatMap((w) => count(WORD_TAKES).map((n) => `word-${w}${n}`)),
   ...said.flatMap((s) => count(CALLER_LINES[s]).map((n) => `${CALLER_LINES.who}-${s}${n}`)),
   ...LINES.flatMap((L) => ['m', 'w'].flatMap((sex) => count(VOICES_EACH).flatMap((v) => said.flatMap((s) => count(L[s]).map((n) => `${L.who}-${sex}${v}-${s}${n}`))))),
+  ...(NAMES_HERE ? ['m', 'w'].flatMap((sex) => count(VOICES_EACH).flatMap((v) => NAMES.flatMap((k) => count(NAME_WAYS).map((n) => `kin-${sex}${v}-name-${k}${n}`)))) : []),
 ];
