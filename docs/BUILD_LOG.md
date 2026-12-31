@@ -15,7 +15,7 @@ Elliott, after playing: "I can't multi-select my Shaman along with other units u
 
 **Code:** `callerTap` and `keepChosen` in `src/input/orders.ts`.
 
-**Tests:** the main part of `npm test`: 261 of 261 files, 1,556 tests passed and 20 skipped (10a, 10b and 12a not run: speed tests that miss on this machine). A real match's rules in both orders (`test/banners224.test.ts`), and the clicks themselves on a page of their own. Not tried in a running match (it does not load on the cloud machine). No speed run.
+**Tests:** the main part of `npm test`: 261 of 261 files, 1,556 tests passed and 20 skipped (10a, 10b and 12a not run: speed tests that miss on this machine). All three parts of step 269 together: 262 of 262 files, 1,591 passed. A real match's rules in both orders (`test/banners224.test.ts`), and the clicks themselves on a page of their own. Not tried in a running match (it does not load on the cloud machine). No speed run.
 
 **Time report** (minutes, a rough guess)
 
@@ -58,6 +58,7 @@ the one miss (a timing check in `vision14c`) passed when run alone. The three ti
 | **Total** | **about 34** |
 
 The publish of 268 had to be run twice (a tick-time check on a slow build machine), which took some reading too.
+
 ---
 
 ## Step 269: the Shade lodge's path, the Campfire for every fighting unit, dancing round the fire (2026-12-31)
