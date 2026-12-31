@@ -4,6 +4,29 @@ Newest entry at the top.
 
 ---
 
+## Step @@N@@: the Shade lodge's path, the Campfire for every fighting unit, dancing round the fire (2026-12-31)
+
+Elliott's play-test: the Shade lodge has no path, only warriors could use the Campfire, and the dance is in front of the fire, not round it.
+
+- **Shade lodge:** its worn ground and path were drawn at 15 % on purpose (step 10a). Now as strong as every other building's (`hutSites`).
+- **Campfire:** the rules let Emberthrowers, Truthsingers and Shades rest too, but once 8 were there an order did nothing and said nothing, and all
+  the game's texts said "warriors". Now a full fire says that every place is taken, or for how many there is room, and the texts name who can use it.
+- **The dance** (`danceTick` in `units.ts`, `danceR` and `danceStep` in `gathering.ts`): up to half of those at a fire go round it, 4 m out, outside the log
+  seats, evenly spread, at the dance clip's own pace. They now really move in the rules, so they are where they are seen. Where the ring is wet or
+  something stands on it, everyone sits. The banner pole and the firewood stand nearer the seats; the worn ring lies round the fire.
+- Saved matches from before end.
+
+**Checked.** @@CHECKED@@
+
+| Part | Time (rough) |
+|---|---|
+| Finding the causes | 4 min |
+| Coding | 4 min |
+| Looking in Chrome | 8 min |
+| Tests | @@T@@ |
+
+---
+
 ## Step 268: computer rivals scout for Wanderers too (2026-12-31)
 
 Elliott: "computer players should need to scout too."

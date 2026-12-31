@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { boarding } from './vesselPick';
+import { BUILD } from '../sim/economy';
 import { BOAT, VESSEL_NAMES, type Vessel } from '../sim/vessels';
 import type { World } from '../sim';
 import { HEAP_ID, type Grove, type Heap } from '../sim/food';
@@ -780,9 +781,12 @@ export class OrderInput {
       this.world.issue({ kind: 'pray', ids: kinIds, queue });
       if (given(kinIds)) return true;
     }
-    // The Food web (Elliott): warriors rest at a Campfire of yours. (Kin sent there walk up to it.)
+    // The Food web (Elliott): anyone but Kin rests at a Campfire of yours. (Kin sent there walk up to it.)
     const folk = want ? [] : ids.filter((id) => { const u = this.world.units.byId(id); return !aboard.includes(id) && !!u && isWarrior(u); }), fire = folk.length ? this.hooks.fireAt(x, y) : 0;
     if (fire) {
+      const by = this.world.units.hearths.get(fire)?.by.filter((id) => id) ?? [], fresh = folk.filter((id) => !by.includes(id)).length, room = BUILD.fireFolk - by.length;
+      if (fresh && room <= 0) this.no(`Every place at this Campfire is taken (${BUILD.fireFolk})`);
+      else if (fresh > room) this.say(`Room for only ${room} more at this Campfire`);
       this.world.issue({ kind: 'fireside', ids: folk, fire });
       if (given(folk)) return true;
     }
