@@ -8,6 +8,7 @@ import { BUILDING_RULES, CAMPFIRE, CIRCLE, DESTROYED, HUT, PROGRESS_FULL, STOREH
 import { BUILD, FOOD, TRADE } from '../src/sim/economy';
 import { FISHING } from '../src/sim/web';
 import { ALIVE, EVE_INSIDE, isWarrior, KIN, ORDER_TRADE, ROLE_SHIELD, unitsFromCm, type Unit } from '../src/sim/units';
+import { CLASSIC, LAND_SHAPES } from '../src/sim/planetSettings';
 import { World } from '../src/sim/world';
 import { allowed } from '../src/net/orders';
 import { postAt, type Post } from '../src/render/foodWork';
@@ -275,3 +276,47 @@ it('the same commands give the same match', () => {
   const play = (): number => { const w = match(2, 0, 16); run(w, 300); expand(w); run(w, 900); return w.checksum(); };
   expect(play()).toBe(play());
 }, 30_000);
+
+describe('only Kin do Kin\'s work (Elliott, 30 December)', () => {
+  it('a new plot calls idle Kin and never idle warriors, and warriors told to build or chop do not', () => {
+    const w = match(1, 0, 16, false), U = w.units, folk = mine(w);
+    const war = folk.slice(0, 13);
+    w.issue({ kind: 'train', ids: war.map((u) => u.id), role: ROLE_SHIELD });
+    run(w, 60);
+    const s = spot(w, U.food.sourceOf(of(w, STOREHOUSE)[0].id))!;
+    w.issue({ kind: 'placeHut', village: 0, ...s, ids: [] });
+    run(w, 3);
+    const b = of(w, HUT)[0];
+    w.issue({ kind: 'build', ids: war.map((u) => u.id), site: b.id });
+    w.issue({ kind: 'chop', ids: war.map((u) => u.id), tree: 0 });
+    for (let t = 0; t < 300; t++) {
+      w.step();
+      for (const u of mine(w)) if (isWarrior(u)) expect([u.site === b.id, u.tree >= 0, !!u.log]).toEqual([false, false, false]);
+    }
+    expect(mine(w).some((u) => !isWarrior(u) && u.site === b.id) || b.progress > 0).toBe(true);
+  });
+});
+
+describe('Food Sources on every shape of land', () => {
+  for (const shape of LAND_SHAPES.keys())
+    it(`${LAND_SHAPES[shape].name}: all are linked, every side can expand, and fishing ones stand low at the sea`, () => {
+      const w = new World(1, { ...CLASSIC, shape }), U = w.units;
+      for (const village of [0, 1, 2, 3]) w.issue({ kind: 'setupVillage', village, huts: 0, kin: 16, wood: 15, store: 0 });
+      w.step();
+      w.issue({ kind: 'startMatch', villages: [0, 1, 2, 3], food: 1 });
+      w.step();
+      const F = U.food, seen = new Set([F.groves[0].id]);
+      for (const id of seen) for (const l of F.grove(id)!.links) seen.add(l);
+      expect(seen.size).toBe(F.groves.length);
+      for (const v of [0, 1, 2, 3]) {
+        const own = F.groves.find((g) => g.owner === v)!;
+        expect(U.holder(own.id)).toBeTruthy();
+        expect(own.links.some((l) => U.sourceFree(v, l) === 'ok')).toBe(true);
+      }
+      for (const g of F.groves.filter((o) => o.kind === FISHING)) {
+        const h = w.terrain.heights[U.graph.face[g.point]][U.graph.idx[g.point]];
+        expect(h).toBeGreaterThan(100);
+        expect(h).toBeLessThan(300);
+      }
+    }, 30000);
+});

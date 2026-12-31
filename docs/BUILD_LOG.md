@@ -4,6 +4,26 @@ Newest entry at the top.
 
 ---
 
+## Step 266: the Food web (2026-12-30 and 31, overnight)
+
+Elliott's own design for food, homes and trade, drawn on https://claude.ai/artifact/331ieNuqeKXMKsTNi5fGBo and approved ("Yes I approve, sounds great!").
+Find Food, build on it, link it up, hold it. It replaces the settlements of step 254: Outposts, Food carried in, the wood pile, the click
+to make a home bigger and the Campfire's faster children are gone. Saved matches from before end.
+
+- **Food Sources** (`src/sim/web.ts`): berries, hunting and spear-fishing about 100 m apart all round the planet, each linked to up to three
+  neighbours. Every map starts each tribe with a Storehouse on one and its Spirit Circle beside it.
+- **Storehouses** stand only on Food Sources: home for 6, wood store and lookout in one, in each tribe's own look, with the bushes, the drying racks or
+  the jetties in their heart. Each allows 4 more Huts anywhere in the land of the Storehouses it is linked with; that land lights up while placing.
+- **Trade routes** make themselves between neighbouring Storehouses: a worn road with stones and cloths, a market that grows with each route, one Kin from
+  each end with baskets on a shoulder pole, a small canoe over water. Each route is one more place at both ends.
+- **Kin** choose their work in Elliott's order, make full homes bigger from spare Wood, and pray by day when idle. New: Send home, a ring over chosen Kin.
+- **A lost Storehouse** leaves its Huts and people, but no children and no new Huts until it is taken back; whoever builds there first holds the Source.
+- **Campfires:** one a region, it lights all homes there; warriors rest at it.
+- **Only Kin do Kin's work** (play-test, 30 December): a new plot with no Kin chosen called the nearest idle people, warriors too. Mended, with a test.
+- **Rivals** play by the same rules.
+
+@@CHECKED@@
+
 ## Step 264: any terrain on any shape of land (2026-12-30)
 
 Elliott: choosing a "Shape of the land" gave up the terrain chosen before; both should be chosen together, preset or custom, with many more shapes.

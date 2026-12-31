@@ -1,14 +1,14 @@
 /**
  * The Food web (Elliott: "I should always see these regions when choosing to place a hut"): while a Hut or a Campfire is
- * placed, the land of the player's own Storehouses glows softly, brighter along its edge: gold where one more may go, a
- * dull red where none may. One mesh over the rules' grid; the ground under it is worked out a region a frame, the first time.
+ * placed, the land of the player's own Storehouses glows softly inside its border (territoryBorder.ts): gold where one more
+ * may go, a dull red where none may. One mesh over the rules' grid; the ground under it is worked out a region a frame, the first time.
  */
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import type { PointGraph } from '../sim/units';
 import { R } from './terrainMath';
 
-const LIFT = 0.3, INSIDE = 0.13, EDGE = 0.62;
+const LIFT = 0.3, INSIDE = 0.17;
 
 export class RegionGlow {
   readonly mesh: THREE.Mesh;
@@ -88,9 +88,10 @@ export class RegionGlow {
     this.look.fill(0);
     for (let p = 0; p < g.count; p++) {
       if (!mine[p]) continue;
-      let edge = false;
-      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) if (region[g.nList[k]] !== region[p]) edge = true;
-      this.look[p * 2] = edge ? EDGE : INSIDE;
+      // (Weaker towards the edge, so that the grid's steps do not show under the border.)
+      let round = 1, all = 1;
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++, all++) round += mine[g.nList[k]];
+      this.look[p * 2] = (INSIDE * round) / all * (round < all ? 0.6 : 1);
       this.look[p * 2 + 1] = room.get(region[p]) ? 1 : 0;
     }
     // The points just outside take their neighbour's colour, so that the edge fades in one tint.

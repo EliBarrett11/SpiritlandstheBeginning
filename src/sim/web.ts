@@ -30,6 +30,8 @@ export interface WebGround {
   dry(point: number): boolean;
   /** The way a Storehouse here must face to have its back to the water (0-7), or -1: no water close behind it. */
   shoreFacing(point: number): number;
+  /** Shapes the shore there for a fishing one: false if it does not fit (nothing is changed then). */
+  cove(point: number): boolean;
   /** Trees within so many cm. */
   trees(p: readonly number[], cm: number): number;
   /** Step 204: how much of the land round a point can be built on (per cent of the Hut plots there). */
@@ -152,7 +154,7 @@ export function makeWeb(sides: readonly number[], w: WebGround): Web {
     if (f === undefined) face.set(p, (f = w.shoreFacing(p)));
     return f;
   };
-  const kind = src.map(() => -1), moves: { d: number; k: number; p: number }[] = [], shore = cand.filter((p) => facing(p) >= 0);
+  const kind = src.map(() => -1), moves: { d: number; k: number; p: number }[] = [], shore = land.filter((p) => facing(p) >= 0);
   for (let k = own; k < src.length; k++) {
     let b = -1, bd = sq(WEB.shoreCm);
     const c = at(src[k]);
@@ -164,12 +166,12 @@ export function makeWeb(sides: readonly number[], w: WebGround): Web {
   }
   moves.sort((a, b) => a.d - b.d || a.k - b.k);
   let fish = Math.trunc((src.length * WEB.fishPct) / 100);
-  for (let k = 0; k < own; k++) if (facing(src[k]) >= 0) { kind[k] = FISHING; fish--; }
+  for (let k = 0; k < own; k++) if (facing(src[k]) >= 0 && w.cove(src[k])) { kind[k] = FISHING; fish--; }
   const gap = sq(Math.trunc((WEB.apartCm * WEB.shoreGapPct) / 100));
   for (const m of moves) {
     if (fish <= 0) break;
     const c = at(m.p);
-    if (src.some((q, j) => j !== m.k && near2(q, c) < gap)) continue;
+    if (src.some((q, j) => j !== m.k && near2(q, c) < gap) || !w.cove(m.p)) continue;
     src[m.k] = m.p;
     kind[m.k] = FISHING;
     fish--;
@@ -178,7 +180,7 @@ export function makeWeb(sides: readonly number[], w: WebGround): Web {
   const trees = src.map((p) => w.trees(at(p), WEB.woodsCm));
   const dry = src.map((_, k) => k).filter((k) => kind[k] < 0).sort((a, b) => trees[b] - trees[a] || a - b);
   dry.forEach((k, i) => { kind[k] = i < dry.length >> 1 && trees[k] >= WEB.woods ? HUNTING : BERRIES; });
-  for (const p of src) w.ease(p);
+  src.forEach((p, k) => { if (kind[k] !== FISHING) w.ease(p); });
   // 4. Regions: the nearest source on foot; where nobody can walk, the nearest in a straight line.
   const foot = src.map((p) => w.walkFrom(p)), P = src.map(at), region = new Int16Array(n);
   for (let p = 0; p < n; p++) {

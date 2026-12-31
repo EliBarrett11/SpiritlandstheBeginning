@@ -1025,6 +1025,24 @@ async function boot(): Promise<void> {
     const F = world.units.food, open = build.placing && F.on ? openRegions(world, PLAYER_VILLAGE, build.placeType) : [];
     regionGlow.update(open, F.region, world.terrain.version, (p) => (!fogMap || world.vision.knows(playerTribe, p)) && world.units.paths.isDry(p), dt);
   };
+  /** The land a building of this type may go on, for the living border: the regions of the player's Storehouses, for lodges their area too. */
+  const placingMask = new Uint8Array(world.units.graph.count);
+  let placingKey = '';
+  const drawBorder = (now: number): void => {
+    const U = world.units, F = U.food, type = build.placeType;
+    // (A Storehouse stands on Food Sources and a Watch Tower anywhere: no border.)
+    const on = build.placing && !(F.on && (type === STOREHOUSE || type === TOWER));
+    let key = U.zoneKey;
+    if (F.on && type !== DOCK) {
+      if (on) {
+        const home = type === HUT || type === CAMPFIRE, kept = F.groves.filter((g) => U.keeps(PLAYER_VILLAGE, g.id)).map((g) => g.id);
+        key = `${home ? 'home' : U.zoneKey}/${kept.join()}/${world.terrain.version}`;
+        if (key !== placingKey) for (let p = 0; p < placingMask.length; p++) placingMask[p] = U.paths.isDry(p) && (kept.includes(F.region[p]) || (!home && U.zone[p] & (1 << PLAYER_VILLAGE))) ? 1 << PLAYER_VILLAGE : 0;
+        placingKey = key;
+      } else key = placingKey;
+    }
+    territoryBorder.update(on, U.graph, F.on && type !== DOCK ? placingMask : U.zone, PLAYER_VILLAGE, PLAYER_VILLAGE % 4, key, now);
+  };
   /** Step 254: the first step of a match: with no Storehouse the nearest Food source glows until it is clicked. */
   const firstSource = (): number => (!viewMode && !unitView && world.units.food.on && world.units.population[PLAYER_VILLAGE] > 0 && !hasHeart(world, PLAYER_VILLAGE) ? nearestFree(world, build.knownSources(), world.units.villagePos(PLAYER_VILLAGE)) : 0);
   let hutAt = -1e9, hutNext = false;
@@ -3918,7 +3936,7 @@ async function boot(): Promise<void> {
       budget.report('Broken buildings', razeFx.ms);
       dizzyFx.update(world.units.list, (u) => world.units.hpMax(u), (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out), cam.camera, now / 1000);
       budget.report('Dizzy stars', dizzyFx.ms);
-      budget.measure('Territory border', () => territoryBorder.update(build.placing, world.units.graph, world.units.zone, PLAYER_VILLAGE, PLAYER_VILLAGE % 4, world.units.zoneKey, now / 1000));
+      budget.measure('Territory border', () => drawBorder(now / 1000));
       budget.report('spiritcaller-people', callers.peopleMs);
       kin.computePoses(renderer);
       budget.report('Ragdolls', kin.ragdollMs + kin.newMs.falls);

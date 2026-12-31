@@ -6932,7 +6932,7 @@ export class Units {
    * Step 204: by grid point, how many steps (up to EASE.keepSteps) it lies from ground that keeps its shape when slopes are
    * eased: water and its banks, cliffs, landmarks (standing rocks too), homes and the old stones.
    */
-  private fixedGround(keep: readonly V[], homesToo = true): Uint8Array {
+  private fixedGround(keep: readonly V[], homesToo = true, shore = false): Uint8Array {
     const g = this.graph, out = new Uint8Array(g.count).fill(EASE.keepSteps), q: number[] = [];
     const things = [...keep, ...this.heads.list.map((h) => h.p), ...(this.hall ? [this.hall.p] : []), ...(this.sky ? [this.sky.p] : [])];
     const far = unitsFromCm(EASE.thingCm) ** 2, home = unitsFromCm(EASE.homeCm) ** 2;
@@ -6945,8 +6945,9 @@ export class Units {
     for (let k = 0; k < B.count; k++) if (!this.looseStone(k)) rock[g.idOf[B.face[k]][pointIndex(B.i[k], B.j[k])]] = 1;
     for (let p = 0; p < g.count; p++) {
       const h = this.heightAt(p), pos = [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]];
-      let keep = h < FOOD.minHeightCm || this.wetAt(p) !== h || this.mark[p] !== 0 || rock[p] === 1;
-      for (let k = g.nStart[p]; !keep && k < g.nStart[p + 1]; k++) keep = Math.abs(this.heightAt(g.nList[k]) - h) > EASE.cliffCm;
+      // (`shore`: only for a cove, which moves low ground and the sea's edge too.)
+      let keep = (!shore && h < FOOD.minHeightCm) || this.wetAt(p) !== h || this.mark[p] !== 0 || rock[p] === 1;
+      for (let k = g.nStart[p]; !keep && !shore && k < g.nStart[p + 1]; k++) keep = Math.abs(this.heightAt(g.nList[k]) - h) > EASE.cliffCm;
       if (keep || things.some((c) => dist2(c, pos) < far) || homes.some((c) => dist2(c, pos) < home)) {
         out[p] = 0;
         q.push(p);
@@ -7088,21 +7089,65 @@ export class Units {
   }
 
   // ---------------------------------------------------------------- the Food Sources
-  /** Which way a Storehouse at a point must face to have its back to the water close behind it, or -1. */
+  /** Which way a Storehouse at a point must face to have its back to the sea close behind it, or -1. */
   private shoreFacing(p: number): number {
     const g = this.graph, f = g.face[p], i = g.idx[p] % (N + 1), j = Math.trunc(g.idx[p] / (N + 1));
-    let best = -1, most = 8;
-    for (let k = 0; k < 8; k++) {
+    if (i < 9 || j < 9 || i > N - 9 || j > N - 9 || this.heightAt(p) > WEB.shoreRiseCm || !this.paths.isDry(p)) return -1;
+    let best = -1, most = 5;
+    for (let k = 0; k < 8; k += 2) { // (Straight ways only: its plot is square.)
       const [di, dj] = FACING_DIRS[k];
-      if (di && dj) continue; // (Straight ways only: its plot is square.)
-      if (i < 9 || j < 9 || i > N - 9 || j > N - 9) continue;
-      let wet = 0;
-      for (let n = 4; n <= 6; n++) for (let m = -1; m <= 1; m++) if (this.wetAt(g.at(f, i - di * n + dj * m, j - dj * n + di * m)) < -30) wet++;
-      let ahead = 0;
-      for (let n = 3; n <= 7; n++) if (this.paths.isDry(g.at(f, i + di * n, j + dj * n))) ahead++;
-      if (ahead === 5 && wet >= most) { if (wet > most || best < 0) best = k; most = wet; }
+      let wet = 0, ahead = 0;
+      for (let n = 5; n <= 7; n++) for (let m = -1; m <= 1; m++) {
+        const q = g.at(f, i - di * n + dj * m, j - dj * n + di * m);
+        if (this.heightAt(q) < -30) wet++;
+      }
+      for (let n = 3; n <= 5; n++) if (this.paths.isDry(g.at(f, i + di * n, j + dj * n))) ahead++;
+      if (ahead === 3 && wet >= most) { if (wet > most || best < 0) best = k; most = wet; }
     }
     return best;
+  }
+  /** Which way each fishing source faces (by grid point), once its shore is shaped. */
+  private readonly coves = new Map<number, number>();
+  /**
+   * Shapes the shore at a fishing source: level ground for the Storehouse, low over the sea, then down into water under its
+   * jetties, and gently into the land as it was all round. False, and nothing changed: something stands there, or it does not fit.
+   */
+  private cove(p: number, fixed: Uint8Array, eased: Set<number>, fits: (p: number, facing: number) => boolean): boolean {
+    const facing = this.shoreFacing(p);
+    if (facing < 0) return false;
+    const g = this.graph, f = g.face[p], i = g.idx[p] % (N + 1), j = Math.trunc(g.idx[p] / (N + 1)), [di, dj] = FACING_DIRS[facing];
+    // (In half cells from the plot's middle: ahead of it, and to its side.)
+    const { coveCm, coveDeepCm, coveEdge } = WEB, ahead = 8, back = -18, side = 7, was = new Map<number, number>(), to = new Map<number, number>();
+    for (let y = -16; y <= 16; y++)
+      for (let x = -16; x <= 16; x++) {
+        const a = (2 * x - 1) * di + (2 * y - 1) * dj, b = Math.abs((2 * x - 1) * dj - (2 * y - 1) * di);
+        const out = Math.max(0, a - ahead, back - a) + Math.max(0, b - side);
+        if (out >= coveEdge) continue;
+        const q = g.at(f, i + x, j + y);
+        if (q < 0) continue;
+        if (!fixed[q]) {
+          if (out) continue;
+          return false;
+        }
+        const h = this.heightAt(q), level = a >= -6 ? coveCm : a <= -9 ? Math.min(h, coveDeepCm) : coveCm + Math.trunc(((coveDeepCm - coveCm) * (-6 - a)) / 3);
+        const z = h + Math.trunc(((level - h) * smooth1000(Math.trunc(((coveEdge - out) * 1000) / coveEdge))) / 1000);
+        if (z !== h) { was.set(q, h); to.set(q, z); }
+      }
+    for (const [q, z] of to) this.putHeight(q, z);
+    this.paths.refreshPoints([...to.keys()]);
+    if (fits(p, facing)) {
+      for (const [q, z] of to) {
+        eased.add(q);
+        if (z < FOOD.minHeightCm) this.fellAt(g.face[q], g.idx[q] % (N + 1), Math.trunc(g.idx[q] / (N + 1)));
+      }
+      this.coves.set(p, facing);
+      const spot = (n: number): V => { const q = g.at(f, i - di * n, j - dj * n) * 3; return [g.pos[q], g.pos[q + 1], g.pos[q + 2]]; };
+      this.easedSpots.push(spot(0), spot(6));
+      return true;
+    }
+    for (const [q, h] of was) this.putHeight(q, h);
+    this.paths.refreshPoints([...was.keys()]);
+    return false;
   }
   /** Which way a Storehouse away from the water faces: over the gentlest ground (to the Spirit Circle at a start). */
   private openFacing(p: number, owner: number): number {
@@ -7128,7 +7173,7 @@ export class Units {
     const g = this.graph, N1 = N + 1;
     const eased = new Set<number>();
     this.easeStarts(sides, keep, eased);
-    const fixed = this.fixedGround(keep), room = this.buildingRoom(fixed);
+    const fixed = this.fixedGround(keep), beach = this.fixedGround(keep, true, true), room = this.buildingRoom(fixed);
     const plotAt = (p: number, facing = 0): boolean => this.buildings.check(g.face[p], g.idx[p] % N1, Math.trunc(g.idx[p] / N1), facing, true, STOREHOUSE).result === 'ok';
     const posOf = (p: number): V => this.wayPts([p])[0];
     const clear = unitsFromCm(1300) ** 2, built = this.buildings.list.filter((b) => b.state !== DESTROYED && b.type !== WOODPILE).map((b) => this.info(b).c);
@@ -7138,7 +7183,8 @@ export class Units {
       walkFrom: (p) => this.paths.walkFrom(p),
       siteAt: (p) => plotAt(p) && built.every((c) => dist2(posOf(p), c) >= clear),
       dry: (p) => this.paths.isDry(p),
-      shoreFacing: (p) => this.shoreFacing(p),
+      shoreFacing: (p) => (built.every((c) => dist2(posOf(p), c) >= clear) ? this.shoreFacing(p) : -1),
+      cove: (p) => this.cove(p, beach, eased, (q, facing) => plotAt(q, facing)),
       trees: (p, cm) => this.treesNear(p, unitsFromCm(cm)),
       roomAt: (p) => room[p],
       ease: (p) => {
@@ -7162,7 +7208,7 @@ export class Units {
     }
     const groves = web.sources.map((o, k): Grove => {
       const face = g.face[o.point], i = g.idx[o.point] % N1, j = Math.trunc(g.idx[o.point] / N1);
-      const facing = o.kind === FISHING ? this.shoreFacing(o.point) : -1;
+      const facing = o.kind === FISHING ? this.coves.get(o.point) ?? -1 : -1;
       const c: V = [0, 0, 0];
       for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
         const q = g.at(face, i + di, j + dj) * 3;
@@ -7188,6 +7234,11 @@ export class Units {
       this.clearStones(o.p);
       // (Every source lies in a glade as big as its Storehouse.)
       for (let k = 0, cells = this.buildings.treeCells(o.face, typeCells(STOREHOUSE, o.i, o.j, o.facing)); k < cells.length; k += 2) this.fellAt(o.face, cells[k], cells[k + 1]);
+      // (Nothing grows where its jetties go.)
+      if (o.kind === FISHING) {
+        const [di, dj] = FACING_DIRS[o.facing];
+        for (let n = 3; n <= 8; n++) for (let m = -2; m <= 2; m++) this.fellAt(o.face, o.i - di * n + dj * m, o.j - dj * n + di * m);
+      }
     }
     for (const v of sides) this.startAtSource(v);
     this.food.herds.place(groves, {

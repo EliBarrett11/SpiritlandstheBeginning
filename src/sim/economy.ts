@@ -153,7 +153,7 @@ export const BUILD = {
   /** A home raises a child while at least this many people live there (inside or out) and a place is free. */
   family: 2,
   /** A child takes a home this long (ticks). */
-  childTicks: 1300,
+  childTicks: 1100,
   /** A Hut's birth bar when full (Building.birthT). It stands still, and is kept, while the home raises no child. */
   birthFull: 1000000,
   popCap: 100,
@@ -283,8 +283,13 @@ export const WEB = {
   startCm: [[1500, 2400], [1400, 3200], [1300, 4500], [1300, 7000]] as readonly (readonly [number, number])[],
   /** So many per cent stand at the water, moved there from at most shoreCm away, still shoreGapPct of apartCm apart. */
   fishPct: 33,
-  shoreCm: 4500,
-  shoreGapPct: 68,
+  shoreCm: 7000,
+  shoreGapPct: 60,
+  /** Shores at most so high are shaped for one: its ground so high over the sea, the water under its jetties so deep, and into the land as it was over so many half cells. */
+  shoreRiseCm: 400,
+  coveCm: 230,
+  coveDeepCm: -130,
+  coveEdge: 11,
   /** Hunting: at least so many trees within woodsCm. */
   woods: 6,
   woodsCm: 3200,
