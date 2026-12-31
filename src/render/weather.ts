@@ -47,7 +47,7 @@ export const uHighCloud = uniform(0);
  */
 export const uFlash = uniform(new THREE.Vector4(0, 1, 0, 0));
 /** The flash's colour: a cold white, and red inside an ash storm. */
-export const FLASH = [0.78, 0.88, 1.2] as const, RED_FLASH = [0.75, 0.07, 0.025] as const;
+export const FLASH = [0.78, 0.88, 1.2] as const, RED_FLASH = [0.62, 0.05, 0.018] as const;
 export const uFlashTint = uniform(new THREE.Color(...FLASH));
 /** The flash's light on the ground at a world position: whole within 25 m, gone by 130 m. */
 export const flashLight = (p: N): N => uFlashTint.mul(uFlash.w.mul(smoothstep(Math.cos(130 / PLANET_RADIUS_M), Math.cos(25 / PLANET_RADIUS_M), dot(normalize(p), uFlash.xyz))));
@@ -55,7 +55,7 @@ export const flashLight = (p: N): N => uFlashTint.mul(uFlash.w.mul(smoothstep(Ma
 export function flashInCloud(p: N): N {
   const d = length(p.sub(uFlash.xyz.mul(PLANET_RADIUS_M + 52))).div(13).toVar();
   // (In an ash storm it stays round the stroke: the rest of the cloud is black.)
-  return uFlashTint.mul(uFlash.w.div(d.mul(d).mul(d.mul(d).mul(uSoot).mul(0.35).add(1)).add(1)));
+  return uFlashTint.mul(uFlash.w.div(d.mul(d).mul(d.mul(d).mul(uSoot).mul(0.8).add(1)).add(1)));
 }
 /** Step 156: a thunderstorm's cloud counts for this much more than a whole one: darker below, and how clouds.ts knows it. */
 export const STORM_MORE = 0.08;

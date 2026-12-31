@@ -1640,15 +1640,11 @@ async function boot(): Promise<void> {
     // Step 281: a wall of sand has hardly any cloud over it: the sun stands on its face.
     f.sand = sand / n;
     f.cloud *= 1 - 0.75 * f.rare * f.sand;
-<<<<<<< HEAD
-    // Step 283: northern lights stand in a clear sky.
-    // An ash storm's cloud is whole, thick and black.
+    // Step 286: an ash storm's cloud is whole, thick and black.
     f.soot = f.rare * Math.min(1, (ash / n) * 1.8);
     f.gaps *= 1 - f.soot;
     f.cloud += (1 - f.cloud) * f.soot;
-=======
     // Step 285: northern lights stand in a clear sky.
->>>>>>> aurora-local
     f.north = northOf(f, frost / n, sunV);
     f.cloud *= 1 - 0.95 * f.north;
     f.rain = here.rain;

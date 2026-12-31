@@ -4,6 +4,19 @@ Newest entry at the top.
 
 ---
 
+## Step 286: ash storm (2026-12-31)
+
+The Ashlands' rare weather event: "black cloud with red lightning inside". Looks only.
+
+- **The cloud** is whole and near black, with embers glowing in the hollows of its underside.
+- **The lightning** is red and never leaves the cloud, so it can't be taken for a Sky Spear. It lights the land under it red. As with a thunderstorm: at least 2.6 s between two, and the "Lightning in storms" setting turns it off.
+- **Under it** the light is dim and rusty, the wind blows harder and tears the floating embers along, and the ash falls as in any front there.
+- The badge says "ash storm", and the minimap shows a dark red patch.
+
+**Code:** `FrontNow.soot`, `sootAt` (`weatherLook.ts`), `setSoot`, `sootOver`, `RED_FLASH` (`weather.ts`), `clouds.ts`, `stormFx.ts`, `SparkView`.
+
+---
+
 ## Step 285: northern lights (2026-12-31)
 
 The second rare weather event: Frostmoor's, on clear nights. Looks only.
