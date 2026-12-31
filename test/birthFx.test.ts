@@ -22,7 +22,7 @@ describe('births shown at the Hut', () => {
     const lights: FireSource[] = [];
     fx.update(0.1, cam, lights);
     expect([fx.mesh.visible, geom.instanceCount, lights.length]).toEqual([true, 1, 0]);
-    for (let k = 0; k < BIRTH_LOOK.births + 3; k++) fx.born(new THREE.Vector3(0, 200, 0), new THREE.Vector3(1, 0, 0), k % 4, 4);
+    for (let k = 0; k < BIRTH_LOOK.births + 3; k++) fx.born(new THREE.Vector3(0, 200, 0), new THREE.Vector3(1.5, 200, 0), k % 4, 4);
     fx.update(0.5, cam, lights);
     expect(geom.instanceCount).toBeGreaterThan(1);
     expect(lights.length).toBeGreaterThan(0);

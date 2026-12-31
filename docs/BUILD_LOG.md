@@ -4,6 +4,31 @@ Newest entry at the top.
 
 ---
 
+## Step 271: a child is born, seen and heard (2026-12-31)
+
+Elliott: "Can we add a new sound and nice visual effect for when new Kin are born from huts?" No rule changes.
+
+- **What is seen:** the hearth flares up and its light spills out of the door over the newborn and the ground, a stream of embers comes out with
+  it, winds round the newborn and climbs away over the roof. One ember in four bears the tribe's colour. About four seconds. People near still wave, as before.
+- **What is heard:** two soft heartbeats on a hide drum, a breath of the hearth, a few low voices in welcome, and seeds shaken in a gourd (two takes;
+  nothing that rings). The old sound, two faint coos, could only be heard from very near. Several births together sound once.
+- A rival's birth shows and sounds only where you can see their home. A saved match does not show its old births again when it is continued.
+- Storehouses house families too, so their births show the same way.
+
+**Code:** `src/render/birthFx.ts` (numbers in `BIRTH_LOOK`), called where the newborn is told of in `src/main.ts`; `born` in `art/sound/clear_sounds.py` and `src/ui/effects.ts`.
+One draw, in the scene from the start. Budget part: Births, 0.05 ms.
+
+**Tests:** TESTS
+**Seen** in the real game on the software GPU (`tools/look-birth.mjs`), by day and by night: nothing of it is built late. Speed not measured and the sound not listened to (cloud machine).
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 3 | TMIN | 12 | 2 | TTOT |
+
+---
+
 ## Step 269: the Shaman chosen together with others by the banners (2026-12-31)
 
 Elliott, after playing: "I can't multi-select my Shaman along with other units using the banners (shift click Shaman -> shift click other unit banner)". No rule changes.

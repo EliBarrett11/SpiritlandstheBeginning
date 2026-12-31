@@ -584,7 +584,7 @@ async function boot(): Promise<void> {
   scene.add(routeMarks.group);
   const foodWorkers = new FoodWorkers(), tradeBoats = new TradeBoats();
   let trailsAt = 0, trailsNew = false;
-  const birthAt = new THREE.Vector3(), birthOut = new THREE.Vector3(), birthUp = new THREE.Vector3(), birthTop = new THREE.Vector3();
+  const birthAt = new THREE.Vector3(), birthMid = new THREE.Vector3(), birthFrom = new THREE.Vector3();
   const spotById = new Map<number, { x: number; y: number; z: number; r: number }>();
   const groundRedoLog: { ms: number; region: boolean; layout: boolean; spots?: number; t: number }[] = [];
   const hutsParam = params.get('huts');
@@ -4211,14 +4211,12 @@ async function boot(): Promise<void> {
           birthAt.set(dv[0], dv[1], dv[2]).normalize();
           birthAt.multiplyScalar(R + heightField.groundDir(birthAt.x, birthAt.y, birthAt.z));
           kin.waveNear(birthAt, 12);
-          // (Embers and light: straight out of the door, and up past the roof.)
-          birthUp.set(mid[0], mid[1], mid[2]).normalize();
-          birthOut.copy(birthUp).multiplyScalar(R + heightField.groundDir(birthUp.x, birthUp.y, birthUp.z));
-          const top = huts.roofTop(birthOut, birthTop) ? birthTop.distanceTo(birthOut) : 4;
-          birthUp.copy(birthAt).normalize();
-          birthOut.subVectors(birthAt, birthOut);
-          birthOut.addScaledVector(birthUp, -birthOut.dot(birthUp)).normalize();
-          birthFx.born(birthAt, birthOut, world.units.villageOfSite(hb) % 4, top);
+          // (Embers and light: out of the doorway to where the newborn stands, and up past the roof. A Storehouse is an open court: from its edge.)
+          birthMid.set(mid[0], mid[1], mid[2]).normalize();
+          birthMid.multiplyScalar(R + heightField.groundDir(birthMid.x, birthMid.y, birthMid.z));
+          const top = huts.roofTop(birthMid, birthFrom) ? birthFrom.distanceTo(birthMid) : 4;
+          if (hb.type === STOREHOUSE || !huts.homeDoor(birthMid, hb.size === 2 ? 5.4 : 3.3, birthFrom)) birthFrom.copy(birthMid).sub(birthAt).setLength(1.6).add(birthAt);
+          birthFx.born(birthFrom, birthAt, world.units.villageOfSite(hb) % 4, top);
         }
         birthSeen = bl[bl.length - 1].tick;
       }

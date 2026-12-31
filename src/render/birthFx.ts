@@ -67,17 +67,17 @@ export class BirthFx {
     for (const [k, at] of [['bA', 0], ['bB', 4], ['bC', 8], ['bD', 12]] as const) g.setAttribute(k, new THREE.InterleavedBufferAttribute(this.all, 4, at));
     // (Never no quads, or the shader would be built at the first birth: the first one is always there and never lit.)
     g.instanceCount = 1;
-    // A: the doorstep, its start. B: straight out of the door, life. C: colour, size. D: own number, kind (0 ember, 1 glow), height, turns.
+    // A: where the newborn stands, its start. B: from the doorway to there, life. C: colour, size. D: own number, kind (0 ember, 1 glow), height, turns.
     const A: N = attribute('bA', 'vec4'), B: N = attribute('bB', 'vec4'), C: N = attribute('bC', 'vec4'), D: N = attribute('bD', 'vec4'), t = this.t;
     const age: N = t.sub(A.w).div(max(B.w, 0.001)), e: N = age.clamp(0, 1), glow: N = D.y;
     const there: N = B.w.greaterThan(0).and(age.greaterThan(0)).and(age.lessThan(1)).select(1, 0);
-    const N0: N = A.xyz.normalize(), out: N = B.xyz, side: N = N0.cross(out);
-    // Out of the door low down, then round the one who stands before it, wider and wider, and up; the wind of the fire sways it.
-    const own: N = D.x, leave: N = smoothstep(0, 0.3, e), rise: N = e.pow(1.35).mul(D.z), turn: N = own.mul(6.2832).add(e.mul(D.w).mul(6.2832));
+    const N0: N = A.xyz.normalize(), way: N = B.xyz, out: N = way.div(max(length(way), 0.01)), side: N = N0.cross(out);
+    // Out of the doorway low down, then round the one who stands before it, wider and wider, and up; the wind of the fire sways it.
+    const own: N = D.x, leave: N = smoothstep(0, 0.34, e), rise: N = e.pow(1.35).mul(D.z), turn: N = own.mul(6.2832).add(e.mul(D.w).mul(6.2832));
     const wide: N = leave.mul(own.mul(7.3).fract().mul(0.45).add(0.4)).add(e.mul(e).mul(0.7));
     const sway: N = sin(e.mul(9).add(own.mul(40))).mul(0.12).mul(e);
-    const ember: N = A.xyz.add(out.mul(leave.mul(1.15).sub(0.55).add(cos(turn).mul(wide)))).add(side.mul(sin(turn).mul(wide).add(sway).add(own.mul(3.7).fract().sub(0.5).mul(0.7).mul(leave.oneMinus())))).add(N0.mul(rise.add(own.mul(5.1).fract().mul(1.1).add(0.25))));
-    const at: N = mix(ember, A.xyz.add(out.mul(0.35)).add(N0.mul(1)), glow), dist: N = length(at.sub(cameraPosition));
+    const ember: N = A.xyz.sub(way.mul(leave.oneMinus())).add(out.mul(cos(turn).mul(wide))).add(side.mul(sin(turn).mul(wide).add(sway).add(own.mul(3.7).fract().sub(0.5).mul(0.7).mul(leave.oneMinus())))).add(N0.mul(rise.add(own.mul(5.1).fract().mul(1.1).add(0.25))));
+    const at: N = mix(ember, A.xyz.sub(way.mul(0.85)).add(N0.mul(1)), glow), dist: N = length(at.sub(cameraPosition));
     // (From high up an ember never gets smaller than about three pixels; the glow stands a little toward the eye, clear of the wall.)
     const size: N = mix(max(C.w, dist.mul(0.003)), C.w.mul(smoothstep(0, 0.25, e).mul(0.4).add(0.6)), glow).mul(there), P: N = positionGeometry;
     const eye: N = cameraPosition.sub(at).normalize().mul(glow.mul(1.4));
@@ -102,17 +102,17 @@ export class BirthFx {
     this.mesh.name = 'birth-embers';
   }
 
-  /** A child steps out: `door` on the ground before the door, `out` away from the house (unit), `top` the roof's height (m). */
-  born(door: THREE.Vector3, out: THREE.Vector3, tribe: number, top: number): void {
-    const L = BIRTH_LOOK, all = this.all.array as Float32Array, now = this.now, k0 = 1 + this.slot * EACH;
+  /** A child steps out: from the doorway (`door`) to where it stands (`at`), both on the ground; `top` the roof's height (m). */
+  born(door: THREE.Vector3, at: THREE.Vector3, tribe: number, top: number): void {
+    const L = BIRTH_LOOK, all = this.all.array as Float32Array, now = this.now, k0 = 1 + this.slot * EACH, out = at.clone().sub(door);
     const own = new THREE.Color(TRIBE_COLOURS[tribe & 3]), most = Math.max(own.r, own.g, own.b);
     own.multiplyScalar(1 / most);
     this.slot = (this.slot + 1) % L.births;
     for (let i = 0; i < L.embers; i++) {
       const c = i % L.tribeEvery === 0 ? own : GOLD, late = 0.1 + 1.1 * (i / L.embers) + Math.random() * 0.15, life = 2 + Math.random() * 0.9;
-      all.set([door.x, door.y, door.z, now + late, out.x, out.y, out.z, life, c.r, c.g, c.b, 0.09 + Math.random() * 0.08, Math.random(), 0, top * (0.7 + Math.random() * 0.75), 0.7 + Math.random() * 0.7], (k0 + i) * 16);
+      all.set([at.x, at.y, at.z, now + late, out.x, out.y, out.z, life, c.r, c.g, c.b, 0.09 + Math.random() * 0.08, Math.random(), 0, top * (0.7 + Math.random() * 0.75), 0.7 + Math.random() * 0.7], (k0 + i) * 16);
     }
-    for (const [i, size, s] of [[0, 5, 0.28], [1, 2, 0.5]]) all.set([door.x, door.y, door.z, now, out.x, out.y, out.z, L.light, GOLD.r * s, GOLD.g * s, GOLD.b * s, size, Math.random(), 1, 0, 0], (k0 + L.embers + i) * 16);
+    for (const [i, size, s] of [[0, 5, 0.28], [1, 2, 0.5]]) all.set([at.x, at.y, at.z, now, out.x, out.y, out.z, L.light, GOLD.r * s, GOLD.g * s, GOLD.b * s, size, Math.random(), 1, 0, 0], (k0 + L.embers + i) * 16);
     this.all.needsUpdate = true;
     this.until = now + 4.3;
     this.lit.push({ at: door.clone().addScaledVector(out, 0.3).addScaledVector(door.clone().normalize(), 1.2), t: 0, seed: Math.random() * 50 });

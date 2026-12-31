@@ -875,6 +875,12 @@ export class BuildingView {
     return null;
   }
 
+  /** A home's doorway on the ground (the place of its door's light at night), `z` m out from the middle; null if it is not drawn. */
+  homeDoor(at: THREE.Vector3, z: number, out = new THREE.Vector3()): THREE.Vector3 | null {
+    for (const s of this.shown.values()) if (s.origin.distanceTo(at) <= 3) return out.copy(s.origin).addScaledVector(s.z, z * s.scale[1]);
+    return null;
+  }
+
   /**
    * Step 8: the buildings' lights for the shared fire light list: each Campfire (warm, ~14 m, flickering), the doors
    * of Huts with someone home (dim; only at dusk and night) and the Spirit Circle's totem (faint turquoise, pulsing).
