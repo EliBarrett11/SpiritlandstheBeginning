@@ -16,17 +16,20 @@ const levels = (process.env.LEVELS || 'normal,normal').split(',').map((x) => LV[
 // VILLAGES=2,3: which village sites the rivals play (step 40: 3 or 4 make a free-for-all) (0 Bison, 1 Lion, 2 Serpent, 3 Owl; default 0,1).
 const villages = (process.env.VILLAGES || '0,1').split(',').map(Number);
 
+// LAND=22203-a000000000: the planet's settings, as in a planet code (step 264: the fifth figure is the land's shape).
 // START=circle|small|large: what each side starts with (step 221; default small). WILD=0..3 wild men.
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
 try {
   const { runDuel } = await server.ssrLoadModule('/src/ai/duel.ts');
   const { START_SIZES } = await server.ssrLoadModule('/src/ui/matchSetup.ts');
+  const { CLASSIC, parsePlanetCode } = await server.ssrLoadModule('/src/sim/planetSettings.ts');
+  const land = parsePlanetCode(process.env.LAND || '')?.settings ?? CLASSIC;
   const { huts, kin, wood, store } = START_SIZES.find((x) => x.key === (process.env.START || 'small'));
   const out = [];
   const wins = villages.map(() => 0).concat(0);
   for (const seed of seeds) {
     const t0 = Date.now();
-    const r = runDuel(seed, minutes * 600, levels, villages, undefined, Number(process.env.WILD ?? 0), Number(process.env.FOOD ?? 1), Number(process.env.NIGHT ?? 1), 0, [], { huts, kin, wood, store });
+    const r = runDuel(seed, minutes * 600, levels, villages, undefined, Number(process.env.WILD ?? 0), Number(process.env.FOOD ?? 1), Number(process.env.NIGHT ?? 1), 0, [], { huts, kin, wood, store }, land);
     const s = r.sides.map((x) => `v${x.village}: kin ${x.kin} war ${x.warriors} huts ${x.huts} lodges ${x.lodges} lost ${x.lost} died ${x.died} waves ${x.waves} out ${x.outposts} back ${x.retreats} casts ${x.casts}/${x.spellKinds} kinds, her deaths ${x.callerDeaths} flights ${x.flights}`);
     console.log(`seed ${seed}: ${r.winner >= 0 ? `side ${r.winner} WON at ${Math.round(r.endedAt / 600)} min` : r.ahead < 0 ? 'even' : `side ${r.ahead} ahead`} (${((Date.now() - t0) / 1000).toFixed(1)} s)  ${s.join('  |  ')}`);
     wins[r.ahead < 0 ? villages.length : r.ahead]++;
