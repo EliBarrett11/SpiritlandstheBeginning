@@ -418,3 +418,9 @@ body:has(.left-panel) .version-label { right: auto; left: calc(var(--col-w) + 10
 .dg-home .dg-t { top: 50px; }
 .dg-tail { position: relative; width: 2px; height: 26px; margin-top: 30px; background: linear-gradient(180deg, rgba(255, 228, 170, 0.95), rgba(255, 228, 170, 0)); box-shadow: 0 0 6px rgba(255, 205, 120, 0.8); }
 .dg-mask { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; color: #ffd98c; filter: drop-shadow(0 0 1px rgba(16, 8, 3, 1)) drop-shadow(0 0 5px rgba(255, 190, 90, 0.8)) drop-shadow(0 1px 3px rgba(16, 8, 3, 0.9)); }
+
+/* Step 272: the small English line under one of the game's own names (names.ts). */
+.lk .mk .gloss { font-size: 16px; margin-top: 1px; text-shadow: 0 1px 3px #000; }
+.side-head .gloss { font-size: 17px; flex: 1; margin-left: 10px; }
+.side-head { justify-content: flex-start; }
+.side-head kbd { margin-left: auto; }

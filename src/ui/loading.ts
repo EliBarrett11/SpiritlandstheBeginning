@@ -7,6 +7,7 @@
  * keeps moving while the page is busy, goes some way into the stage under way. The bar never goes back.
  */
 import { titleArt } from './titleArt';
+import { named } from './names';
 import { preload } from '../render/preload';
 
 type StageKey = 'code' | 'world' | 'land' | 'forest' | 'village' | 'people' | 'callers' | 'light';
@@ -85,7 +86,7 @@ class Loading {
     if (!this.el) return;
     const inMb = (preload.arrived - this.before) / 1e6, allMb = (preload.asked - this.before) / 1e6;
     this.at = Math.max(this.at, progressAt(this.k, inMb, allMb));
-    this.text.textContent = STAGES[this.k].text;
+    this.text.textContent = named(STAGES[this.k].text);
     this.pct.textContent = `${Math.floor(this.at * 100)}%`;
     // The drift: on into the stage under way over many seconds, from wherever the bar stands.
     const next = progressAt(this.k + 1, inMb, allMb);

@@ -17,6 +17,8 @@ export interface Settings {
   grassDensity: number;
   /** Step 160: the name other players see online. */
   playerName: string;
+  /** Step 272: English names in place of the game's own (names.ts). */
+  plainNames: boolean;
   /** Step 194: how large the interface is, per cent of what fits the window (fit.ts). */
   uiSize: number;
   /** Step 197: sound on or off, and how loud the world and the music are (0 .. 100). Step 198: and what people do. */
@@ -29,7 +31,7 @@ export interface Settings {
 }
 
 const KEY = 'spiritlands.settings.v1';
-const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1, playerName: '', uiSize: 100, sound: true, effectLevel: 70, worldLevel: 70, voiceLevel: 70, musicLevel: 70 };
+const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1, playerName: '', plainNames: false, uiSize: 100, sound: true, effectLevel: 70, worldLevel: 70, voiceLevel: 70, musicLevel: 70 };
 
 function load(): Settings {
   try {

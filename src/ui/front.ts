@@ -3,6 +3,8 @@
  * a small page of its own: nothing of the match (three.js, the rules) runs until Begin; its files are only fetched in the background (step 104). It may not
  * import anything that derives from the planet's size, which Begin decides (test/front103.test.ts checks this).
  */
+import { plainNamesRow } from './settingsMenu';
+import { named } from './names';
 import './style.css';
 import { probeChip } from '../render/gpuProbe';
 import { startPreset, PRESETS } from './graphics';
@@ -42,7 +44,7 @@ async function settingsBox(close: () => void): Promise<HTMLElement> {
   const tick = edge.querySelector('input')!;
   tick.checked = settings.edgeScroll;
   tick.addEventListener('change', () => { settings.edgeScroll = tick.checked; saveSettings(); });
-  box.append(edge);
+  box.append(edge, plainNamesRow(() => location.reload()));
   soundRows(box);
   // (A first visit has none saved: the match would start with the ones that suit the graphics chip.)
   const now = settings.graphics ? { ...PRESETS.ultra, ...settings.graphics } : { ...PRESETS[startPreset(await probeChip())] };
@@ -60,7 +62,7 @@ export function runFront(): Promise<void> {
     const root = el('div', 'front');
     root.append(titleArt(true));
     const menu = el('div', 'title-menu');
-    menu.append(titleName(), el('div', 'title-sub', 'The Beginning'));
+    menu.append(titleName(), el('div', 'title-sub', 'A world shaped by spirits'));
     const buttons = el('div', 'title-buttons');
     menu.append(buttons);
     root.append(menu);
@@ -118,7 +120,7 @@ export function runFront(): Promise<void> {
       const min = Math.floor(saved.ticks / 600), sec = Math.floor(saved.ticks / 10) % 60;
       const what = document.createElement('small');
       what.className = 'title-saved';
-      what.textContent = `${['Bison', 'Lion', 'Serpent', 'Owl'][saved.tribe]}, map ${saved.seed}, ${saved.rivals} ${['Easy', 'Normal', 'Hard'][saved.level]} ${saved.rivals === 1 ? 'rival' : 'rivals'}, ${min}:${String(sec).padStart(2, '0')} played`;
+      what.textContent = `${named(['Bison', 'Lion', 'Serpent', 'Owl'][saved.tribe])}, map ${saved.seed}, ${saved.rivals} ${['Easy', 'Normal', 'Hard'][saved.level]} ${saved.rivals === 1 ? 'rival' : 'rivals'}, ${min}:${String(sec).padStart(2, '0')} played`;
       const cont = button('Continue', '', () => { const u = resumeUrl(); if (u) go(u); });
       cont.append(what);
       buttons.prepend(cont);

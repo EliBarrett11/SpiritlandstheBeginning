@@ -1,3 +1,4 @@
+import { named } from '../ui/names';
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ERRAND_MARK, ERRAND_STEAL, SCOUT } from '../sim/scouting';
@@ -706,7 +707,8 @@ export class BuildInput {
         const slope = ok && this.world.units.slopeAt(g.face, g.i, g.j, g.facing, t) ? ' · the Kin flatten the slope first' : '';
         const why = t === DOCK && !ok ? ' · no Dock spot near: look along the coast' : '';
         const text = ok ? `${name} · ${woodNeedOf(t, 0)} wood · ${own ? `${Math.min(own, most)} selected Kin build it` : 'the 3 nearest idle Kin build it'}${slope}${this.tipMore()}${where}` : REASONS[g.result as Exclude<PlaceResult, 'ok'>] + why;
-        if (this.tip.textContent !== text) this.tip.textContent = text;
+        const say = named(text);
+        if (this.tip.textContent !== say) this.tip.textContent = say;
         this.tip.classList.toggle('ok', ok);
         this.tip.style.display = '';
         this.tip.style.left = `${pointer.x}px`;
@@ -785,7 +787,8 @@ export class BuildInput {
     // Step 22: the building itself is outlined now (main.ts, hover outline); the ground rectangle is no longer shown.
     this.hoverRing.hide();
     if (order) {
-      if (this.tag.textContent !== label) this.tag.textContent = label;
+      const say = named(label);
+      if (this.tag.textContent !== say) this.tag.textContent = say;
       this.tag.style.left = `${pointer.x}px`;
       this.tag.style.top = `${pointer.y}px`;
       this.tag.style.display = '';

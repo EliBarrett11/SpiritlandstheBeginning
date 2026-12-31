@@ -4,6 +4,7 @@
  * first, then casts). Right-click or Esc stops aiming; right-click a button switches its charging. Not aiming,
  * a right-click is an order (orders.ts). Debug (` on): K fills your tribe's spells (Shift+K every tribe).
  */
+import { named } from '../ui/names';
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { CALLER, ALIVE } from '../sim/units';
@@ -271,7 +272,7 @@ export class SpellInput {
     const U = this.world.units, pct = U.strengthAt(s, aim), wide = lastsLonger(s) ? 1 : pct / 100;
     const words = aimText(s, U.terrainOf(aim), s === SPELL_SPEAR ? U.skyAt(aim) : 0);
     if (words) {
-      this.bonus.textContent = words;
+      this.bonus.textContent = named(words);
       this.bonus.style.display = '';
       this.bonus.style.left = `${this.pointer.x + 22}px`;
       this.bonus.style.top = `${this.pointer.y + 18}px`;

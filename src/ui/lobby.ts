@@ -3,6 +3,7 @@
  * the match's settings, the invite link). It is part of the title, so it may not import anything that derives from the
  * planet's size (test/front103.test.ts). The lobby is as the server tells it: a press asks, the answer redraws.
  */
+import { named } from './names';
 import { createLobby, loadRejoin, saveRejoin } from '../net/connection';
 import { MAX_NAME, type LobbySettings, type SlotInfo, type StartInfo } from '../net/protocol';
 import { cleanCode, inviteLink, lastingRejoin, online, OnlineSession, relayUrl } from '../net/session';
@@ -65,9 +66,9 @@ export function lobbyUrl(href: string, code: string | null): string {
 /** The settings in a line of words. */
 export function settingsLine(s: LobbySettings): string {
   const c = setupOf(s);
-  const planet = withShape(presetOf(c.planet)?.name ?? terrainNames(c.planet).join(', '), c.planet);
+  const planet = withShape(presetOf(c.planet)?.name ?? named(terrainNames(c.planet).join(', ')), c.planet);
   return [
-    `Map ${c.seed}`, planet, `up to ${c.pop} people each`, `start: ${START_SIZES[c.start].name}`, c.fog ? 'fog of war' : 'no fog',
+    `Map ${c.seed}`, planet, `up to ${c.pop} people each`, named(`start: ${START_SIZES[c.start].name}`), c.fog ? 'fog of war' : 'no fog',
     `wild men ${WILD_LEVEL_NAMES[c.wild].toLowerCase()}`, `weather ${WEATHER_LEVEL_NAMES[c.weather].toLowerCase()}`, `speed ${c.speed}×`,
   ].join(' · ');
 }
@@ -312,7 +313,7 @@ export class LobbyScreen {
       TRIBE_NAMES.forEach((name, t) => {
         if (!can && p.village !== t) return;
         const taken = v.slots.some((o, j) => j !== k && o.village === t);
-        const b = button(name, `lobby-tribe tribe-${t}${p.village === t ? ' on' : ''}`, () => { s.send({ t: 'village', village: t, slot: k }); });
+        const b = button(named(name), `lobby-tribe tribe-${t}${p.village === t ? ' on' : ''}`, () => { s.send({ t: 'village', village: t, slot: k }); });
         b.disabled = !can || taken;
         if (taken && can) b.dataset.tip = 'Another player has this tribe.';
         tribes.append(b);

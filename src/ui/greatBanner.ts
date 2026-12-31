@@ -2,6 +2,7 @@
  * Spell book batch 6: a banner across the top of the screen for the great spells: while the Last Gathering runs,
  * its winner when it ends (for 8 s), and the Swallowed Sun's darkness with its time left.
  */
+import { named } from './names';
 import type { World } from '../sim';
 import { TRIBE_NAMES } from '../render/buildings';
 
@@ -27,7 +28,7 @@ export class GreatBanner {
     const text = parts.join(' · ');
     if (text === this.text) return;
     this.text = text;
-    this.el.textContent = text;
+    this.el.textContent = named(text);
     this.el.style.display = text ? '' : 'none';
   }
 }
