@@ -4,6 +4,41 @@ Newest entry at the top.
 
 ---
 
+## Step 284: every unit has its counter, and support counts (2026-12-31)
+
+Elliott: "warriors are supposed to counter fire-warriors who counter preachers who counter warriors [...] We want each unit to feel good and fun, and not feel either is particularly under or over powered." And: Truthsingers that nobody interrupts always convert Shieldbearers, by design; Shieldbearers need support. Elliott chose all four changes on the card:
+
+- **A broken song counts:** whoever is let go can't be caught by any song for 12 s (`COMBAT.wakeTicks`).
+- **One listener every 0.7 s** for each Truthsinger, up to six as before (`listenGap`); fighters sit down before Kin.
+- **Emberthrowers** that choose for themselves throw at a Truthsinger that is singing first.
+- **Fireballs do 20 per cent to buildings** (was 50): Shieldbearers are the ones for buildings.
+- Found on the way and put right: Truthsingers told to sing (K) broke their own song off after a few seconds, to practise.
+
+**Test battles** (`tools/balance.ts`, 6 to 12 fights each; S Shieldbearer, E Emberthrower, T Truthsinger):
+
+| | Before | Now |
+|---|---|---|
+| 12 S v 12 E | 12-0, 10 left | the same |
+| 12 T v 12 S | 12-0 | the same |
+| 12 E v 12 T | 1-11 | 12-0 |
+| 9 S + 3 E v 12 T | 0-12 | 6-6 |
+| 9 S + 3 E v 6 S + 6 T | 0-12 | 5-7 |
+| 4 T v 12 S | 6-0 | 5-1 |
+| 2 T v 12 S | 6-0 | 0-6 |
+| 4 S + 4 E + 4 T v 12 E | 11-1 | 0-12 |
+
+Ten of a kind bring down an empty Hut in: Shieldbearers 9 s, Emberthrowers 19 s (was 8), Shades 15, Kin 21, Truthsingers 29 (`tools/balance-roles.ts`).
+
+**Tests:** @@TESTS@@ New cases in `test/singers279.test.ts`; `combat11a` and `feedback136` brought up to the new rules. No drawing changed; speed not measured (cloud machine). Changes the rules, so saved matches from before this end.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|
+| 2 | 2 | @@T@@ | 0 | 3 | @@S@@ |
+
+---
+
 ## Step 279: Truthsingers stop, sing and are interrupted as they should (2026-12-31)
 
 Elliott: "The preacher stops when it get in range to convert an enemy unit, and are interrupted by other preachers, shamans or fire-warrior projectiles. Once my preachers begins converting a unit, the unit being converted should not be targeted by my other units to interrupt."
