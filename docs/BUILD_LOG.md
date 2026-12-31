@@ -19,13 +19,13 @@ What was wrong, and is now right:
 
 **Code:** `listensTo`, `spares`, `singerPick`, `singerOn` in `src/sim/units.ts`; `castSpells` in `src/ai/rival.ts`. New tool: `tools/balance.ts` (test battles). Changes the rules, so saved matches from before this end.
 
-**Tests:** @@TESTS@@ New: `test/singers279.test.ts`. No drawing changed, so no pictures; speed not measured (cloud machine).
+**Tests:** full tests on this with step 278: 1,637 of 1,637 passed. `rivalFinish` plays its match to the end on map 4 now (minute 42). The three speed tests of the rules (10a, 10b, 12a) miss their 4 ms on this slow cloud machine, as before. New: `test/singers279.test.ts`. No drawing changed, so no pictures; speed not measured (cloud machine).
 
 **Time report** (minutes, a rough guess)
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
 |---|---|---|---|---|---|
-| 3 | 2 | @@T@@ | 0 | 1 | @@S@@ |
+| 3 | 2 | 45 | 0 | 1 | about 60 |
 
 ---
 
