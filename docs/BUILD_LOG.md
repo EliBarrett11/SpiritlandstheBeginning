@@ -4,6 +4,22 @@ Newest entry at the top.
 
 ---
 
+## Step 292: hailstorm (2027-01-01)
+
+Stonecrown's rare weather event: "white stones bouncing on rock, the peaks standing above the cloud". Looks only.
+
+- **The hail** drives down in short white streaks, bounces twice on the rock and lies there a moment before it melts. The rock slowly turns white under it, as land does under snow.
+- **From high up** the cloud is whole and hangs 15 m lower than any other, so that the high peaks stand out above it.
+- The badge says "hailstorm", and the minimap shows an icy blue patch. It is heard as heavy rain: it has no sound of its own.
+
+**Code:** `FrontNow.hail`, `hailAt` (`weatherLook.ts`), `src/render/hailFx.ts` (`HailView`, at most 5,200 stones in one draw), `cloudU.low` (`clouds.ts`), `uHailLies` (`weatherKinds.ts`).
+
+**Tests:** TESTS_HERE
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): `docs/shots/step-292/`. Not seen in motion.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-00000000a0&seed=3`, place "Stonecrown", front "Rare event", close by and from high up. The falling hail may take 0.5 ms, the clouds 0.6 ms.
+
+---
+
 ## Step 291: leaf gale (2027-01-01)
 
 Emberleaf's rare weather event: "the air full of red and gold leaves". Looks only.

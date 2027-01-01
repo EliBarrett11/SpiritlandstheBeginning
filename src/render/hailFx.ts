@@ -56,17 +56,20 @@ export class HailView {
     const view = normalize(cameraPosition.sub(p0));
     const fly = normalize(up.mul(-FALL.high).add(w.mul(7.5)));
     const size = max(s.w.mul(s.w).mul(0.075).add(0.05), dist.mul(0.0013));
-    // Falling: a short white streak; bouncing and lying: a round stone.
+    // A round stone; while it falls, with a faint short trail behind it.
     const along = normalize(mix(cross(view, side), fly, falling)), across = normalize(cross(along, view));
-    const long = mix(size, size.mul(2).add(0.34), falling);
+    const long = mix(size, size.mul(3).add(0.2), falling);
     m.positionNode = p0.add(across.mul(positionGeometry.x.mul(size))).add(along.mul(positionGeometry.y.sub(0.5).mul(long)));
     const edge = smoothstep(0.5, 0.4, max(abs(e.x), abs(e.y)));
     const melt = smoothstep(ROUND_S, ROUND_S - 0.45, t);
-    const k = varying(fallAt(p0).mul(shareAt(up, h).stone).mul(edge).mul(melt).mul(smoothstep(1.5, 4, dist)).mul(mix(float(1), float(0.5), falling)).mul(this.uAlpha));
+    const k = varying(fallAt(p0).mul(shareAt(up, h).stone).mul(edge).mul(melt).mul(smoothstep(1.5, 4, dist)).mul(mix(float(1), float(0.85), falling)).mul(this.uAlpha));
     const c: N = varying(vec2(positionGeometry.x, positionGeometry.y.sub(0.5)).mul(2));
-    const r = length(c);
+    // (Measured in stones: the stone is at the front end of its card, the trail thins out behind it.)
+    const ratio = varying(long.div(size)), back = ratio.sub(1).sub(c.y.mul(ratio));
+    const r = length(vec2(c.x, back));
+    const trail = smoothstep(1, 0.2, abs(c.x)).mul(smoothstep(0, 0.6, back)).mul(smoothstep(ratio.mul(2).sub(1), 0, back)).mul(0.2);
     // (Lit from above: a stone, not a dot.)
-    m.colorNode = vec4(this.uLight.mul(c.y.mul(0.14).add(0.9)), smoothstep(1, 0.72, r).mul(k));
+    m.colorNode = vec4(this.uLight.mul(c.y.mul(0.14).add(0.9)), max(smoothstep(1, 0.72, r), trail).mul(k));
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.name = m.name;
     this.mesh.frustumCulled = false;
