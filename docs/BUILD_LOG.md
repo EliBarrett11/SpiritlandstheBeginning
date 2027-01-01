@@ -4,6 +4,47 @@ Newest entry at the top.
 
 ---
 
+## Step 298: six difficulties (2027-01-01)
+
+Elliott: "more options between easy normal and hard", all beatable by a person, and only the sixth with advantages.
+
+- **Gentle, Easy, Normal, Hard, Ruthless, Spirit's Wrath.** Gentle and Normal play as the old Easy and Normal did. Easy and Hard are new, between them. Ruthless is the old Hard with a larger village, army and one more spell charging.
+- **Spirit's Wrath** plays as Ruthless does, with 10 more Kin and 15 more logs at the start and half as much Mana again. Nobody else has any advantage.
+- **Human reactions:** none decides more than once a second, and the best now takes a second to notice an attack on a base (the old Hard noticed at once).
+- **New match window:** the six names beside the number of rivals, and a line that says what the chosen one is like. The address takes `?ai=gentle|easy|normal|hard|ruthless|wrath`.
+- **Online** the lobby still offers three (Easy, Normal, Hard): the relay takes no others until it is updated.
+- **Saved matches from before end.** Whoever last chose Easy or Hard gets the new ones of that name.
+
+**Test matches** (computer against computer, rules only, 40 minutes at most; each pair both ways round on four maps, a different pair of tribes on each, 8 matches; people left on all maps together, and who won):
+
+| | people | deaths | won outright |
+|---|---|---|---|
+| Hard against Normal | 757 to 602 | 600 to 733 | 1 to 1 |
+| Ruthless against Hard | 751 to 696 | 685 to 859 | none |
+| Spirit's Wrath against Ruthless | 875 to 488 | 535 to 855 | 1 to 0 |
+
+Gentle, Easy and Normal (before the last changes to Hard and Ruthless, which do not touch them): Easy beat Gentle in 3 of 5 matches outright, with 2 unfinished; Normal beat Easy in 2 of 4, with 2 unfinished; no stronger one lost.
+
+**What the numbers do not say:** the gap between Hard and Ruthless is small, and the village's place often decides more than one difficulty does. Nobody has played these against a person yet.
+
+**Tried and dropped:** later, larger waves for Ruthless (9 growing by 4 to 38, from minute 13). Two such tribes finished 1 match of 9 within 50 minutes; with the old Hard's waves 4 of 9 do, as before.
+
+**Tests:** of 1,725, 1,723 passed in the full run (tick10a, 10b and 12a left out on the cloud machine). The two that failed showed those late waves; after the change they and every test with computer tribes were run again and pass. `rivalFinish` plays map 1 now. New: `test/levels298.test.ts` (4). `npm run check:online` not run.
+**Seen** in Chrome: the window at 1280 x 800, 1920 x 1080 and 600 wide, `docs/shots/step-298/setup.png`.
+**Speed not measured** (cloud machine); nothing is drawn differently in the match.
+
+| Time | minutes |
+|---|---|
+| reading, planning | 4 |
+| coding | 5 |
+| test matches | 75 |
+| tests | 25 |
+| total | about 110 |
+
+Wasted: the first test matches, played one way round only, which told little; and the full test run before the last change.
+
+---
+
 ## Step 297: hints in the world (2027-01-01)
 
 Elliott: "change the hints to appear in the game world itself wherever they contextually make sense, and have them appear in every match, with a button to close each one, and a button to turn off hints appear on each hint. They should still disappear when the player does the action too."

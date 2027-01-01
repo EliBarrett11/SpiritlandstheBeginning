@@ -53,7 +53,7 @@ import { BALLOON, BOAT, VESSEL, type Vessel } from '../sim/vessels';
 
 /**
  * Step 298 (Elliott): six difficulties (their names: LEVEL_NAMES in src/sim/matchOptions.ts). Gentle and Normal are the
- * Easy and Normal of before, Ruthless the Hard of before with larger armies; Easy and Hard stand between them. Every one plays by the player's rules, decides at most once
+ * Easy and Normal of before, Ruthless the Hard of before with a larger village and army; Easy and Hard stand between them. Every one plays by the player's rules, decides at most once
  * a second and takes a player's time to notice an attack; Spirit's Wrath plays as Ruthless does, and alone has an advantage (WRATH_GIFT).
  */
 export const GENTLE = 0;
@@ -79,7 +79,7 @@ export const WRATH = 5;
  * Step 148: raids: from its second wave on it goes for a Storehouse first (step 276: they win the match).
  * crewAfter: how long a building of its stands without builders before it sends some (ticks); sitePct: the share of its
  * warriors (per cent) that guards its Kin at the Sky Stone and the Watcher Heads.
- * Step 39: the first wave twice as late and waves 1.5 times further apart (Gentle 20 / 9, Normal 15 / 7.5, Ruthless 13 / 6
+ * Step 39: the first wave twice as late and waves 1.5 times further apart (Gentle 20 / 9, Normal 15 / 7.5, Ruthless 12 / 6
  * minutes), to fit the slower births.
  */
 const TUNES = [
@@ -106,7 +106,7 @@ const TUNES = [
       SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_DRAKE, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE],
   },
   {
-    thinkTicks: 10, firstWave: 7800, waveEvery: 3600, waveStart: 9, waveGrow: 4, waveMax: 38, sites: 3, maxHuts: 36, freeHomes: 10, armyPct: 46, armyMax: 70, prayers: 0, heads: 6, sky: 10, crewAfter: 3000, sitePct: 25,
+    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 36, freeHomes: 10, armyPct: 46, armyMax: 70, prayers: 0, heads: 6, sky: 10, crewAfter: 3000, sitePct: 25,
     shades: 2, shadeAt: 28, look: [16, 90, 150], lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 50, 30, 20, 0], towers: 5, forward: true, ferry: 8, raids: true, nightRaids: true, charging: 4, careful: 50, outnumbered: 140, train: 3, storesAt: [0, 20, 30, 44, 60, 78, 95],
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
