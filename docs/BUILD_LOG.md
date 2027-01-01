@@ -4,6 +4,24 @@ Newest entry at the top.
 
 ---
 
+## Step 289: dry lightning (2027-01-01)
+
+Goldgrass's rare weather event: "a dark sky and flashes on the horizon, no rain". Looks only.
+
+- **Close by** forked lightning spreads sideways over the horizon with a violet glow behind it, and the trees and hills stand out black against it. The sky and the land under it are dark.
+- **It never comes down:** every branch dies out high up, far beyond the land looked at, so it can't be taken for a Sky Spear.
+- **From high up** the cloud is dark violet, and the flashes light it from inside.
+- As with a thunderstorm: at least 2.6 s between two flashes, and the "Lightning in storms" setting turns them off. By night the flashes are softer, and the land no darker than under any cloud.
+- The badge says "dry lightning", and the minimap shows a violet patch.
+
+**Code:** `FrontNow.dry`, `dryAt` (`weatherLook.ts`), `crawl` and `CRAWL` (`stormFx.ts`), `uDry`, `uGloom` (`weather.ts`), `clouds.ts`.
+
+**Tests:** TESTS_HERE
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): at dusk and by day by a village, and from high up, `docs/shots/step-289/`. Not seen in motion.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-000a000000&seed=3`, place "Goldgrass", front "Rare event", close by and from high up. The clouds may take 0.6 ms.
+
+---
+
 ## Step 288: monsoon (2027-01-01)
 
 Greenwild's rare weather event: "sheets of rain, water pouring off leaves". Looks only.

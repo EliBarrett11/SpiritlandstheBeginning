@@ -137,7 +137,7 @@ export class StormView {
     const k = flashAt(this.t);
     // (A flash by night needs less light to be seen, and must not dazzle.)
     uFlash.value.set(this.at.x, this.at.y, this.at.z, k * (0.7 + 1.1 * light) * (this.crawls && this.strikes ? 0.3 : 1));
-    this.uBolt.value = k;
+    this.uBolt.value = this.crawls ? k * (0.5 + 0.5 * light) : k;
     this.bolt.visible = k > 0.01 && this.strikes;
     // (Dry lightning spreads from where it began.)
     (this.bolt.geometry as THREE.InstancedBufferGeometry).instanceCount = this.crawls && !this.held ? Math.ceil(this.count * Math.min(1, this.t / CRAWL.spread)) : this.count;
