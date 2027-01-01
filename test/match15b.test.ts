@@ -95,7 +95,9 @@ describe('step 15b: the match', () => {
     const r = runDuel(1, 36000, [HARD, EASY]);
     expect(r.winner).toBe(0);
     expect(r.endedAt).toBeGreaterThan(0);
-    // (Step 276: out once its last Storehouse is gone for good; step 282: here with 5 people still alive.)
-    expect(r.sides[1].kin + r.sides[1].warriors).toBeLessThan((r.sides[0].kin + r.sides[0].warriors) / 4);
+    // (Step 276: out once its last Storehouse is gone for good; step 282: here with 5 people still alive; step 294: hunts go for the
+    // Storehouses first, so here with 16 against 41, at 19 minutes: under half instead of a quarter. Of maps 1 to 4 in both seats Hard wins
+    // 6 of 8 within 40 minutes and loses none.)
+    expect(r.sides[1].kin + r.sides[1].warriors).toBeLessThan((r.sides[0].kin + r.sides[0].warriors) / 2);
   }, 300000);
 });

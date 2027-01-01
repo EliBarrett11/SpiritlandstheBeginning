@@ -87,33 +87,33 @@ export const NATURES: readonly Nature[] = [
   {
     // The hammer.
     plans: [
-      { name: 'The great march', firstPct: 125, everyPct: 120, startPct: 160, maxPct: 130, armyPct: 118, mix: [85, 10, 5], raids: 'none', night: false, outnumberedPct: 130, loves: [SPELL_QUAKE, SPELL_FEVER] },
-      { name: 'Siege', firstPct: 110, everyPct: 105, startPct: 130, maxPct: 115, armyPct: 110, mix: [70, 25, 5], moreTowers: 1, raids: 'none', night: false, outnumberedPct: 115, loves: [SPELL_QUAKE, SPELL_WARD, SPELL_MOUNTAIN] },
-      { name: 'Early muster', firstPct: 80, startPct: 115, armyPct: 115, mix: [100, 0, 0], raids: 'none', night: false, loves: [SPELL_FEVER, SPELL_QUAKE], until: 13200 },
+      { name: 'The great march', firstPct: 125, everyPct: 120, startPct: 160, maxPct: 130, armyPct: 118, mix: [60, 20, 20], raids: 'none', night: false, outnumberedPct: 130, loves: [SPELL_QUAKE, SPELL_FEVER] },
+      { name: 'Siege', firstPct: 110, everyPct: 105, startPct: 130, maxPct: 115, armyPct: 110, mix: [55, 35, 10], moreTowers: 1, raids: 'none', night: false, outnumberedPct: 115, loves: [SPELL_QUAKE, SPELL_WARD, SPELL_MOUNTAIN] },
+      { name: 'Early muster', firstPct: 80, startPct: 115, armyPct: 115, mix: [75, 15, 10], raids: 'none', night: false, loves: [SPELL_FEVER, SPELL_QUAKE], until: 13200 },
     ],
   },
   {
     // The raider.
     plans: [
-      { name: 'Raiding season', firstPct: 70, everyPct: 70, startPct: 80, armyPct: 110, mix: [80, 20, 0], raids: 'all', bandsEvery: 2400, feint: true, outnumberedPct: 90, loves: [SPELL_FEVER, SPELL_WIND] },
-      { name: 'The pride rushes', firstPct: 62, everyPct: 75, startPct: 85, armyPct: 125, mix: [100, 0, 0], night: false, outnumberedPct: 115, loves: [SPELL_FEVER, SPELL_SPEAR], until: 12000 },
-      { name: 'Hunting parties', firstPct: 95, everyPct: 90, armyPct: 108, mix: [75, 20, 5], raids: 'all', bandsEvery: 1500, loves: [SPELL_FEVER, SPELL_SPEAR, SPELL_SWARM] },
+      { name: 'Raiding season', firstPct: 70, everyPct: 70, startPct: 80, armyPct: 110, mix: [60, 30, 10], raids: 'all', bandsEvery: 2400, feint: true, outnumberedPct: 90, loves: [SPELL_FEVER, SPELL_WIND] },
+      { name: 'The pride rushes', firstPct: 62, everyPct: 75, startPct: 85, armyPct: 125, mix: [75, 15, 10], night: false, outnumberedPct: 115, loves: [SPELL_FEVER, SPELL_SPEAR], until: 12000 },
+      { name: 'Hunting parties', firstPct: 95, everyPct: 90, armyPct: 108, mix: [55, 30, 15], raids: 'all', bandsEvery: 1500, loves: [SPELL_FEVER, SPELL_SPEAR, SPELL_SWARM] },
     ],
   },
   {
     // The trickster: a smaller army than the others' (its Shades, nights and Truthsingers win the rest).
     plans: [
-      { name: 'Whispers', firstPct: 105, armyPct: 94, mix: [70, 5, 25], moreShades: 2, shadeAtPct: 65, night: true, feint: true, loves: [SPELL_TRANCE, SPELL_VEIL, SPELL_SPEAR] },
-      { name: 'Night knives', firstPct: 90, everyPct: 90, armyPct: 97, mix: [85, 0, 15], moreShades: 1, shadeAtPct: 65, raids: 'all', night: true, bandsEvery: 2700, loves: [SPELL_VEIL, SPELL_SWARM, SPELL_SICK] },
-      { name: 'The open hand', firstPct: 115, startPct: 115, armyPct: 97, mix: [75, 0, 25], moreShades: 1, shadeAtPct: 80, night: true, feint: true, loves: [SPELL_CALL, SPELL_TRANCE, SPELL_SICK] },
+      { name: 'Whispers', firstPct: 105, armyPct: 94, mix: [45, 15, 40], moreShades: 2, shadeAtPct: 65, night: true, feint: true, loves: [SPELL_TRANCE, SPELL_VEIL, SPELL_SPEAR] },
+      { name: 'Night knives', firstPct: 90, everyPct: 90, armyPct: 97, mix: [60, 15, 25], moreShades: 1, shadeAtPct: 65, raids: 'all', night: true, bandsEvery: 2700, loves: [SPELL_VEIL, SPELL_SWARM, SPELL_SICK] },
+      { name: 'The open hand', firstPct: 115, startPct: 115, armyPct: 97, mix: [45, 20, 35], moreShades: 1, shadeAtPct: 80, night: true, feint: true, loves: [SPELL_CALL, SPELL_TRANCE, SPELL_SICK] },
     ],
   },
   {
     // The schemer.
     plans: [
-      { name: 'The long watch', firstPct: 115, everyPct: 110, startPct: 130, armyPct: 115, mix: [80, 20, 0], moreTowers: 2, moreSky: 4, prayers: 4, outnumberedPct: 85, loves: [SPELL_DRAKE, SPELL_WARD, SPELL_SPEAR] },
-      { name: 'Fire from the sky', firstPct: 105, everyPct: 105, startPct: 115, armyPct: 115, mix: [80, 20, 0], moreTowers: 1, moreSky: 2, prayers: 6, loves: [SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_DRAKE] },
-      { name: 'Drowned lands', firstPct: 100, everyPct: 100, startPct: 110, armyPct: 115, mix: [85, 15, 0], moreTowers: 1, prayers: 4, feint: true, loves: [SPELL_HUNGER, SPELL_SPEAR, SPELL_WIND] },
+      { name: 'The long watch', firstPct: 115, everyPct: 110, startPct: 130, armyPct: 115, mix: [50, 35, 15], moreTowers: 2, moreSky: 4, prayers: 4, outnumberedPct: 85, loves: [SPELL_DRAKE, SPELL_WARD, SPELL_SPEAR] },
+      { name: 'Fire from the sky', firstPct: 105, everyPct: 105, startPct: 115, armyPct: 115, mix: [45, 40, 15], moreTowers: 1, moreSky: 2, prayers: 6, loves: [SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_DRAKE] },
+      { name: 'Drowned lands', firstPct: 100, everyPct: 100, startPct: 110, armyPct: 115, mix: [50, 30, 20], moreTowers: 1, prayers: 4, feint: true, loves: [SPELL_HUNGER, SPELL_SPEAR, SPELL_WIND] },
     ],
   },
 ];

@@ -30,6 +30,46 @@ Elliott: "keen to add hints for new players". One short hint at a time, at the t
 | Total | 45 |
 
 Wasted: nine minutes on a browser run that could not load, as the people files were not copied yet (`npm run people` first).
+## Step 294: smarter computer tribes (2027-01-01)
+
+Computer tribes with mixed armies, big spells they really cast, and a better way over the sea. Rules only; nothing is drawn differently. **Saved matches from before end** (the game says so).
+
+- **Mixed armies.** Easy trains Shieldbearers and Emberthrowers (it had Shieldbearers only), Normal and Hard all three kinds, sooner (Lodge at 18 people instead of 24). Each plan has its own mix. They lean to what beats the army they have seen, now also to Truthsingers against Shieldbearers.
+- **Big spells.** The main cause was a bug: whenever Wanderers were about, the Spiritcaller was told to walk to them in the same moment as she began a spell, which called the spell off. Also: she travels with her wave (it gathers with her, and waits at its stops), great spells take turns at charging, a spell on a place is weighed by all that stands there, and her own people clear out before a Fire Mountain or an Earthshake. Normal knows Fire Mountain, Ember Rain and Night Drake too. A tribe with one in hand attacks sooner.
+- **Over the sea.** Easy crosses water (it never did: on island maps nobody ever died). Fleets are bigger for bigger armies, a lost Dock is built again, the Rising Path is used from minute 12 instead of 20 and no longer cast several times on one spot, and a Spiritcaller left on the far shore finds her way home.
+- **Finishing.** Warriors idle at the forward base or in the village join the hunt for a beaten tribe, and the hunt goes for Storehouses first.
+
+**Measured** (`npx tsx tools/rivals.ts`, new: whole matches rules only, as real ones are), Hard against Hard, 45 minutes at most:
+
+| | before (maps 1 to 6) | now (maps 1 to 4) |
+|---|---|---|
+| trained: Shieldbearers / Emberthrowers / Truthsingers | 81 / 16 / 3 % | 52 / 26 / 22 % |
+| waves of all three kinds | 11 of 38 | 21 of 28 |
+| great spells cast in a match | 1.3 | 4.3 |
+| Fire Mountains | 0 in 6 matches | 3 in 4 matches |
+| matches over | 1 of 6 | 1 of 4 |
+
+- New against old, both Hard, both seats, 38 minutes, 8 matches: the new tribe ends well ahead in 6, and wins the only one that ended; in the other 2 it is a little behind (100 people to 113, 95 to 105).
+- On Four Islands, 32 minutes, 8 matches: well ahead in 5 (1 won), a little behind in 1, well behind in 2 (1 lost). Hard already crossed by canoe before, so the gain there is small; Normal crosses about as often as before. Easy: 0 deaths in 4 matches before; now 7 of 8 tribes stand at their foe's village, from minute 17 on.
+- Levels, 4 matches each: Hard beats Normal (won 1, far ahead in 2, about even in 1); Normal beats Easy (won 2, ahead in 1, behind in 1).
+- Tribes, 4 matches a pair: Bison and Serpent 2 to 1 and one close; Lion and Owl 2 to 1 and one close; Serpent and Owl 1 to 2 and one close. Too few to call any tribe strong or weak.
+- Thinking takes no longer worth speaking of: 1.9 s in a 40-minute match (1.6 s), 15 ms at most.
+
+**Still so:** two Hard tribes seldom finish each other within 45 minutes. Of maps 1 to 9, four end within 50.
+
+**Tests:** 1,690 pass and 20 are skipped, over one full run and a re-run of the one that failed: "Hard beats Easy" (`match15b`), where Hard won at 19 minutes but the loser had 16 people left against 41; it asked for under a quarter and now asks for under half, as hunts go for the Storehouses first. `rivalFinish` plays map 8 now. New: `test/smarter294.test.ts`. tick10a, 10b and 12a fail at the local speed limit on the cloud machine, as before, and pass at GitHub's. `npm run check:online` not run.
+
+**Notes for Elliott:** worth looking at: do their armies feel mixed, do you get a volcano or two thrown at you, is Normal now too hard (it learned three great spells), and on Four Islands, does Easy come over the water.
+
+| Time | minutes |
+|---|---|
+| reading, planning | 10 |
+| coding and finding causes | 30 |
+| test matches | 45 |
+| tests | 20 |
+| total | 105 |
+
+Wasted: about 8 minutes on a sea measurement that counted wrongly (the duel's callback comes at ticks ending in 1, and Wanderers carry village 0).
 
 ---
 

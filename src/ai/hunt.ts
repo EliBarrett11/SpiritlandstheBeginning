@@ -190,7 +190,8 @@ export class Hunt {
     const home = U.villagePos(foe);
     const list: Spot[] = [{ key: -1, p: [home[0], home[1], home[2]], pct: 100 }];
     for (const [id, k] of this.host.known) list.push({ key: id, p: k.p, pct: 40 });
-    this.host.stores().forEach((p, k) => list.push({ key: -100 - k, p, pct: 70 }));
+    // (The Storehouses first: without them its foe is out.)
+    this.host.stores().forEach((p, k) => list.push({ key: -100 - k, p, pct: 30 }));
     if (U.sky && U.sky.hatchedAt < 0) list.push({ key: -2, p: [U.sky.p[0], U.sky.p[1], U.sky.p[2]], pct: 60 });
     for (const h of U.heads.list) list.push({ key: -1000 - h.id, p: [h.p[0], h.p[1], h.p[2]], pct: 90 });
     if (U.food.on) for (const g of U.food.groves) list.push({ key: -10000 - g.id, p: [g.p[0], g.p[1], g.p[2]], pct: 100 });
