@@ -16,7 +16,7 @@ Goldgrass's rare weather event: "a dark sky and flashes on the horizon, no rain"
 
 **Code:** `FrontNow.dry`, `dryAt` (`weatherLook.ts`), `crawl` and `CRAWL` (`stormFx.ts`), `uDry`, `uGloom` (`weather.ts`), `clouds.ts`.
 
-**Tests:** TESTS_HERE
+**Tests:** all 1,696 passed (the speed bound in `vision14c` only when run by itself: the machine was also drawing pictures the first time); the three speed tests of the rules (10a, 10b, 12a) were left out, as they miss their 4 ms on this cloud machine. `npm run check:shaders` on a Goldgrass planet: every shader accepted on Ultra, the ground still at 16 textures. `npm run check:casts` not run. New: `test/drylightning289.test.ts`.
 **Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): at dusk and by day by a village, and from high up, `docs/shots/step-289/`. Not seen in motion.
 **Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-000a000000&seed=3`, place "Goldgrass", front "Rare event", close by and from high up. The clouds may take 0.6 ms.
 
