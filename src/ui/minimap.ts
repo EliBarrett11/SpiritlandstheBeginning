@@ -480,9 +480,9 @@ export class Minimap {
       const x = h + m.x * h, y = h - m.y * h;
       if (f.strength <= 0 || Math.hypot(x - h, y - h) > h + r) continue;
       const soft = g.createRadialGradient(x, y, r * 0.35, x, y, r);
-      // (Step 156: a thunderstorm is a darker patch with a small lightning mark. Step 281: a wall of sand is a brown one. Step 285: northern lights are green. An ash storm is near black, and red; a blizzard is white, a monsoon a deep blue-green, dry lightning violet, ghost fog a pale green, a leaf gale orange, a hailstorm an icy blue.)
-      const wall = f.rare * f.sand > 0.2, grey = f.storm > 0.3 ? '92,100,124' : wall ? '196,132,70' : f.north > 0.3 ? '96,220,150' : f.soot > 0.3 ? '92,34,24' : f.white > 0.3 ? '246,250,255' : f.pour > 0.3 ? '54,104,118' : f.dry > 0.3 ? '104,84,138' : f.ghost > 0.3 ? '176,212,198' : f.gale > 0.3 ? '226,120,36' : f.hail > 0.3 ? '150,190,232' : '196,204,214';
-      soft.addColorStop(0, `rgba(${grey},${((f.storm > 0.3 || wall || f.soot > 0.3 || f.white > 0.3 || f.pour > 0.3 || f.dry > 0.3 || f.ghost > 0.3 || f.gale > 0.3 || f.hail > 0.3 ? 0.85 : 0.7) * f.strength).toFixed(3)})`);
+      // (Step 156: a thunderstorm is a darker patch with a small lightning mark. Step 281: a wall of sand is a brown one. Step 285: northern lights are green. An ash storm is near black, and red; a blizzard is white, a monsoon a deep blue-green, dry lightning violet, ghost fog a pale green, a leaf gale orange, a hailstorm an icy blue, a squall slate.)
+      const wall = f.rare * f.sand > 0.2, grey = f.storm > 0.3 ? '92,100,124' : wall ? '196,132,70' : f.north > 0.3 ? '96,220,150' : f.soot > 0.3 ? '92,34,24' : f.white > 0.3 ? '246,250,255' : f.pour > 0.3 ? '54,104,118' : f.dry > 0.3 ? '104,84,138' : f.ghost > 0.3 ? '176,212,198' : f.gale > 0.3 ? '226,120,36' : f.hail > 0.3 ? '150,190,232' : f.squall > 0.3 ? '58,78,98' : '196,204,214';
+      soft.addColorStop(0, `rgba(${grey},${((f.storm > 0.3 || wall || f.soot > 0.3 || f.white > 0.3 || f.pour > 0.3 || f.dry > 0.3 || f.ghost > 0.3 || f.gale > 0.3 || f.hail > 0.3 || f.squall > 0.3 ? 0.85 : 0.7) * f.strength).toFixed(3)})`);
       soft.addColorStop(1, `rgba(${grey},0)`);
       g.fillStyle = soft;
       g.fillRect(x - r, y - r, r * 2, r * 2);

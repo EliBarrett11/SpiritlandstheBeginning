@@ -167,12 +167,14 @@ export function fallAt(p: N): N {
   return r;
 }
 
-/** Step 101: rough water under a front, 0..1 (rain or not). */
+/** Step 293: how much higher the sea runs in a squall (0..1, for the front nearest the camera). */
+export const uSquall = uniform(0);
+/** Step 101: rough water under a front, 0..1 (rain or not); more than 1 in a squall. */
 export function roughSea(p: N): N {
   const up = normalize(p);
   let r: N = float(0);
   for (const f of fronts) r = max(r, smoothstep(-0.15, 0.6, dot(up, f.disc.xyz).add(f.disc.w)).mul(f.what.x));
-  return r;
+  return r.mul(uSquall.mul(0.7).add(1));
 }
 
 /**
@@ -271,7 +273,7 @@ export function setFronts(now: readonly FrontNow[], wind: THREE.Vector3, driftM:
     }
     const c = Math.cos(f.radiusM / PLANET_RADIUS_M), i = 1 / (1 - c);
     u.disc.value.set(f.dir[0] * i, f.dir[1] * i, f.dir[2] * i, -c * i);
-    u.what.value.set(f.strength, f.gaps, f.strength * f.cloud * (1 + STORM_MORE * Math.max(f.storm, f.soot, 0.62 * f.pour, 0.85 * f.dry)), f.wet);
+    u.what.value.set(f.strength, f.gaps, f.strength * f.cloud * (1 + STORM_MORE * Math.max(f.storm, f.soot, 0.62 * f.pour, 0.85 * f.dry, 0.9 * f.squall)), f.wet);
     const R = PLANET_RADIUS_M, [a, b] = [f.way, f.dir];
     u.way.value.set(a[0] * R, a[1] * R, a[2] * R, f.radiusM * RAIN_CORE);
     u.side.value.set((a[1] * b[2] - a[2] * b[1]) * R, (a[2] * b[0] - a[0] * b[2]) * R, (a[0] * b[1] - a[1] * b[0]) * R, 0);

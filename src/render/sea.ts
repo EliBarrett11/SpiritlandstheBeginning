@@ -250,7 +250,7 @@ export class Sea {
       weed = fen.mul(cover.mul(speck.mul(0.45).add(0.55))).mul(smoothstep(-0.02, 0.03, depth)).mul(smoothstep(2.2, 1.2, depth)).toVar('seaWeed');
     }
     // Step 101: a front's sea is darker and greyer.
-    deep = mix(deep, vec3(dot(deep, vec3(0.3, 0.6, 0.1))).mul(vec3(0.6, 0.75, 0.8)), storm.mul(0.75));
+    deep = mix(deep, vec3(dot(deep, vec3(0.3, 0.6, 0.1))).mul(vec3(0.6, 0.75, 0.8)), storm.mul(0.75).min(1));
     deep = deep.mul(float(1).sub(bit.z.mul(0.85)));
     body = max(body, bit.z);
     const notF = float(1).sub(fres);

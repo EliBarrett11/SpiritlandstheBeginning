@@ -4,12 +4,12 @@ import { CubeTexture, Vector3 } from 'three/webgpu';
 import { FALL, HailView, ROUND_S, stoneHigh } from '../src/render/hailFx';
 import { hailAt, type FrontNow } from '../src/render/weatherLook';
 
-const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 1, snow: 0, storm: 0, rare: 1, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 0, ghost: 0, gale: 0, hail: 1, ...o });
+const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 1, snow: 0, storm: 0, rare: 1, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 0, ghost: 0, gale: 0, hail: 1, squall: 0, ...o });
 
 describe('the hailstorm', () => {
   it('is over its own land only', () => {
     expect(hailAt([front()], [0, 1, 0])).toBe(1);
-    expect(hailAt([front({ hail: 0 })], [0, 1, 0])).toBe(0);
+    expect(hailAt([front({ hail: 0, squall: 0 })], [0, 1, 0])).toBe(0);
     expect(hailAt([front()], [0, -1, 0])).toBe(0);
   });
 
