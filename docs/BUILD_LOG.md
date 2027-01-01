@@ -33,6 +33,29 @@ Wasted: nine minutes on a browser run that could not load, as the people files w
 
 ---
 
+## Step 295: no dark boxes round plants (2027-01-01)
+
+Under Shadow Host, Ember Rain and the Night Drake, plants seen low against the sky stood in faint dark boxes. They are gone.
+
+- **Cause:** the picture that says how far away each point is (the depth prepass in `post.ts`) draws everything with one plain material, so grass, plants, reeds and leaves stood in it as whole rectangles. The dimming took the sky in their clear corners for something near, and darkened it.
+- **Now** each of those cards keeps its own outline there, and both its sides: `src/render/cutDepth.ts`, used for grass, plants, large plants, reeds, grove leaves and the Greenwild's giant fig. The mists, the fog of war and the soft shading read the same picture, so they follow the plants' true shape too.
+
+**Tests:** together with step 294: 1,712 tests pass, new `test/cutDepth295.test.ts`. The three speed tests `tick10a`, `tick10b` and `tick12a` miss their 4 ms here, as always on the cloud machine; `src/sim` is unchanged. Shaders on Ultra: all accepted (102 with every terrain, ground 16 textures). `npm run check:casts` not run.
+**Seen** in Chrome (software GPU, Medium, the dimming forced on, the same place with and without the fix): `docs/shots/step-295/boxes-before.jpg`, `boxes-after.jpg`. Not seen with the spells themselves, nor on reeds, groves or the fig.
+**Speed not measured** (cloud machine). Cutting the cards costs a little in the depth prepass. To check on Elliott's PC with F3: close to thick grass, and a big fight.
+
+| Time | min |
+|---|---|
+| Reading, finding the cause | 5 |
+| Coding | 2 |
+| Pictures | 33 |
+| Tests and shader check | 28 |
+| **Total** | **about 70** |
+
+Wasted: about 12 minutes loading the game without the people's files (`npm run people` first), two camera views that did not show the fault, and a full test run stopped to bring in step 294.
+
+---
+
 ## Step 294: smarter computer tribes (2027-01-01)
 
 Computer tribes with mixed armies, big spells they really cast, and a better way over the sea. Rules only; nothing is drawn differently. **Saved matches from before end** (the game says so).

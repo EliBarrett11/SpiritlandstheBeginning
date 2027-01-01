@@ -5,6 +5,7 @@ import { R } from './terrainMath';
 import { seaTime } from './sea';
 import { cubePos, spherifyInt } from '../sim/cube';
 import { GRID_N } from '../sim/planetConstants';
+import { cutDepth } from './cutDepth';
 import { JUNGLE_MARKS, type JungleShapes } from '../sim/jungle';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
@@ -243,7 +244,7 @@ export class JungleLandmarksView {
       lm.colorNode = lt.rgb.mul(vec3(0.78, 0.85, 0.7));
       lm.opacityNode = lt.a;
       lm.name = 'fig-leaves';
-      const leaves = new THREE.InstancedMesh(quad, lm, CARDS);
+      const leaves = cutDepth(new THREE.InstancedMesh(quad, lm, CARDS), lt.a.greaterThan(0.5));
       const quat = new THREE.Quaternion(), sc = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
       for (let n = 0; n < CARDS; n++) {
         // A flattened dome: wide and shallow, thicker in the middle, a few clumps hanging lower at the rim.
