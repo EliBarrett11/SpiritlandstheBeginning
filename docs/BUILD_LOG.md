@@ -4,6 +4,23 @@ Newest entry at the top.
 
 ---
 
+## Step 293: sea squall (2027-01-01)
+
+Saltshore's and the open sea's rare weather event: "a rain curtain you can see from the shore". Looks only. With it every terrain has its own.
+
+- **From the shore** a dark wall of rain stands over the sea under a dark cloud, slanting with the wind and torn here and there.
+- **Under it** the sea runs higher with more white on it, and the rain falls hard and slanted.
+- It comes only where a rare front is mostly over sea or beach; land with an event of its own keeps its own.
+- The badge says "sea squall", and the minimap shows a slate patch.
+
+**Code:** `FrontNow.squall`, `squallAt` (`weatherLook.ts`), `uDark` (`rainCurtain.ts`), `uSquall` and `roughSea` (`weather.ts`), `sea.ts`.
+
+**Tests:** TESTS_HERE
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): `docs/shots/step-293/`. Not seen in motion.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-a00000000a&seed=3`, place "Open sea", front "Rare event". The clouds may take 0.6 ms, the falling rain 0.5 ms.
+
+---
+
 ## Step 292: hailstorm (2027-01-01)
 
 Stonecrown's rare weather event: "white stones bouncing on rock, the peaks standing above the cloud". Looks only.
