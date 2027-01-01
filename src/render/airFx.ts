@@ -369,7 +369,7 @@ export class PuffView {
   }
 }
 
-const SPARKS = 420, LEAVES = 1500, GALE_LEAVES = 4200, BANKS = 90;
+const SPARKS = 420, LEAVES = 1500, GALE_LEAVES = 6400, BANKS = 90;
 
 /** Step 110: the Ashlands between fronts: small embers floating up off the dark ground and winking out. */
 export class SparkView {
@@ -459,7 +459,7 @@ export class LeafView {
     const ride = s.z.sub(0.4).mul(13).add(1).add(sin(t.mul(0.9)).mul(0.9)).max(0.3);
     // (In a gale they stream along together in winding rivers.)
     const along = dot(foot, w), river = sin(along.mul(0.16).sub(seaTime.mul(1.9)).add(sin(dot(foot, side).mul(0.12)).mul(2)));
-    const p0 = up.mul(max(h, 0).add(R).add(mix(ride, hop, low))).add(side.mul(sin(t.mul(1.3)).mul(0.8))).add(side.mul(river.mul(2.6)).add(up.mul(river.add(1).mul(1.3).mul(low.oneMinus()))).mul(this.uGale));
+    const p0 = up.mul(max(h, 0).add(R).add(mix(ride, hop, low))).add(side.mul(sin(t.mul(1.3)).mul(0.8))).add(side.mul(river.mul(4.6)).add(up.mul(river.add(1).mul(1.3).mul(low.oneMinus()))).mul(this.uGale));
     const dist = length(p0.sub(cameraPosition));
     const spin = t.mul(s.w.mul(3).add(3)), roll = t.mul(s.y.mul(2).add(2.2));
     const x = w.mul(cos(spin)).add(side.mul(sin(spin)));
@@ -469,7 +469,7 @@ export class LeafView {
     // How many are up at a place: by how hard the front blows there (each leaf has its own limit, so they come one by one).
     const blows = shareAt(up, h).ember.mul(fallAt(p0));
     const there = smoothstep(s.w.mul(0.75), s.w.mul(0.75).add(0.2), blows);
-    const size = max(s.y.mul(0.14).add(0.24), dist.mul(0.0062)).mul(edge).mul(there).mul(smoothstep(2, 5, dist));
+    const size = max(s.y.mul(0.14).add(0.24), dist.mul(0.0062)).mul(this.uGale.mul(0.4).add(1)).mul(edge).mul(there).mul(smoothstep(2, 5, dist));
     m.positionNode = p0.add(x.mul(positionGeometry.x.mul(size))).add(y.mul(positionGeometry.y.sub(0.5).mul(size)));
     const cell: N = varying(floor(s.w.mul(7919).fract().mul(15.99)));
     const c = floor(cell.add(0.5));

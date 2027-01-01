@@ -4,6 +4,23 @@ Newest entry at the top.
 
 ---
 
+## Step 291: leaf gale (2027-01-01)
+
+Emberleaf's rare weather event: "the air full of red and gold leaves". Looks only.
+
+- **Close by** four times as many leaves as in an ordinary front stream past, faster, in winding rivers and up to treetop height. The sun comes through torn cloud onto them, and no rain falls.
+- **From further off** long rivers of red and gold wind over the woods, as far as the gale reaches.
+- **It never hides a fight:** the rivers are gone near the camera and round the line of sight; only single leaves blow there.
+- The badge says "autumn gale", and the minimap shows an orange patch.
+
+**Code:** `FrontNow.gale`, `galeAt` (`weatherLook.ts`), `src/render/leafGale.ts` (`galeSheets`: three thin sheets in the clouds' picture, no march), `LeafView` (`airFx.ts`).
+
+**Tests:** TESTS_HERE
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): by a village, over the woods and from high up, `docs/shots/step-291/`. Not seen in motion.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-0000000a00&seed=3`, place "Emberleaf", front "Rare event", close by and from high up. The clouds may take 0.6 ms, the leaves 0.5 ms.
+
+---
+
 ## Step 290: ghost fog (2027-01-01)
 
 Mirefen's rare weather event: "thick fog with pale lights drifting in it". Looks only.
