@@ -67,6 +67,8 @@ export function curtainMarch(o: N, rd: N, land: N, noise: (q: N) => N, atmo: Atm
         const len = to.sub(from).div(float(uSteps)).toVar();
         const t = from.add(len.mul(interleavedGradientNoise(screenCoordinate.xy))).toVar();
         const see = uClear.xyz.sub(o).toVar(), seeL = max(dot(see, see), 1).toVar();
+        // (A squall's stand behind the water looked at, never between it and the eye: from its edge they were a flat wash.)
+        const near = mix(vec2(25, 95), vec2(0.95, 1.7).mul(min(sqrt(seeL), 90)), uDark).toVar();
         const thick = float(0).toVar();
         Loop({ start: 0, end: uSteps, type: 'int', condition: '<' }, () => {
           const p = o.add(rd.mul(t)).toVar();
@@ -80,7 +82,7 @@ export function curtainMarch(o: N, rd: N, land: N, noise: (q: N) => N, atmo: Atm
             const on = clamp(dot(p.sub(o), see).div(seeL), 0, 1.15);
             const off = length(p.sub(o).sub(see.mul(on)));
             const open = mix(float(1), smoothstep(uClear.w, uClear.w.mul(2.1), off), smoothstep(0, 8, uClear.w));
-            thick.addAssign(inside.mul(sheet.mul(1.5).add(0.12)).mul(open).mul(smoothstep(25, 95, t)).mul(len));
+            thick.addAssign(inside.mul(sheet.mul(1.5).add(0.12)).mul(open).mul(smoothstep(near.x, near.y, t)).mul(len));
           });
           t.addAssign(len);
           If(t.greaterThan(to), () => { Break(); });
