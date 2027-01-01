@@ -56,6 +56,12 @@ const a = player('Check one');
 await a.until((m) => m.t === 'welcome');
 const b = player('Check two');
 await b.until((m) => m.t === 'welcome');
+// (Step 299: the strongest of the six computer levels; an older relay leaves the place as it was, and this times out.)
+a.send({ t: 'setSlot', slot: 2, kind: 'ai', ai: 5 });
+const strong = await a.until((m) => m.t === 'lobby' && m.lobby.slots[2].ai === 5);
+console.log(`a computer: ${strong.lobby.slots[2].name}`);
+a.send({ t: 'setSlot', slot: 2, kind: 'closed' });
+await a.until((m) => m.t === 'lobby' && m.lobby.slots[2].kind === 'closed' && a.seen.indexOf(m) > a.seen.indexOf(strong));
 b.send({ t: 'ready', on: true });
 await a.until((m) => m.t === 'lobby' && m.lobby.slots[1].ready);
 a.send({ t: 'start' });

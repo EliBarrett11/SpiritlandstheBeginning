@@ -4,6 +4,33 @@ Newest entry at the top.
 
 ---
 
+## Step 299: all six difficulties in online matches (2027-01-01)
+
+Elliott said "Yes please!" to the new levels in online matches too, with the online server's update.
+
+- **The lobby** goes through all six (Gentle to Spirit's Wrath) on the computer's strength button, and its tip says what the chosen one is like. Tips there now hang under their button; they lay over it.
+- **Spirit's Wrath** has the same advantage as offline: 10 more Kin, 15 more logs, half as much Mana again. No other level has any.
+- **A player who drops out** is still played by a Normal computer until they are back.
+- **The online server** was updated first (relay deployed from commit 0cf4a2f) and takes the old page's three levels as before.
+- Players need the same version to meet, as after every change to the rules, and **saved matches from before end**.
+
+**Tests:** TESTS
+**`npm run check:online`** now has a third tribe played by Spirit's Wrath. ONLINE
+**Lesson:** the check's first run said the two games differed. The game was right: the check had made its own world on the planet for two tribes, and the planet grows with the tribes. It sets the size as `src/boot.ts` does now.
+**Seen** in Chrome: the lobby at 960 x 640, `docs/shots/step-299/lobby.png`. **Speed not measured** (cloud machine).
+
+| Time | minutes |
+|---|---|
+| reading, planning | 5 |
+| coding | 5 |
+| tests | TMIN |
+| finding the difference | 15 |
+| total | TOTAL |
+
+Wasted: the wrong planet size in the check.
+
+---
+
 ## Step 298: six difficulties (2027-01-01)
 
 Elliott: "more options between easy normal and hard", all beatable by a person, and only the sixth with advantages.
