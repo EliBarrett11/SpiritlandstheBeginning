@@ -123,7 +123,7 @@ export const CONTROLS: readonly Group[] = [
     ['F10 or Pause', 'Pause: speed, controls, save and leave, restart, concede'],
     ['F10 online', 'The match menu: pause for everyone (three times each), controls, concede, leave'],
     ['- and =', 'Slower, faster (not online)'],
-    ['Esc', 'Settings (with nothing selected)'],
+    ['Esc', 'Settings (with nothing selected): hints for new players are switched there'],
     ['F9', 'This page'],
     ['F11', 'Full screen'],
     ['F3', 'Performance figures'],

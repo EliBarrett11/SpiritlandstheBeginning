@@ -211,6 +211,14 @@ export class SpellBar {
     return SPELL_ORDER[key] ?? -1;
   }
 
+  /** Step 296: the spell whose stone shines, for a hint (-1 none). */
+  lead(s: number): void {
+    if (s === this.led) return;
+    this.led = s;
+    for (const t of this.slabs) t.el.classList.toggle('glow', t.s === s);
+  }
+  private led = -1;
+
   /** Kept for the tools (the spell book's pages are gone: every live spell shows). */
   open(_page: number): void {}
 

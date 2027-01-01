@@ -57,6 +57,8 @@ import { WEATHER_CALM, WEATHER_OFF } from './sim/weather';
 import { TideWater } from './render/tideWater';
 import { BlessView } from './render/blessView';
 import { GreatBanner } from './ui/greatBanner';
+import { type Glow, type HintFacts, hintFacts, HintGuide } from './ui/hints';
+import { HintView } from './ui/hintView';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { TorchPostView } from './render/torchPosts';
@@ -1098,6 +1100,8 @@ async function boot(): Promise<void> {
   /** Step 254: the first step of a match: with no Storehouse the nearest Food source glows until it is clicked. */
   const firstSource = (): number => (!viewMode && !unitView && world.units.food.on && world.units.population[PLAYER_VILLAGE] > 0 && !hasHeart(world, PLAYER_VILLAGE) ? nearestFree(world, build.knownSources(), world.units.villagePos(PLAYER_VILLAGE)) : 0);
   let hutAt = -1e9, hutNext = false;
+  /** Step 296: what the hint for new players makes shine. */
+  let hintGlow: Glow = {};
   const hutHint = (): boolean => {
     const now = performance.now();
     if (now - hutAt < 300) return hutNext;
@@ -1109,11 +1113,11 @@ async function boot(): Promise<void> {
   const lookForFood = (): void => {
     const F = world.units.food, placing = build.placing && isStore(build.placeType) && F.on, taking = build.taking;
     // (Four times a second is enough while nothing changes under the mouse.)
-    const now = performance.now(), key = `${placing}:${taking}:${build.source}`;
+    const now = performance.now(), key = `${placing}:${taking}:${build.source}:${hintGlow.source}`;
     if (key === foodKey && now - foodAt < 250) return;
     foodKey = key;
     foodAt = now;
-    const first = placing || build.source || build.placing ? 0 : firstSource();
+    const first = placing || build.source || build.placing ? 0 : firstSource() || (hintGlow.source ?? 0);
     if (!placing && !first) {
       sources = null;
       return;
@@ -1124,6 +1128,38 @@ async function boot(): Promise<void> {
       const g = F.grove(id);
       if (g) sources.push({ id: `g${id}`, p: g.p, food: -1, herd: false, near: id === taking || id === first });
     }
+  };
+  // Step 296: hints for new players (ui/hints.ts). ?hints=1: all of them anew and nothing kept; 0: none (so too for the tools).
+  budget.register('Hints', 0.05);
+  const askHints = params.get('hints'), hintsOn = matchMode && !spellTestOn && askHints !== '0' && (askHints === '1' || !navigator.webdriver);
+  let hintsKnown: readonly string[] = [];
+  const knownHints = (): readonly string[] => (askHints === '1' ? hintsKnown : settings.hintsDone);
+  const guide = new HintGuide(knownHints, (id) => {
+    if (askHints === '1') hintsKnown = [...hintsKnown, id];
+    else {
+      settings.hintsDone = [...settings.hintsDone, id];
+      saveSettings();
+    }
+  });
+  const hintView = new HintView(guide, (p) => cam.rig.flyTo(new THREE.Vector3(p[0], p[1], p[2]).normalize()));
+  if (hintsOn) handGave.push((cmd) => guide.gave(cmd));
+  let hintAt = 0, hintSeen: HintFacts | null = null, viewWas: { up: THREE.Vector3; alt: number; ahead: THREE.Vector3 } | null = null, viewMoved = false;
+  const updateHints = (now: number): void => {
+    const dt = (now - hintAt) / 1000;
+    if (!hintsOn || dt < 0.5) return;
+    hintAt = now;
+    const M = world.match, on = (settings.hints || askHints === '1') && M.on && !M.isOut(PLAYER_VILLAGE) && !loading.shown && !net?.replaying;
+    if (on && matchRate() > 0) {
+      viewWas ??= { up: cam.rig.up.clone(), alt: cam.rig.altitude, ahead: cam.rig.forward.clone() };
+      viewMoved ||= viewWas.up.angleTo(cam.rig.up) * PLANET_RADIUS > 8 || Math.abs(cam.rig.altitude / viewWas.alt - 1) > 0.15 || viewWas.ahead.angleTo(cam.rig.forward) > 0.3;
+      hintSeen = hintFacts(world, PLAYER_VILLAGE, { moved: viewMoved, knows: (p) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, p), buildings: shown.buildings.list, wants: (id) => !knownHints().includes(id) });
+      guide.update(hintSeen, Math.min(dt, 1));
+    }
+    const h = on && !guide.followed ? guide.now : null;
+    hintGlow = (h && hintSeen && h.glow?.(hintSeen)) || {};
+    spellInput.bar.lead(hintGlow.spell ?? -1);
+    hintView.el.hidden = !on;
+    hintView.update((h && hintSeen && h.place?.(hintSeen)) ?? null);
   };
   const secretCards = new SecretCards(world, TRIBE_MARK);
   if (viewMode || unitView) secretCards.el.style.display = 'none';
@@ -1157,6 +1193,7 @@ async function boot(): Promise<void> {
     placeType: () => build.placeType,
     // Step 254: the next step of a new settlement: once a Storehouse stands and the tribe has no home at all, the Hut's stone glows.
     hint: () => (hutHint() ? HUT : -1),
+    lead: () => hintGlow,
     settings: () => settingsMenu.show(!settingsMenu.open),
     siteAt: build.siteAt,
     placing: () => build.placing,
@@ -2079,6 +2116,7 @@ async function boot(): Promise<void> {
       soundOf(u ? strokeOf(u, kin.treeFallen) : what, at);
     };
     alerts.heard = (what) => sound.effect(what);
+    alerts.el.append(hintView.el);
   }
   // Step 133: a spell shakes the screen only where the player can see it happen.
   shakeGate.felt = (at) => (onScreen(at, cam.camera) && (!fogMap || fogMap.at(at.x, at.y, at.z) > 0.9) ? 1 : 0);
@@ -4714,6 +4752,7 @@ async function boot(): Promise<void> {
     }
     if (!viewMode && !unitView) {
       alerts.update(now / 1000);
+      budget.measure('Hints', () => updateHints(now));
       if (world.tick >= findsTick + 5 || world.tick < findsTick) {
         findsTick = world.tick;
         budget.measure('Scout finds', () => lookForFinds(now / 1000));

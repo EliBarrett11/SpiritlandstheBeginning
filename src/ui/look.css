@@ -327,7 +327,7 @@
 .lk .grow i { width: 1px; height: 18px; margin: 0 3px; background: rgba(255, 226, 160, 0.5); }
 .lk .grow:hover { background: rgba(170, 98, 30, 0.96); box-shadow: 0 0 20px rgba(255, 176, 64, 0.9); }
 .lk .grow:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
-.lk .slab.glow { animation: slab-glow 1.8s ease-in-out infinite; }
+.lk .slab.glow, .lk .tab.glow { animation: slab-glow 1.8s ease-in-out infinite; }
 @keyframes slab-glow { 0%, 100% { outline: 2px solid rgba(255, 210, 122, 0.95); outline-offset: 2px; } 50% { outline: 2px solid rgba(255, 210, 122, 0.25); outline-offset: 5px; } }
 .wl { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
 .lk .wb small { gap: 4px; font-size: 15px; }
@@ -373,6 +373,18 @@
 .alert-attack { --c: #ff7a5c; }
 .alert-caller { --c: #ffd27a; }
 .alert-spell { --c: #ffa957; }
+/* step 296: the hint for new players, above the news and quieter than it */
+.lk .hint { order: -1; --c: #8ff4dc; position: relative; pointer-events: auto; padding-right: 50px; max-width: 440px; box-sizing: border-box; color: #f1dfb8; animation: note-in 0.45s ease-out; transition: opacity 0.5s 1s; }
+.hint[hidden] { display: none !important; }
+.hint.leads { cursor: pointer; }
+.hint .ic { color: var(--c); flex: none; }
+.hint b { display: block; font-size: 21px; margin-bottom: 3px; }
+.hint span span { color: #e6d3a8; line-height: 1.32; }
+.hint i { font-style: normal; opacity: 0.72; font-weight: 500; }
+.hint kbd { font: 700 14px/1 'Alegreya Sans', sans-serif; padding: 2px 6px; border-radius: 4px; background: rgba(255, 226, 180, 0.16); color: #ffe2a0; }
+.lk .hint .hint-x { position: absolute; top: 4px; right: 10px; padding: 2px 8px; border: none; background: none; color: #e6d3a8; font: 500 30px/1 'Alegreya Sans', sans-serif; cursor: pointer; opacity: 0.6; }
+.lk .hint .hint-x:hover, .lk .hint .hint-x:focus-visible { opacity: 1; }
+.hint.followed { --c: #b7e58a; opacity: 0; }
 @keyframes note-in { from { transform: translateX(-24px); opacity: 0; } }
 .spell-warning { top: 5em; padding: 14px 90px 16px; border: none; border-radius: 0; font: 700 26px/1.15 'Alegreya Sans', sans-serif; color: #ffd9c4; background: linear-gradient(90deg, transparent, rgba(74, 14, 6, 0.9) 22% 78%, transparent); box-shadow: none; }
 .spell-warning::before, .spell-warning::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; top: 0; background: linear-gradient(90deg, transparent, #ff8a5c 25% 75%, transparent); }
@@ -391,7 +403,7 @@
 .great-banner { font-family: 'Alegreya SC', Georgia, serif; }
 .gpu-badge { top: auto; bottom: 34px; }
 body:has(.left-panel) .version-label { right: auto; left: calc(var(--col-w) + 10px); }
-@media (prefers-reduced-motion: reduce) { .lk .alert-note, .lk .slab.pop, .lk .dt.soon { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .lk .alert-note, .lk .slab.pop, .lk .dt.soon, .lk .hint { animation: none; } }
 
 /* Settings and other long menus: the scroll bar and the tick boxes cut from the same hide and stone. */
 .settings-menu, .controls-page, .left-body { scrollbar-color: #8a6a3e #1a110a; scrollbar-width: thin; }

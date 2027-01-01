@@ -18,6 +18,9 @@ export interface HudInfo {
   placeType: number;
   /** Step 254: the stone that glows, as the next step of a new settlement (its rules type; -1 none). */
   hint: number;
+  /** Step 296: what the hint for new players speaks of: a building's stone (-1 none), or the spells. */
+  lead: number;
+  leadSpell: boolean;
 }
 
 export interface HudHandlers {
@@ -150,14 +153,17 @@ export class Hud {
       this.tab = why === 'build' ? 'build' : why === 'caster' ? 'spells' : this.userTab;
       this.showTab();
     }
-    const key = `${i.wood}|${i.placing}|${i.placeType}|${i.hint}`;
+    const key = `${i.wood}|${i.placing}|${i.placeType}|${i.hint}|${i.lead}|${i.leadSpell}|${this.tab}`;
     if (key === this.last) return;
     this.last = key;
     this.woodEl.textContent = String(i.wood);
     BUILDS.forEach(([type, , wood], k) => {
       this.slabs[k][1].classList.toggle('on', i.placing && i.placeType === type);
       this.slabs[k][1].classList.toggle('short', i.wood < wood);
-      this.slabs[k][1].classList.toggle('glow', i.hint === type);
+      this.slabs[k][1].classList.toggle('glow', i.hint === type || i.lead === type);
     });
+    // (Its page is closed: the tab shines.)
+    this.tabs.get('build')!.classList.toggle('glow', i.lead >= 0 && this.tab !== 'build');
+    this.tabs.get('spells')!.classList.toggle('glow', i.leadSpell && this.tab !== 'spells');
   }
 }

@@ -92,6 +92,8 @@ export class OrderInput {
     placeType: (): number => 0,
     /** Step 254: the building the player should place next (its rules type; -1 none). */
     hint: (): number => -1,
+    /** Step 296: what the hint for new players makes shine. */
+    lead: (): { build?: number; spell?: number } => ({}),
     settings: (): void => {},
     /** A site under a screen point (right-click = help build), or -1. */
     siteAt: (_x: number, _y: number): number => -1,
@@ -1387,7 +1389,7 @@ export class OrderInput {
       this.canvas.style.cursor = want;
     }
     if (this.bannerFrame++ % 6 === 0) this.countBanners();
-    this.hud.update({ wood: this.world.woods.wood[PLAYER_VILLAGE], hint: this.hooks.hint(), build: this.hooks.barOpen() || this.hooks.placing() || this.hooks.hint() >= 0, placing: this.hooks.placing(), placeType: this.hooks.placeType() });
+    this.hud.update({ wood: this.world.woods.wood[PLAYER_VILLAGE], hint: this.hooks.hint(), lead: this.hooks.lead().build ?? -1, leadSpell: this.hooks.lead().spell !== undefined, build: this.hooks.barOpen() || this.hooks.placing() || this.hooks.hint() >= 0, placing: this.hooks.placing(), placeType: this.hooks.placeType() });
   }
 
   /** The ground point (world) under the cursor, for tools. */

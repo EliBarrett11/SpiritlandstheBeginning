@@ -14,6 +14,21 @@ export function plainNamesRow(changed: () => void): HTMLElement {
   return l;
 }
 
+/** Step 296: the hints for new players, here and in the title's settings; switched on they all start afresh. */
+export function hintsRow(): HTMLElement {
+  const l = document.createElement('label');
+  l.className = 'set-row';
+  l.innerHTML = '<input type="checkbox"><span>Hints<small>A short line now and then on what to do next. Each goes once you have done it. Switch off and on again to see them all anew.</small></span>';
+  const i = l.querySelector('input')!;
+  i.checked = settings.hints;
+  i.addEventListener('change', () => {
+    settings.hints = i.checked;
+    if (i.checked) settings.hintsDone = [];
+    saveSettings();
+  });
+  return l;
+}
+
 /**
  * Step 9b: the settings menu (Esc when nothing is selected, or the stone by the map): Kin work on their own (step 12b,
  * in place of 9b's Busy village; on by default; a rule of the match, so it goes to the rules as a command), edge scrolling, and full screen (which also holds the
@@ -57,7 +72,7 @@ export class SettingsMenu {
       saveSettings();
       h.tribeRings(v);
     });
-    this.el.append(plainNamesRow(() => {}));
+    this.el.append(hintsRow(), plainNamesRow(() => {}));
     check('Lightning in storms', 'Thunderstorms flash and throw lightning. Off: they are only dark, wet and windy.', settings.lightning, (v) => {
       settings.lightning = v;
       saveSettings();

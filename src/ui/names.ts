@@ -119,5 +119,14 @@ function kept(key: string, text: string, make: (t: string) => string): string {
 export const named = (text: string): string => (OUR_NAMES && text ? kept('t', text, toOurs) : text);
 export const namedHtml = (html: string): string => (OUR_NAMES && html ? kept('h', html, htmlToOurs) : html);
 export const glossOf = (english: string): string => (OUR_NAMES ? glossIn(english) : '');
+/**
+ * Step 296: a hint's words as markup: {Hut} is a name with what it means behind it, "Mirutala (home)" ({Hut|Huts}: the
+ * meaning of the first, the words of the second), [F2] a key. With plain names only the name.
+ */
+export function taughtHtml(text: string, ours = OUR_NAMES): string {
+  const means: string[] = [];
+  const marked = text.replace(/\{([^}|]+)(?:\|([^}]+))?\}/g, (_, name: string, words?: string) => { means.push(ours ? glossIn(name) : ''); return `${words ?? name}\u0001`; });
+  return (ours ? toOurs(marked) : marked).replace(/\u0001/g, () => { const m = means.shift(); return m ? ` <i>(${m})</i>` : ''; }).replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>');
+}
 /** The small line as markup, to stand under a name. */
 export const glossHtml = (english: string): string => (glossOf(english) ? `<small class="gloss">${glossOf(english)}</small>` : '');

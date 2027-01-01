@@ -4,6 +4,35 @@ Newest entry at the top.
 
 ---
 
+## Step 296: hints for new players (2027-01-01)
+
+Elliott: "keen to add hints for new players". One short hint at a time, at the top of the news beside the left panel.
+
+- **In the order a first match needs them:** the view, the goal (rival Storehouses), a Hut, charging a spell, giving orders, finding and taking another Food Source, a lodge, training, casting, a Campfire, a Spirit Spring, finding a rival, striking it.
+- **Only when it helps:** a hint comes once it can be followed and the player has not done it alone for some seconds. It goes the moment it is done. What was done once is never told again, in later matches too.
+- **Shown, not only told:** the stone to click shines (and the tab it is on), the Food Source glows, and a click on a hint about a place flies there.
+- **It teaches our names:** "Build a Mirutala (home)".
+- **Not followed:** it steps aside after 45 s, comes back at most twice, then stops. The cross puts it away.
+- **Settings > Hints** (title and match) turns them off; off and on again starts them all afresh. `?hints=1` shows all anew without keeping anything.
+- Hints read only what the player has found (fog of war), and never point to a place their people cannot walk to.
+
+**Code:** `src/ui/hints.ts` (the list, `hintFacts`, `HintGuide`: pure), `hintView.ts`, `taughtHtml` (`names.ts`), `updateHints` in `main.ts`.
+
+**Tests:** all 1,712 pass (tick10a, 10b and 12a left out on the cloud machine). New: `test/hints296.test.ts` (6).
+**Seen** in Chrome (software GPU, `tools/look-296.mjs`): the first five hints one after another, each going when done: `docs/shots/step-296/`. The later ones are only tested in the rules, not seen on the screen.
+**Speed not measured** (cloud machine): "Hints" in the F3 list, target 0.05 ms, twice a second.
+
+| Time report | Minutes |
+|---|---|
+| Reading and planning | 3 |
+| Coding | 2 |
+| Tests and looking in Chrome | 40 |
+| Total | 45 |
+
+Wasted: nine minutes on a browser run that could not load, as the people files were not copied yet (`npm run people` first).
+
+---
+
 ## Step 293: sea squall (2027-01-01)
 
 Saltshore's and the open sea's rare weather event: "a rain curtain you can see from the shore". Looks only. With it every terrain has its own.

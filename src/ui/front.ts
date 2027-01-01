@@ -3,7 +3,7 @@
  * a small page of its own: nothing of the match (three.js, the rules) runs until Begin; its files are only fetched in the background (step 104). It may not
  * import anything that derives from the planet's size, which Begin decides (test/front103.test.ts checks this).
  */
-import { plainNamesRow } from './settingsMenu';
+import { hintsRow, plainNamesRow } from './settingsMenu';
 import { named } from './names';
 import './style.css';
 import { probeChip } from '../render/gpuProbe';
@@ -44,7 +44,7 @@ async function settingsBox(close: () => void): Promise<HTMLElement> {
   const tick = edge.querySelector('input')!;
   tick.checked = settings.edgeScroll;
   tick.addEventListener('change', () => { settings.edgeScroll = tick.checked; saveSettings(); });
-  box.append(edge, plainNamesRow(() => location.reload()));
+  box.append(edge, hintsRow(), plainNamesRow(() => location.reload()));
   soundRows(box);
   // (A first visit has none saved: the match would start with the ones that suit the graphics chip.)
   const now = settings.graphics ? { ...PRESETS.ultra, ...settings.graphics } : { ...PRESETS[startPreset(await probeChip())] };
