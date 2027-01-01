@@ -30,6 +30,9 @@ Elliott: "keen to add hints for new players". One short hint at a time, at the t
 | Total | 45 |
 
 Wasted: nine minutes on a browser run that could not load, as the people files were not copied yet (`npm run people` first).
+
+---
+
 ## Step 294: smarter computer tribes (2027-01-01)
 
 Computer tribes with mixed armies, big spells they really cast, and a better way over the sea. Rules only; nothing is drawn differently. **Saved matches from before end** (the game says so).
