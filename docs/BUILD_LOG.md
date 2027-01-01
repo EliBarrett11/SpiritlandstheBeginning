@@ -4,6 +4,40 @@ Newest entry at the top.
 
 ---
 
+## Step 291: leaf gale (2027-01-01)
+
+Emberleaf's rare weather event: "the air full of red and gold leaves". Looks only.
+
+- **Close by** four times as many leaves as in an ordinary front stream past, faster, in winding rivers and up to treetop height. The sun comes through torn cloud onto them, and no rain falls.
+- **From further off** long rivers of red and gold wind over the woods, as far as the gale reaches.
+- **It never hides a fight:** the rivers are gone near the camera and round the line of sight; only single leaves blow there.
+- The badge says "autumn gale", and the minimap shows an orange patch.
+
+**Code:** `FrontNow.gale`, `galeAt` (`weatherLook.ts`), `src/render/leafGale.ts` (`galeSheets`: three thin sheets in the clouds' picture, no march), `LeafView` (`airFx.ts`).
+
+**Tests:** TESTS_HERE
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): by a village, over the woods and from high up, `docs/shots/step-291/`. Not seen in motion.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-0000000a00&seed=3`, place "Emberleaf", front "Rare event", close by and from high up. The clouds may take 0.6 ms, the leaves 0.5 ms.
+
+---
+
+## Step 290: ghost fog (2027-01-01)
+
+Mirefen's rare weather event: "thick fog with pale lights drifting in it". Looks only.
+
+- **The fog** lies deep on the low ground of the swamp, with a billowing top that the trees and hills stand out of. Hardly a cloud hangs over it, so from high up one looks down on it. The wind drops and no rain falls.
+- **The pale lights** (up to 14) wander slowly in it, come up and go out again, and light the fog round them. They are bright by night and faint by day.
+- **It never hides a fight:** round the line of sight only a thin, knee-high mist is left, and no light comes within 13 m of the place looked at.
+- The badge says "ghost fog", and the minimap shows a pale green patch.
+
+**Code:** `FrontNow.ghost`, `ghostAt` (`weatherLook.ts`), `src/render/ghostFog.ts` (`ghostMarch`, in the clouds' picture).
+
+**Tests:** TESTS_HERE
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): by a village by night and by day, and from high up, `docs/shots/step-290/` (the mist round the line of sight was halved after the picture by day). Not seen in motion.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-00000a0000&seed=3`, place "Mirefen", front "Rare event", by night, close by and from high up. The clouds may take 0.6 ms.
+
+---
+
 ## Step 289: dry lightning (2027-01-01)
 
 Goldgrass's rare weather event: "a dark sky and flashes on the horizon, no rain". Looks only.
@@ -16,7 +50,7 @@ Goldgrass's rare weather event: "a dark sky and flashes on the horizon, no rain"
 
 **Code:** `FrontNow.dry`, `dryAt` (`weatherLook.ts`), `crawl` and `CRAWL` (`stormFx.ts`), `uDry`, `uGloom` (`weather.ts`), `clouds.ts`.
 
-**Tests:** TESTS_HERE
+**Tests:** all 1,696 passed (the speed bound in `vision14c` only when run by itself: the machine was also drawing pictures the first time); the three speed tests of the rules (10a, 10b, 12a) were left out, as they miss their 4 ms on this cloud machine. `npm run check:shaders` on a Goldgrass planet: every shader accepted on Ultra, the ground still at 16 textures. `npm run check:casts` not run. New: `test/drylightning289.test.ts`.
 **Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): at dusk and by day by a village, and from high up, `docs/shots/step-289/`. Not seen in motion.
 **Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-000a000000&seed=3`, place "Goldgrass", front "Rare event", close by and from high up. The clouds may take 0.6 ms.
 
