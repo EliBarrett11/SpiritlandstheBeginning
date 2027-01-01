@@ -14,7 +14,7 @@ import type { FrontNow } from './weatherLook';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
-const { Break, If, Loop, abs, atan, clamp, dot, exp, float, interleavedGradientNoise, length, max, min, mix, normalize, screenCoordinate, smoothstep, sqrt, vec2, vec3, vec4 } = TSL as any;
+const { Break, If, Loop, abs, clamp, dot, exp, float, interleavedGradientNoise, length, max, min, mix, normalize, screenCoordinate, smoothstep, sqrt, vec2, vec3, vec4 } = TSL as any;
 const { uniform } = shared as any;
 
 /** They hang from the cloud's underside (m above the sea). */
@@ -88,9 +88,10 @@ export function curtainMarch(o: N, rd: N, land: N, noise: (q: N) => N, atmo: Atm
           If(t.greaterThan(to), () => { Break(); });
         });
         const mid = o.add(rd.mul(from.add(to).mul(0.5))).toVar();
-        // (Fine streaks falling, one look a ray: by the way the ray points round the front's own upright, so they stand straight.)
-        const up0 = uAt.div(R), side = atan(dot(rd, uSide), dot(rd, uWay)).mul(clamp(length(uAt.sub(o)), 40, 400)), hm = length(mid).sub(R).toVar();
-        const streak = (w: N, tall: N, pace: number): N => noise(vec3(side.add(hm.mul(uDark).mul(0.45)).div(w), 0.37, hm.div(tall).add(uClock.mul(pace))));
+        // (Fine streaks falling, one look a ray: by the way the ray points round the front's own upright, so they stand straight. Read on a circle through the noise: there is no seam where the angle starts again.)
+        const up0 = uAt.div(R), ring = normalize(vec2(dot(rd, uWay), dot(rd, uSide)).add(1e-5)).toVar(), hm = length(mid).sub(R).toVar();
+        const round = ring.mul(clamp(length(uAt.sub(o)), 40, 400)).add(vec2(ring.y.negate(), ring.x).mul(hm.mul(uDark).mul(0.45))).toVar();
+        const streak = (w: N, tall: N, pace: number): N => noise(vec3(round.x.div(w), hm.div(tall).add(uClock.mul(pace)), round.y.div(w)));
         // (A squall's run together into one dark wall, torn here and there.)
         const lines = streak(17, 260, 0.35).mul(1.1).add(streak(47, 330, 0.22).mul(0.8)).sub(0.25).add(abs(dot(rd, up0)).pow(4).mul(0.5)).clamp(0.12, 1);
         const fine = mix(lines, lines.mul(0.42).add(streak(140, 400, 0.1).mul(0.95)).add(0.12).clamp(0.2, 1), uDark);
