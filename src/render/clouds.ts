@@ -35,6 +35,8 @@ export const cloudU = {
   steps: uniform(24, 'int'),
   /** Its billows drift with the wind (m, world). */
   drift: uniform(new THREE.Vector3()),
+  /** Step 292: how much lower the clouds hang than usual (m): in a hailstorm the peaks stand out above them. */
+  low: uniform(0),
 };
 
 /** A blizzard's cloud wheels: where it is (unit), the wind there, how much of one it is (0..1; the radius in m, y), and the clock (s). */
@@ -108,7 +110,7 @@ export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture
   tex.unpackAlignment = 1;
   tex.needsUpdate = true;
   const noise = (q: N): N => texture3D(tex, q, 0).r;
-  const Rb = PLANET_RADIUS_M + BASE_M, Rt = PLANET_RADIUS_M + TOP_M;
+  const Rb = float(PLANET_RADIUS_M + BASE_M).sub(cloudU.low), Rt = float(PLANET_RADIUS_M + TOP_M).sub(cloudU.low);
 
   /** Thickness (0..1) at a point whose cover is known; `fine`: with the small billows. */
   const thick = (p: N, cover: N, fine: boolean): N => {
@@ -131,11 +133,11 @@ export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture
       const o = fogU.camWorld.mul(vec4(0, 0, 0, 1)).xyz.toVar();
       const rd = normalize(fogU.camWorld.mul(vec4(vp, 0)).xyz).toVar();
       const b = dot(o, rd), oo = dot(o, o);
-      const top = b.mul(b).sub(oo.sub(Rt * Rt)).toVar();
+      const top = b.mul(b).sub(oo.sub(Rt.mul(Rt))).toVar();
       If(top.greaterThan(0), () => {
-        const st = sqrt(top), under = b.mul(b).sub(oo.sub(Rb * Rb));
+        const st = sqrt(top), under = b.mul(b).sub(oo.sub(Rb.mul(Rb)));
         const sb = sqrt(max(under, 0));
-        const inside = oo.lessThan(Rb * Rb);
+        const inside = oo.lessThan(Rb.mul(Rb));
         const from = max(inside.select(b.negate().add(sb), b.negate().sub(st)), 0).toVar();
         // Looking down from above: only the near side of the shell (the land is below it).
         const down = under.greaterThan(0).and(inside.not()).and(b.lessThan(0));
@@ -195,14 +197,14 @@ export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture
       const over = (a: N, b2: N): N => a.add(b2.mul(a.a.oneMinus()));
       // Curtains of rain hang under the cloud too (never over sand).
       const rain = curtainMarch(o, rd, land, noise, atmo).toVar();
-      out.assign(oo.greaterThan(Rb * Rb).select(over(out, rain), over(rain, out)));
-      out.assign(oo.greaterThan(Rb * Rb).select(over(out, sand), over(sand, out)));
+      out.assign(oo.greaterThan(Rb.mul(Rb)).select(over(out, rain), over(rain, out)));
+      out.assign(oo.greaterThan(Rb.mul(Rb)).select(over(out, sand), over(sand, out)));
       // Step 290: ghost fog lies on the land, under everything else.
       const ghost = ghostMarch(o, rd, land, noise, heights, atmo).toVar();
-      out.assign(oo.greaterThan(Rb * Rb).select(over(out, ghost), over(ghost, out)));
+      out.assign(oo.greaterThan(Rb.mul(Rb)).select(over(out, ghost), over(ghost, out)));
       // Step 291: rivers of leaves, over the trees and under the cloud.
       const leaves = galeSheets(o, rd, land, noise, atmo).toVar();
-      out.assign(oo.greaterThan(Rb * Rb).select(over(out, leaves), over(leaves, out)));
+      out.assign(oo.greaterThan(Rb.mul(Rb)).select(over(out, leaves), over(leaves, out)));
       // Step 285: the northern lights only add light, and shine through what little cloud there is.
       out.assign(vec4(out.rgb.add(auroraMarch(o, rd, land, noise).mul(out.a.mul(-0.7).add(1))), out.a));
     });

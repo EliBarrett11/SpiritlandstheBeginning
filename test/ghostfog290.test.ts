@@ -5,17 +5,17 @@ import { FOG_M, ghostU, KEEP_M, LIGHTS, LOW_M, setGhostFog } from '../src/render
 import { R } from '../src/render/terrainMath';
 import { ghostAt, type FrontNow } from '../src/render/weatherLook';
 
-const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 0.1, snow: 0, storm: 0, rare: 1, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 0, ghost: 1, gale: 0, ...o });
+const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 0.1, snow: 0, storm: 0, rare: 1, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 0, ghost: 1, gale: 0, hail: 0, ...o });
 const cam = new Vector3(0, R + 60, 50), focus = new Vector3(0, R + 3, 0);
 const set = (f: FrontNow[], t = 0, light = 0, steps = 24, high = 3, mire = 1): void => setGhostFog(f, t, cam, focus, 60, light, steps, () => high, () => mire);
 
 describe('ghost fog', () => {
   it('is there only with its front, on this side of the planet, and not at 0 steps', () => {
     expect(ghostAt([front()], [0, 1, 0])).toBe(1);
-    expect(ghostAt([front({ ghost: 0, gale: 0 })], [0, 1, 0])).toBe(0);
+    expect(ghostAt([front({ ghost: 0, gale: 0, hail: 0 })], [0, 1, 0])).toBe(0);
     set([front()]);
     expect(ghostU.what.value.toArray()).toEqual([1, 75]);
-    for (const [f, steps] of [[[], 24], [[front({ ghost: 0, gale: 0 })], 24], [[front({ dir: [0, -1, 0] })], 24], [[front()], 0]] as const) {
+    for (const [f, steps] of [[[], 24], [[front({ ghost: 0, gale: 0, hail: 0 })], 24], [[front({ dir: [0, -1, 0] })], 24], [[front()], 0]] as const) {
       set([...f], 0, 0, steps);
       expect(ghostU.what.value.x).toBe(0);
     }

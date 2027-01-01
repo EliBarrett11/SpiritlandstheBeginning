@@ -41,9 +41,11 @@ import { northOf, setAurora } from './render/aurora';
 import { setCurtain } from './render/rainCurtain';
 import { setGhostFog } from './render/ghostFog';
 import { setLeafGale } from './render/leafGale';
+import { HailView } from './render/hailFx';
+import { uHailLies } from './render/weatherKinds';
 import { PourView } from './render/pourOff';
 import { StormView } from './render/stormFx';
-import { depthIn, coverAt, dryAt, fallAt, frontAt, galeAt, ghostAt, pourAt, skyState, sootAt, stormAt as thunderAt, wallAt, wetAt, whiteAt, type FrontNow, type SkyState } from './render/weatherLook';
+import { depthIn, coverAt, dryAt, fallAt, frontAt, galeAt, ghostAt, hailAt, pourAt, skyState, sootAt, stormAt as thunderAt, wallAt, wetAt, whiteAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU, setWheel } from './render/clouds';
 import { ghosts, gradeSun } from './render/mistLight';
 import { shadeNow } from './render/hostRun';
@@ -1622,7 +1624,8 @@ async function boot(): Promise<void> {
   const ashView = kindMap?.hasAsh ? new SnowView(heightAt, groundCube, 'ash') : null, sparkView = kindMap?.hasAsh ? new SparkView(heightAt, groundCube) : null;
   const leafView = kindMap?.hasEmber ? new LeafView(heightAt, groundCube) : null;
   const peakView = kindMap?.hasStone ? new PeakCloudView({ ground: heightAt, stone: (d) => { const q = dirToFace(d.x, d.y, d.z, kindAtDir); return kindMap.stoneAt(q.face, q.s, q.t); } }, groundCube) : null;
-  for (const v of [ashView, sparkView, leafView, peakView]) if (v) scene.add(v.mesh);
+  const hailView = kindMap?.hasStone ? new HailView(heightAt, groundCube) : null;
+  for (const v of [ashView, sparkView, leafView, peakView, hailView]) if (v) scene.add(v.mesh);
   /** What weather a place gets (weatherKinds.ts): rain, snow or sand by its terrain and height. */
   const weatherShare = (d: readonly number[]): Share => {
     const q = dirToFace(d[0], d[1], d[2], kindAtDir), l = Math.hypot(d[0], d[1], d[2]);
@@ -1631,7 +1634,7 @@ async function boot(): Promise<void> {
   /** What the land a front is over now does to its cloud: broken over woods and savanna, thin over desert. */
   const overLand = (f: FrontNow, here: Share): void => {
     const side = [f.way[1] * f.dir[2] - f.way[2] * f.dir[1], f.way[2] * f.dir[0] - f.way[0] * f.dir[2], f.way[0] * f.dir[1] - f.way[1] * f.dir[0]];
-    let gaps = 0, sand = 0, frost = 0, ash = 0, jungle = 0, savanna = 0, mire = 0, ember = 0, n = 0;
+    let gaps = 0, sand = 0, frost = 0, ash = 0, jungle = 0, savanna = 0, mire = 0, ember = 0, stone = 0, n = 0;
     for (const [r, m] of [[0, 1], [0.35, 6], [0.65, 8]]) for (let k = 0; k < m; k++, n++) {
       const a = (k / m) * Math.PI * 2, x = (Math.cos(a) * r * f.radiusM) / R, y = (Math.sin(a) * r * f.radiusM) / R;
       for (let c = 0; c < 3; c++) spotDir[c] = f.dir[c] + f.way[c] * x + side[c] * y;
@@ -1645,6 +1648,7 @@ async function boot(): Promise<void> {
       savanna += w.savanna;
       mire += w.mire;
       ember += w.ember;
+      stone += w.stone;
     }
     f.gaps = Math.min(1, (gaps / n) * 1.2) * 0.8;
     f.cloud = 1 - (0.6 * sand) / n;
@@ -1672,6 +1676,10 @@ async function boot(): Promise<void> {
     // Step 291: in a leaf gale the sun comes through torn cloud onto the leaves.
     f.gale = f.rare * Math.min(1, (ember / n) * 1.8);
     f.cloud *= 1 - 0.6 * f.gale;
+    // Step 292: a hailstorm's cloud is whole, and hangs low.
+    f.hail = f.rare * Math.min(1, (stone / n) * 1.8);
+    f.gaps *= 1 - f.hail;
+    f.cloud += (1 - f.cloud) * f.hail;
     // Step 285: northern lights stand in a clear sky.
     f.north = northOf(f, frost / n, sunV);
     f.cloud *= 1 - 0.95 * f.north;
@@ -1719,10 +1727,11 @@ async function boot(): Promise<void> {
     const dry = frontsNow.length ? dryAt(frontsNow, focus) * Math.min(1, here.savanna * 1.5) : 0;
     const ghost = frontsNow.length ? ghostAt(frontsNow, focus) * Math.min(1, here.mire * 1.5) : 0;
     const gale = frontsNow.length ? galeAt(frontsNow, focus) * Math.min(1, here.ember * 1.5) : 0;
+    const hail = frontsNow.length ? hailAt(frontsNow, focus) * Math.min(1, here.stone * 1.5) : 0;
     setSoot(frontsNow, cam.camera.position, Math.min(1, Math.max(0, (sunV.dot(cam.camera.position) / cam.camera.position.length() + 0.06) / 0.4)));
     const white = frontsNow.length ? whiteAt(frontsNow, focus) * Math.min(1, here.frost * 1.5) : 0;
     setWheel(frontsNow, cam.camera.position, (world.tick + alpha) / 10);
-    uHere.value.set(here.rain, here.snow + here.ash, 1 + 0.5 * thunder + 0.6 * wall + 0.9 * soot + 1.1 * white + 0.6 * pour + 0.4 * dry - 0.7 * ghost + 0.9 * gale + 0.9 * here.savanna + 0.5 * here.sand + 0.6 * here.ember + 0.7 * here.stone);
+    uHere.value.set(here.rain, here.snow + here.ash, 1 + 0.5 * thunder + 0.6 * wall + 0.9 * soot + 1.1 * white + 0.6 * pour + 0.4 * dry - 0.7 * ghost + 0.9 * gale + 0.3 * hail + 0.9 * here.savanna + 0.5 * here.sand + 0.6 * here.ember + 0.7 * here.stone);
     const ashy = here.ash / (here.ash + here.snow + 1e-3);
     uDust.value.setRGB(DUST[0] + (ASH_DUST[0] - DUST[0]) * ashy, DUST[1] + (ASH_DUST[1] - DUST[1]) * ashy, DUST[2] + (ASH_DUST[2] - DUST[2]) * ashy);
     uHighCloud.value = on && !gfx.simple ? here.stone * Math.min(1, Math.max(0, (220 - cam.rig.altitude) / 80)) : 0;
@@ -1742,6 +1751,10 @@ async function boot(): Promise<void> {
     const alt = cam.rig.altitude, quality = presetOf(gfx);
     cloudU.on.value = frontsNow.length && !gfx.simple ? 1 : 0;
     cloudU.far.value = cloudFade(alt);
+    // (The storm nearest the camera: the other side of the planet doesn't count.)
+    const icy = frontsNow.reduce((a, f) => Math.max(a, f.hail * Math.min(1, Math.max(0, (sideAt(f.dir) + 0.2) * 2))), 0);
+    cloudU.low.value = 15 * icy;
+    uHailLies.value = icy;
     cloudU.steps.value = quality === 'low' ? 8 : quality === 'medium' ? 16 : 24;
     cloudU.drift.value.copy(uWind.value).multiplyScalar(((world.tick + alpha) / 10) * 1.3);
     const landAt = upV.copy(cam.rig.focus).normalize().multiplyScalar(R + Math.max(0, heightField.groundDir(focus[0], focus[1], focus[2])));
@@ -1777,10 +1790,11 @@ async function boot(): Promise<void> {
     sparkView?.update(upV, alt, on && !gfx.simple ? about.embers : 0, uWind.value, sunUp, dt, soot);
     leafView?.update(upV, alt, about.leaves, uWind.value, sunUp, dt, gale);
     setLeafGale(frontsNow, (world.tick + alpha) / 10, cam.camera.position, landAt, alt, !gfx.simple);
-    peakView?.update(upV, alt, about.cap, uWind.value, sunUp, dt);
+    if (hailView) { hailView.amount = amount; hailView.update(upV, alt, hail, uWind.value, sunUp); }
+    peakView?.update(upV, alt, about.cap * (1 - 0.7 * hail), uWind.value, sunUp, dt);
     mireRain = falls * here.mire * (1 - ghost);
     setGhostFog(frontsNow, (world.tick + alpha) / 10, cam.camera.position, landAt, alt, sunUp, gfx.simple ? 0 : quality === 'low' ? 10 : quality === 'medium' ? 16 : 24, (x, y, z) => heightField.groundDir(x, y, z), swampAt);
-    airNow = { here, sunUp, rain, drift: Math.min(1, snow + sand + ash), storm: Math.max(thunder, soot, dry) };
+    airNow = { here, sunUp, rain: Math.max(rain, 0.9 * hail), drift: Math.min(1, snow + sand + ash), storm: Math.max(thunder, soot, dry) };
     stormView.update(frontsNow, upV, cam.camera.position, sunV, sunUp, settings.lightning && !gfx.simple, dt);
     // Steam rises off the jungle once its rain has passed; dust devils spin over clear, warm desert.
     const steam = here.jungle * Math.max(0, (frontsNow.length ? wetAt(frontsNow, focus) : 0) - rain);
@@ -1793,9 +1807,10 @@ async function boot(): Promise<void> {
     rainMistU.strength.value = haze * Math.min(1, Math.max(0, (150 - alt) / 80));
     const tone = (g: number, w: number, d: number, m: number, a: number): number => (((rain + cap) * g + snow * w * (1 + 0.25 * white) + sand * d + steam * m + ash * a) / sum) * day;
     rainMistU.colour.value.setRGB(0.02 + tone(0.25, 0.5, 0.52, 0.42, 0.13), 0.027 + tone(0.28, 0.53, 0.34 - 0.06 * wall, 0.47, 0.115), 0.04 + tone(0.31, 0.58, 0.19 - 0.08 * wall, 0.46, 0.1));
-    skyHere = thunder > 0.4 ? 'storm' : wall > 0.4 ? 'wall' : soot > 0.4 ? 'ashstorm' : white > 0.4 ? 'blizzard' : pour > 0.4 ? 'monsoon' : dry > 0.4 ? 'drystorm' : ghost > 0.4 ? 'ghostfog' : gale > 0.4 ? 'leafgale' : falls > 0.4 && here.frost > 0.5 && frontsNow.some((f) => f.north > 0.4 && depthIn(f, focus) > 0.2) ? 'lights' : falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
+    skyHere = thunder > 0.4 ? 'storm' : wall > 0.4 ? 'wall' : soot > 0.4 ? 'ashstorm' : white > 0.4 ? 'blizzard' : pour > 0.4 ? 'monsoon' : dry > 0.4 ? 'drystorm' : ghost > 0.4 ? 'ghostfog' : gale > 0.4 ? 'leafgale' : hail > 0.4 ? 'hailstorm' : falls > 0.4 && here.frost > 0.5 && frontsNow.some((f) => f.north > 0.4 && depthIn(f, focus) > 0.2) ? 'lights' : falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
   };
   const focusAt = [0, 0, 0];
+  const sideAt = (d: readonly number[]): number => { const c = cam.camera.position; return (d[0] * c.x + d[1] * c.y + d[2] * c.z) / c.length(); };
   const swampAt = (d: THREE.Vector3): number => { if (!kindMap) return 0; const q = dirToFace(d.x, d.y, d.z, kindAtDir); return kindMap.mireAt(q.face, q.s, q.t); };
   /** Step 197: the land and the air where the camera looks, and the fires burning, for the sound. */
   let airNow = { here: weatherShare([0, 1, 0]), sunUp: 1, rain: 0, drift: 0, storm: 0 };

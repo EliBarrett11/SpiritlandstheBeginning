@@ -7,6 +7,7 @@
  * The same sums twice: plain numbers for the camera's spot, and nodes for the shaders. They blend as the ground does.
  */
 import * as TSL from 'three/tsl';
+import { uniform } from './sharedUniforms';
 import { terrainKinds, type TerrainKindMap } from './terrainKinds';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
@@ -71,7 +72,9 @@ export function weightsAt(kinds: TerrainKindMap | null, face: number, s: number,
     mire: kinds.mireAt(face, s, t), ash: kinds.ashAt(face, s, t), ember: kinds.emberAt(face, s, t), stone: kinds.stoneAt(face, s, t) };
 }
 
-export interface ShareNode { rain: N; snow: N; sand: N; ash: N; ember: N }
+export interface ShareNode { rain: N; snow: N; sand: N; ash: N; ember: N; stone: N }
+/** Step 292: how much of a hailstorm there is now (0..1): its stones lie white on Stonecrown's rock, as snow does elsewhere. */
+export const uHailLies = uniform(0);
 
 /**
  * The same as nodes. `kindAt`: the terrain map's sample there (null on a planet that is all Greenwood); `h`: the
@@ -79,15 +82,16 @@ export interface ShareNode { rain: N; snow: N; sand: N; ash: N; ember: N }
  */
 export function shareNode(kindAt: N | null, h: N): ShareNode {
   const land = clamp(h.add(1).mul(0.5), 0, 1), peak = smoothstep(PEAK_M[0], PEAK_M[1], h);
-  if (!kindAt) return { rain: float(1).sub(peak), snow: peak, sand: float(0), ash: float(0), ember: float(0) };
+  if (!kindAt) return { rain: float(1).sub(peak), snow: peak, sand: float(0), ash: float(0), ember: float(0), stone: float(0) };
   const own = kindAt.desert.add(kindAt.savanna).add(kindAt.tundra).add(kindAt.mire).add(kindAt.ash).add(kindAt.ember).add(kindAt.stone);
   const green = max(float(1).sub(own), 0);
   return {
     rain: mix(float(1).sub(kindAt.tundra), green.add(kindAt.mire.mul(DRIZZLE)).add(kindAt.ember.mul(LIGHT_RAIN)).mul(float(1).sub(peak)), land),
-    snow: kindAt.tundra.add(green.add(kindAt.mire).add(kindAt.ember).add(kindAt.stone).mul(peak).mul(land)),
+    snow: kindAt.tundra.add(green.add(kindAt.mire).add(kindAt.ember).add(kindAt.stone).mul(peak).mul(land)).add(kindAt.stone.mul(land).mul(uHailLies).mul(peak.oneMinus()).mul(0.8)),
     sand: kindAt.desert.mul(land),
     ash: kindAt.ash.mul(land),
     ember: kindAt.ember.mul(land),
+    stone: kindAt.stone.mul(land),
   };
 }
 
