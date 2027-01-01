@@ -102,7 +102,7 @@ export function ghostMarch(o: N, rd: N, land: N, noise: (q: N) => N, heights: TH
               const d = smoothstep(high, high.mul(0.35), h).mul(fine.mul(0.8).add(0.35)).mul(edge).toVar();
               const on = clamp(dot(p.sub(o), see).div(seeL), 0, 1.15), off = length(p.sub(o).sub(see.mul(on)));
               // (Near the line of sight only a thin mist is left, low on the ground.)
-              const open = smoothstep(uClear.w, uClear.w.mul(2.3), off).mul(0.8).add(smoothstep(2.4, 0.2, h).mul(0.2));
+              const open = smoothstep(uClear.w, uClear.w.mul(2.3), off).mul(0.9).add(smoothstep(2.4, 0.2, h).mul(0.1));
               d.mulAssign(mix(float(1), open, smoothstep(0, 8, uClear.w)));
               const pass = exp(d.mul(len).mul(-SIGMA).mul(uWhat.x));
               const shade = clamp(h.div(max(high, 1)), 0, 1);
