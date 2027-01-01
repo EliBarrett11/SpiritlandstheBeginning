@@ -29,4 +29,4 @@ differ, both stop and offer a report.
 **The live relay** is `wss://spiritlands-online.spiritlands.workers.dev` (`LIVE_RELAY` in `src/net/session.ts`), on
 Elliott's Cloudflare account. The key is a secret of the old game's repository, so the deploy runs there: workflow
 "Deploy the new game's relay" on its branch `online-relay`, which takes `server/relay` from this repository. To deploy
-again, push a change to `RELAY_REF` on that branch, or run the workflow by hand. It checks the relay after.
+again (always before the game that needs it goes live), push a change to `RELAY_REF` on that branch, or run the workflow by hand. It checks the relay after.

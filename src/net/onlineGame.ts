@@ -3,10 +3,11 @@
  * how a turn's orders reach the rules, and the computer players. Every game runs the computer tribes itself: they think
  * the same thoughts on the same ticks, so nothing about them is sent. No DOM and nothing drawn (tests run it whole).
  */
-import { EASY, HARD, NORMAL, nearestSide, Rival } from '../ai/rival';
+import { NORMAL, nearestSide, Rival } from '../ai/rival';
 import { characterOf } from '../ai/nature';
 import type { Command, World } from '../sim/world';
-import { startOf, type MatchSetup } from '../ui/matchSetup';
+import { LEVEL_WRATH } from '../sim/matchOptions';
+import { rivalStart, type MatchSetup } from '../ui/matchSetup';
 import type { Lockstep, LockstepGame } from './lockstep';
 import { allowed, isOrder } from './orders';
 import { plainIntegerJson, type Order, type StartInfo, type TurnEntry } from './protocol';
@@ -15,9 +16,6 @@ import { plainIntegerJson, type Order, type StartInfo, type TurnEntry } from './
 export function sidesOf(start: StartInfo): number[] {
   return start.tribes.map((t) => t.village).sort((a, b) => a - b);
 }
-
-/** Step 298: the relay knows three strengths (0, 1, 2); these are the difficulties they stand for. */
-export const AI_LEVELS = [EASY, NORMAL, HARD] as const;
 
 export class OnlineGame implements LockstepGame {
   /** The computer players, lowest village first. */
@@ -31,14 +29,16 @@ export class OnlineGame implements LockstepGame {
     if (world.tick !== 0) throw new Error('an online match starts on a new world');
     world.dropCommands(); // (nothing the page did before counts)
     const sides = sidesOf(net.start);
-    for (const v of sides) world.issue(startOf(v, setup.start));
+    // (Step 299: computer tribes of Spirit's Wrath start with more, and make mana faster, as against the computer alone.)
+    const levelAt = (v: number): number | null => net.start.tribes.find((t) => t.village === v)!.ai;
+    for (const v of sides) world.issue(rivalStart(v, setup.start, levelAt(v) ?? NORMAL));
     // (Step 193: nobody lives in the villages no one plays.)
     for (const v of sides) world.issue({ kind: 'spawnCaller', village: v });
     for (const v of sides) {
-      const ai = net.start.tribes.find((t) => t.village === v)!.ai;
-      if (ai !== null) this.takeOver(v, AI_LEVELS[ai] ?? NORMAL);
+      const ai = levelAt(v);
+      if (ai !== null) this.takeOver(v, ai);
     }
-    world.issue({ kind: 'startMatch', villages: sides, popCap: setup.pop, wild: setup.wild, weather: setup.weather, food: 1, night: 1 });
+    world.issue({ kind: 'startMatch', villages: sides, popCap: setup.pop, wild: setup.wild, weather: setup.weather, food: 1, night: 1, gifted: sides.filter((v) => levelAt(v) === LEVEL_WRATH) });
     // From here on whatever the interface orders goes to the relay, and reaches the rules in a turn.
     world.send = (cmd) => this.order(cmd);
     net.attach(this);

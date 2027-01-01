@@ -83,7 +83,10 @@ export const CLOSE_SILENT = 4002;
 export const CLOSE_ROOM = 4003;
 export const CLOSE_LEFT = 1000;
 
-const AI_NAMES = ['Easy AI', 'Normal AI', 'Hard AI'];
+/** Step 299: the six difficulties, weakest first: LEVEL_NAMES in src/sim/matchOptions.ts (a test compares them; the deploy
+ *  takes only server and src/net, so nothing may be imported from src/sim here). */
+const AI_NAMES = ['Gentle AI', 'Easy AI', 'Normal AI', 'Hard AI', 'Ruthless AI', "Spirit's Wrath AI"];
+const AI_NORMAL = 2;
 const TOKEN_ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Most turns emitted in one tick() call; further behind than this, the clock skips ahead. */
 const MAX_CATCHUP_TURNS = 100;
@@ -688,7 +691,7 @@ export class RelayRoom {
     const slot = this.slots[s];
     if (slot.kind === 'human') this.kick(s);
     if (kind === 'ai') {
-      const ai = m.ai === undefined ? 1 : m.ai;
+      const ai = m.ai === undefined ? AI_NORMAL : m.ai;
       if (!isInt(ai) || ai < 0 || ai >= AI_NAMES.length) return;
       const village = slot.kind === 'ai' ? slot.village : this.firstFreeVillage(s);
       Object.assign(slot, emptySlot('ai'), { name: AI_NAMES[ai], village, ai });

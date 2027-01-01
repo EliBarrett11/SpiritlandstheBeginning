@@ -15,6 +15,7 @@ import {
   type ClientMessage,
   type RelayMessage,
 } from '../../src/net/protocol';
+import { LEVEL_NAMES } from '../../src/sim/matchOptions';
 import { RelayRoom, makeCode, originAllowed, validCode, type RelaySocket } from '../../server/relay/room';
 
 type Of<T extends RelayMessage['t']> = Extract<RelayMessage, { t: T }>;
@@ -233,7 +234,7 @@ describe('slots and villages', () => {
     const v = a.last('lobby').lobby;
     expect(v.slots[0].village).toBe(2);
     expect(v.slots[1].village).toBe(0);
-    expect(v.slots[2]).toMatchObject({ kind: 'ai', ai: 2, name: 'Hard AI', village: 1 });
+    expect(v.slots[2]).toMatchObject({ kind: 'ai', ai: 2, name: 'Normal AI', village: 1 });
     // a taken village is refused
     h.send(b, { t: 'village', village: 2 });
     expect(a.last('lobby').lobby.slots[1].village).toBe(0);
@@ -261,7 +262,14 @@ describe('slots and villages', () => {
     expect(v.slots[2].kind).toBe('closed');
     expect(v.slots[1].ready).toBe(false);
     h.send(a, { t: 'setSlot', slot: 3, kind: 'ai' });
-    expect(a.last('lobby').lobby.slots[3]).toMatchObject({ kind: 'ai', ai: 1, name: 'Normal AI' });
+    expect(a.last('lobby').lobby.slots[3]).toMatchObject({ kind: 'ai', ai: 2, name: 'Normal AI' });
+    // all six difficulties, and nothing beyond them (step 299)
+    for (const [ai, name] of LEVEL_NAMES.entries()) {
+      h.send(a, { t: 'setSlot', slot: 3, kind: 'ai', ai });
+      expect(a.last('lobby').lobby.slots[3]).toMatchObject({ ai, name: `${name} AI` });
+    }
+    h.send(a, { t: 'setSlot', slot: 3, kind: 'ai', ai: LEVEL_NAMES.length });
+    expect(a.last('lobby').lobby.slots[3].ai).toBe(LEVEL_NAMES.length - 1);
     h.send(a, { t: 'settings', settings: { setup: 'seed=1234&fog=0', speed: 2 } });
     expect(a.last('lobby').lobby.settings).toEqual({ setup: 'seed=1234&fog=0', speed: 2 });
     h.send(a, { t: 'settings', settings: { setup: '<b>', speed: 2 } });
@@ -336,7 +344,7 @@ describe('start', () => {
     expect(start.tribes).toEqual([
       { slot: 0, village: 0, ai: null, name: 'Ann' },
       { slot: 1, village: 1, ai: null, name: 'Bob' },
-      { slot: 3, village: 2, ai: 2, name: 'Hard AI' },
+      { slot: 3, village: 2, ai: 2, name: 'Normal AI' },
     ]);
     expect(start.build).toBe(BUILD);
     expect(start.proto).toBe(PROTOCOL_VERSION);

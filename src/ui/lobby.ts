@@ -7,13 +7,10 @@ import { named } from './names';
 import { createLobby, loadRejoin, saveRejoin } from '../net/connection';
 import { MAX_NAME, type LobbySettings, type SlotInfo, type StartInfo } from '../net/protocol';
 import { cleanCode, inviteLink, lastingRejoin, online, OnlineSession, relayUrl } from '../net/session';
-import { LEVEL_NORMAL, TRIBE_NAMES, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES } from '../sim/matchOptions';
+import { LEVEL_NAMES, LEVEL_NORMAL, LEVEL_WORDS, TRIBE_NAMES, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES } from '../sim/matchOptions';
 import { newLuck, readSetup, setupUrl, START_SIZES, type MatchSetup } from './matchSetup';
 import { presetOf, terrainNames, withShape } from './planetChoices';
 import { saveSettings, settings } from './settings';
-
-/** (Three of the six: the relay takes no others; AI_LEVELS in src/net/onlineGame.ts.) */
-const AI_NAMES = ['Easy', 'Normal', 'Hard'] as const;
 
 const el = (tag: string, cls: string, text?: string): HTMLElement => {
   const e = document.createElement(tag);
@@ -304,7 +301,7 @@ export class LobbyScreen {
       who.append(el('b', '', p.name));
       const tags = [mine ? 'you' : '', k === v.host ? 'host' : '', !p.connected ? 'connection lost' : p.ping >= 0 && !mine ? `${p.ping} ms` : ''].filter(Boolean);
       who.append(el('small', '', tags.join(' · ')));
-    } else if (p.kind === 'ai') who.append(el('b', '', 'Computer'), el('small', '', AI_NAMES[p.ai] ?? ''));
+    } else if (p.kind === 'ai') who.append(el('b', '', 'Computer'), el('small', '', LEVEL_NAMES[p.ai] ?? ''));
     else who.append(el('span', '', p.kind === 'open' ? 'Waiting for a player' : 'Closed'));
     row.append(who);
     const right = el('div', 'lobby-right');
@@ -324,10 +321,10 @@ export class LobbyScreen {
     if (p.kind === 'human' && k !== v.host) right.append(el('span', `lobby-ready${p.ready ? ' yes' : ''}`, p.ready ? 'Ready' : 'Not ready'));
     if (change && !mine) {
       const set = (kind: 'open' | 'closed' | 'ai', ai?: number): void => { s.send({ t: 'setSlot', slot: k, kind, ...(ai === undefined ? {} : { ai }) }); };
-      if (p.kind === 'ai') right.append(button(AI_NAMES[p.ai] ?? 'Normal', 'lobby-small', () => set('ai', (p.ai + 1) % 3), 'How strong the computer is.'), button('Remove', 'lobby-small', () => set('open')));
+      if (p.kind === 'ai') right.append(button(LEVEL_NAMES[p.ai] ?? 'Normal', 'lobby-small', () => set('ai', (p.ai + 1) % LEVEL_NAMES.length), `How strong the computer is. ${LEVEL_WORDS[p.ai] ?? ''}`), button('Remove', 'lobby-small', () => set('open')));
       else if (p.kind === 'human') right.append(button('Remove', 'lobby-small', () => { s.send({ t: 'kick', slot: k }); }));
       else {
-        right.append(button('Add computer', 'lobby-small', () => set('ai', 1)));
+        right.append(button('Add computer', 'lobby-small', () => set('ai', LEVEL_NORMAL)));
         right.append(p.kind === 'open' ? button('Close', 'lobby-small', () => set('closed')) : button('Open', 'lobby-small', () => set('open')));
       }
     }

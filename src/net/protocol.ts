@@ -72,7 +72,7 @@ export interface SlotInfo {
   name: string;
   /** 0 .. 3; -1 for open and closed slots. */
   village: number;
-  /** AI difficulty (0 Easy, 1 Normal, 2 Hard) for kind 'ai'; -1 otherwise. */
+  /** AI difficulty (0 Gentle .. 5 Spirit's Wrath: LEVEL_NAMES in src/sim/matchOptions.ts) for kind 'ai'; -1 otherwise. */
   ai: number;
   ready: boolean;
   /** Round trip to the relay in ms (-1 unknown; AI and empty slots -1). */
@@ -147,7 +147,7 @@ export type ClientMessage =
   | { t: 'ping'; id: number }
   | { t: 'pong'; id: number }
   // lobby
-  /** Host: set a slot open, closed or AI (`ai` 0 to 2). */
+  /** Host: set a slot open, closed or AI (`ai` 0 to 5). */
   | { t: 'setSlot'; slot: number; kind: 'open' | 'closed' | 'ai'; ai?: number }
   /** Host: kick the player in a slot (it goes back to open). */
   | { t: 'kick'; slot: number }

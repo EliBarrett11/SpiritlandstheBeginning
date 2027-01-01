@@ -13,6 +13,7 @@ import { cleanCode, inviteLink, OnlineSession, relayUrl } from '../../src/net/se
 import { ALIVE, CALLER, KIN } from '../../src/sim/units';
 import { type Command, SECTION_NAMES, World } from '../../src/sim/world';
 import { lobbyUrl, onlineMatchUrl, settingsLine, setupOf, sharedSetup } from '../../src/ui/lobby';
+import { LEVEL_WRATH, WRATH_GIFT } from '../../src/sim/matchOptions';
 import { readSetup } from '../../src/ui/matchSetup';
 
 /** A small repeatable generator for the delays. */
@@ -196,11 +197,15 @@ describe('step 160: online', () => {
     t.visit(a);
     t.visit(b);
     t.until(() => a.session.slot >= 0 && b.session.slot >= 0, 3000);
-    a.session.send({ t: 'setSlot', slot: 2, kind: 'ai', ai: 2 });
+    a.session.send({ t: 'setSlot', slot: 2, kind: 'ai', ai: LEVEL_WRATH });
     t.start(a, b, 'seed=3&pop=50&weather=2&wild=3');
     expect(t.until(() => a.net.tick >= 600 && b.net.tick >= 600, 70_000, play)).toBe(true);
     same(a, b);
     expect(a.game!.rivals.length).toBe(1);
+    // (Step 299: Spirit's Wrath has its advantage online too, and no one else has.)
+    const wrath = a.game!.rivals[0];
+    expect(wrath.level).toBe(LEVEL_WRATH);
+    for (const p of [a, b]) p.world.units.spells.tribes.forEach((t, v) => expect(t.pct).toBe(v === wrath.village ? WRATH_GIFT.manaPct : 100));
     expect(a.world.checksum()).toBe(a.net.tick === b.net.tick ? b.world.checksum() : a.world.checksum());
     b.world.units.byId(own(b)[0])!.hp -= 7;
     expect(t.until(() => !!a.net.desync && !!b.net.desync, 20_000)).toBe(true);

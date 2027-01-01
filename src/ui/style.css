@@ -380,6 +380,10 @@ canvas { display: block; touch-action: none; }
 .lobby-settings { font-size: 14px; opacity: .85; line-height: 1.5; }
 .lobby-box .lobby-small { margin-top: .4em; }
 .lobby-right .lobby-small { margin-top: 0; }
+/* Step 299: a tip hangs under its button, not over it (the strength is pressed again and again). */
+.lobby-right [data-tip] { position: relative; }
+.lobby-right [data-tip]:hover { z-index: 2; }
+.lobby-right [data-tip]:hover::after { left: auto; right: 0; top: calc(100% + .4em); transform: none; }
 .online-notes { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 31; display: flex; flex-direction: column; align-items: center; gap: .4em; pointer-events: none; width: min(620px, 92vw); }
 .online-note { padding: .4em 1.1em; border-radius: 8px; color: #ead6ae; font: 500 16px/1.35 'Palatino Linotype', 'Book Antiqua', Georgia, serif; }
 .online-cover { z-index: 45; }
