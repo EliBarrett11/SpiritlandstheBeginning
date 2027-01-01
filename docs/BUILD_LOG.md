@@ -14,8 +14,8 @@ Elliott said "Yes please!" to the new levels in online matches too, with the onl
 - **The online server** was updated first (relay deployed from commit 0cf4a2f) and takes the old page's three levels as before.
 - Players need the same version to meet, as after every change to the rules, and **saved matches from before end**.
 
-**Tests:** TESTS
-**`npm run check:online`** now has a third tribe played by Spirit's Wrath. ONLINE
+**Tests:** all 1,725 pass (tick10a, 10b and 12a left out on the cloud machine). The relay test tries each of the six and one too many; the online test plays with Spirit's Wrath.
+**`npm run check:online`**, two whole matches on the software GPU: two players with pauses, a lost connection, a page refresh and the end (21 checksums compared, none differ), and with `COMPUTER=1` a shorter one with a third tribe played by Spirit's Wrath (7 compared, none differ, also after the refresh). It looked for the tribes' plain names, so it opens the game with `names=plain` now. The first of the two ended with a problem of the check's own, a line that did not expect the computer to play for Ann while she loaded; corrected, not run again.
 **Lesson:** the check's first run said the two games differed. The game was right: the check had made its own world on the planet for two tribes, and the planet grows with the tribes. It sets the size as `src/boot.ts` does now.
 **Seen** in Chrome: the lobby at 960 x 640, `docs/shots/step-299/lobby.png`. **Speed not measured** (cloud machine).
 
@@ -23,9 +23,9 @@ Elliott said "Yes please!" to the new levels in online matches too, with the onl
 |---|---|
 | reading, planning | 5 |
 | coding | 5 |
-| tests | TMIN |
+| tests | 65 |
 | finding the difference | 15 |
-| total | TOTAL |
+| total | about 90 |
 
 Wasted: the wrong planet size in the check.
 

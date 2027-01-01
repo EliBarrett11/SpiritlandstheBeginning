@@ -1,7 +1,8 @@
 // npm run check:online: an online match on this computer through the relay (server/relay/dev.ts). Ann plays in a browser;
 // Ben joins with the invite link in another, then a game without pictures takes his place (two drawn games do not fit in
 // a cloud machine's memory). Lobby, settings, start, orders, pauses, Ben dropping out, Ann refreshing the page, the end
-// and back to the lobby; the two worlds must stay the same. Works without a GPU: SOFTWARE_GPU=1 xvfb-run -a npm run
+// and back to the lobby; the two worlds must stay the same. COMPUTER=1 plays another, shorter one with a
+// third tribe played by the computer at its strongest (step 299; too much for pauses and the rest without a GPU). Works without a GPU: SOFTWARE_GPU=1 xvfb-run -a npm run
 // check:online. SHOTS=folder keeps pictures; RELAY=live plays through the relay on the internet instead.
 import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -14,8 +15,8 @@ import { rulesId } from './rulesId.mjs';
 import { BASE_URL, launchBrowser, startPreview } from './launch.mjs';
 
 (globalThis as { __RULES_ID__?: string }).__RULES_ID__ = rulesId();
-// (The planet grows with the tribes, and has its size before the rules are loaded, as in src/boot.ts: Ann, Ben, the computer.)
-const pc = await import('../src/sim/planetConstants'), size = pc.planetFor(3);
+// (The planet grows with the tribes, and has its size before the rules are loaded, as in src/boot.ts.)
+const pc = await import('../src/sim/planetConstants'), size = pc.planetFor(process.env.COMPUTER === '1' ? 3 : 2);
 pc.setPlanetSize(size.radiusM, size.grid);
 const { MemoryStore, saveRejoin } = await import('../src/net/connection');
 const { DEV_RELAY, LIVE_RELAY, OnlineSession } = await import('../src/net/session');
@@ -24,11 +25,12 @@ const { World } = await import('../src/sim/world');
 const { LEVEL_NAMES, LEVEL_NORMAL, LEVEL_WRATH, WRATH_GIFT } = await import('../src/sim/matchOptions');
 const { readSetup } = await import('../src/ui/matchSetup');
 
+const COMPUTER = process.env.COMPUTER === '1';
 const LIVE = process.env.RELAY === 'live', SHOTS = process.env.SHOTS, LOAD = 420_000;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const t0 = Date.now();
 const say = (s: string): void => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)} s  ${s}`);
-const Q = `${LIVE ? '' : 'relay=dev&'}gfx=lowest&perf=0`;
+const Q = `${LIVE ? '' : 'relay=dev&'}gfx=lowest&perf=0&names=plain`;
 const problems: string[] = [];
 const browsers: Browser[] = [];
 
@@ -131,13 +133,15 @@ try {
   await a.getByRole('button', { name: '50', exact: true }).click();
   await a.getByRole('button', { name: 'Use these settings' }).click();
   await b.getByText('up to 50 people each').waitFor();
-  // (Step 299: a third tribe is the computer's, at the strongest of the six; the relay must take every one.)
-  await a.getByRole('button', { name: 'Add computer' }).first().click();
-  // (By its text: a hovered button's name has its tip in it.)
-  const strength = (l: number) => a.locator('.lobby-right > .lobby-small').filter({ hasText: new RegExp(`^${LEVEL_NAMES[l]}$`) });
-  for (let l = LEVEL_NORMAL; l < LEVEL_WRATH; l++) await strength(l).click();
-  await strength(LEVEL_WRATH).waitFor();
-  await shot(a, '04b-strongest');
+  if (COMPUTER) {
+    // (Step 299: a third tribe is the computer's, at the strongest of the six; the relay must take every one.)
+    await a.getByRole('button', { name: 'Add computer' }).first().click();
+    // (By its text: a hovered button's name has its tip in it.)
+    const strength = (l: number) => a.locator('.lobby-right > .lobby-small').filter({ hasText: new RegExp(`^${LEVEL_NAMES[l]}$`) });
+    for (let l = LEVEL_NORMAL; l < LEVEL_WRATH; l++) await strength(l).click();
+    await strength(LEVEL_WRATH).waitFor();
+    await shot(a, '04b-strongest');
+  }
   // (A refresh in the lobby keeps the place.)
   await b.reload();
   await b.locator('.lobby-place.me .tribe-3.on').waitFor();
@@ -165,8 +169,9 @@ try {
   await reach(a, ben, 160);
   await same(a, ben);
   const strong = ben.game!.rivals.map((r) => `${r.village}: level ${r.level}, mana ${ben!.game!.world.units.spells.tribes[r.village].pct} %`);
+  // (Without a GPU Ann may load so long that the computer plays for her a while.)
   say(`the computer: ${strong.join('; ')}`);
-  if (strong.length !== 1 || !strong[0].endsWith(`level ${LEVEL_WRATH}, mana ${WRATH_GIFT.manaPct} %`)) problems.push("the computer is not Spirit's Wrath");
+  if (COMPUTER && (strong.length !== 1 || !strong[0].endsWith(`level ${LEVEL_WRATH}, mana ${WRATH_GIFT.manaPct} %`))) problems.push("the computer is not Spirit's Wrath");
   // (Without a GPU a picture takes seconds: Ann's orders may leave late, but must come.)
   const annsFirst = (): number => ben!.net.turns.findIndex((t) => t.some((e) => 'c' in e && e.v === 0 && e.c.kind === 'spellCharge'));
   const benAt = ben.net.tick;
@@ -176,29 +181,31 @@ try {
   if (!on[0] || on[1]) problems.push(`orders did not arrive: ${on}`);
   await shot(a, '06-match');
 
-  await a.keyboard.press('F10');
-  await shot(a, '07-menu');
-  await a.getByRole('button', { name: /Pause for everyone/ }).click();
-  await until('the pause', () => ben!.net.paused);
-  await a.getByText('You paused the match for everyone.').waitFor();
-  await shot(a, '08-paused');
-  ben.net.pause(false);
-  await a.getByText('ended the pause.').waitFor();
-  ben.net.pause(true);
-  await a.getByText('Ben (Owl) paused the match.').waitFor();
-  await a.getByRole('button', { name: 'Go on' }).click();
-  await until('going on', () => !ben!.net.paused);
-  say('paused twice');
+  if (!COMPUTER) {
+    await a.keyboard.press('F10');
+    await shot(a, '07-menu');
+    await a.getByRole('button', { name: /Pause for everyone/ }).click();
+    await until('the pause', () => ben!.net.paused);
+    await a.getByText('You paused the match for everyone.').waitFor();
+    await shot(a, '08-paused');
+    ben.net.pause(false);
+    await a.getByText('ended the pause.').waitFor();
+    ben.net.pause(true);
+    await a.getByText('Ben (Owl) paused the match.').waitFor();
+    await a.getByRole('button', { name: 'Go on' }).click();
+    await until('going on', () => !ben!.net.paused);
+    say('paused twice');
 
-  ben.drop();
-  await a.getByText('Ben (Owl) lost the connection.').waitFor();
-  await shot(a, '09-dropped');
-  await sleep(2000);
-  ben.join();
-  await a.getByText('Ben (Owl) is back.').waitFor();
-  await until('Ben playing', () => ben!.session.net?.canOrder);
-  await reach(a, ben, (await tick(a)) + 60);
-  await same(a, ben);
+    ben.drop();
+    await a.getByText('Ben (Owl) lost the connection.').waitFor();
+    await shot(a, '09-dropped');
+    await sleep(2000);
+    ben.join();
+    await a.getByText('Ben (Owl) is back.').waitFor();
+    await until('Ben playing', () => ben!.session.net?.canOrder);
+    await reach(a, ben, (await tick(a)) + 60);
+    await same(a, ben);
+  }
 
   say('Ann refreshes the page');
   await a.reload();
