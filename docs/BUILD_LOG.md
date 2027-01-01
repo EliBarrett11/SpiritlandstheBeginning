@@ -4,6 +4,24 @@ Newest entry at the top.
 
 ---
 
+## Step 288: monsoon (2027-01-01)
+
+Greenwild's rare weather event: "sheets of rain, water pouring off leaves". Looks only.
+
+- **The rain** falls harder and faster than any other, under one whole dark cloud.
+- **From a little way off** grey curtains of rain hang under the cloud and sway with the wind. They thin out towards the land looked at.
+- **Under the trees** water runs off the leaves in torn strands, from the big crowns, palms, paddle trees, canes and mangroves near the camera.
+- **It never hides a fight:** only the far land is lost in the rain; the land looked at stays clear.
+- The badge says "monsoon", and the minimap shows its patch.
+
+**Code:** `FrontNow.pour`, `pourAt` (`weatherLook.ts`), `src/render/rainCurtain.ts` (the curtains, in the clouds' picture), `src/render/pourOff.ts` (the water off the leaves, at most 700 streams in one draw).
+
+**Tests:** TESTS_HERE
+**Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): from high up, by a village and among trees, `docs/shots/step-288/`. Not seen in motion.
+**Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-00a0000000&seed=3`, place "Greenwild", front "Rare event", close by and from high up. The clouds may take 0.6 ms, the falling rain 0.5 ms.
+
+---
+
 ## Step 287: blizzard (2026-12-31)
 
 Frostmoor's rare weather event by day ("white, sideways snow"); by night it is the northern lights instead. Looks only.

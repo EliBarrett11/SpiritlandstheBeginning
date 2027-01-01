@@ -37,10 +37,10 @@ try {
     await page.evaluate(({ name, alt, turn, hour, m, back }) => {
       const g = window.__game, t = g.weather.test, w = g.weather.info().wind;
       let at = t.spots[t.spot].dir;
-      // (A view named trees...: at the thickest wood near the place.)
+      // (A view named trees_9...: at the thickest wood near the place, by a tree of that kind.)
       if (name.startsWith('trees')) {
         let most = 0;
-        for (const [k] of g.wood.treesNear(at, 48).filter(([k]) => g.wood.treeKind(k) === 5)) {
+        for (const [k] of g.wood.treesNear(at, 48).filter(([k]) => g.wood.treeKind(k) === +(name.split('_')[1] ?? 5))) {
           const p = g.wood.treePos(k), l = Math.hypot(...p), d = p.map((x) => x / l), n = g.wood.treesNear(d, 16).length;
           if (n > most) { most = n; at = d; }
         }
