@@ -4,13 +4,14 @@
  *
  * Lightning must never be mistaken for a Sky Spear: most of it stays inside the cloud (a flash that lights the cloud and
  * the land under it), and a bolt only ever comes down on the open sea or a high peak, away from people and buildings.
+ * Dry lightning (step 289, Goldgrass) never comes down at all: it runs sideways out beyond the horizon, and dies out high up.
  * It is gentle: one flash at a time, at least GAP_S apart, and a setting turns it off. Graphics only.
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { RainbowView } from './rainbow';
-import { FLASH, RED_FLASH, uFlash, uFlashTint } from './weather';
+import { DRY_FLASH, FLASH, RED_FLASH, uFlash, uFlashTint } from './weather';
 import { depthIn, type FrontNow } from './weatherLook';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
@@ -28,7 +29,9 @@ const CLOUD_M = 46;
 /** Bolts come down only on sea deeper than the first or land higher than the second (m), this far from anyone (m). */
 const SEA_M = -2, PEAK_M = 28, CLEAR_M = 32;
 /** The most points of a bolt with its forks, and their ribbon's quads. */
-const SEGMENTS = 160;
+const SEGMENTS = 420;
+/** Dry lightning: its height (m above the sea), how long it takes to spread (s), and how high up the camera still sees it over the horizon (m). */
+export const CRAWL = { high: 36, spread: 0.16, near: 110 } as const;
 
 /** How bright a flash is `t` seconds after it began, 0..1. */
 export function flashAt(t: number): number {
@@ -64,6 +67,7 @@ export class StormView {
   private strikes = false;
   private held = false;
   private count = 0;
+  private crawls = false;
   private readonly at = new THREE.Vector3(0, 1, 0);
   private readonly hit = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
@@ -92,8 +96,11 @@ export class StormView {
     const wide = (TSL as any).max(on.w, (TSL as any).length(view).mul(0.0011));
     m.positionNode = on.xyz.add(side.mul(positionGeometry.x.mul(wide)));
     const x: N = varying(positionGeometry.x);
+    // (A stretch metres wide is the glow behind dry lightning: soft all round.)
+    const broad = varying(smoothstep(4, 8, from.w)), y: N = varying(positionGeometry.y), soft = float(1).sub(x.mul(x)).sub(y.mul(2).sub(1).pow(2)).max(0).pow(2);
     const core = smoothstep(0.35, 0.05, abs(x)), glow = pow(float(1).sub(abs(x)).max(0), 2);
-    m.colorNode = vec4(vec3(0.85, 0.92, 1.1).mul(core.mul(9)).add(vec3(0.35, 0.5, 1).mul(glow.mul(1.6))).mul(this.uBolt), 1);
+    const line = vec3(0.85, 0.92, 1.1).mul(core.mul(9)).add(vec3(0.35, 0.5, 1).mul(glow.mul(1.6)));
+    m.colorNode = vec4(mix(line, vec3(0.5, 0.34, 0.85).mul(soft.mul(0.6)), broad).mul(this.uBolt), 1);
     this.bolt = new THREE.Mesh(g, m);
     this.bolt.name = 'storm bolt';
     this.bolt.renderOrder = 7;
@@ -113,7 +120,7 @@ export class StormView {
   update(fronts: readonly FrontNow[], focus: THREE.Vector3, camera: THREE.Vector3, sun: THREE.Vector3, light: number, flashes: boolean, dt: number): void {
     const storms = fronts.filter((f) => f.storm > 0.35);
     // (An ash storm's is red, and never leaves the cloud.)
-    this.lightning(fronts.some((f) => f.soot > 0.35) ? fronts.filter((f) => f.storm > 0.35 || f.soot > 0.35) : storms, focus, camera, light, flashes, dt);
+    this.lightning(fronts.some((f) => Math.max(f.soot, f.dry) > 0.35) ? fronts.filter((f) => Math.max(f.storm, f.soot, f.dry) > 0.35) : storms, focus, camera, light, flashes, dt);
     this.bow.update(storms, focus, camera, sun, dt);
   }
 
@@ -132,6 +139,8 @@ export class StormView {
     uFlash.value.set(this.at.x, this.at.y, this.at.z, k * (0.7 + 1.1 * light));
     this.uBolt.value = k;
     this.bolt.visible = k > 0.01 && this.strikes;
+    // (Dry lightning spreads from where it began.)
+    (this.bolt.geometry as THREE.InstancedBufferGeometry).instanceCount = this.crawls && !this.held ? Math.ceil(this.count * Math.min(1, this.t / CRAWL.spread)) : this.count;
   }
 
   /** Starts a flash in one of the storms on this side of the planet (the one looked at, mostly). */
@@ -144,8 +153,10 @@ export class StormView {
     const f = Math.random() < 0.75 ? near : seen[Math.floor(Math.random() * seen.length)];
     this.strikes = false;
     const red = f.soot > f.storm;
-    uFlashTint.value.setRGB(...(red ? RED_FLASH : FLASH));
-    for (let k = 0; k < 6; k++) {
+    this.crawls = f.dry > Math.max(f.storm, f.soot);
+    uFlashTint.value.setRGB(...(red ? RED_FLASH : this.crawls ? DRY_FLASH : FLASH));
+    if (this.crawls) this.crawl(f, focus, camera);
+    else for (let k = 0; k < 6; k++) {
       this.spot(f, this.hit);
       if (k === 0) this.at.copy(this.hit);
       const h = this.h.ground(this.hit.x, this.hit.y, this.hit.z);
@@ -186,7 +197,48 @@ export class StormView {
       this.line(this.jag(from, end, 3, 0.2), 0.32, 0.03);
     }
     this.a.needsUpdate = this.b.needsUpdate = true;
-    (this.bolt.geometry as THREE.InstancedBufferGeometry).instanceCount = this.count;
+  }
+
+  /**
+   * Dry lightning: out beyond the horizon the camera faces, branches running sideways and drooping from one place, a
+   * glow behind them. They die out high up: nothing comes down. From high up it is a flash in the cloud, as in any storm.
+   */
+  private crawl(f: FrontNow, focus: THREE.Vector3, camera: THREE.Vector3): void {
+    const high = camera.length() - PLANET_RADIUS_M, at = this.hit;
+    if (high > CRAWL.near) { this.spot(f, this.at); return; }
+    const ahead = focus.clone().multiplyScalar(PLANET_RADIUS_M).sub(camera), c = this.tmp.copy(camera).normalize();
+    ahead.addScaledVector(c, -ahead.dot(c)).normalize();
+    const across = new THREE.Vector3().crossVectors(c, ahead);
+    // As far from the camera as its horizon is, and as the horizon of a place that high: there it stands just over the land.
+    const sink = Math.acos(PLANET_RADIUS_M / (PLANET_RADIUS_M + Math.max(1, high))) + Math.acos(PLANET_RADIUS_M / (PLANET_RADIUS_M + CRAWL.high));
+    const a = rnd(0.42), m = sink * (0.74 + 0.1 * Math.random());
+    const go = (k: number, out: THREE.Vector3): THREE.Vector3 => out.copy(c).multiplyScalar(Math.cos(k)).addScaledVector(ahead, Math.sin(k) * Math.cos(a)).addScaledVector(across, Math.sin(k) * Math.sin(a)).normalize();
+    go(m, at);
+    // (Its light on the land: this side of the horizon.)
+    go(m * 0.62, this.at);
+    this.strikes = true;
+    this.count = 0;
+    this.e2.copy(at);
+    this.e1.copy(across).addScaledVector(at, -across.dot(at)).normalize();
+    const from = at.clone().multiplyScalar(PLANET_RADIUS_M + CRAWL.high + rnd(3));
+    const to = (p: THREE.Vector3, x: number, y: number): THREE.Vector3 => p.clone().addScaledVector(this.e1, x).addScaledVector(this.e2, y);
+    this.line([to(from, -75, -2), to(from, 75, -2)], 42, 42);
+    for (const side of [-1, 1]) {
+      const arm = this.jag(from, to(from, side * (28 + Math.random() * 28), rnd(5) - 2), 5, 0.14);
+      this.line(arm, 0.85, 0.2);
+      for (let j = 0; j < 4; j++) {
+        const root = arm[Math.floor(arm.length * (0.05 + 0.22 * j + Math.random() * 0.12))], l = 10 + Math.random() * 15;
+        const twig = this.jag(root, to(root, side * l * (0.4 + Math.random() * 0.5), -l * (0.35 + Math.random() * 0.6)), 4, 0.17);
+        this.line(twig, 0.45, 0.05);
+        const end = twig[6 + Math.floor(Math.random() * 5)];
+        this.line(this.jag(end, to(end, rnd(8), -4 - Math.random() * 7), 3, 0.2), 0.18, 0.02);
+      }
+    }
+    // Nearest first, so that it spreads.
+    const A = this.a.array as Float32Array, B = this.b.array as Float32Array, p0 = A.slice(0, this.count * 4), p1 = B.slice(0, this.count * 4);
+    const far = (n: number): number => (p0[n * 4 + 3] > 5 ? 0 : Math.hypot(p0[n * 4] - from.x, p0[n * 4 + 1] - from.y, p0[n * 4 + 2] - from.z));
+    Array.from({ length: this.count }, (_, n) => n).sort((p, q) => far(p) - far(q)).forEach((n, k) => { A.set(p0.subarray(n * 4, n * 4 + 4), k * 4); B.set(p1.subarray(n * 4, n * 4 + 4), k * 4); });
+    this.a.needsUpdate = this.b.needsUpdate = true;
   }
 
   private jag(a: THREE.Vector3, b: THREE.Vector3, depth: number, rough: number): THREE.Vector3[] {

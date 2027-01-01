@@ -46,8 +46,8 @@ export const uHighCloud = uniform(0);
  * time). It lights the land under it (lighting.ts) and the cloud from inside (clouds.ts).
  */
 export const uFlash = uniform(new THREE.Vector4(0, 1, 0, 0));
-/** The flash's colour: a cold white, and red inside an ash storm. */
-export const FLASH = [0.78, 0.88, 1.2] as const, RED_FLASH = [0.62, 0.05, 0.018] as const;
+/** The flash's colour: a cold white, red inside an ash storm, violet in dry lightning. */
+export const FLASH = [0.78, 0.88, 1.2] as const, RED_FLASH = [0.62, 0.05, 0.018] as const, DRY_FLASH = [0.95, 0.72, 1.25] as const;
 export const uFlashTint = uniform(new THREE.Color(...FLASH));
 /** The flash's light on the ground at a world position: whole within 25 m, gone by 130 m. */
 export const flashLight = (p: N): N => uFlashTint.mul(uFlash.w.mul(smoothstep(Math.cos(130 / PLANET_RADIUS_M), Math.cos(25 / PLANET_RADIUS_M), dot(normalize(p), uFlash.xyz))));
@@ -91,7 +91,7 @@ export function setSoot(fronts: readonly FrontNow[], camera: THREE.Vector3): voi
 }
 /** Step 281: the colour of the grey sky over a camera below the cloud: brown inside a wall of sand. */
 export const uGreyTint = uniform(new THREE.Vector3(0.62, 0.68, 0.76));
-export const GREY_TINT = [0.62, 0.68, 0.76] as const, WALL_TINT = [1.0, 0.6, 0.3] as const, SOOT_TINT = [0.44, 0.2, 0.12] as const, WHITE_TINT = [0.86, 0.93, 1.02] as const;
+export const GREY_TINT = [0.62, 0.68, 0.76] as const, WALL_TINT = [1.0, 0.6, 0.3] as const, SOOT_TINT = [0.44, 0.2, 0.12] as const, WHITE_TINT = [0.86, 0.93, 1.02] as const, DRY_TINT = [0.4, 0.4, 0.56] as const;
 
 /** The wind (unit). */
 export const uWindDir = uniform(new THREE.Vector3(1, 0, 0));
@@ -259,7 +259,7 @@ export function setFronts(now: readonly FrontNow[], wind: THREE.Vector3, driftM:
     }
     const c = Math.cos(f.radiusM / PLANET_RADIUS_M), i = 1 / (1 - c);
     u.disc.value.set(f.dir[0] * i, f.dir[1] * i, f.dir[2] * i, -c * i);
-    u.what.value.set(f.strength, f.gaps, f.strength * f.cloud * (1 + STORM_MORE * Math.max(f.storm, f.soot, 0.62 * f.pour)), f.wet);
+    u.what.value.set(f.strength, f.gaps, f.strength * f.cloud * (1 + STORM_MORE * Math.max(f.storm, f.soot, 0.62 * f.pour, 0.85 * f.dry)), f.wet);
     const R = PLANET_RADIUS_M, [a, b] = [f.way, f.dir];
     u.way.value.set(a[0] * R, a[1] * R, a[2] * R, f.radiusM * RAIN_CORE);
     u.side.value.set((a[1] * b[2] - a[2] * b[1]) * R, (a[2] * b[0] - a[0] * b[2]) * R, (a[0] * b[1] - a[1] * b[0]) * R, 0);

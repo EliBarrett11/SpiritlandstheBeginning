@@ -4,7 +4,7 @@ import { Vector3 } from 'three/webgpu';
 import { setWheel, wheelU } from '../src/render/clouds';
 import { fallAt, whiteAt, type FrontNow } from '../src/render/weatherLook';
 
-const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 1, snow: 1, storm: 0, rare: 1, sand: 0, north: 0, soot: 0, white: 1, pour: 0, ...o });
+const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 1, snow: 1, storm: 0, rare: 1, sand: 0, north: 0, soot: 0, white: 1, pour: 0, dry: 0, ...o });
 
 describe('the blizzard', () => {
   it('is over the land its snow falls on, and nowhere else', () => {
