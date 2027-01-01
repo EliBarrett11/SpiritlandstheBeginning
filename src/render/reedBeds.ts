@@ -5,6 +5,7 @@ import { R } from './terrainMath';
 import { seaTime } from './sea';
 import { cubePos, spherifyInt } from '../sim/cube';
 import { FACE_POINTS, GRID_N } from '../sim/planetConstants';
+import { cutDepth } from './cutDepth';
 import type { ReedBeds } from '../sim/reeds';
 import type { LakeSet } from '../sim/lakes';
 
@@ -72,6 +73,7 @@ export class ReedBedView {
     mat.name = 'reeds';
     const mesh = new THREE.InstancedMesh(geo, mat, n);
     mesh.name = 'reed-beds';
+    cutDepth(mesh, col.a.greaterThan(0.3));
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();

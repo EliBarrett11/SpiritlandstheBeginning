@@ -18,6 +18,7 @@ import { biteBare } from './hungerGround';
 import { quakePlant } from './quakeGround';
 import { plantBurnt } from './emberGround';
 import { pathBare } from './pathGround';
+import { cutDepth } from './cutDepth';
 import { volcanic } from './volcanic';
 import { fixedArray, uniform } from './sharedUniforms';
 import { BIG_GROWS, BIG_PLACES, BIG_THIN, BLOCK, BLOCKS, bigPlantAt } from './bigPlants';
@@ -601,6 +602,7 @@ function cardMaterial(tex: PlantTextures, end: number, windScale: number, ground
   col = withered(col, varying(dead));
   mat.colorNode = vec4(col, c.a as N);
   mat.alphaTest = 0.5;
+  mat.userData.solid = (c.a as N).greaterThan(0.5); // (cutDepth.ts)
   mat.alphaToCoverage = true;
   mat.side = THREE.DoubleSide;
   // Grass is lit as a mat of blades: mostly up, so a clump never shows a dark back face.
@@ -778,6 +780,7 @@ export class Groundcover {
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.name = 'big-plants';
+    cutDepth(mesh, mat.userData.solid);
     this.group.add(mesh);
     return mesh;
   }
@@ -826,6 +829,7 @@ export class Groundcover {
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.name = name;
+    if (mat.userData.solid) cutDepth(mesh, mat.userData.solid);
     this.group.add(mesh);
     cache.reach = end;
     cache.keep = (d) => keepFraction(d, end, this.density);

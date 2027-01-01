@@ -8,6 +8,7 @@ import { seaTime } from './sea';
 import type { PlantTextures } from './groundcover';
 import type { Food, Grove } from '../sim/food';
 import { BERRIES } from '../sim/web';
+import { cutDepth } from './cutDepth';
 import type { SourceFrame } from './sourceFrame';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
@@ -202,6 +203,7 @@ export class GroveView {
     const sway: N = sin(seaTime.mul(1.4).add(ph)).mul(0.035).add(sin(seaTime.mul(2.9).add(ph.mul(1.9))).mul(0.014)).mul(top);
     mat.positionNode = positionLocal.add(vec3(sway, sway.mul(0.3), sway.mul(0.7)));
     mat.normalNode = transformNormalToView(normalize(mix(normalize(positionWorld), varying(attribute('normal', 'vec3')), float(0.75))));
+    mat.userData.solid = (col.a as N).greaterThan(0.4); // (cutDepth.ts)
     mat.name = 'grove-leaves';
     this.leafMat = mat;
     this.trunkMat.name = 'grove-trunks';
@@ -301,7 +303,7 @@ export class GroveView {
     geo.setAttribute('gSway', new THREE.Float32BufferAttribute(sway, 1));
     geo.setIndex(idx);
     geo.computeBoundingSphere();
-    const leaves = new THREE.Mesh(geo, this.leafMat);
+    const leaves = cutDepth(new THREE.Mesh(geo, this.leafMat), this.leafMat.userData.solid);
     leaves.name = 'grove-leaves';
     leaves.castShadow = true;
     leaves.receiveShadow = true;
