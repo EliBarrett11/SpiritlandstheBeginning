@@ -15,7 +15,7 @@ Saltshore's and the open sea's rare weather event: "a rain curtain you can see f
 
 **Code:** `FrontNow.squall`, `squallAt` (`weatherLook.ts`), `uDark` (`rainCurtain.ts`), `uSquall` and `roughSea` (`weather.ts`), `sea.ts`.
 
-**Tests:** TESTS_HERE
+**Tests:** the build with steps 290 to 293 together: 1,706 tests pass (vision14c's speed bound only on its own, not while the whole suite runs; tick10a, 10b and 12a left out on the cloud machine), all 96 shaders accepted on Ultra (ground 16 textures). `npm run check:casts` not run.
 **Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): `docs/shots/step-293/`. Not seen in motion.
 **Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-a00000000a&seed=3`, place "Open sea", front "Rare event". The clouds may take 0.6 ms, the falling rain 0.5 ms.
 
@@ -31,7 +31,7 @@ Stonecrown's rare weather event: "white stones bouncing on rock, the peaks stand
 
 **Code:** `FrontNow.hail`, `hailAt` (`weatherLook.ts`), `src/render/hailFx.ts` (`HailView`, at most 5,200 stones in one draw), `cloudU.low` (`clouds.ts`), `uHailLies` (`weatherKinds.ts`).
 
-**Tests:** TESTS_HERE
+**Tests:** the build with steps 290 to 293 together: 1,706 tests pass (vision14c's speed bound only on its own, not while the whole suite runs; tick10a, 10b and 12a left out on the cloud machine), all 96 shaders accepted on Ultra (ground 16 textures). `npm run check:casts` not run.
 **Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): `docs/shots/step-292/`. Not seen in motion.
 **Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-00000000a0&seed=3`, place "Stonecrown", front "Rare event", close by and from high up. The falling hail may take 0.5 ms, the clouds 0.6 ms.
 
@@ -48,7 +48,7 @@ Emberleaf's rare weather event: "the air full of red and gold leaves". Looks onl
 
 **Code:** `FrontNow.gale`, `galeAt` (`weatherLook.ts`), `src/render/leafGale.ts` (`galeSheets`: three thin sheets in the clouds' picture, no march), `LeafView` (`airFx.ts`).
 
-**Tests:** TESTS_HERE
+**Tests:** the build with steps 290 to 293 together: 1,706 tests pass (vision14c's speed bound only on its own, not while the whole suite runs; tick10a, 10b and 12a left out on the cloud machine), all 96 shaders accepted on Ultra (ground 16 textures). `npm run check:casts` not run.
 **Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): by a village, over the woods and from high up, `docs/shots/step-291/`. Not seen in motion.
 **Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-0000000a00&seed=3`, place "Emberleaf", front "Rare event", close by and from high up. The clouds may take 0.6 ms, the leaves 0.5 ms.
 
@@ -65,7 +65,7 @@ Mirefen's rare weather event: "thick fog with pale lights drifting in it". Looks
 
 **Code:** `FrontNow.ghost`, `ghostAt` (`weatherLook.ts`), `src/render/ghostFog.ts` (`ghostMarch`, in the clouds' picture).
 
-**Tests:** TESTS_HERE
+**Tests:** the build with steps 290 to 293 together: 1,706 tests pass (vision14c's speed bound only on its own, not while the whole suite runs; tick10a, 10b and 12a left out on the cloud machine), all 96 shaders accepted on Ultra (ground 16 textures). `npm run check:casts` not run.
 **Seen** in Chrome (software GPU, Medium, `tools/look-281.mjs`): by a village by night and by day, and from high up, `docs/shots/step-290/` (the mist round the line of sight was halved after the picture by day). Not seen in motion.
 **Speed not measured** (cloud machine). To check on Elliott's PC with F3: `?start=match&weathertest=1&land=2220-00000a0000&seed=3`, place "Mirefen", front "Rare event", by night, close by and from high up. The clouds may take 0.6 ms.
 
@@ -3574,7 +3574,7 @@ Built from Elliott's pictures (`art/raw/u21`, `u22`, `u23`), like the Bison's an
 
 **Triangles** (Shieldbearer): 25,800 near, 4,400 in the crowd (Lion: 4,400 in the crowd).
 
-**Tests:** full suite of 923, all passed but two timing checks (vision and wood, 400 people) that ran beside the shader check and passed alone. `check:shaders` with `?proof=1&tribe=2`: all accepted (ground 16 textures).
+**Tests:** full suite of 923, all passed but two timing checks (vision and wood, 400 people) that ran beside the shader check and passed alone. `check:shaders` with `?proof=1&tribe=2`: all accepted (ground 16 textures). `npm run check:casts` not run.
 
 **Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/serpent_first_three.jpg`, `serpent_shield_close.jpg`.
 
