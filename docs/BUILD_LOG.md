@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 297: hints in the world (2027-01-01)
+
+Elliott: "change the hints to appear in the game world itself wherever they contextually make sense, and have them appear in every match, with a button to close each one, and a button to turn off hints appear on each hint. They should still disappear when the player does the action too."
+
+- **Where they float:** the view and the goal over your own Storehouse (the Spirit Circle before there is one); a Hut and a lodge over open land where one can stand now; charging and casting over your Spiritcaller, going with her; giving orders and finding land over one of your Kin; finding rivals over one of your warriors; a Food Source, a Spirit Spring, an idle lodge and a rival's building over the thing itself; the Campfire over a home. People, homes and open land are picked near the middle of the view.
+- **Place out of view or behind the planet:** its name waits at the window's edge with an arrow; a click flies there.
+- **On each one:** Close (not again in this match) and Turn off hints (until switched on again in Settings; the news says so).
+- **Every match** starts them afresh; what was done in this match is not told again in it. They still go at once when done.
+- They let clicks through to the land (only the two buttons take one, and not while aiming), and step back while the words of a building under them are read.
+- This is the one exception to no boxes of text in the world; they are drawn as the other words there, without a box.
+
+**Code:** `stands` and `openLand` in `src/ui/hints.ts`, `hintView.ts` (new), `updateHints` and `placeHint` in `main.ts`, `switchHints` in `settingsMenu.ts`. `settings.hintsDone` is gone.
+
+**Tests:** all 1,719 pass (tick10a, 10b and 12a left out on the cloud machine). `test/hints296.test.ts` now has 7: what each hint stands over is new.
+**Seen** in Chrome (software GPU, `tools/look-296.mjs`): the first five hints and then the lodge and the search for land, each over its place; one at the window's edge, clicked, flew there; Close and Turn off hints do so. `docs/shots/step-297/`. Not seen on the screen: a Food Source, training, casting, the Campfire, a Spring, scouting and attacking (tested in the rules only).
+**Speed not measured** (cloud machine): "Hints" and "World marks" in the F3 list.
+
+| Time report | Minutes |
+|---|---|
+| Reading and planning | 5 |
+| Coding | 10 |
+| Tests and looking in Chrome | 50 |
+| Total | 65 |
+
+Wasted: ten minutes on a first full test run that was stopped by a time limit before its end, and two games in Chrome at once ran out of memory on the cloud machine; one at a time works.
+
+---
+
 ## Step 296: hints for new players (2027-01-01)
 
 Elliott: "keen to add hints for new players". One short hint at a time, at the top of the news beside the left panel.

@@ -14,18 +14,23 @@ export function plainNamesRow(changed: () => void): HTMLElement {
   return l;
 }
 
-/** Step 296: the hints for new players, here and in the title's settings; switched on they all start afresh. */
+const hintBoxes: HTMLInputElement[] = [];
+/** Step 297: hints on or off, from the boxes here or from a hint's own button. */
+export function switchHints(on: boolean): void {
+  settings.hints = on;
+  saveSettings();
+  for (const b of hintBoxes) b.checked = on;
+}
+
+/** Step 296: the hints for new players, here and in the title's settings. */
 export function hintsRow(): HTMLElement {
   const l = document.createElement('label');
   l.className = 'set-row';
-  l.innerHTML = '<input type="checkbox"><span>Hints<small>A short line now and then on what to do next. Each goes once you have done it. Switch off and on again to see them all anew.</small></span>';
+  l.innerHTML = '<input type="checkbox"><span>Hints<small>Short words in the world on what to do next, in every match. Each goes once you have done it.</small></span>';
   const i = l.querySelector('input')!;
   i.checked = settings.hints;
-  i.addEventListener('change', () => {
-    settings.hints = i.checked;
-    if (i.checked) settings.hintsDone = [];
-    saveSettings();
-  });
+  i.addEventListener('change', () => switchHints(i.checked));
+  hintBoxes.push(i);
   return l;
 }
 

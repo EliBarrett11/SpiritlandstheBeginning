@@ -1,17 +1,17 @@
-/** Step 296: hints for new players: what is told when, what ends it, and that it is never told again. */
+/** Step 296: hints for new players: what is told when, what ends it, that it is not told again in that match, and (step 297) what it stands over. */
 import { describe, expect, it } from 'vitest';
 import type { Command } from '../src/sim';
 import { CAMPFIRE, HUT, LODGE_SHIELD, PROGRESS_FULL, STOREHOUSE } from '../src/sim/buildings';
 import { World } from '../src/sim/world';
-import { HINT_TIMES, HINTS, hintFacts, type HintFacts, HintGuide } from '../src/ui/hints';
+import { atHome, HINT_TIMES, HINTS, hintFacts, type HintFacts, HintGuide, openLand } from '../src/ui/hints';
 import { glossIn, taughtHtml } from '../src/ui/names';
 
-const none: HintFacts = { tick: 0, moved: true, wood: 20, people: 20, army: 0, huts: 0, homes: 0, stores: 1, storeSites: 1, fires: 0, lodges: 0, idleLodge: null, charging: false, charged: false, casts: 0, caller: true, land: null, spring: null, rival: null };
+const none: HintFacts = { tick: 0, moved: true, wood: 20, people: 20, army: 0, huts: 0, homes: 0, stores: 1, storeSites: 1, fires: 0, lodges: 0, idleLodge: null, home: [1, 0, 0], hut: null, kin: 5, warrior: 0, her: 9, charging: false, charged: false, casts: 0, caller: true, land: null, spring: null, rival: null };
 const all = HINTS.map((h) => h.id);
 /** A guide that only has these left to tell. */
 function guide(...left: string[]) {
   const known = all.filter((id) => left.length && !left.includes(id));
-  const g = new HintGuide(() => known, (id) => known.push(id));
+  const g = new HintGuide((id) => known.includes(id), (id) => known.push(id));
   const wait = (f: HintFacts, s: number): void => { for (let t = 0; t < s; t += 0.5) g.update(f, 0.5); };
   return { g, known, wait };
 }
@@ -85,6 +85,19 @@ describe('step 296: hints for new players', () => {
     expect(known).not.toContain('cast');
   });
 
+  it('each stands over what it speaks of, or over home when that is gone', () => {
+    const f: HintFacts = { ...none, hut: [0, 1, 0], warrior: 7, idleLodge: [0, 0, 1], land: { id: 3, p: [1, 1, 0] }, spring: [1, 0, 1], rival: [0, 1, 1] };
+    const on = (id: string, g = f) => HINTS.find((h) => h.id === id)!.stands(g);
+    expect(on('charge')).toEqual({ who: 9 });
+    expect(on('send')).toEqual({ who: 5 });
+    expect(on('scout')).toEqual({ who: 7 });
+    expect(on('hut')).toEqual({ room: HUT });
+    for (const [id, p] of [['look', f.home], ['goal', f.home], ['land', f.land!.p], ['train', f.idleLodge], ['fire', f.hut], ['spring', f.spring], ['attack', f.rival]] as const) expect(on(id), id).toMatchObject({ p });
+    for (const h of HINTS) expect(h.stands(f), h.id).not.toBe(null);
+    expect(on('land', none)).toBe(null);
+    expect(atHome(none).up).toBeGreaterThan(5);
+  });
+
   it('teaches our names with what they mean, and only real ones', () => {
     expect(taughtHtml('Build a {Hut}', true)).toBe('Build a Mirutala <i>(home)</i>');
     expect(taughtHtml('Light a {Campfire} near [F2]', true)).toBe('Light a Keshona <i>(campfire)</i> near <kbd>F2</kbd>');
@@ -121,7 +134,16 @@ describe('step 296: hints for new players', () => {
     expect(f.land).not.toBe(null);
     expect(w.units.sourceFree(0, f.land!.id)).toBe('ok');
     expect(see(false).land).toBe(null);
-    const before = w.checksum();
+    // What hints stand over: their own people and buildings; whoever one stands over keeps it.
+    const own = (id: number) => w.units.byId(id)!;
+    expect([own(f.kin).village, own(f.her).village, f.warrior]).toEqual([0, 0, 0]);
+    expect(f.hut).not.toBe(null);
+    const other = w.units.list.find((u) => u.village === 0 && u.type === own(f.kin).type && u.id !== f.kin && !u.inside)!.id;
+    expect(hintFacts(w, 0, { moved: false, knows: () => true, buildings: [], wants: () => true, stays: other }).kin).toBe(other);
+    const before = w.checksum(), land = openLand(w, 0, LODGE_SHIELD);
+    expect(land).not.toBe(null);
+    const far = openLand(w, 0, HUT, w.units.villagePos(1));
+    expect(far).not.toEqual(land);
     see(true);
     expect(w.checksum()).toBe(before);
   });

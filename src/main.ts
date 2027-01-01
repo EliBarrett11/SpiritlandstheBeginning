@@ -58,7 +58,7 @@ import { WEATHER_CALM, WEATHER_OFF } from './sim/weather';
 import { TideWater } from './render/tideWater';
 import { BlessView } from './render/blessView';
 import { GreatBanner } from './ui/greatBanner';
-import { type Glow, type HintFacts, hintFacts, HintGuide } from './ui/hints';
+import { atHome, type Glow, hintFacts, type HintFacts, HintGuide, openLand, type Stand } from './ui/hints';
 import { HintView } from './ui/hintView';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
@@ -134,7 +134,7 @@ import { FellView } from './render/felling';
 import { OrderMarkers } from './render/orderMarkers';
 import { OrderInput, PLAYER_VILLAGE, onBody, setPlayerVillage, type OrderMode } from './input/orders';
 import { BuildInput, kinDoing, siteName } from './input/buildMode';
-import { SettingsMenu } from './ui/settingsMenu';
+import { SettingsMenu, switchHints } from './ui/settingsMenu';
 import { GraphicsMenu, graphicsNote } from './ui/graphicsMenu';
 import { NEAR_MAX, SPIRIT_SCALE } from './render/people';
 import { MAX_CLOSE, KIN_LOD_DIST } from './render/kin';
@@ -1114,11 +1114,11 @@ async function boot(): Promise<void> {
   const lookForFood = (): void => {
     const F = world.units.food, placing = build.placing && isStore(build.placeType) && F.on, taking = build.taking;
     // (Four times a second is enough while nothing changes under the mouse.)
-    const now = performance.now(), key = `${placing}:${taking}:${build.source}:${hintGlow.source}`;
+    const now = performance.now(), key = `${placing}:${taking}:${build.source}`;
     if (key === foodKey && now - foodAt < 250) return;
     foodKey = key;
     foodAt = now;
-    const first = placing || build.source || build.placing ? 0 : firstSource() || (hintGlow.source ?? 0);
+    const first = placing || build.source || build.placing ? 0 : firstSource();
     if (!placing && !first) {
       sources = null;
       return;
@@ -1130,37 +1130,67 @@ async function boot(): Promise<void> {
       if (g) sources.push({ id: `g${id}`, p: g.p, food: -1, herd: false, near: id === taking || id === first });
     }
   };
-  // Step 296: hints for new players (ui/hints.ts). ?hints=1: all of them anew and nothing kept; 0: none (so too for the tools).
+  // Steps 296, 297: hints for new players, in the world (ui/hints.ts), anew in every match. ?hints=1: also when switched off, and for the tools; 0: none.
   budget.register('Hints', 0.05);
   const askHints = params.get('hints'), hintsOn = matchMode && !spellTestOn && askHints !== '0' && (askHints === '1' || !navigator.webdriver);
-  let hintsKnown: readonly string[] = [];
-  const knownHints = (): readonly string[] => (askHints === '1' ? hintsKnown : settings.hintsDone);
-  const guide = new HintGuide(knownHints, (id) => {
-    if (askHints === '1') hintsKnown = [...hintsKnown, id];
-    else {
-      settings.hintsDone = [...settings.hintsDone, id];
-      saveSettings();
-    }
+  const hintsKnown = new Set<string>();
+  const guide = new HintGuide((id) => hintsKnown.has(id), (id) => hintsKnown.add(id));
+  let hintsOff = false;
+  const hintView = new HintView({
+    close: () => { guide.dismiss(); hintAt = 0; },
+    off: () => { hintsOff = true; hintAt = 0; switchHints(false); alerts.tell('Hints are off. Settings (Esc) brings them back', world.units.villagePos(PLAYER_VILLAGE), performance.now() / 1000); },
+    fly: (p) => cam.rig.flyTo(p.clone().normalize()),
   });
-  const hintView = new HintView(guide, (p) => cam.rig.flyTo(new THREE.Vector3(p[0], p[1], p[2]).normalize()));
   if (hintsOn) handGave.push((cmd) => guide.gave(cmd));
   let hintAt = 0, hintSeen: HintFacts | null = null, viewWas: { up: THREE.Vector3; alt: number; ahead: THREE.Vector3 } | null = null, viewMoved = false;
+  let hintUp = '', hintStand: Stand | null = null;
   const updateHints = (now: number): void => {
     const dt = (now - hintAt) / 1000;
     if (!hintsOn || dt < 0.5) return;
     hintAt = now;
-    const M = world.match, on = (settings.hints || askHints === '1') && M.on && !M.isOut(PLAYER_VILLAGE) && !loading.shown && !net?.replaying;
+    if (settings.hints) hintsOff = false;
+    const M = world.match, on = (settings.hints || (askHints === '1' && !hintsOff)) && M.on && !M.isOut(PLAYER_VILLAGE) && !loading.shown && !net?.replaying;
     if (on && matchRate() > 0) {
       viewWas ??= { up: cam.rig.up.clone(), alt: cam.rig.altitude, ahead: cam.rig.forward.clone() };
       viewMoved ||= viewWas.up.angleTo(cam.rig.up) * PLANET_RADIUS > 8 || Math.abs(cam.rig.altitude / viewWas.alt - 1) > 0.15 || viewWas.ahead.angleTo(cam.rig.forward) > 0.3;
-      hintSeen = hintFacts(world, PLAYER_VILLAGE, { moved: viewMoved, knows: (p) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, p), buildings: shown.buildings.list, wants: (id) => !knownHints().includes(id) });
+      hintSeen = hintFacts(world, PLAYER_VILLAGE, {
+        moved: viewMoved, knows: (p) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, p), buildings: shown.buildings.list, wants: (id) => !hintsKnown.has(id),
+        near: cam.rig.up.toArray(), stays: hintStand && 'who' in hintStand ? hintStand.who : 0,
+      });
       guide.update(hintSeen, Math.min(dt, 1));
     }
-    const h = on && !guide.followed ? guide.now : null;
-    hintGlow = (h && hintSeen && h.glow?.(hintSeen)) || {};
+    const h = on ? guide.now : null, f = hintSeen;
+    // (One just followed stays where it was while it goes. Open land is looked for once, when its hint comes.)
+    if (h && f && !(guide.followed && hintUp === h.id)) {
+      let s = h.stands(f);
+      if (s && 'room' in s) {
+        if (hintUp !== h.id) {
+          const p = openLand(world, PLAYER_VILLAGE, s.room, cam.rig.up.toArray());
+          s = p && { p, up: 5 };
+        } else s = hintStand;
+      }
+      hintStand = s ?? atHome(f);
+      hintUp = h.id;
+    } else if (!h) {
+      hintStand = null;
+      hintUp = '';
+    }
+    hintGlow = (h && f && !guide.followed && h.glow?.(f)) || {};
     spellInput.bar.lead(hintGlow.spell ?? -1);
-    hintView.el.hidden = !on;
-    hintView.update((h && hintSeen && h.place?.(hintSeen)) ?? null);
+    hintView.set(h, guide.followed);
+  };
+  /** Per frame: where the hint floats now. */
+  const hintPoint = new THREE.Vector3(), hintUpDir = new THREE.Vector3();
+  const placeHint = (): void => {
+    const s = hintStand;
+    let at: THREE.Vector3 | null = null;
+    if (s && 'who' in s) {
+      at = kin.headOf(s.who, hintPoint) ?? callers.headOf(s.who, hintPoint);
+      at?.addScaledVector(hintUpDir.copy(at).normalize(), 1.3);
+    } else if (s && 'p' in s) at = foodSigns.foot(s.p, hintPoint).addScaledVector(hintUpDir.copy(hintPoint).normalize(), s.up);
+    // It steps back while a building under it is read, or while the player aims at the land.
+    const near = !!at && !(s && 'who' in s) && build.wants.some((w) => w.base.distanceTo(at) < 16);
+    hintView.place(at, cam.camera, cam.rig.up, near, build.placing || orders.mode !== null);
   };
   const secretCards = new SecretCards(world, TRIBE_MARK);
   if (viewMode || unitView) secretCards.el.style.display = 'none';
@@ -1307,6 +1337,7 @@ async function boot(): Promise<void> {
     for (const q of needs) signs.push({ id: `n${q.id}`, at: signPos(`n${q.id}`, q.dir, 5), food: null, wood: null, off: marks.shows(q.id), kind: 'need', icons: q.icons });
     for (const q of sources ?? []) signs.push({ id: q.id, at: signPos(q.id, q.p, q.herd ? 4 : 5.2), food: null, wood: null, off: marks.shows(`g${firstSource()}`), kind: q.near ? 'near' : 'far', note: build.placing ? 'Food Source' : 'Click this Food Source' });
     stock.update(signs, cam.camera);
+    if (hintsOn) placeHint();
   };
   // Step 11a: the under-attack ping at the screen's edge.
   const combatUi = new CombatOverlay({
@@ -2117,7 +2148,6 @@ async function boot(): Promise<void> {
       soundOf(u ? strokeOf(u, kin.treeFallen) : what, at);
     };
     alerts.heard = (what) => sound.effect(what);
-    alerts.el.append(hintView.el);
   }
   // Step 133: a spell shakes the screen only where the player can see it happen.
   shakeGate.felt = (at) => (onScreen(at, cam.camera) && (!fogMap || fogMap.at(at.x, at.y, at.z) > 0.9) ? 1 : 0);
