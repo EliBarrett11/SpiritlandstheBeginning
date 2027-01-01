@@ -19,9 +19,8 @@ export interface Settings {
   playerName: string;
   /** Step 272: English names in place of the game's own (names.ts). */
   plainNames: boolean;
-  /** Step 296: hints for new players, and those (hints.ts) the player has followed or been told often enough. */
+  /** Step 296: hints for new players (hints.ts). */
   hints: boolean;
-  hintsDone: readonly string[];
   /** Step 194: how large the interface is, per cent of what fits the window (fit.ts). */
   uiSize: number;
   /** Step 197: sound on or off, and how loud the world and the music are (0 .. 100). Step 198: and what people do. */
@@ -34,7 +33,7 @@ export interface Settings {
 }
 
 const KEY = 'spiritlands.settings.v1';
-const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1, playerName: '', plainNames: false, hints: true, hintsDone: [], uiSize: 100, sound: true, effectLevel: 70, worldLevel: 70, voiceLevel: 70, musicLevel: 70 };
+const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1, playerName: '', plainNames: false, hints: true, uiSize: 100, sound: true, effectLevel: 70, worldLevel: 70, voiceLevel: 70, musicLevel: 70 };
 
 function load(): Settings {
   try {
