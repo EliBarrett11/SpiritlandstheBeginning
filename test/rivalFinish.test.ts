@@ -65,7 +65,7 @@ describe('rivals: the end of a won match', () => {
     // end within 60.)
     // (Step 280, Spirit Springs: map 9, at 37 minutes. Of maps 1 to 9 this and map 8, at 57, end within 60: two of nine, as before.)
     // (Steps 280 to 284 together: map 4, at 24 minutes. Of maps 1 to 9 this, map 1, at 30, and map 8, at 42, end within 60.)
-    // (Step 296, smarter tribes: map 8, at 37 minutes. Of maps 1 to 9 this, 7, at 47, 1, at 48, and 9, at 50, end within 50.)
+    // (Step 294, smarter tribes: map 8, at 37 minutes. Of maps 1 to 9 this, 7, at 47, 1, at 48, and 9, at 50, end within 50.)
     const s = START_SIZES[0];
     const r = runDuel(8, 30000, [HARD, HARD], [0, 1], undefined, 2, 1, 1, 0, [], { huts: s.huts, kin: s.kin, wood: s.wood, store: s.store });
     expect(r.winner).toBeGreaterThanOrEqual(0);

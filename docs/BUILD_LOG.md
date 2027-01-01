@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 296: smarter computer tribes (2027-01-01)
+## Step 294: smarter computer tribes (2027-01-01)
 
 Computer tribes with mixed armies, big spells they really cast, and a better way over the sea. Rules only; nothing is drawn differently. **Saved matches from before end** (the game says so).
 
@@ -31,7 +31,7 @@ Computer tribes with mixed armies, big spells they really cast, and a better way
 
 **Still so:** two Hard tribes seldom finish each other within 45 minutes. Of maps 1 to 9, four end within 50.
 
-**Tests:** 1,690 pass and 20 are skipped, over one full run and a re-run of the one that failed: "Hard beats Easy" (`match15b`), where Hard won at 19 minutes but the loser had 16 people left against 41; it asked for under a quarter and now asks for under half, as hunts go for the Storehouses first. `rivalFinish` plays map 8 now. New: `test/smarter296.test.ts`. tick10a, 10b and 12a fail at the local speed limit on the cloud machine, as before, and pass at GitHub's. `npm run check:online` not run.
+**Tests:** 1,690 pass and 20 are skipped, over one full run and a re-run of the one that failed: "Hard beats Easy" (`match15b`), where Hard won at 19 minutes but the loser had 16 people left against 41; it asked for under a quarter and now asks for under half, as hunts go for the Storehouses first. `rivalFinish` plays map 8 now. New: `test/smarter294.test.ts`. tick10a, 10b and 12a fail at the local speed limit on the cloud machine, as before, and pass at GitHub's. `npm run check:online` not run.
 
 **Notes for Elliott:** worth looking at: do their armies feel mixed, do you get a volcano or two thrown at you, is Normal now too hard (it learned three great spells), and on Four Islands, does Easy come over the water.
 

@@ -1,4 +1,4 @@
-/** Step 296: computer tribes with mixed armies, great spells that are cast, and a way over the sea. */
+/** Step 294: computer tribes with mixed armies, great spells that are cast, and a way over the sea. */
 import { describe, expect, it } from 'vitest';
 import { EASY, HARD, NORMAL, Rival, RIVAL } from '../src/ai/rival';
 import { HUT, LODGE_EMBER, LODGE_SHIELD, LODGE_TRUTH, STOREHOUSE, type Building } from '../src/sim/buildings';
@@ -33,7 +33,7 @@ function atTheirGate(): { w: World; r: Rival; her: Unit; homes: readonly number[
   return { w, r: new Rival(w, 0, HARD, 1), her, homes };
 }
 
-describe('step 296: over the sea', () => {
+describe('step 294: over the sea', () => {
   it('on the Four Islands an Easy tribe lands warriors at its foe\'s village too (it never crossed water before)', () => {
     const s = START_SIZES[0], landed = new Set<number>();
     runDuel(1, 18000, [EASY, EASY], [0, 1], (w, rivals) => {
@@ -46,7 +46,7 @@ describe('step 296: over the sea', () => {
   }, 240000);
 });
 
-describe('step 296: mixed armies', () => {
+describe('step 294: mixed armies', () => {
   it('every difficulty trains at least two kinds, Normal and Hard all three', () => {
     expect(RIVAL[EASY].lodges).toEqual([LODGE_SHIELD, LODGE_EMBER]);
     for (const l of [NORMAL, HARD]) expect([...RIVAL[l].lodges].sort()).toEqual([LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH].sort());
@@ -58,7 +58,7 @@ describe('step 296: mixed armies', () => {
   });
 });
 
-describe('step 296: great spells', () => {
+describe('step 294: great spells', () => {
   it('Normal and Hard know Fire Mountain and Ember Rain, and every difficulty can cross the sea', () => {
     for (const l of [NORMAL, HARD]) for (const s of [SPELL_MOUNTAIN, SPELL_EMBERS, SPELL_QUAKE]) expect(RIVAL[l].spells).toContain(s);
     for (const l of [EASY, NORMAL, HARD]) expect(RIVAL[l].ferry).toBeGreaterThan(0);

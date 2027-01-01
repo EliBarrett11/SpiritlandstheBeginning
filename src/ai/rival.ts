@@ -180,12 +180,12 @@ const SPRING_TICKS = 2400;
 const SPRING_NEAR_CM = 1800;
 /**
  * A sea between it and its foe: it raises Rising Paths across a narrow one (at most this much water, in grid steps of about 3 m)
- * from this tick on, and across a wider one from the later tick, after its first canoes (step 296: 12 minutes, it was 20).
+ * from this tick on, and across a wider one from the later tick, after its first canoes (step 294: 12 minutes, it was 20).
  */
 const NARROW_STEPS = 16;
 const BRIDGE_FROM = 4800;
 const BRIDGE_WIDE_FROM = 7200;
-/** Step 296: one path gets this far over (grid steps); over a wide sea she sets out with enough of them for it, or with all she can hold. */
+/** Step 294: one path gets this far over (grid steps); over a wide sea she sets out with enough of them for it, or with all she can hold. */
 const BRIDGE_STEPS = 14;
 /** She is on the spot within this (cm); each path reaches this far (cm), a little less than the spell does. */
 const BRIDGE_AT_CM = 250;
@@ -214,11 +214,11 @@ const MEMORY_TICKS = 3000;
 const CHARGE_EVERY = 300;
 /** Step 208: from this minute on it saves up for a great spell. */
 const SAVE_FROM = 8;
-/** Step 296: ... its turn among them: worth one more for every 30 s it was not cast, from this tick on, up to so much. */
+/** Step 294: ... its turn among them: worth one more for every 30 s it was not cast, from this tick on, up to so much. */
 const GREAT_FROM = 4800;
 const LONGING_MAX = 40;
 /**
- * Step 296: a great spell on a place is worth it from this much good on: what stands there (by kind) and who (armed or not), less
+ * Step 294: a great spell on a place is worth it from this much good on: what stands there (by kind) and who (armed or not), less
  * twice what its own people there are worth.
  */
 const PLACE_WORTH = { store: 45, lodge: 25, home: 18, armed: 6, unarmed: 3, own: 10 };
@@ -231,7 +231,7 @@ const CLEAR_FIRST = 60;
 const CLEAR_AGAIN = 400;
 const CLEAR_HER_CM = 5000;
 /**
- * Step 296: she goes with the wave: it waits for her where it gathers (at most so long, ticks), and at each stop on its way while she is
+ * Step 294: she goes with the wave: it waits for her where it gathers (at most so long, ticks), and at each stop on its way while she is
  * further behind than this (cm). Further off than ROUTED_CM she follows the land route, looked for again this often (ticks).
  */
 const MUSTER_CM = 2500;
@@ -320,7 +320,7 @@ const WILD_FAR_CM = 19000;
 const WILD_EARLY_MIN = 12;
 const WILD_CLOSE_CM = 2000;
 
-/** On its way where it was sent, or still waiting for the way there (told again, it would begin to look for it anew: step 296). */
+/** On its way where it was sent, or still waiting for the way there (told again, it would begin to look for it anew: step 294). */
 const goes = (u: Unit): boolean => u.order === ORDER_MOVE && (u.walking || !!u.pend);
 
 type V = readonly [number, number, number] | readonly number[];
@@ -526,7 +526,7 @@ export class Rival {
     const busy = this.guardCaller(mine);
     if (!busy && !this.bridge(mine)) {
       this.bringHome(mine);
-      // (Step 296: not both: the walk to the Wanderers called her off the spell she had just been told to cast.)
+      // (Step 294: not both: the walk to the Wanderers called her off the spell she had just been told to cast.)
       if (!this.cast(mine)) this.fetchWild(mine);
     }
     this.fetchWood(mine);
@@ -1174,7 +1174,7 @@ export class Rival {
     }
   }
 
-  /** Step 296: a great spell is worth more the longer it has not cast it, so that each of them has its turn. */
+  /** Step 294: a great spell is worth more the longer it has not cast it, so that each of them has its turn. */
   private longing(s: number): number {
     return Math.min(LONGING_MAX, Math.trunc((this.world.tick - (this.castAt[s] ?? GREAT_FROM)) / 300));
   }
@@ -1535,7 +1535,7 @@ export class Rival {
   // ---------------------------------------------------------------- 4b. balloons (16b)
   /**
    * Whether its waves must fly: no land route it can walk to the foe (only one through a strait too deep for a crowd,
-   * or none). Easy too, since step 296 (it never crossed). Found again every 5 minutes (land spells change the ground).
+   * or none). Easy too, since step 294 (it never crossed). Found again every 5 minutes (land spells change the ground).
    */
   private needFerry(): boolean {
     if (!this.tune.ferry) return false;
@@ -1565,9 +1565,9 @@ export class Rival {
     const w = this.world, c = m.caller, T = w.units.spells.tribes[this.village];
     if (!c || !T || !this.tune.spells.includes(SPELL_BRIDGE) || T.charges[SPELL_BRIDGE] <= 0 || !this.bridges() || this.flying.size) return false;
     if (c.order === ORDER_CAST || c.vessel || c.board || (this.callerFlew && this.onWave.size && !this.hunt.on)) return false;
-    // (Step 296: the last path is still rising: she waits for it, and goes on from its end.)
+    // (Step 294: the last path is still rising: she waits for it, and goes on from its end.)
     if (w.tick < this.pathUntil) return true;
-    // (Step 296: left over there by a wave that is gone, she raises the way home.)
+    // (Step 294: left over there by a wave that is gone, she raises the way home.)
     if (this.callerFlew && w.tick - this.homeWayAt > 600) {
       this.homeWayAt = w.tick;
       this.homeWay = findCrossing(w, c.p, w.units.villagePos(this.village));
@@ -1839,7 +1839,7 @@ export class Rival {
       return;
     }
     if (this.hunt.room) {
-      // (Step 296: at its forward base or in its village: most of an army stood idle there while five men hunted.)
+      // (Step 294: at its forward base or in its village: most of an army stood idle there while five men hunted.)
       const village = this.world.units.villagePos(this.village);
       const free = m.warriors.filter((u) => !this.out(u.id) && !u.foeU && !u.foeB && !u.onTower && u.order !== ORDER_ATTACK && (d2(u.p, home) < r2(HOME_CM) || d2(u.p, village) < r2(HOME_CM))).sort((a, b) => a.id - b.id);
       if (free.length >= this.tune.waveStart + 3) this.hunt.join(free.slice(3).map((u) => u.id));
@@ -1931,7 +1931,7 @@ export class Rival {
         this.nextWave = Math.max(this.nextWave, w.tick + this.tune.waveEvery);
         return;
       }
-      // Step 296: its own Fire Mountain rises there: back from it, and nobody is sent in until the worst is over.
+      // Step 294: its own Fire Mountain rises there: back from it, and nobody is sent in until the worst is over.
       if (this.blast && w.tick < this.blast.until && d2(centre, this.blast.at) < r2(CLEAR_HER_CM)) {
         this.clearOut(fighters.filter((u) => !goes(u)), m.caller?.p ?? home);
         for (const u of fighters) this.movedAt.set(u.id, w.tick);
@@ -2012,7 +2012,7 @@ export class Rival {
       // On along the route: the next stop once over half the wave stands near this one (or it has been at it long
       // enough that the rest are stuck); stops behind its middle are skipped.
       const at = (q: V, cm: number): number => wave.filter((u) => d2(u.p, q) < r2(cm)).length;
-      // (Step 296: not while she is far behind.)
+      // (Step 294: not while she is far behind.)
       const her = m.caller, late = this.level > EASY && !!her && !her.vessel && her.hp * 100 >= COMBAT.callerHp * this.tune.careful && d2(her.p, mid) > r2(BEHIND_MAX_CM) && w.tick - this.stopAt < STOP_WAIT;
       while (
         !late && this.stop < this.route.length - 1 &&
@@ -2036,7 +2036,7 @@ export class Rival {
     // Nor does one far stronger than what it lately saw of its foe's.
     const fresh = w.tick - this.seenAt < MEMORY_TICKS;
     const strong = this.log.waves > 0 && fresh && m.warriors.length >= this.waveSize && m.warriors.length * 100 >= this.seenArmy * STRONG_PCT;
-    // Step 296: nor one whose Spiritcaller has had a great spell in hand for a while: a smaller wave takes her there.
+    // Step 294: nor one whose Spiritcaller has had a great spell in hand for a while: a smaller wave takes her there.
     const great = this.level > EASY && !!m.caller && this.holdsGreat() && w.tick - this.waveAt > this.tune.waveEvery >> 1 && w.tick >= Math.trunc(this.tune.firstWave / 2);
     const size = great ? Math.max(this.tune.waveStart, Math.trunc((this.waveSize * GREAT_WAVE_PCT) / 100)) : this.waveSize;
     if (w.tick < this.holdUntil || (w.tick < this.nextWave && !maxed && !great && !(strong && w.tick - this.waveAt > this.tune.waveEvery >> 1)) || w.tick - this.retreatAt < 1200) return;
@@ -2436,7 +2436,7 @@ export class Rival {
       return true;
     }
     const exposed = danger.length > 0 && guards < danger.length + 1;
-    // Step 296: out of reach of her own Fire Mountain's bombs.
+    // Step 294: out of reach of her own Fire Mountain's bombs.
     if (this.blast && w.tick < this.blast.until && this.blast.cm === CLEAR_CM && d2(c.p, this.blast.at) < r2(CLEAR_HER_CM)) {
       if (!goes(c)) w.issue({ kind: 'moveUnits', ids: [c.id], target: this.beyond(this.blast.at, c.p, CLEAR_HER_CM + 300) });
       return true;
@@ -2467,7 +2467,7 @@ export class Rival {
     return false;
   }
 
-  /** Step 296: she walks to a place, by the land route when it is far (a straight walk ends at the first cliff or shore). */
+  /** Step 294: she walks to a place, by the land route when it is far (a straight walk ends at the first cliff or shore). */
   private walkHer(c: Unit, to: V): void {
     const w = this.world;
     let at: V = to;
@@ -2675,7 +2675,7 @@ export class Rival {
         k = knot(s, rCm, armedOnly);
       }
       // (Step 61: a Stinging Swarm never touches its own tribe, so it may go into a fight.)
-      // Step 296: nor do the songs and the sickness; and a great spell may catch a few of its own, when it catches far more of theirs.
+      // Step 294: nor do the songs and the sickness; and a great spell may catch a few of its own, when it catches far more of theirs.
       if (!k || k.v < min) return;
       const caught = s === SPELL_SWARM || s === SPELL_TRANCE || s === SPELL_SICK ? 0 : ownNear(k.at, rCm);
       if (caught > mayHit || (caught && k.v < min + caught * 4)) return;
@@ -2726,7 +2726,7 @@ export class Rival {
       const ec = armed.find((u) => u.type === CALLER && d2(u.p, c.p) < r2(reach(SPELL_HUSH)));
       if (ec) plans.push({ spell: SPELL_HUSH, at: [ec.p[0], ec.p[1], ec.p[2]], value: 45 });
     }
-    // Earthshake, Falling Star, Fire Mountain, Ember Rain, Sea's Hunger (step 60) on the enemy buildings it sees (and, step 296, whoever is there).
+    // Earthshake, Falling Star, Fire Mountain, Ember Rain, Sea's Hunger (step 60) on the enemy buildings it sees (and, step 294, whoever is there).
     const escorted = m.warriors.filter((u) => d2(u.p, c.p) < r2(ESCORT_CM)).length >= ESCORT;
     let clear: { at: [number, number, number]; good: number; cm: number } | null = null;
     for (const [s, r0, least] of [[SPELL_QUAKE, LAND.quake.radiusCm, PLACE_LEAST], [SPELL_HUNGER, LAND.hunger.radiusCm + LAND.hunger.beachCm, PLACE_LEAST + 12], [SPELL_STAR, LAND.star.rimOutCm, 18], [SPELL_MOUNTAIN, LAND.mountain.ruinCm, PLACE_LEAST + 4], [SPELL_EMBERS, LAND.embers.radiusCm, PLACE_LEAST]] as const) {
@@ -2806,7 +2806,7 @@ export class Rival {
     return true;
   }
 
-  /** Step 296: where its Fire Mountain is rising, and until when its people keep away. */
+  /** Step 294: where its Fire Mountain is rising, and until when its people keep away. */
   private blast: { at: [number, number, number]; until: number; cm: number } | null = null;
   private clearAt = -CLEAR_AGAIN;
 
