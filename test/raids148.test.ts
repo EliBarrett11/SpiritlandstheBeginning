@@ -101,7 +101,7 @@ describe('step 148: rivals', () => {
     F.heaps.length = 0;
     F.spill(p, pt, logs, w.tick);
     w.vision.sees = () => true;
-    const r = new Rival(w, 0, 2, 1);
+    const r = new Rival(w, 0, 4, 1);
     let went = false;
     run(w, 400, () => { r.step(); went ||= kin(w).some((u) => u.grove === HEAP_ID + F.heaps[0]?.id); });
     expect(went).toBe(true);
@@ -109,7 +109,7 @@ describe('step 148: rivals', () => {
 
   it('a wave goes for a Storehouse that has stood for a while, by a route that ends at it; then (step 276) for the last one, shown to all', () => {
     const w = match(1), b = storeBy(w, own(w, 1), 1);
-    const r = new Rival(w, 0, 2, 1), v = w.units.villagePos(0);
+    const r = new Rival(w, 0, 4, 1), v = w.units.villagePos(0);
     w.issue({ kind: 'spawnAt', village: 0, target: [v[0], v[1], v[2]], count: 12, role: 1 });
     r.log.waves = 1;
     r['nextWave'] = 0;

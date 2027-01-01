@@ -285,10 +285,10 @@ describe('step 160: online', () => {
     expect(cleanCode(' ab-cde ')).toBe('ABCDE');
     expect(cleanCode('ABCD0')).toBeNull();
     // The lobby's settings reach the match in every player's address, whatever else was in it.
-    const c = { ...readSetup(new URLSearchParams('')), seed: 77, pop: 150, fog: false, speed: 2, tribe: 3, level: 2 };
+    const c = { ...readSetup(new URLSearchParams('')), seed: 77, pop: 150, fog: false, speed: 2, tribe: 3, level: 4 };
     const shared = { setup: sharedSetup(c), speed: 2 };
     expect(shared.setup).toMatch(/^[\w=&.%~-]{1,600}$/);
-    expect(setupOf(shared)).toEqual({ ...c, tribe: 0, level: 1 });
+    expect(setupOf(shared)).toEqual({ ...c, tribe: 0, level: 2 });
     expect(settingsLine(shared)).toContain('Map 77');
     const start = { tribes: [{ slot: 0, village: 2, ai: null, name: 'Ann' }, { slot: 1, village: 0, ai: null, name: 'Ben' }], setup: shared.setup, speed: 2, build: '', proto: 1 };
     for (const [slot, tribe, rivals] of [[0, '2', '0'], [1, '0', '2']] as const) {

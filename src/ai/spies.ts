@@ -1,7 +1,7 @@
 /**
  * Step 154: how a computer rival uses its Shades. The second one it trains guards home undisguised (from a Watch Tower there if one is
  * free), so it unmasks its foes' Shades. The others spy: disguised as the foe's Kin they walk its waves' land route,
- * keep a lookout on the way and mark warriors they see, steal what its lodges, stores and Spirit Circle tell, and (Hard)
+ * keep a lookout on the way and mark warriors they see, steal what its lodges, stores and Spirit Circle tell, and (from Ruthless up)
  * set one building alight before they leave (step 234: still in disguise). Unmasked, they run for home and rest before the next trip. Everything goes
  * through the same commands as a player's; where there is no way over land they keep a lookout at home.
  */
@@ -205,7 +205,7 @@ export class Spies {
       w.issue({ kind: 'steal', ids: [u.id], building: next.id });
       return;
     }
-    // All it could learn: Hard lights a building nobody armed stands by.
+    // All it could learn: Ruthless lights a building nobody armed stands by.
     const prize = this.fires && [SECRET_ARMY, SECRET_SPELLS, SECRET_STORES].some(knows)
       ? near.find((b) => (b.type === HUT || isStore(b.type) || (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE)) && b.progress >= PROGRESS_FULL && !b.fire && !H.enemiesIn(H.pos(b), 1500).some((x) => x.state === ALIVE && isWarrior(x)))
       : undefined;

@@ -1,8 +1,8 @@
 /**
  * What the computer tribes do in whole matches against each other, rules only (no drawing), played as a real match is: from the
  * Spirit Circle, with food, night, weather, Wanderers and each tribe's own nature.
- *   npx tsx tools/rivals.ts 1-8                maps 1 to 8, Hard against Hard, 45 minutes at most
- *   MINUTES=45 LEVELS=hard,normal VILLAGES=0,1 LAND=22202-a000000000 (a planet code's settings; fifth figure: the land's shape) LUCK=0
+ *   npx tsx tools/rivals.ts 1-8                maps 1 to 8, Ruthless against Ruthless, 45 minutes at most
+ *   MINUTES=45 LEVELS=hard,normal (gentle, easy, normal, hard, ruthless, wrath) VILLAGES=0,1 LAND=22202-a000000000 (a planet code's settings; fifth figure: the land's shape) LUCK=0
  * A line a tribe: its warriors trained (S Shieldbearers, E Emberthrowers, T Truthsingers), who was on its waves, the spells it cast, how
  * long its great spells lay ready, how it crossed water, when a wave of it first stood at its foe's village. Then the sums.
  * Several matches run side by side, one to a processor core.
@@ -15,11 +15,12 @@ import { CLASSIC, parsePlanetCode } from '../src/sim/planetSettings';
 import { isGreat, SPELLS } from '../src/sim/spells';
 import { ALIVE, CALLER, DEAD, DROWNED, isWarrior, ROLE_EMBER, ROLE_SHIELD, ROLE_SINGER, unitsFromCm } from '../src/sim/units';
 import { World } from '../src/sim/world';
-import { START_SIZES } from '../src/ui/matchSetup';
+import { LEVEL_WRATH } from '../src/sim/matchOptions';
+import { rivalStart } from '../src/ui/matchSetup';
 
-const env = process.env, LV: Record<string, number> = { easy: 0, normal: 1, hard: 2 };
+const env = process.env, LV: Record<string, number> = { gentle: 0, easy: 1, normal: 2, hard: 3, ruthless: 4, wrath: 5 };
 const MINUTES = Number(env.MINUTES ?? 45), LUCK = Number(env.LUCK ?? 0);
-const LEVELS = (env.LEVELS ?? 'hard,hard').split(',').map((x) => LV[x.trim()]);
+const LEVELS = (env.LEVELS ?? 'ruthless,ruthless').split(',').map((x) => LV[x.trim()]);
 const VILLAGES = (env.VILLAGES ?? '0,1').split(',').map(Number);
 const LAND = parsePlanetCode(env.LAND ?? '')?.settings ?? CLASSIC;
 const NAMES = ['Bison', 'Lion', 'Serpent', 'Owl'], LETTER = ['K', 'S', 'E', 'T', 'D'];
@@ -29,13 +30,13 @@ interface Side { village: number; won: boolean; plan: string; trained: number[];
 interface Result { seed: number; winner: number; ended: number; sides: Side[] }
 
 function play(seed: number): Result {
-  const w = new World(seed, LAND), s = START_SIZES[0];
-  for (const v of VILLAGES) {
-    w.issue({ kind: 'setupVillage', village: v, huts: s.huts, kin: s.kin, wood: s.wood, store: s.store });
+  const w = new World(seed, LAND), level = (k: number): number => LEVELS[k] ?? LEVELS[0];
+  for (const [k, v] of VILLAGES.entries()) {
+    w.issue(rivalStart(v, 0, level(k)));
     w.issue({ kind: 'spawnCaller', village: v });
   }
-  w.issue({ kind: 'startMatch', villages: [...VILLAGES], wild: 2, food: 1, night: 1, weather: 1 });
-  const rs = VILLAGES.map((v, k) => new Rival(w, v, LEVELS[k] ?? LEVELS[0], nearestSide(w, v, VILLAGES), characterOf(seed, LUCK, v)));
+  w.issue({ kind: 'startMatch', villages: [...VILLAGES], wild: 2, food: 1, night: 1, weather: 1, gifted: VILLAGES.filter((_, k) => level(k) === LEVEL_WRATH) });
+  const rs = VILLAGES.map((v, k) => new Rival(w, v, level(k), nearestSide(w, v, VILLAGES), characterOf(seed, LUCK, v)));
   const plans = rs.map((r) => r.plan?.name ?? '');
   const sides = VILLAGES.map((v, k): Side => ({ village: v, won: false, plan: plans[k], trained: [0, 0, 0, 0, 0], waves: [], casts: SPELLS.map(() => 0), ready: SPELLS.map(() => 0), ferry: false, water: 0, flights: 0, landed: 0, there: -1, drowned: 0, died: 0, people: 0, her: 0 }));
   const role = new Map<number, number>(), gone = new Set<number>(), over = new Set<number>();

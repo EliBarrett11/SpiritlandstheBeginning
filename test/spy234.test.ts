@@ -3,7 +3,7 @@
  * flight to a safe place when unmasked, Shades up on Watch Towers, and (step 267) rivals that look for them.
  */
 import { describe, expect, it } from 'vitest';
-import { EASY, HARD, Rival } from '../src/ai/rival';
+import { GENTLE, RUTHLESS, Rival } from '../src/ai/rival';
 import { idleSpies, nextLook } from '../src/ui/disguise';
 import { shadeLook } from '../src/render/peopleClips';
 import { HUT, LODGE_SHIELD, TOWER, type Building } from '../src/sim/buildings';
@@ -178,7 +178,7 @@ function spotted(level: number, n: number, ticks: number, as: number, what: (w: 
 describe('Step 267: rivals spot Shades as a player would', () => {
   it('most of those who light their homes, on Hard; fewer on Easy', () => {
     const light = (w: World, s: Unit, hut: Building): void => { w.issue({ kind: 'setFire', id: s.id, building: hut.id }); };
-    const hard = spotted(HARD, 12, 400, 1, light), easy = spotted(EASY, 12, 400, 1, light);
+    const hard = spotted(RUTHLESS, 12, 400, 1, light), easy = spotted(GENTLE, 12, 400, 1, light);
     console.log('by a fire: Hard', hard, 'Easy', easy, 'of 12');
     expect(hard).toBeGreaterThanOrEqual(8);
     expect(easy).toBeLessThan(hard);
@@ -186,7 +186,7 @@ describe('Step 267: rivals spot Shades as a player would', () => {
 
   it('one that hangs about among their homes sooner or later; one in a third tribe\'s clothes soon', () => {
     const nothing = (): void => {};
-    const short = spotted(HARD, 12, 100, 1, nothing), long = spotted(HARD, 12, 1800, 1, nothing), stranger = spotted(HARD, 12, 400, 2, nothing);
+    const short = spotted(RUTHLESS, 12, 100, 1, nothing), long = spotted(RUTHLESS, 12, 1800, 1, nothing), stranger = spotted(RUTHLESS, 12, 400, 2, nothing);
     console.log('strolling: 10 s', short, '3 min', long, '; a stranger, 40 s', stranger, 'of 12');
     expect(short).toBeLessThan(6);
     expect(long).toBeGreaterThanOrEqual(8);
@@ -194,7 +194,7 @@ describe('Step 267: rivals spot Shades as a player would', () => {
   }, 120000);
 
   it('never one they cannot see', () => {
-    expect(spotted(HARD, 4, 900, 2, (w) => { w.vision.sees = () => false; })).toBe(0);
+    expect(spotted(RUTHLESS, 4, 900, 2, (w) => { w.vision.sees = () => false; })).toBe(0);
   }, 60000);
 });
 

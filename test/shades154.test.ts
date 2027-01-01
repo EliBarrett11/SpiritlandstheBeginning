@@ -10,7 +10,7 @@ import { VISION } from '../src/sim/vision';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
 import { lodgeSpot, matchWorld } from './train10b.helpers';
-import { HARD, Rival } from '../src/ai/rival';
+import { RUTHLESS, Rival } from '../src/ai/rival';
 import { secretLines } from '../src/ui/secrets';
 
 type V = [number, number, number];
@@ -203,7 +203,7 @@ it('Step 154: a Hard rival sends its Shades to steal from its foe, and keeps one
   w.issue({ kind: 'startMatch', villages: [0, 1], wild: 0, food: 0 });
   run(w, 3);
   const shades = army(w, 0, ROLE_SHADE, 2, at(w, 10, 0));
-  const r = new Rival(w, 0, HARD, 1);
+  const r = new Rival(w, 0, RUTHLESS, 1);
   let stole = false, home = true;
   for (let k = 0; k < 6000 && !stole; k++) {
     r.step();

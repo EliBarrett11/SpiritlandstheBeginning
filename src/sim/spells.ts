@@ -450,6 +450,8 @@ export interface TribeMagic {
   readonly on: boolean[];
   /** Step 135: milli-mana a minute. */
   income: number;
+  /** Step 298: what it makes, per cent of what others would (100 but for Spirit's Wrath). */
+  pct: number;
   carry: number;
   /** Who it comes from. */
   from: ManaCounts;
@@ -826,7 +828,7 @@ export class Spells {
     this.floodTop = new Int32Array(n);
     const zeros = (): number[] => Array.from({ length: SPELL_COUNT }, () => 0);
     for (let v = 0; v < villages; v++)
-      this.tribes.push({ start: MANA.startMilli, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, from: { caller: 0, praying: 0, working: 0, resting: 0, idle: 0, homeless: 0, light: 0, warMoving: 0, warIdle: 0 }, rate: chargeRates(0), sky: 0, charging: 0, training: 0, gain: zeros(), lodgeGain: 0, lost: 0, unlimited: false });
+      this.tribes.push({ start: MANA.startMilli, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, pct: 100, carry: 0, from: { caller: 0, praying: 0, working: 0, resting: 0, idle: 0, homeless: 0, light: 0, warMoving: 0, warIdle: 0 }, rate: chargeRates(0), sky: 0, charging: 0, training: 0, gain: zeros(), lodgeGain: 0, lost: 0, unlimited: false });
   }
 
   // ---------------------------------------------------------------- mana and charging
@@ -857,13 +859,19 @@ export class Spells {
     return Math.max(0, Math.ceil((this.greatFrom - this.tick) / 10));
   }
 
+  /** Step 298: a tribe makes its mana at this per cent from now on. */
+  favour(v: number, pct: number): void {
+    const T = this.tribes[v];
+    if (T) T.pct = pct;
+  }
+
   /** One tick of mana for every tribe (its people are counted once a second). */
   private manaTick(): void {
     for (let v = 0; v < this.tribes.length; v++) {
       const T = this.tribes[v];
       if (this.tick % 10 === 0) {
         T.from = this.host.manaCounts(v);
-        const full = Spells.income(T.from);
+        const full = Math.trunc((Spells.income(T.from) * T.pct) / 100);
         const inc = this.darkFor(v) ? Math.trunc((full * LAND.sun.incomePct) / 100) : full;
         if (inc !== T.income) this.version++;
         T.income = inc;
@@ -1928,7 +1936,7 @@ export class Spells {
 
   checksum(mix: (v: number) => void): void {
     for (const T of this.tribes) {
-      mix(T.start); mix(T.income); mix(T.carry); mix(T.unlimited ? 1 : 0);
+      mix(T.start); mix(T.pct); mix(T.income); mix(T.carry); mix(T.unlimited ? 1 : 0);
       for (let s = 0; s < SPELL_COUNT; s++) { mix(T.stored[s]); mix(T.charges[s]); mix(T.on[s] ? 1 : 0); }
     }
     mix(this.morphs.length);

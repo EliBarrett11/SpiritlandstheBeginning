@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { DO_PRAY, ORDER_ACT } from '../src/sim/units';
-import { EASY, HARD, NORMAL, Rival } from '../src/ai/rival';
+import { GENTLE, RUTHLESS, NORMAL, Rival } from '../src/ai/rival';
 import { runDuel } from '../src/ai/duel';
 
 const AI_DIR = join(__dirname, '..', 'src', 'ai');
@@ -80,7 +80,7 @@ describe('step 15a: the computer rival', () => {
     // Step 67: map 9 (deep rivers crossed only at fords flipped map 6; maps 4, 5, 7, 9 and 10 pass in both seats).
     // Step 136: map 4 (of maps 1-10 all but 7 and 10 pass in both seats).
     // Step 254 (Food sources feed rows of homes): map 1.
-    for (const [seed, levels, hard] of [[1, [HARD, EASY], 0], [1, [EASY, HARD], 1]] as const) {
+    for (const [seed, levels, hard] of [[1, [RUTHLESS, GENTLE], 0], [1, [GENTLE, RUTHLESS], 1]] as const) {
       const r = runDuel(seed, 18000, [levels[0], levels[1]]);
       expect(r.ahead).toBe(hard);
       // Step 50: the loser has lost more buildings, or (with none burnt yet at 30 minutes, as seed 3 after the territory

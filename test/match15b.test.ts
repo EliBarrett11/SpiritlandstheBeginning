@@ -6,7 +6,7 @@ import { World } from '../src/sim/world';
 import { ALIVE, KIN } from '../src/sim/units';
 import { HEALTH_FULL, HUT } from '../src/sim/buildings';
 import { runDuel } from '../src/ai/duel';
-import { EASY, HARD } from '../src/ai/rival';
+import { GENTLE, RUTHLESS } from '../src/ai/rival';
 
 const run = (w: World, n: number): void => {
   for (let k = 0; k < n; k++) w.step();
@@ -92,7 +92,7 @@ describe('step 15b: the match', () => {
     // Step 71 (the Riven Gorge): map 5. Step 72 (the Steaming Springs): map 7.
     // Step 135 (mana by person, training on mana): map 4 (Hard wins at 18 minutes; also maps 1, 9 and 15 within 40).
     // Step 254 (Food sources feed rows of homes): map 1, at 17 minutes. Of maps 1-8 Hard is ahead at 40 minutes on all 8 and wins outright on 5.
-    const r = runDuel(1, 36000, [HARD, EASY]);
+    const r = runDuel(1, 36000, [RUTHLESS, GENTLE]);
     expect(r.winner).toBe(0);
     expect(r.endedAt).toBeGreaterThan(0);
     // (Step 276: out once its last Storehouse is gone for good; step 282: here with 5 people still alive; step 294: hunts go for the

@@ -12,6 +12,7 @@ import { GraphicsMenu } from './graphicsMenu';
 import { sound, soundRows } from './sound';
 import { lastingRejoin } from '../net/session';
 import { openControls } from './controlsPage';
+import { LEVEL_NAMES } from '../sim/matchOptions';
 import { LobbyScreen, onlineMatchUrl } from './lobby';
 import { openingSetup, rememberSetup, setupUrl } from './matchSetup';
 import { resumeUrl, savedInfo } from './saveSlot';
@@ -120,7 +121,7 @@ export function runFront(): Promise<void> {
       const min = Math.floor(saved.ticks / 600), sec = Math.floor(saved.ticks / 10) % 60;
       const what = document.createElement('small');
       what.className = 'title-saved';
-      what.textContent = `${named(['Bison', 'Lion', 'Serpent', 'Owl'][saved.tribe])}, map ${saved.seed}, ${saved.rivals} ${['Easy', 'Normal', 'Hard'][saved.level]} ${saved.rivals === 1 ? 'rival' : 'rivals'}, ${min}:${String(sec).padStart(2, '0')} played`;
+      what.textContent = `${named(['Bison', 'Lion', 'Serpent', 'Owl'][saved.tribe])}, map ${saved.seed}, ${saved.rivals} ${LEVEL_NAMES[saved.level]} ${saved.rivals === 1 ? 'rival' : 'rivals'}, ${min}:${String(sec).padStart(2, '0')} played`;
       const cont = button('Continue', '', () => { const u = resumeUrl(); if (u) go(u); });
       cont.append(what);
       buttons.prepend(cont);

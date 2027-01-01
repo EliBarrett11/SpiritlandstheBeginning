@@ -5,7 +5,7 @@
  * (see src/sim/matchOptions.ts).
  */
 import { BUILD } from '../sim/economy';
-import { DEFAULT_SEED, WEATHER_CALM, WILD_NORMAL } from '../sim/matchOptions';
+import { DEFAULT_SEED, LEVEL_KEYS, LEVEL_NORMAL, LEVEL_WRATH, WEATHER_CALM, WILD_NORMAL, WRATH_GIFT } from '../sim/matchOptions';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { CLASSIC, isClassic, parsePlanetCode, settingsCode, type PlanetSettings } from '../sim/planetSettings';
 
@@ -19,7 +19,7 @@ export const SPEEDS = [1, 2, 4] as const;
 export interface MatchSetup {
   /** The map (the planet's seed). */
   seed: number;
-  /** The rival's difficulty, 0 Easy .. 2 Hard. */
+  /** The rivals' difficulty, 0 Gentle .. 5 Spirit's Wrath (LEVEL_NAMES). */
   level: number;
   /** How the rivals play: 0 each tribe its own way, 1 any tribe any way. */
   ways: number;
@@ -73,7 +73,16 @@ export function rivalsOf(villages: readonly (readonly number[])[], c: Pick<Match
 }
 /** A number for a new match (MatchSetup.luck). */
 export const newLuck = (): number => 1 + Math.floor(Math.random() * 999999);
-const LEVEL_PARAM = ['easy', 'normal', 'hard'];
+/** Step 298: a computer tribe's start at a difficulty: Spirit's Wrath has more than the others. */
+export const rivalStart = (v: number, start: number, level: number): ReturnType<typeof startOf> => {
+  const s = startOf(v, start);
+  return level === LEVEL_WRATH ? { ...s, kin: s.kin + WRATH_GIFT.kin, wood: s.wood + WRATH_GIFT.wood } : s;
+};
+/** The difficulty an address names (Normal when it names none). */
+export const levelOf = (key: string | null): number => {
+  const k = (LEVEL_KEYS as readonly string[]).indexOf(key ?? '');
+  return k < 0 ? LEVEL_NORMAL : k;
+};
 
 /** The choices in an address. The rival is -1 when the address names none (the setup then takes the first other village). */
 export function readSetup(q: URLSearchParams): MatchSetup {
@@ -85,7 +94,7 @@ export function readSetup(q: URLSearchParams): MatchSetup {
   const rival = oneOf('rival', [0, 1, 2, 3], -1);
   return {
     seed: q.get('seed') === null ? DEFAULT_SEED : Number(q.get('seed')) | 0,
-    level: LEVEL_PARAM.includes(q.get('ai') ?? '') ? LEVEL_PARAM.indexOf(q.get('ai')!) : 1,
+    level: levelOf(q.get('ai')),
     ways: q.get('ways') === 'any' ? 1 : 0,
     luck: Math.max(0, Number(q.get('luck')) | 0),
     rival: rival === tribe ? -1 : rival,
@@ -111,7 +120,7 @@ export function setupUrl(href: string, c: MatchSetup, start: boolean): string {
     if (isDefault) u.searchParams.delete(key); else u.searchParams.set(key, String(value));
   };
   put('seed', c.seed, false);
-  put('ai', LEVEL_PARAM[c.level], false);
+  put('ai', LEVEL_KEYS[c.level], false);
   put('ways', 'any', c.ways === 0);
   put('luck', c.luck, c.luck === 0);
   if (u.searchParams.get('rivals') === null) {

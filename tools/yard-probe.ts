@@ -6,7 +6,7 @@ const [seedA, seedB, count] = [Number(process.argv[2] ?? 1), Number(process.argv
 for (let seed = seedA; seed <= seedB; seed++) {
   let hut = 0, tries = 0, ok = 0, started = 0, t0 = 0, vs0 = 0, maker = 0, lastT = 0;
   const lost: string[] = [], times: number[] = [];
-  runDuel(seed, 8000, [1, 1], [0, 1], (w) => {
+  runDuel(seed, 8000, [2, 2], [0, 1], (w) => {
     const T = w.tick, U = w.units;
     if (T < 2400) return;
     if (!hut) {

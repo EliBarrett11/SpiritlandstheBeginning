@@ -9,7 +9,7 @@ import { COMBAT } from '../src/sim/economy';
 import { HUT, TOWER } from '../src/sim/buildings';
 import { matchWorld } from './train10b.helpers';
 import { runDuel } from '../src/ai/duel';
-import { EASY, HARD } from '../src/ai/rival';
+import { GENTLE, RUTHLESS } from '../src/ai/rival';
 
 /** The tower plot furthest out from village 0's centre that the rules allow. */
 function edgeSpot(w: World, type = TOWER): { face: number; i: number; j: number; facing: number } {
@@ -169,7 +169,7 @@ describe('step 16b: the rival plays a whole match', () => {
     // ahead on all 8 and wins outright on 5.
     // Step 260 (the Food web): with Food, as the game is played, from the usual start; map 1: Easy has 2 Kin left at 40 minutes, Hard
     // took five more Food Sources and lost nothing. Before the last changes to fishing Hard was ahead on all of maps 1-6 and won outright on 4.
-    const r = runDuel(1, 24000, [HARD, EASY], [0, 1], undefined, 0, 1, 1, 0, [], { huts: 0, kin: 16, wood: 15, store: 0 });
+    const r = runDuel(1, 24000, [RUTHLESS, GENTLE], [0, 1], undefined, 0, 1, 1, 0, [], { huts: 0, kin: 16, wood: 15, store: 0 });
     const hard = r.sides[0];
     console.log(`seed 1: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);
@@ -186,7 +186,7 @@ describe('step 16b: the rival plays a whole match', () => {
     // the fallen giants changed the forest and Hard's 4 flights only killed 3; on map 12 it flies 21 times).
     // Step 170 (they cast the Night Drake): map 14: 4 flights, 70 dead, and Easy is out at 34 minutes (on map 12 it wins with
     // 2 flights; of maps 3, 14, 16, 18, 20 and 21 Hard is ahead on all 6, with 4 flights on 14, 16 and 18).
-    const r = runDuel(14, 24000, [EASY, HARD]);
+    const r = runDuel(14, 24000, [GENTLE, RUTHLESS]);
     const hard = r.sides[1];
     console.log(`seed 14: flights ${hard.flights}, enemy lost ${r.sides[0].lost} buildings, ${r.sides[0].died} died`);
     // Step 174: its Spiritcaller also raises Rising Paths over the sea (test/rivalFinish.test.ts), after which its waves walk:

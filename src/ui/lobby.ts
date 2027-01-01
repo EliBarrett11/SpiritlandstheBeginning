@@ -7,11 +7,12 @@ import { named } from './names';
 import { createLobby, loadRejoin, saveRejoin } from '../net/connection';
 import { MAX_NAME, type LobbySettings, type SlotInfo, type StartInfo } from '../net/protocol';
 import { cleanCode, inviteLink, lastingRejoin, online, OnlineSession, relayUrl } from '../net/session';
-import { TRIBE_NAMES, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES } from '../sim/matchOptions';
+import { LEVEL_NORMAL, TRIBE_NAMES, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES } from '../sim/matchOptions';
 import { newLuck, readSetup, setupUrl, START_SIZES, type MatchSetup } from './matchSetup';
 import { presetOf, terrainNames, withShape } from './planetChoices';
 import { saveSettings, settings } from './settings';
 
+/** (Three of the six: the relay takes no others; AI_LEVELS in src/net/onlineGame.ts.) */
 const AI_NAMES = ['Easy', 'Normal', 'Hard'] as const;
 
 const el = (tag: string, cls: string, text?: string): HTMLElement => {
@@ -29,7 +30,7 @@ const button = (text: string, cls: string, fn: () => void, tip = ''): HTMLButton
 
 /** The match's settings as every player gets them: the setup's part of an address, without whose tribe is whose. */
 export function sharedSetup(c: MatchSetup): string {
-  const u = new URL(setupUrl('https://x.test/', { ...c, tribe: 0, ais: 1, rival: -1, level: 1, speed: 1 }, false));
+  const u = new URL(setupUrl('https://x.test/', { ...c, tribe: 0, ais: 1, rival: -1, level: LEVEL_NORMAL, speed: 1 }, false));
   u.searchParams.delete('ai');
   return u.search.slice(1);
 }

@@ -7,7 +7,7 @@ const profFrom = Number(process.env.PROFILE_FROM || 0);
 const ses = profFrom ? new Session() : null;
 if (ses) { ses.connect(); await ses.post('Profiler.enable'); await ses.post('Profiler.setSamplingInterval', { interval: 200 }); }
 const tribes = Number(process.env.TRIBES || 4), minutes = Number(process.env.MINUTES || 30), seed = Number(process.env.SEED || 1);
-const level = { easy: 0, normal: 1, hard: 2 }[process.env.LEVEL || 'hard'];
+const level = { gentle: 0, easy: 1, normal: 2, hard: 3, ruthless: 4, wrath: 5 }[process.env.LEVEL || 'ruthless'];
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' });
 try {
   const pc = await server.ssrLoadModule('/src/sim/planetConstants.ts');

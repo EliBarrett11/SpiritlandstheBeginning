@@ -95,3 +95,10 @@
   .ns-opt .ns-row, .ns-foot, .ns-code { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .ns * { transition: none !important; } }
+/* Step 298: the six difficulties beside the number of rivals, and the line that says what the chosen one is like. */
+@media (min-width: 1000px) {
+  .ns-pair { flex-wrap: nowrap; gap: 24px; }
+  .ns-pair .ns-row { gap: 7px; flex-wrap: nowrap; }
+  .ns .ns-pair .ns-b { padding-left: 11px; padding-right: 11px; white-space: nowrap; }
+}
+.ns .ns-level { margin: 9px 0 0; }

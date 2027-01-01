@@ -1,6 +1,6 @@
 /** Step 294: computer tribes with mixed armies, great spells that are cast, and a way over the sea. */
 import { describe, expect, it } from 'vitest';
-import { EASY, HARD, NORMAL, Rival, RIVAL } from '../src/ai/rival';
+import { GENTLE, RUTHLESS, NORMAL, Rival, RIVAL } from '../src/ai/rival';
 import { HUT, LODGE_EMBER, LODGE_SHIELD, LODGE_TRUTH, STOREHOUSE, type Building } from '../src/sim/buildings';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
@@ -30,13 +30,13 @@ function atTheirGate(): { w: World; r: Rival; her: Unit; homes: readonly number[
   const near = (): number => Math.min(...homes.map((h) => m(h, her.p)));
   for (let t = 0; t < 3000 && near() > 34; t++) w.step();
   expect(near()).toBeLessThan(35);
-  return { w, r: new Rival(w, 0, HARD, 1), her, homes };
+  return { w, r: new Rival(w, 0, RUTHLESS, 1), her, homes };
 }
 
 describe('step 294: over the sea', () => {
   it('on the Four Islands an Easy tribe lands warriors at its foe\'s village too (it never crossed water before)', () => {
     const s = START_SIZES[0], landed = new Set<number>();
-    runDuel(1, 18000, [EASY, EASY], [0, 1], (w, rivals) => {
+    runDuel(1, 18000, [GENTLE, GENTLE], [0, 1], (w, rivals) => {
       for (const x of rivals) {
         const at = w.units.villagePos(x.foe);
         for (const u of w.units.list) if (u.village === x.village && u.state === ALIVE && isWarrior(u) && m(u.p, at) < 60) landed.add(u.id);
@@ -48,20 +48,20 @@ describe('step 294: over the sea', () => {
 
 describe('step 294: mixed armies', () => {
   it('every difficulty trains at least two kinds, Normal and Hard all three', () => {
-    expect(RIVAL[EASY].lodges).toEqual([LODGE_SHIELD, LODGE_EMBER]);
-    for (const l of [NORMAL, HARD]) expect([...RIVAL[l].lodges].sort()).toEqual([LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH].sort());
-    for (const l of [EASY, NORMAL, HARD]) {
+    expect(RIVAL[GENTLE].lodges).toEqual([LODGE_SHIELD, LODGE_EMBER]);
+    for (const l of [NORMAL, RUTHLESS]) expect([...RIVAL[l].lodges].sort()).toEqual([LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH].sort());
+    for (const l of [GENTLE, NORMAL, RUTHLESS]) {
       expect(RIVAL[l].mix[ROLE_SHIELD]).toBeLessThanOrEqual(75);
       expect(RIVAL[l].mix[ROLE_EMBER]).toBeGreaterThanOrEqual(25);
     }
-    for (const l of [NORMAL, HARD]) expect(RIVAL[l].mix[ROLE_SINGER]).toBeGreaterThanOrEqual(15);
+    for (const l of [NORMAL, RUTHLESS]) expect(RIVAL[l].mix[ROLE_SINGER]).toBeGreaterThanOrEqual(15);
   });
 });
 
 describe('step 294: great spells', () => {
   it('Normal and Hard know Fire Mountain and Ember Rain, and every difficulty can cross the sea', () => {
-    for (const l of [NORMAL, HARD]) for (const s of [SPELL_MOUNTAIN, SPELL_EMBERS, SPELL_QUAKE]) expect(RIVAL[l].spells).toContain(s);
-    for (const l of [EASY, NORMAL, HARD]) expect(RIVAL[l].ferry).toBeGreaterThan(0);
+    for (const l of [NORMAL, RUTHLESS]) for (const s of [SPELL_MOUNTAIN, SPELL_EMBERS, SPELL_QUAKE]) expect(RIVAL[l].spells).toContain(s);
+    for (const l of [GENTLE, NORMAL, RUTHLESS]) expect(RIVAL[l].ferry).toBeGreaterThan(0);
   });
 
   it('she raises a Fire Mountain under enemy homes, and is not called off while she casts', () => {

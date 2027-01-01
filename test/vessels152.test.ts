@@ -11,7 +11,7 @@ import { BALLOON, BOAT, VESSEL, type Vessel } from '../src/sim/vessels';
 import { MAGIC } from '../src/sim/spells';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
-import { HARD, Rival } from '../src/ai/rival';
+import { RUTHLESS, Rival } from '../src/ai/rival';
 import { finishedLodge, lodgeSpot, matchWorld, mine } from './train10b.helpers';
 
 type V = [number, number, number];
@@ -50,7 +50,7 @@ function crew(w: World, v: Vessel, role: number, n: number): Unit[] {
   return us;
 }
 function yard(w: World, type: number): Building {
-  const s = type === DOCK ? new Rival(w, 0, HARD, 1)['dockPlot']()! : lodgeSpot(w, type, 0);
+  const s = type === DOCK ? new Rival(w, 0, RUTHLESS, 1)['dockPlot']()! : lodgeSpot(w, type, 0);
   const n = w.buildings.list.length;
   w.issue({ kind: 'place', ...s, progress: 1000, type });
   w.step();

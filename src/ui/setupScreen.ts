@@ -6,7 +6,7 @@
  */
 import { glossOf, named } from './names';
 import './setup.css';
-import { TRIBE_NAMES, WEATHER_CALM, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES, WILD_NORMAL } from '../sim/matchOptions';
+import { LEVEL_NAMES, LEVEL_WORDS, TRIBE_NAMES, WEATHER_CALM, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES, WILD_NORMAL } from '../sim/matchOptions';
 import { planetFor } from '../sim/planetConstants';
 import {
   cleanSettings, LAND_SHAPES, LANDMARK_LEVELS, MIX_MAX, MOUNTAIN_LEVELS, parsePlanetCode, planetCode, SALTSHORE, TERRAINS,
@@ -17,7 +17,6 @@ import { arcM, byDistanceFrom, defaultPop, newLuck, POP_LIMITS, rivalsOf, SPEEDS
 import { onDisc, PREVIEW_RES, previewFrame } from './setupPreview';
 import type { MapAsk, MapReply } from './setupWorker';
 
-const LEVELS = ['Easy', 'Normal', 'Hard'] as const;
 const MAP_MAX = 9999;
 /** Kin pace on orders (m/s, step 38), for the times shown. */
 const KIN_MS = 3.3;
@@ -294,7 +293,7 @@ export class SetupScreen {
           s.ais = k + 1;
           this.changed(true);
         })),
-        el('div', '', el('h2', '', 'How strong'), this.row('level', LEVELS, s.level, (k) => { s.level = k; this.changed(false); }))));
+        el('div', '', el('h2', '', 'How strong'), this.row('level', LEVEL_NAMES, s.level, (k) => { s.level = k; this.changed(false); }), el('p', 'ns-sub ns-level', LEVEL_WORDS[s.level]))));
     }
     page.append(el('h2', this.online ? '' : 'gap', 'Start with'), el('div', 'ns-starts', ...START_SIZES.map((x, k) => {
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

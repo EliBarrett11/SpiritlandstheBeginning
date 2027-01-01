@@ -1,3 +1,4 @@
+import { WRATH_GIFT } from './matchOptions';
 import { Rng } from './rng';
 import { generateTerrain, type Terrain } from './terrain';
 import { CLASSIC, type PlanetSettings } from './planetSettings';
@@ -55,6 +56,8 @@ export interface MatchCommand {
   readonly food?: number;
   /** Step 157: the dark shortens sight (1; no change when left out). */
   readonly night?: number;
+  /** Step 298: the villages that make mana faster (WRATH_GIFT: computer tribes of Spirit's Wrath). */
+  readonly gifted?: readonly number[];
 }
 
 /** Step 275: a village gives the match up. */
@@ -229,6 +232,7 @@ export class World {
         this.match.start(cmd.villages);
         this.buildings.clearSites(cmd.villages, (b) => this.units.villageOfSite(b));
         if (cmd.popCap !== undefined) this.units.popCap = Math.max(1, cmd.popCap | 0);
+        for (const v of cmd.gifted ?? []) this.units.spells.favour(v, WRATH_GIFT.manaPct);
         this.night.on = !!cmd.night;
         this.units.seenBy = cmd.night ? (tribe, point) => this.vision.sees(tribe, point) : null;
         if (cmd.food) {

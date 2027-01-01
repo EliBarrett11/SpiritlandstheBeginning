@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
-import { HARD, NORMAL, Rival } from '../src/ai/rival';
+import { RUTHLESS, NORMAL, Rival } from '../src/ai/rival';
 import { findCrossing } from '../src/ai/crossing';
 import { START_SIZES } from '../src/ui/matchSetup';
 import { runDuel } from '../src/ai/duel';
@@ -67,7 +67,7 @@ describe('rivals: the end of a won match', () => {
     // (Steps 280 to 284 together: map 4, at 24 minutes. Of maps 1 to 9 this, map 1, at 30, and map 8, at 42, end within 60.)
     // (Step 294, smarter tribes: map 8, at 37 minutes. Of maps 1 to 9 this, 7, at 47, 1, at 48, and 9, at 50, end within 50.)
     const s = START_SIZES[0];
-    const r = runDuel(8, 30000, [HARD, HARD], [0, 1], undefined, 2, 1, 1, 0, [], { huts: s.huts, kin: s.kin, wood: s.wood, store: s.store });
+    const r = runDuel(8, 30000, [RUTHLESS, RUTHLESS], [0, 1], undefined, 2, 1, 1, 0, [], { huts: s.huts, kin: s.kin, wood: s.wood, store: s.store });
     expect(r.winner).toBeGreaterThanOrEqual(0);
   }, 480000);
 });
@@ -82,7 +82,7 @@ describe('rivals: Kin at the Sky Stone', () => {
     if (foes) w.issue({ kind: 'spawnAt', village: 1, target: at(sky.p), count: foes, role: 1 });
     w.step();
     w.vision.sees = () => true;
-    return { w, r: new Rival(w, 0, HARD, 1), there: () => mine(w, 0).filter((u) => crew.includes(u.id) && u.order === ORDER_ACT && u.act === DO_CHOP && u.actId === SKY_RULES.actId) };
+    return { w, r: new Rival(w, 0, RUTHLESS, 1), there: () => mine(w, 0).filter((u) => crew.includes(u.id) && u.order === ORDER_ACT && u.act === DO_CHOP && u.actId === SKY_RULES.actId) };
   };
 
   it('they turn back from armed enemies there, and nobody is sent while the danger lasts', () => {
@@ -105,7 +105,7 @@ describe('rivals: Kin at the Sky Stone', () => {
 
 describe('rivals: work and water', () => {
   it('a lodge that stands without builders gets some', () => {
-    const w = world(1, [12, 12]), r = new Rival(w, 1, HARD, 0);
+    const w = world(1, [12, 12]), r = new Rival(w, 1, RUTHLESS, 0);
     // (After 20 s here, to see it is the rival who sends them; in a match it waits 5 minutes, see RIVAL.)
     r.tune = { ...r.tune, crewAfter: 200 };
     let since = 0, crew = 0;
@@ -124,7 +124,7 @@ describe('rivals: work and water', () => {
     const x = findCrossing(w, U.villagePos(0), U.villagePos(1))!;
     expect(x.water).toBeGreaterThan(0);
     expect(x.water).toBeLessThanOrEqual(10);
-    const r = new Rival(w, 0, HARD, 1);
+    const r = new Rival(w, 0, RUTHLESS, 1);
     expect(r['needFerry']()).toBe(true);
     U.spells.tribes[0]!.charges[SPELL_BRIDGE] = 3;
     w.tick = 4800;

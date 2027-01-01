@@ -119,7 +119,7 @@ describe('step 280: in a match', () => {
   }, 30000);
   it('Normal rivals take springs by themselves', () => {
     let taken = 0;
-    runDuel(1, 5600, [1, 1], [0, 1], (w) => { taken = Math.max(taken, w.units.springs.taken.length); }, 0, 1);
+    runDuel(1, 5600, [2, 2], [0, 1], (w) => { taken = Math.max(taken, w.units.springs.taken.length); }, 0, 1);
     expect(taken).toBeGreaterThan(0);
   }, 120000);
 });

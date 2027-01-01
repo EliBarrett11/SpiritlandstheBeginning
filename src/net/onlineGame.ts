@@ -3,7 +3,7 @@
  * how a turn's orders reach the rules, and the computer players. Every game runs the computer tribes itself: they think
  * the same thoughts on the same ticks, so nothing about them is sent. No DOM and nothing drawn (tests run it whole).
  */
-import { NORMAL, nearestSide, Rival } from '../ai/rival';
+import { EASY, HARD, NORMAL, nearestSide, Rival } from '../ai/rival';
 import { characterOf } from '../ai/nature';
 import type { Command, World } from '../sim/world';
 import { startOf, type MatchSetup } from '../ui/matchSetup';
@@ -15,6 +15,9 @@ import { plainIntegerJson, type Order, type StartInfo, type TurnEntry } from './
 export function sidesOf(start: StartInfo): number[] {
   return start.tribes.map((t) => t.village).sort((a, b) => a - b);
 }
+
+/** Step 298: the relay knows three strengths (0, 1, 2); these are the difficulties they stand for. */
+export const AI_LEVELS = [EASY, NORMAL, HARD] as const;
 
 export class OnlineGame implements LockstepGame {
   /** The computer players, lowest village first. */
@@ -33,7 +36,7 @@ export class OnlineGame implements LockstepGame {
     for (const v of sides) world.issue({ kind: 'spawnCaller', village: v });
     for (const v of sides) {
       const ai = net.start.tribes.find((t) => t.village === v)!.ai;
-      if (ai !== null) this.takeOver(v, ai);
+      if (ai !== null) this.takeOver(v, AI_LEVELS[ai] ?? NORMAL);
     }
     world.issue({ kind: 'startMatch', villages: sides, popCap: setup.pop, wild: setup.wild, weather: setup.weather, food: 1, night: 1 });
     // From here on whatever the interface orders goes to the relay, and reaches the rules in a turn.

@@ -10,8 +10,8 @@ const range = (s) => {
 };
 const seeds = range(process.env.SEEDS || '1-10');
 const minutes = Number(process.env.MINUTES || 30);
-const LV = { easy: 0, normal: 1, hard: 2 };
-const levels = (process.env.LEVELS || 'normal,normal').split(',').map((x) => LV[x.trim()] ?? 1);
+const LV = { gentle: 0, easy: 1, normal: 2, hard: 3, ruthless: 4, wrath: 5 };
+const levels = (process.env.LEVELS || 'normal,normal').split(',').map((x) => LV[x.trim()] ?? 2);
 // FOOD=0: without food (step 145). NIGHT=0: without night (step 157).
 // VILLAGES=2,3: which village sites the rivals play (step 40: 3 or 4 make a free-for-all) (0 Bison, 1 Lion, 2 Serpent, 3 Owl; default 0,1).
 const villages = (process.env.VILLAGES || '0,1').split(',').map(Number);

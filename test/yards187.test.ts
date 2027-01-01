@@ -6,14 +6,14 @@ import { describe, expect, it } from 'vitest';
 import type { World } from '../src/sim/world';
 import { BALLOON_HUT, DOCK, isKinBuilt, isLodge, isYard, PROGRESS_FULL, type Building } from '../src/sim/buildings';
 import { BALLOON, BOAT, VESSEL } from '../src/sim/vessels';
-import { HARD, Rival } from '../src/ai/rival';
+import { RUTHLESS, Rival } from '../src/ai/rival';
 import { allowed } from '../src/net/orders';
 import { pickBuilding, PICK_BOXES } from '../src/input/buildingPick';
 import { lodgeSpot, matchWorld, mine } from './train10b.helpers';
 
 const run = (w: World, n: number): void => { for (let k = 0; k < n; k++) w.step(); };
 function yard(w: World, type: number): Building {
-  const s = type === DOCK ? new Rival(w, 0, HARD, 1)['dockPlot']()! : lodgeSpot(w, type, 0);
+  const s = type === DOCK ? new Rival(w, 0, RUTHLESS, 1)['dockPlot']()! : lodgeSpot(w, type, 0);
   const n = w.buildings.list.length;
   w.issue({ kind: 'place', ...s, progress: 1000, type });
   w.step();

@@ -18,6 +18,25 @@ export const TRIBE_WAYS = [
   'Owls sit behind their towers and save for terrible spells',
 ] as const;
 
+/**
+ * Step 298 (Elliott): the computer tribes' difficulty, weakest first: the names shown, what the address calls them, and the line
+ * that says what to expect. How each plays: RIVAL in src/ai/rival.ts. Only the last has an advantage (WRATH_GIFT).
+ */
+export const LEVEL_NAMES = ['Gentle', 'Easy', 'Normal', 'Hard', 'Ruthless', "Spirit's Wrath"] as const;
+export const LEVEL_KEYS = ['gentle', 'easy', 'normal', 'hard', 'ruthless', 'wrath'] as const;
+export const LEVEL_WORDS = [
+  'Comes late, in small bands, and is slow to react.',
+  'Grows slowly and knows only a few spells.',
+  'A fair fight.',
+  'Larger armies, more often, and more spells.',
+  'Wastes little and knows nearly every spell. No advantages.',
+  'Ruthless, but with more Kin and logs, and faster Mana.',
+] as const;
+export const LEVEL_NORMAL = 2;
+export const LEVEL_WRATH = 5;
+/** What a tribe of Spirit's Wrath has over the others: more Kin and logs at the start, and its mana (per cent of what others make). */
+export const WRATH_GIFT = { kin: 10, wood: 15, manaPct: 150 } as const;
+
 /** Wild men amounts. */
 export const WILD_NONE = 0;
 export const WILD_FEW = 1;

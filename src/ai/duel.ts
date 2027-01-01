@@ -63,7 +63,7 @@ export interface DuelStart { huts: number; kin: number; wood: number; store?: nu
  * Sets up villages as at a match start and lets a rival play each for `ticks` ticks. Two villages by default; step 40:
  * more make a free-for-all (each rival goes for the nearest side and turns on the next when it is out).
  */
-export function runDuel(seed: number, ticks: number, levels: readonly number[] = [1, 1], villages: readonly number[] = [0, 1], every?: (w: World, rivals: readonly Rival[]) => void, wild = 0, food = 0, night = 0, weather = 0, characters: readonly (Character | null)[] = [], start: DuelStart = { huts: 4, kin: 16, wood: 5 }, planet: PlanetSettings = CLASSIC): DuelReport {
+export function runDuel(seed: number, ticks: number, levels: readonly number[] = [2, 2], villages: readonly number[] = [0, 1], every?: (w: World, rivals: readonly Rival[]) => void, wild = 0, food = 0, night = 0, weather = 0, characters: readonly (Character | null)[] = [], start: DuelStart = { huts: 4, kin: 16, wood: 5 }, planet: PlanetSettings = CLASSIC): DuelReport {
   const w = new World(seed, planet);
   for (const v of villages) {
     w.issue({ kind: 'setupVillage', village: v, ...start });

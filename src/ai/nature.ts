@@ -70,7 +70,7 @@ export interface Plan {
   readonly night?: boolean;
   /** Between waves small bands go after the Kin out working (this often, ticks; from Normal up). */
   readonly bandsEvery?: number;
-  /** Part of a wave goes ahead to another place to draw the defenders off (Hard, and Normal now and then). */
+  /** Part of a wave goes ahead to another place to draw the defenders off (Ruthless, and now and then Normal and Hard). */
   readonly feint?: boolean;
   /** Spells it loves: it charges them sooner and more, and casts them first. */
   readonly loves: readonly number[];
@@ -120,7 +120,7 @@ export const NATURES: readonly Nature[] = [
 
 const pct = (n: number, p = 100): number => Math.max(1, Math.trunc((n * p) / 100));
 
-/** A difficulty's numbers changed by a plan (level: 0 Easy .. 2 Hard). */
+/** A difficulty's numbers changed by a plan (level: 0 Gentle .. 5 Spirit's Wrath). */
 export function planned(base: Tune, plan: Plan, level: number): Tune {
   // Its lodges, the one it uses most first; as many kinds as its difficulty runs.
   const kinds = [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH].map((lodge, k) => ({ lodge, share: plan.mix[k], k })).filter((x) => x.share > 0).sort((a, b) => b.share - a.share || a.k - b.k).slice(0, base.lodges.length);

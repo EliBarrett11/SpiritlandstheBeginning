@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { characterOf, NATURES, planned, type Tune } from '../src/ai/nature';
-import { EASY, HARD, NORMAL, RIVAL, Rival } from '../src/ai/rival';
+import { GENTLE, RUTHLESS, NORMAL, RIVAL, Rival } from '../src/ai/rival';
 import { runDuel } from '../src/ai/duel';
 import { TRIBE_WAYS } from '../src/sim/matchOptions';
 import { LODGE_SHADE, LODGE_SHIELD } from '../src/sim/buildings';
@@ -42,7 +42,7 @@ describe('natures and plans', () => {
   });
 
   it('a plan changes what a rival wants, its difficulty stays how well it plays', () => {
-    for (const level of [EASY, NORMAL, HARD]) {
+    for (const level of [GENTLE, NORMAL, RUTHLESS]) {
       const base = RIVAL[level];
       for (const [k, n] of NATURES.entries()) for (const p of n.plans.keys()) {
         const t = tune(level, k, p);
@@ -72,7 +72,7 @@ describe('natures and plans', () => {
 describe('a rival with a character', () => {
   it('changes its plan after two failed waves, but not on Easy', () => {
     const w = world([0, 1], 12, 8);
-    for (const [level, plans] of [[HARD, 1], [EASY, 0]] as const) {
+    for (const [level, plans] of [[RUTHLESS, 1], [GENTLE, 0]] as const) {
       const r = new Rival(w, 0, level, 1, { nature: 1, plan: 0 });
       const was = r.plan;
       for (let k = 0; k < 2; k++) {
@@ -88,7 +88,7 @@ describe('a rival with a character', () => {
 
   it('trains more Shieldbearers against Emberthrowers it has seen', () => {
     const w = world([0, 1]);
-    const r = new Rival(w, 0, HARD, 1, { nature: 3, plan: 0 });
+    const r = new Rival(w, 0, RUTHLESS, 1, { nature: 3, plan: 0 });
     const before = r['answerMix']()[ROLE_SHIELD];
     for (let k = 0; k < 8; k++) r['known'].set(1000 + k, { p: at(w.units.villagePos(1)), at: w.tick, armed: true, role: ROLE_EMBER });
     expect(r['answerMix']()[ROLE_SHIELD]).toBeGreaterThan(before);
@@ -96,7 +96,7 @@ describe('a rival with a character', () => {
 
   it('a Lion sends a band after Kin working away from home, and it comes back from more than it can take', () => {
     const w = world([0, 1], 12, 12);
-    const r = new Rival(w, 0, HARD, 1, { nature: 1, plan: 0 });
+    const r = new Rival(w, 0, RUTHLESS, 1, { nature: 1, plan: 0 });
     w.tick = 6000;
     const people = r['people']();
     r['known'].set(1, { p: at(w.units.sky!.p), at: w.tick, armed: false, role: 0 });
@@ -115,7 +115,7 @@ describe('a rival with a character', () => {
   it('with three tribes it turns on the one that hurt it, and plain rivals never do', () => {
     const w = world([0, 1, 2]);
     const others = [1, 2];
-    const r = new Rival(w, 0, HARD, 1, { nature: 0, plan: 0 }), plain = new Rival(w, 0, HARD, 1);
+    const r = new Rival(w, 0, RUTHLESS, 1, { nature: 0, plan: 0 }), plain = new Rival(w, 0, RUTHLESS, 1);
     for (const v of others) {
       w.tick += 600;
       for (const x of [r, plain]) {
@@ -135,13 +135,13 @@ describe('a rival with a character', () => {
   });
 
   it('the same match with the same characters plays the same twice', () => {
-    const play = (): number => runDuel(3, 9000, [HARD, NORMAL], [2, 1], undefined, 2, 1, 1, 1, [characterOf(3, 9, 2), characterOf(3, 9, 1)]).checksum;
+    const play = (): number => runDuel(3, 9000, [RUTHLESS, NORMAL], [2, 1], undefined, 2, 1, 1, 1, [characterOf(3, 9, 2), characterOf(3, 9, 1)]).checksum;
     expect(play()).toBe(play());
   }, 120000);
 
   it('a Serpent builds its Shade lodge early, an Owl or a Bison its Shieldbearer lodge first', () => {
     const w = world([2, 3], 30);
-    const s = new Rival(w, 2, HARD, 3, { nature: 2, plan: 0 }), o = new Rival(w, 3, HARD, 2, { nature: 3, plan: 0 });
+    const s = new Rival(w, 2, RUTHLESS, 3, { nature: 2, plan: 0 }), o = new Rival(w, 3, RUTHLESS, 2, { nature: 3, plan: 0 });
     for (let t = 0; t < 3000; t++) {
       s.step();
       o.step();

@@ -53,6 +53,7 @@ import { duskOver } from './render/eclipse';
 import { RainView } from './render/rainFx';
 import { LeafView, PeakCloudView, PuffView, SandView, SnowView, SparkView } from './render/airFx';
 import { shareOf, weightsAt, type Share } from './render/weatherKinds';
+import { LEVEL_WRATH } from './sim/matchOptions';
 import { WEATHER_CALM, WEATHER_OFF } from './sim/weather';
 import { TideWater } from './render/tideWater';
 import { BlessView } from './render/blessView';
@@ -101,7 +102,7 @@ import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
 import { Minimap, type MapDot } from './ui/minimap';
 import { LastSeen } from './render/lastSeen';
 import { FogMap } from './render/fogMap';
-import { EASY, HARD, NORMAL, nearestSide, Rival } from './ai/rival';
+import { nearestSide, Rival } from './ai/rival';
 import { characterOf } from './ai/nature';
 import { FoodSigns, type FoodSource } from './render/foodSigns';
 import { wearTribe } from './ui/banners';
@@ -121,7 +122,7 @@ import { OnlineMatch } from './ui/onlineMatch';
 import { lobbyUrl } from './ui/lobby';
 import { OnlineGame } from './net/onlineGame';
 import { online } from './net/session';
-import { newLuck, POP_LIMITS, readSetup, rivalsOf, startOf, START_SIZES } from './ui/matchSetup';
+import { levelOf, newLuck, POP_LIMITS, readSetup, rivalsOf, rivalStart, startOf, START_SIZES } from './ui/matchSetup';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
@@ -644,7 +645,7 @@ async function boot(): Promise<void> {
   const wildLevel = ['0', '1', '2', '3'].includes(params.get('wild') ?? '') ? Number(params.get('wild')) : WILD_NORMAL;
   // Step 100: the weather (?weather=0|2: Off, Wild; Calm by default).
   const weatherLevel = ['0', '1', '2'].includes(params.get('weather') ?? '') ? Number(params.get('weather')) : WEATHER_CALM;
-  const aiLevel = ({ easy: EASY, normal: NORMAL, hard: HARD } as Record<string, number>)[params.get('ai') ?? 'normal'] ?? NORMAL;
+  const aiLevel = levelOf(params.get('ai'));
   let rival: Rival | null = null;
   let rivals: Rival[] = [];
   budget.register('Rival', 0.3 * Math.max(1, rivalVillages.length));
@@ -702,7 +703,7 @@ async function boot(): Promise<void> {
     recorder.rivals(() => (rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides), characterOf(world.terrain.seed, setup.luck, v, setup.ways === 1)))));
     rival = rivals[0] ?? null;
     // (Step 102: a saved match brings its own start command.)
-    if (rivals.length && !world.locked && !resuming) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather, food: spellTestOn || params.get('food') === '0' ? 0 : 1, night: spellTestOn || params.get('night') === '0' ? 0 : 1 });
+    if (rivals.length && !world.locked && !resuming) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather, food: spellTestOn || params.get('food') === '0' ? 0 : 1, night: spellTestOn || params.get('night') === '0' ? 0 : 1, ...(level === LEVEL_WRATH && !spellTestOn ? { gifted: rivalVillages } : {}) });
     if (rivals.length && !spellTestOn && weather !== WEATHER_OFF && !gfx.simple) post.addClouds(atmosphere, seeThrough.over, groundCube);
     mapPanel.el.classList.add('live');
   };
@@ -737,7 +738,7 @@ async function boot(): Promise<void> {
     world.issue(startOf(me, start, own));
     // Step 15a: each computer rival's village starts like yours. Outside a real match (and for tools that ask for a
     // crowd with ?standins=) the rest of the stand-ins live in the villages not playing.
-    for (const v of rivalVillages) world.issue(startOf(v, start));
+    for (const v of rivalVillages) world.issue(spellTestOn ? startOf(v, start) : rivalStart(v, start, aiLevel));
     const rest = inMatch && params.get('standins') === null ? 0 : standInCount - own - rivalVillages.length * startSize.kin;
     const homes = others.filter((v) => !rivalVillages.includes(v));
     for (let k = 0; k < homes.length && rest > 0; k++) {

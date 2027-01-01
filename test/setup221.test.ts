@@ -40,7 +40,7 @@ describe('step 221: starting with the Spirit Circle', () => {
   });
 
   it('a computer tribe has homes for all and a first child within a few minutes', () => {
-    const w = match(0), rivals = [0, 1].map((v) => new Rival(w, v, 1, nearestSide(w, v, [0, 1])));
+    const w = match(0), rivals = [0, 1].map((v) => new Rival(w, v, 2, nearestSide(w, v, [0, 1])));
     for (let t = 0; t < 3600; t++) { for (const r of rivals) r.step(); w.step(); }
     for (const v of [0, 1]) {
       expect(w.units.housing[v]).toBeGreaterThanOrEqual(w.units.population[v]);
