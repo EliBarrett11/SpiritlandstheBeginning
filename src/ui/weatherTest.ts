@@ -137,7 +137,7 @@ export class WeatherTest {
     const at = this.spots[this.spot].dir;
     const m = this.shift ?? (this.where === PLACES_M.length ? this.past + ahead * SPEEDS[this.speed][1] : PLACES_M[this.where][1]);
     const dir = along(at, this.windAt(at), m);
-    return [{ dir, radiusM: RADIUS_M, strength, way: tangent(this.h.wind, dir), wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: this.front === THUNDER ? 1 : 0, rare: this.front === RARE ? 1 : 0, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 0, ghost: 0 }];
+    return [{ dir, radiusM: RADIUS_M, strength, way: tangent(this.h.wind, dir), wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: this.front === THUNDER ? 1 : 0, rare: this.front === RARE ? 1 : 0, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 0, ghost: 0, gale: 0 }];
   }
 
   private draw(): void {

@@ -6,7 +6,7 @@ import { R } from '../src/render/terrainMath';
 import { DRY_FLASH, setSoot, uFlashTint, uGloom, uSoot } from '../src/render/weather';
 import { dryAt, type FrontNow } from '../src/render/weatherLook';
 
-const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 1, snow: 0, storm: 0, rare: 1, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 1, ghost: 0, ...o });
+const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 1, snow: 0, storm: 0, rare: 1, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 1, ghost: 0, gale: 0, ...o });
 const focus = new Vector3(0, 1, 0), sun = new Vector3(1, 0, 0);
 const hooks = { ground: () => 3, taken: () => false, rain: () => 0 };
 

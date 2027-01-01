@@ -5,6 +5,7 @@ import type { Atmosphere } from './atmosphereGpu';
 import { fogU } from './fogTint';
 import { auroraMarch } from './aurora';
 import { ghostMarch } from './ghostFog';
+import { galeSheets } from './leafGale';
 import { curtainMarch } from './rainCurtain';
 import { sandMarch } from './sandWall';
 import { cloudCover, dryOver, flashInCloud, sootOver, STORM_MORE, uDry, uSoot } from './weather';
@@ -199,6 +200,9 @@ export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture
       // Step 290: ghost fog lies on the land, under everything else.
       const ghost = ghostMarch(o, rd, land, noise, heights, atmo).toVar();
       out.assign(oo.greaterThan(Rb * Rb).select(over(out, ghost), over(ghost, out)));
+      // Step 291: rivers of leaves, over the trees and under the cloud.
+      const leaves = galeSheets(o, rd, land, noise, atmo).toVar();
+      out.assign(oo.greaterThan(Rb * Rb).select(over(out, leaves), over(leaves, out)));
       // Step 285: the northern lights only add light, and shine through what little cloud there is.
       out.assign(vec4(out.rgb.add(auroraMarch(o, rd, land, noise).mul(out.a.mul(-0.7).add(1))), out.a));
     });

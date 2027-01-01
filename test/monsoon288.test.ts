@@ -7,7 +7,7 @@ import { curtainU, setCurtain } from '../src/render/rainCurtain';
 import { cubeToDir, R } from '../src/render/terrainMath';
 import { fallAt, pourAt, type FrontNow } from '../src/render/weatherLook';
 
-const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: 0, rare: 1, sand: 0, north: 0, soot: 0, white: 0, pour: 1, dry: 0, ghost: 0, ...o });
+const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: 0, rare: 1, sand: 0, north: 0, soot: 0, white: 0, pour: 1, dry: 0, ghost: 0, gale: 0, ...o });
 
 describe('the monsoon', () => {
   it('is over the land its rain falls on, and nowhere else', () => {

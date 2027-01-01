@@ -369,7 +369,7 @@ export class PuffView {
   }
 }
 
-const SPARKS = 420, LEAVES = 1500, BANKS = 90;
+const SPARKS = 420, LEAVES = 1500, GALE_LEAVES = 4200, BANKS = 90;
 
 /** Step 110: the Ashlands between fronts: small embers floating up off the dark ground and winking out. */
 export class SparkView {
@@ -435,11 +435,13 @@ export class LeafView {
   amount = 1;
   private readonly box = new AirBox();
   private readonly uWind = uniform(new THREE.Vector3(1, 0, 0));
+  /** Step 291: how much of a leaf gale blows here (0..1). */
+  private readonly uGale = uniform(0);
   private readonly uLight = uniform(new THREE.Color(1, 1, 1));
   private readonly blow = new THREE.Vector3();
 
   constructor(private readonly ground: (x: number, y: number, z: number) => number, heights: THREE.CubeTexture) {
-    const g = cards(LEAVES);
+    const g = cards(GALE_LEAVES);
     // (Cut out, not see-through: they hide what is behind them, so there is nothing to sort.)
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.4 });
     m.fog = false;
@@ -455,7 +457,9 @@ export class LeafView {
     const t = seaTime.add(s.x.mul(50));
     const hop = abs(sin(t.mul(s.w.add(1.6)))).mul(0.5).add(0.06);
     const ride = s.z.sub(0.4).mul(13).add(1).add(sin(t.mul(0.9)).mul(0.9)).max(0.3);
-    const p0 = up.mul(max(h, 0).add(R).add(mix(ride, hop, low))).add(side.mul(sin(t.mul(1.3)).mul(0.8)));
+    // (In a gale they stream along together in winding rivers.)
+    const along = dot(foot, w), river = sin(along.mul(0.16).sub(seaTime.mul(1.9)).add(sin(dot(foot, side).mul(0.12)).mul(2)));
+    const p0 = up.mul(max(h, 0).add(R).add(mix(ride, hop, low))).add(side.mul(sin(t.mul(1.3)).mul(0.8))).add(side.mul(river.mul(2.6)).add(up.mul(river.add(1).mul(1.3).mul(low.oneMinus()))).mul(this.uGale));
     const dist = length(p0.sub(cameraPosition));
     const spin = t.mul(s.w.mul(3).add(3)), roll = t.mul(s.y.mul(2).add(2.2));
     const x = w.mul(cos(spin)).add(side.mul(sin(spin)));
@@ -482,14 +486,15 @@ export class LeafView {
   }
 
   /** `leaves`: how hard an Emberleaf front blows about there (0..1). */
-  update(focus: THREE.Vector3, altitude: number, leaves: number, wind: THREE.Vector3, light: number, dt: number): void {
+  update(focus: THREE.Vector3, altitude: number, leaves: number, wind: THREE.Vector3, light: number, dt: number, gale = 0): void {
     this.mesh.visible = leaves > 0.01 && altitude < 130 && this.amount > 0;
     if (!this.mesh.visible) return this.box.stop();
     this.uWind.value.copy(wind);
-    this.blow.copy(wind).addScaledVector(focus, -wind.dot(focus)).normalize().multiplyScalar(dt * LEAF_MS);
+    this.blow.copy(wind).addScaledVector(focus, -wind.dot(focus)).normalize().multiplyScalar(dt * LEAF_MS * (1 + 0.9 * gale));
+    this.uGale.value = gale;
     this.box.move(focus, this.ground(focus.x, focus.y, focus.z), Math.min(140, Math.max(34, altitude * 1.6)), 1, this.blow);
-    lit(this.uLight.value, [0.5, 0.46, 0.4], light);
-    (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(LEAVES * this.amount);
+    lit(this.uLight.value, [0.5 + 0.32 * gale, 0.46 + 0.2 * gale, 0.4], light);
+    (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round((LEAVES + (GALE_LEAVES - LEAVES) * gale) * this.amount);
   }
 }
 
