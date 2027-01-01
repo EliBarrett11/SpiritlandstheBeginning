@@ -1767,8 +1767,8 @@ async function boot(): Promise<void> {
     uGreySky.value.setRGB(0.02 + 0.42 * sunUp, 0.027 + 0.46 * sunUp, 0.045 + 0.52 * sunUp);
     rainMistU.from.value = 25 + alt * 1.5;
     // (A blizzard's far land is lost in white; the land looked at stays clear.)
-    rainMistU.reach.value = 200 - 120 * white - 70 * pour;
-    const haze = rain * (0.6 + 0.15 * here.jungle + 0.15 * pour) + snow * (0.6 + 0.34 * white) + sand * (0.6 + 0.12 * wall) + steam * 0.3 + ash * 0.6 + cap * 0.35 + mireRain * 0.35, day = sunUp, sum = rain + snow + sand + steam + ash + cap || 1;
+    rainMistU.reach.value = 200 - 120 * white - 40 * pour;
+    const haze = rain * (0.6 + 0.15 * here.jungle + 0.05 * pour) + snow * (0.6 + 0.34 * white) + sand * (0.6 + 0.12 * wall) + steam * 0.3 + ash * 0.6 + cap * 0.35 + mireRain * 0.35, day = sunUp, sum = rain + snow + sand + steam + ash + cap || 1;
     rainMistU.strength.value = haze * Math.min(1, Math.max(0, (150 - alt) / 80));
     const tone = (g: number, w: number, d: number, m: number, a: number): number => (((rain + cap) * g + snow * w * (1 + 0.25 * white) + sand * d + steam * m + ash * a) / sum) * day;
     rainMistU.colour.value.setRGB(0.02 + tone(0.25, 0.5, 0.52, 0.42, 0.13), 0.027 + tone(0.28, 0.53, 0.34 - 0.06 * wall, 0.47, 0.115), 0.04 + tone(0.31, 0.58, 0.19 - 0.08 * wall, 0.46, 0.1));

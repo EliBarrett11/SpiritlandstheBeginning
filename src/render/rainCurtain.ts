@@ -20,7 +20,7 @@ const { uniform } = shared as any;
 /** They hang from the cloud's underside (m above the sea). */
 export const CURTAIN_M = 46;
 /** The most of the picture behind that they may hide. */
-const MOST = 0.8;
+const MOST = 0.68;
 const R = PLANET_RADIUS_M;
 const uAt = uniform(new THREE.Vector3(0, R, 0));
 const uWay = uniform(new THREE.Vector3(1, 0, 0));
@@ -77,7 +77,7 @@ export function curtainMarch(o: N, rd: N, land: N, noise: (q: N) => N, atmo: Atm
             const on = clamp(dot(p.sub(o), see).div(seeL), 0, 1.15);
             const off = length(p.sub(o).sub(see.mul(on)));
             const open = mix(float(1), smoothstep(uClear.w, uClear.w.mul(2.1), off), smoothstep(0, 8, uClear.w));
-            thick.addAssign(inside.mul(sheet.mul(1.5).add(0.12)).mul(open).mul(smoothstep(12, 50, t)).mul(len));
+            thick.addAssign(inside.mul(sheet.mul(1.5).add(0.12)).mul(open).mul(smoothstep(25, 95, t)).mul(len));
           });
           t.addAssign(len);
           If(t.greaterThan(to), () => { Break(); });
@@ -89,7 +89,7 @@ export function curtainMarch(o: N, rd: N, land: N, noise: (q: N) => N, atmo: Atm
         const fine = streak(17, 260, 0.35).mul(1.1).add(streak(47, 330, 0.22).mul(0.8)).sub(0.25).add(abs(dot(rd, up0)).pow(4).mul(0.5)).clamp(0.12, 1);
         const a = exp(thick.mul(-0.075)).oneMinus().mul(MOST).mul(uWhat.x).mul(fine).toVar();
         const sun = atmo.uSunDir;
-        const light = atmo.skyIrradiance(mid, normalize(mid), sun).mul(0.17).add(atmo.transmittanceAt(mid, sun).mul(ATMO.sunIntensity * 0.02)).add(vec3(0.006, 0.009, 0.014));
+        const light = atmo.skyIrradiance(mid, normalize(mid), sun).mul(0.115).add(atmo.transmittanceAt(mid, sun).mul(ATMO.sunIntensity * 0.012)).add(vec3(0.006, 0.009, 0.014));
         out.assign(vec4(light.mul(vec3(0.86, 0.97, 1)).mul(a), a));
       });
     });
