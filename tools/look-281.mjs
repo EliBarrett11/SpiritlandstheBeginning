@@ -34,8 +34,17 @@ try {
     window.__game.weather.test.set({ place: at, front, where: 1, hour: 1, view: 1 });
   }, [places.indexOf(place), Number(process.env.FRONT ?? 4), process.env.HUD === '1']);
   for (const [name, alt, turn, hour, m, back] of views) {
-    await page.evaluate(({ alt, turn, hour, m, back }) => {
-      const g = window.__game, t = g.weather.test, at = t.spots[t.spot].dir, w = g.weather.info().wind;
+    await page.evaluate(({ name, alt, turn, hour, m, back }) => {
+      const g = window.__game, t = g.weather.test, w = g.weather.info().wind;
+      let at = t.spots[t.spot].dir;
+      // (A view named trees...: at the thickest wood near the place.)
+      if (name.startsWith('trees')) {
+        let most = 0;
+        for (const [k] of g.wood.treesNear(at, 110).filter((_, i) => i % 7 === 0)) {
+          const p = g.wood.treePos(k), l = Math.hypot(...p), d = p.map((x) => x / l), n = g.wood.treesNear(d, 16).length;
+          if (n > most) { most = n; at = d; }
+        }
+      }
       const k = at[0] * w[0] + at[1] * w[1] + at[2] * w[2], l = Math.hypot(...w.map((x, i) => x - at[i] * k)), to = w.map((x, i) => (x - at[i] * k) / l);
       const side = [at[1] * to[2] - at[2] * to[1], at[2] * to[0] - at[0] * to[2], at[0] * to[1] - at[1] * to[0]];
       const a = (turn * Math.PI) / 180, look = to.map((x, i) => -x * Math.cos(a) + side[i] * Math.sin(a));
@@ -43,7 +52,7 @@ try {
       t.h.setHour(at, hour, false);
       const dir = at.map((x, i) => x - (look[i] * back) / 200);
       g.setView({ dir, toward: dir.map((x, i) => x + look[i] * 0.3), altitude: alt });
-    }, { alt: +alt, turn: +turn, hour: +hour, m: +m, back: +(back ?? 0) });
+    }, { name, alt: +alt, turn: +turn, hour: +hour, m: +m, back: +(back ?? 0) });
     await frames(Number(process.env.FRAMES ?? 20));
     // (FLASH=1: lightning held at its brightest.)
     if (process.env.FLASH === '1') { await page.evaluate(() => window.__game.weather.flash(true)); await frames(2); }
