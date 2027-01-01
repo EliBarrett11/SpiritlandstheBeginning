@@ -6,7 +6,7 @@ import { fogU } from './fogTint';
 import { auroraMarch } from './aurora';
 import { curtainMarch } from './rainCurtain';
 import { sandMarch } from './sandWall';
-import { cloudCover, flashInCloud, sootOver, STORM_MORE, uSoot } from './weather';
+import { cloudCover, dryOver, flashInCloud, sootOver, STORM_MORE, uDry, uSoot } from './weather';
 import type { FrontNow } from './weatherLook';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import * as shared from './sharedUniforms';
@@ -171,6 +171,12 @@ export function cloudNode(depth: N, atmo: Atmosphere, heights: THREE.CubeTexture
                   const ember = noise(q.div(61).add(0.2)).sub(0.5).max(0).mul(3.2).pow(2).mul(h.mul(-1.5).add(1).max(0).pow(2)).mul(soot);
                   glow.assign(glow.mul(mix(vec3(1), vec3(0.17, 0.12, 0.1), soot)).add(vec3(0.42, 0.042, 0.006).mul(ember)));
                   flash.mulAssign(mix(float(1), noise(q.div(26).add(0.6)).mul(2).pow(3), soot));
+                });
+                // Step 289: dry lightning's is dark and violet, and its flashes show its billows.
+                If(uDry.greaterThan(0.01), () => {
+                  const dry = dryOver(up).toVar();
+                  glow.mulAssign(mix(vec3(1), vec3(0.52, 0.42, 0.68), dry));
+                  flash.mulAssign(mix(float(1), noise(p.sub(cloudU.drift).div(24).add(0.6)).mul(1.75).pow(3), dry));
                 });
                 lit.addAssign(glow.add(flash).mul(left).mul(pass.oneMinus()));
                 left.mulAssign(pass);

@@ -1707,7 +1707,7 @@ async function boot(): Promise<void> {
     const soot = frontsNow.length ? sootAt(frontsNow, focus) * Math.min(1, here.ash * 1.5) : 0;
     const pour = frontsNow.length ? pourAt(frontsNow, focus) * Math.min(1, here.jungle * 1.5) : 0;
     const dry = frontsNow.length ? dryAt(frontsNow, focus) * Math.min(1, here.savanna * 1.5) : 0;
-    setSoot(frontsNow, cam.camera.position);
+    setSoot(frontsNow, cam.camera.position, Math.min(1, Math.max(0, (sunV.dot(cam.camera.position) / cam.camera.position.length() + 0.06) / 0.4)));
     const white = frontsNow.length ? whiteAt(frontsNow, focus) * Math.min(1, here.frost * 1.5) : 0;
     setWheel(frontsNow, cam.camera.position, (world.tick + alpha) / 10);
     uHere.value.set(here.rain, here.snow + here.ash, 1 + 0.5 * thunder + 0.6 * wall + 0.9 * soot + 1.1 * white + 0.6 * pour + 0.4 * dry + 0.9 * here.savanna + 0.5 * here.sand + 0.6 * here.ember + 0.7 * here.stone);

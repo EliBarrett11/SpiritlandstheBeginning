@@ -55,7 +55,7 @@ export const flashLight = (p: N): N => uFlashTint.mul(uFlash.w.mul(smoothstep(Ma
 export function flashInCloud(p: N): N {
   const d = length(p.sub(uFlash.xyz.mul(PLANET_RADIUS_M + 52))).div(13).toVar();
   // (In an ash storm it stays round the stroke: the rest of the cloud is black.)
-  return uFlashTint.mul(uFlash.w.div(d.mul(d).mul(d.mul(d).mul(uSoot).mul(0.8).add(1)).add(1)));
+  return uFlashTint.mul(uFlash.w.div(d.mul(d).mul(d.mul(d).mul(uSoot.max(uDry)).mul(0.8).add(1)).add(1)));
 }
 /** Step 156: a thunderstorm's cloud counts for this much more than a whole one: darker below, and how clouds.ts knows it. */
 export const STORM_MORE = 0.08;
@@ -72,26 +72,38 @@ export function setWallLight(f: FrontNow | null, much: number): void {
   const c = Math.cos(f.radiusM / PLANET_RADIUS_M), i = 1 / (1 - c);
   uWallDisc.value.set(f.dir[0] * i, f.dir[1] * i, f.dir[2] * i, -c * i);
 }
-/** The ash storm nearest the camera: its disc (as uWallDisc) and how much of one it is (0..1); its light is dim and rusty. */
+/** The ash storm (or the dry lightning) nearest the camera: its disc (as uWallDisc) and how much of one it is (0..1); its light is dim and rusty (or dim and violet: step 289). */
 const uSootDisc = uniform(new THREE.Vector4(0, 0, 0, -10));
 export const uSoot = uniform(0);
-export const sootOver = (up: N): N => smoothstep(-0.35, 0.05, dot(up, uSootDisc.xyz).add(uSootDisc.w)).mul(uSoot);
-const SOOT_SUN = [0.9, 0.5, 0.32] as const, SOOT_SKY = [1.0, 0.66, 0.5] as const;
-export function setSoot(fronts: readonly FrontNow[], camera: THREE.Vector3): void {
+const underDisc = (up: N): N => smoothstep(-0.35, 0.05, dot(up, uSootDisc.xyz).add(uSootDisc.w));
+export const sootOver = (up: N): N => underDisc(up).mul(uSoot);
+/** Dry lightning alone (its cloud is dark violet, by night too), and its share over a direction. */
+export const uDry = uniform(0);
+export const dryOver = (up: N): N => underDisc(up).mul(uDry);
+export const uGloom = uniform(0);
+const SOOT_SUN = [0.9, 0.5, 0.32] as const, SOOT_SKY = [1.0, 0.66, 0.5] as const, DRY_SUN = [0.4, 0.36, 0.48] as const, DRY_SKY = [0.4, 0.38, 0.5] as const;
+const uGloomSun = uniform(new THREE.Vector3(...SOOT_SUN)), uGloomSky = uniform(new THREE.Vector3(...SOOT_SKY));
+/** (`light`, 0 by night .. 1 by day: under dry lightning the night is no darker than under any cloud.) */
+export function setSoot(fronts: readonly FrontNow[], camera: THREE.Vector3, light = 1): void {
   let best: FrontNow | null = null, most = 0.01;
   const l = camera.length() || 1;
   for (const f of fronts) {
-    const k = f.soot * Math.min(1, Math.max(0, (f.dir[0] * camera.x + f.dir[1] * camera.y + f.dir[2] * camera.z) / l + 0.6));
+    const k = Math.max(f.soot, f.dry) * Math.min(1, Math.max(0, (f.dir[0] * camera.x + f.dir[1] * camera.y + f.dir[2] * camera.z) / l + 0.6));
     if (k > most) { most = k; best = f; }
   }
-  uSoot.value = best?.soot ?? 0;
+  const dry = !!best && best.dry > best.soot;
+  uSoot.value = best && !dry ? best.soot : 0;
+  uDry.value = best && dry ? best.dry : 0;
+  uGloom.value = best ? (dry ? best.dry * light : best.soot) : 0;
+  uGloomSun.value.set(...(dry ? DRY_SUN : SOOT_SUN));
+  uGloomSky.value.set(...(dry ? DRY_SKY : SOOT_SKY));
   if (!best) return;
   const c = Math.cos(best.radiusM / PLANET_RADIUS_M), i = 1 / (1 - c);
   uSootDisc.value.set(best.dir[0] * i, best.dir[1] * i, best.dir[2] * i, -c * i);
 }
 /** Step 281: the colour of the grey sky over a camera below the cloud: brown inside a wall of sand. */
 export const uGreyTint = uniform(new THREE.Vector3(0.62, 0.68, 0.76));
-export const GREY_TINT = [0.62, 0.68, 0.76] as const, WALL_TINT = [1.0, 0.6, 0.3] as const, SOOT_TINT = [0.44, 0.2, 0.12] as const, WHITE_TINT = [0.86, 0.93, 1.02] as const, DRY_TINT = [0.4, 0.4, 0.56] as const;
+export const GREY_TINT = [0.62, 0.68, 0.76] as const, WALL_TINT = [1.0, 0.6, 0.3] as const, SOOT_TINT = [0.44, 0.2, 0.12] as const, WHITE_TINT = [0.86, 0.93, 1.02] as const, DRY_TINT = [0.21, 0.2, 0.32] as const;
 
 /** The wind (unit). */
 export const uWindDir = uniform(new THREE.Vector3(1, 0, 0));
@@ -122,7 +134,7 @@ export function cloudCover(p: N, rag: N = ragged(p)): N {
 /** The cover over the point being lit (one shared node, so a material works it out once for all its lights). */
 const ragHere: N = ragged(positionWorld);
 const coverHere: N = cloudCover(positionWorld, ragHere);
-const sootHere: N = sootOver(normalize(positionWorld));
+const gloomHere: N = underDisc(normalize(positionWorld)).mul(uGloom);
 /** (The high cloud's shadows are the same broken pattern, so they cost next to nothing.) */
 const highHere: N = smoothstep(0.02, 0.4, ragHere).mul(uHighCloud).mul(0.45);
 
@@ -132,9 +144,9 @@ const MOON_LEFT = 0.6;
 const SKY_LEFT = [0.6, 0.65, 0.74] as const;
 
 /** What the cloud leaves of the sunlight, the moonlight and the skylight at the point being lit (factors). */
-export const sunShade = (): N => mix(vec3(1), vec3(...SUN_LEFT), coverHere).mul(float(1).sub(highHere)).mul(mix(vec3(1), vec3(...WALL_SUN), wallHere())).mul(mix(vec3(1), vec3(...SOOT_SUN), sootHere));
+export const sunShade = (): N => mix(vec3(1), vec3(...SUN_LEFT), coverHere).mul(float(1).sub(highHere)).mul(mix(vec3(1), vec3(...WALL_SUN), wallHere())).mul(mix(vec3(1), uGloomSun, gloomHere));
 export const moonShade = (): N => mix(vec3(1), vec3(MOON_LEFT), coverHere);
-export const skyShade = (): N => mix(vec3(1), vec3(...SKY_LEFT), coverHere).mul(mix(vec3(1), vec3(...WALL_SKY), wallHere())).mul(mix(vec3(1), vec3(...SOOT_SKY), sootHere));
+export const skyShade = (): N => mix(vec3(1), vec3(...SKY_LEFT), coverHere).mul(mix(vec3(1), vec3(...WALL_SKY), wallHere())).mul(mix(vec3(1), uGloomSky, gloomHere));
 
 /** Step 156: under cloud there is more of the night's soft light, making up for the moon it hides: a storm by night stays readable. */
 export const nightUnderCloud = (): N => coverHere.mul(0.9).add(1);

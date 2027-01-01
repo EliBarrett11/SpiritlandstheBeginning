@@ -136,7 +136,7 @@ export class StormView {
     }
     const k = flashAt(this.t);
     // (A flash by night needs less light to be seen, and must not dazzle.)
-    uFlash.value.set(this.at.x, this.at.y, this.at.z, k * (0.7 + 1.1 * light));
+    uFlash.value.set(this.at.x, this.at.y, this.at.z, k * (0.7 + 1.1 * light) * (this.crawls && this.strikes ? 0.3 : 1));
     this.uBolt.value = k;
     this.bolt.visible = k > 0.01 && this.strikes;
     // (Dry lightning spreads from where it began.)
@@ -211,7 +211,7 @@ export class StormView {
     const across = new THREE.Vector3().crossVectors(c, ahead);
     // As far from the camera as its horizon is, and as the horizon of a place that high: there it stands just over the land.
     const sink = Math.acos(PLANET_RADIUS_M / (PLANET_RADIUS_M + Math.max(1, high))) + Math.acos(PLANET_RADIUS_M / (PLANET_RADIUS_M + CRAWL.high));
-    const a = rnd(0.42), m = sink * (0.74 + 0.1 * Math.random());
+    const a = rnd(0.33), m = sink * (0.74 + 0.1 * Math.random());
     const go = (k: number, out: THREE.Vector3): THREE.Vector3 => out.copy(c).multiplyScalar(Math.cos(k)).addScaledVector(ahead, Math.sin(k) * Math.cos(a)).addScaledVector(across, Math.sin(k) * Math.sin(a)).normalize();
     go(m, at);
     // (Its light on the land: this side of the horizon.)
