@@ -2589,7 +2589,7 @@ async function boot(): Promise<void> {
     duel,
     /** Step 100, tools: the fronts now (as drawn), the wind, and the weather test page's choices. */
     weather: {
-      info: () => ({ level: world.weather.level, fronts: frontsNow.map((f) => ({ ...f, dir: [...f.dir] })), haze: rainMistU.strength.value, sky: skyHere, devils: puffView.devils.map((d) => d.at.toArray()), wind: uWind.value.toArray(), overcast: uOvercast.value }),
+      info: () => ({ level: world.weather.level, fronts: frontsNow.map((f) => ({ ...f, dir: [...f.dir] })), haze: rainMistU.strength.value, sky: skyHere, devils: puffView.devils.map((d) => d.at.toArray()), wind: uWind.value.toArray(), overcast: uOvercast.value, pours: pourView?.count ?? 0 }),
       /** Tools: a dust devil at a direction, for a close look. */
       devil: (dir: readonly number[]) => { puffView.devils.push({ at: new THREE.Vector3(dir[0], dir[1], dir[2]).normalize(), age: 2, life: 600, size: 1 }); },
       test: weatherTest,
@@ -2974,6 +2974,7 @@ async function boot(): Promise<void> {
         }
         return out.sort((a, b) => a[1] - b[1]);
       },
+      treeKind: (k: number) => world.trees.species[k],
       /** The tree's base (world) and up direction. */
       treePos: (k: number) => {
         const v = new THREE.Vector3().setFromMatrixPosition(trees.placedMatrix(k, new THREE.Matrix4()));

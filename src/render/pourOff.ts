@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { CANE, CROWN, PADDLE, PALM, type TreeList } from '../sim/trees';
+import { CANE, CROWN, MANGROVE, PADDLE, PALM, type TreeList } from '../sim/trees';
 import { airMaterial, cards } from './airFx';
 import { seaTime } from './sea';
 import { cubeToDir, R } from './terrainMath';
@@ -13,12 +13,12 @@ import { TREE_HEIGHT } from './treeShapes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
-const { attribute, cameraPosition, cross, float, fract, length, max, normalize, positionGeometry, sin, smoothstep, uniform, varying, vec4 } = TSL as any;
+const { abs, attribute, cameraPosition, cross, float, length, max, mix, normalize, positionGeometry, sin, smoothstep, uniform, varying, vec4 } = TSL as any;
 
 export const STREAMS = 700;
 /** How far out from the trunk and how high up (share of the tree's height) the water leaves each kind of tree, and in how many streams. */
 export const POURS: Record<number, { out: number; from: number; n: number }> = {
-  [CROWN]: { out: 5.5, from: 0.72, n: 9 }, [PALM]: { out: 2.4, from: 0.86, n: 5 }, [PADDLE]: { out: 1.5, from: 0.7, n: 4 }, [CANE]: { out: 1.1, from: 0.7, n: 2 },
+  [CROWN]: { out: 5.5, from: 0.72, n: 9 }, [PALM]: { out: 2.4, from: 0.86, n: 5 }, [PADDLE]: { out: 1.5, from: 0.7, n: 4 }, [CANE]: { out: 1.1, from: 0.7, n: 2 }, [MANGROVE]: { out: 1.9, from: 0.75, n: 4 },
 };
 const hash = (n: number): number => { const s = Math.sin(n * 12.9898 + 4.1414) * 43758.5453; return s - Math.floor(s); };
 
@@ -55,14 +55,18 @@ export class PourView {
     const dist = length(p0.sub(cameraPosition));
     const across = normalize(cross(up, cameraPosition.sub(p0)));
     // (It starts as a thread and spreads as it breaks up.)
-    const wide = max(s.w.mul(0.05).add(0.05).mul(y.mul(1.4).add(0.6)), dist.mul(0.0013));
+    const wide = max(s.w.mul(0.14).add(0.12).mul(y.mul(1.9).add(0.45)), dist.mul(0.0022));
     m.positionNode = p0.add(across.mul(positionGeometry.x.mul(wide)));
     const x: N = varying(positionGeometry.x.mul(2)), d: N = varying(y), down: N = varying(y.mul(fall)), id: N = varying(s.x.mul(17));
-    // Whole at the leaf, beads further down; each stream swells and thins.
-    const beads = smoothstep(0.15, 0.75, sin(down.mul(3.1).sub(seaTime.mul(17)).add(id.mul(5))).mul(0.5).add(0.5).mul(fract(down.mul(0.37).sub(seaTime.mul(2.1)).add(id)).mul(0.6).add(0.55)));
+    // A few threads side by side that tear as they fall (never beads alone: those look like rain); each stream swells and thins.
+    const thread = (k: number, at: number, w: number): N => {
+      const sway = sin(down.mul(1.3 + k * 0.4).sub(seaTime.mul(9 + k)).add(id.mul(3 + k))).mul(0.16).mul(d.add(0.25));
+      const torn = smoothstep(-0.55, 0.5, sin(down.mul(2.3 + k * 0.7).sub(seaTime.mul(15 + k * 1.7)).add(id.mul(7 + k * 3))).add(sin(down.mul(5.1 - k).sub(seaTime.mul(23))).mul(0.5)));
+      return smoothstep(w, 0, abs(x.sub(at).sub(sway))).mul(mix(1, torn, smoothstep(0.05, 0.5, d)));
+    };
+    const water = thread(0, 0, 0.42).add(thread(1, -0.42, 0.3).mul(0.7)).add(thread(2, 0.45, 0.26).mul(0.6)).add(float(1).sub(x.mul(x)).mul(0.14));
     const swell = varying(sin(seaTime.mul(s.y.mul(0.7).add(0.5)).add(s.z.mul(40))).mul(0.35).add(0.65).mul(smoothstep(110, 60, dist)).mul(smoothstep(1.5, 5, dist)).mul(this.uAlpha));
-    const whole = smoothstep(0.35, 0.08, d);
-    m.colorNode = vec4(this.uLight, float(1).sub(x.mul(x)).mul(beads.mul(whole.oneMinus()).add(whole)).mul(smoothstep(1, 0.9, d)).mul(swell).mul(0.62));
+    m.colorNode = vec4(this.uLight, water.min(1).mul(smoothstep(1, 0.8, d)).mul(smoothstep(0, 0.04, d)).mul(swell).mul(0.6));
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.name = m.name;
     this.mesh.frustumCulled = false;

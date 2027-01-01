@@ -40,7 +40,7 @@ try {
       // (A view named trees...: at the thickest wood near the place.)
       if (name.startsWith('trees')) {
         let most = 0;
-        for (const [k] of g.wood.treesNear(at, 110).filter((_, i) => i % 7 === 0)) {
+        for (const [k] of g.wood.treesNear(at, 48).filter(([k]) => g.wood.treeKind(k) === 5)) {
           const p = g.wood.treePos(k), l = Math.hypot(...p), d = p.map((x) => x / l), n = g.wood.treesNear(d, 16).length;
           if (n > most) { most = n; at = d; }
         }
@@ -60,6 +60,6 @@ try {
     await page.evaluate(async () => { window.__draw = true; const n = window.__frames; while (window.__frames <= n + 1) await new Promise((r) => setTimeout(r, 5)); window.__hold = true; });
     await page.screenshot({ path: `${out}/${name}.jpg`, quality: 88, type: 'jpeg' });
     await page.evaluate(() => { window.__draw = false; window.__free(); });
-    say(name, JSON.stringify(await page.evaluate(() => { const i = window.__game.weather.info(); return { sky: i.sky, rare: i.fronts[0]?.rare, sand: i.fronts[0]?.sand, north: i.fronts[0]?.north }; })));
+    say(name, JSON.stringify(await page.evaluate(() => { const i = window.__game.weather.info(); return { sky: i.sky, pours: i.pours, rare: i.fronts[0]?.rare, sand: i.fronts[0]?.sand, north: i.fronts[0]?.north }; })));
   }
 } finally { await browser.close(); preview?.kill(); }
