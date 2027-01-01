@@ -16,7 +16,7 @@ import type { FrontNow } from './weatherLook';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
-const { If, clamp, dot, float, length, max, mix, normalize, sin, smoothstep, sqrt, vec3, vec4 } = TSL as any;
+const { If, clamp, dot, float, floor, fract, length, max, mix, normalize, sin, smoothstep, sqrt, step, vec2, vec3, vec4 } = TSL as any;
 const { uniform } = shared as any;
 
 /** The sheets' heights above the sea (m): over the trees, under the clouds. */
@@ -65,15 +65,22 @@ export function galeSheets(o: N, rd: N, land: N, noise: (q: N) => N, atmo: Atmos
         const edge = smoothstep(uWhat.y.mul(1.02), uWhat.y.mul(0.66), r).mul(smoothstep(0.08, 0.5, kinds.sample(up).ember)).toVar();
         If(edge.greaterThan(0.01), () => {
           const run = x.sub(uWhat.z.mul(1 + n * 0.16)).toVar();
-          // The rivers wind about, part and meet again; each is a crowd of specks, not a cloud.
+          // The rivers wind about, part and meet again. Each is a crowd of separate leaves, never a smear: that would look like fire.
           const bend = y.add(sin(run.mul(0.052).add(n * 2.1)).mul(8)).add(sin(run.mul(0.027).add(n * 4.4).add(y.mul(0.03))).mul(17)).toVar();
-          const river = smoothstep(0.5, 0.72, noise(vec3(run.div(420), bend.div(36), 0.21 + n * 0.31)));
-          const speck = noise(vec3(run.div(17), bend.div(7), 0.4 + n * 0.27)).mul(0.55).add(noise(vec3(run.div(5.2), bend.div(3.4), 0.9 - n * 0.2)).mul(0.65));
-          const a = river.mul(smoothstep(0.5, 0.72, speck)).mul(edge).mul(uWhat.x).toVar();
+          const river = smoothstep(0.46, 0.62, noise(vec3(run.div(420), bend.div(36), 0.21 + n * 0.31))).mul(noise(vec3(run.div(31), bend.div(15), 0.4 + n * 0.27)).mul(1.5).add(0.35)).add(0.02).min(1).toVar();
+          /** Leaves `cell` metres apart: x how much of one is here, y its own number (0..1). */
+          const leaves = (cell: number): N => {
+            const q = vec2(run, bend).div(cell).add(n * 7.7), id = floor(q).toVar();
+            const h = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9))).mul(0.731)).mul(43758.5453)).toVar();
+            const d = fract(q).sub(h.xy.mul(0.44).add(0.28)).mul(vec2(1, h.z.mul(0.9).add(1)));
+            return vec2(smoothstep(0.34, 0.2, length(d)).mul(step(h.z, river.mul(0.95))), fract(h.x.mul(7).add(h.y.mul(3))));
+          };
+          const near = leaves(1.05).toVar(), far = leaves(2.2).toVar(), away = smoothstep(115, 190, t).toVar();
+          const a = mix(near.x, far.x, away).mul(edge).mul(uWhat.x).toVar();
           const on = clamp(dot(p.sub(o), see).div(seeL), 0, 1.15), off = length(p.sub(o).sub(see.mul(on)));
-          a.mulAssign(mix(float(1), smoothstep(uClear.w, uClear.w.mul(2.1), off), smoothstep(0, 8, uClear.w))).mulAssign(smoothstep(40, 110, t)).mulAssign(0.8);
-          const hue = noise(vec3(run.div(33), bend.div(19), 0.66)).toVar();
-          const colour = mix(vec3(0.42, 0.045, 0.012), vec3(0.72, 0.3, 0.03), smoothstep(0.42, 0.74, hue));
+          a.mulAssign(mix(float(1), smoothstep(uClear.w, uClear.w.mul(2.1), off), smoothstep(0, 8, uClear.w))).mulAssign(smoothstep(55, 120, t)).mulAssign(0.92);
+          const own = mix(near.y, far.y, away).toVar();
+          const colour = mix(mix(vec3(0.3, 0.022, 0.012), vec3(0.46, 0.1, 0.016), smoothstep(0.25, 0.5, own)), vec3(0.62, 0.32, 0.045), smoothstep(0.66, 0.9, own));
           const light = atmo.transmittanceAt(p, sun).mul(ATMO.sunIntensity * 0.17).mul(smoothstep(-0.05, 0.3, dot(up, sun))).add(atmo.skyIrradiance(p, up, sun).mul(0.2)).add(vec3(0.02, 0.024, 0.034));
           out.assign(vec4(out.rgb.add(colour.mul(light).mul(a).mul(out.a.oneMinus())), out.a.add(a.mul(out.a.oneMinus()))));
         });
