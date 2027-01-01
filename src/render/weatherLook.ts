@@ -35,6 +35,8 @@ export interface FrontNow {
   pour: number;
   /** Goldgrass's dry lightning: how much of it there is now (0..1). */
   dry: number;
+  /** Mirefen's ghost fog: how much of it there is now (0..1). */
+  ghost: number;
 }
 
 /** The part of a front's radius that rains, and how far behind it the land has dried (m: about 2 minutes at 1 m/s). */
@@ -61,7 +63,7 @@ export function frontAt(f: Front, tick: number): FrontNow {
   const strength = (f.storm ? 1 : f.strength / 100) * life;
   const dir: [number, number, number] = [p[0] / l, p[1] / l, p[2] / l];
   const wet = smooth(0, WEATHER.buildTicks, age) * smooth(WEATHER.lifeTicks, WEATHER.lifeTicks - 900, age);
-  return { dir, radiusM: f.radiusM, strength, way: tangent([b[0] - a[0], b[1] - a[1], b[2] - a[2]], dir), wet, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: f.storm ? life : 0, rare: f.rare ? life : 0, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 0 };
+  return { dir, radiusM: f.radiusM, strength, way: tangent([b[0] - a[0], b[1] - a[1], b[2] - a[2]], dir), wet, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: f.storm ? life : 0, rare: f.rare ? life : 0, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 0, ghost: 0 };
 }
 
 /** v as a unit direction along the ground at `up`. */
@@ -138,8 +140,8 @@ export function wallAt(fronts: readonly FrontNow[], dir: readonly number[]): num
   for (const f of fronts) if (f.rare * f.sand > 0) s = Math.max(s, smooth(WALL_DEPTH[0], WALL_DEPTH[1], depthIn(f, dir)) * smooth(0.1, 0.7, f.rare) * smooth(0.1, 0.5, f.sand));
   return s;
 }
-/** How much of an ash storm (or a blizzard, a monsoon, dry lightning) is over a direction, 0..1 (inside what falls from it, so the badge and what is seen agree). */
-const under = (fronts: readonly FrontNow[], dir: readonly number[], much: 'soot' | 'white' | 'pour' | 'dry'): number => {
+/** How much of an ash storm (or a blizzard, a monsoon, dry lightning, ghost fog) is over a direction, 0..1 (inside what falls from it, so the badge and what is seen agree). */
+const under = (fronts: readonly FrontNow[], dir: readonly number[], much: 'soot' | 'white' | 'pour' | 'dry' | 'ghost'): number => {
   let s = 0;
   for (const f of fronts) if (f[much] > 0) s = Math.max(s, smooth(RAIN_DEPTH[0], RAIN_DEPTH[1], depthIn(f, dir)) * smooth(0.2, 0.7, f[much]));
   return s;
@@ -148,6 +150,7 @@ export const sootAt = (fronts: readonly FrontNow[], dir: readonly number[]): num
 export const whiteAt = (fronts: readonly FrontNow[], dir: readonly number[]): number => under(fronts, dir, 'white');
 export const pourAt = (fronts: readonly FrontNow[], dir: readonly number[]): number => under(fronts, dir, 'pour');
 export const dryAt = (fronts: readonly FrontNow[], dir: readonly number[]): number => under(fronts, dir, 'dry');
+export const ghostAt = (fronts: readonly FrontNow[], dir: readonly number[]): number => under(fronts, dir, 'ghost');
 export const WALL_DEPTH = [0, 0.45] as const;
 
 /** The depths between which the cloud thickens from nothing to whole. */
@@ -160,7 +163,7 @@ export function coverAt(fronts: readonly FrontNow[], dir: readonly number[]): nu
   return c;
 }
 
-export type SkyState = 'clear' | 'gathering' | 'overcast' | 'clearing' | 'rain' | 'snow' | 'sand' | 'wind' | 'drizzle' | 'ash' | 'leaves' | 'peaks' | 'storm' | 'wall' | 'lights' | 'ashstorm' | 'blizzard' | 'monsoon' | 'drystorm';
+export type SkyState = 'clear' | 'gathering' | 'overcast' | 'clearing' | 'rain' | 'snow' | 'sand' | 'wind' | 'drizzle' | 'ash' | 'leaves' | 'peaks' | 'storm' | 'wall' | 'lights' | 'ashstorm' | 'blizzard' | 'monsoon' | 'drystorm' | 'ghostfog';
 
 /** The sky in a word, from the cover now and a little later. */
 export function skyState(now: number, soon: number): SkyState {

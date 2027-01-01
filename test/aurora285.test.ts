@@ -5,7 +5,7 @@ import { shareOf } from '../src/render/weatherKinds';
 import type { FrontNow } from '../src/render/weatherLook';
 import { Vector3 } from 'three/webgpu';
 
-const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 1, snow: 1, storm: 0, rare: 1, sand: 0, north: 1, soot: 0, white: 0, pour: 0, dry: 0, ...o });
+const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 0, gaps: 0, cloud: 1, snow: 1, storm: 0, rare: 1, sand: 0, north: 1, soot: 0, white: 0, pour: 0, dry: 0, ghost: 0, ...o });
 const night = { x: 0, y: -1, z: 0 }, noon = { x: 0, y: 1, z: 0 };
 
 describe('the northern lights (step 285)', () => {
@@ -31,7 +31,7 @@ describe('the northern lights (step 285)', () => {
     expect(auroraU.what.value.toArray()).toEqual([1, 75, 1]);
     setAurora([front()], 0, cam, focus, 60, 0);
     expect([auroraU.what.value.x, auroraU.what.value.z]).toEqual([1, 0]);
-    for (const f of [[], [front({ north: 0, soot: 0, white: 0, pour: 0, dry: 0 })], [front({ dir: [0, -1, 0] })]]) {
+    for (const f of [[], [front({ north: 0, soot: 0, white: 0, pour: 0, dry: 0, ghost: 0 })], [front({ dir: [0, -1, 0] })]]) {
       setAurora(f, 0, cam, focus, 60, 44);
       expect([auroraU.what.value.x, auroraU.what.value.z]).toEqual([0, 0]);
     }

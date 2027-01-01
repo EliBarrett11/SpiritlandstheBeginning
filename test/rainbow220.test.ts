@@ -5,7 +5,7 @@ import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
 import { bowPlace, bowRain, bowSun, RainbowView } from '../src/render/rainbow';
 import { depthIn, type FrontNow } from '../src/render/weatherLook';
 
-const storm = (dir: [number, number, number] = [0, 1, 0]): FrontNow => ({ dir, radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: 1, rare: 0, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 0 });
+const storm = (dir: [number, number, number] = [0, 1, 0]): FrontNow => ({ dir, radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: 1, rare: 0, sand: 0, north: 0, soot: 0, white: 0, pour: 0, dry: 0, ghost: 0 });
 const sunAt = (deg: number, round = 0): THREE.Vector3 => {
   const e = (deg * Math.PI) / 180;
   return new THREE.Vector3(-Math.cos(e) * Math.cos(round), Math.sin(e), Math.cos(e) * Math.sin(round));

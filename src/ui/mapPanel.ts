@@ -10,7 +10,7 @@ import { ic, ICON_HUT, ICON_SETTINGS, ICON_WOOD } from './icons';
 
 const PART: Record<DayPart, string> = { day: 'Day', dusk: 'Dusk', night: 'Night', dawn: 'Dawn' };
 /** Step 100: the weather there. */
-const SKY: Record<SkyState, string> = { clear: 'clear', gathering: 'clouding over', overcast: 'overcast', clearing: 'clearing', rain: 'rain', snow: 'snow', sand: 'blowing sand', wall: 'wall of sand', lights: 'northern lights', ashstorm: 'ash storm', blizzard: 'blizzard', monsoon: 'monsoon', drystorm: 'dry lightning', wind: 'strong wind', drizzle: 'drizzle', ash: 'falling ash', leaves: 'wind and rain', peaks: 'cold wind', storm: 'thunderstorm' };
+const SKY: Record<SkyState, string> = { clear: 'clear', gathering: 'clouding over', overcast: 'overcast', clearing: 'clearing', rain: 'rain', snow: 'snow', sand: 'blowing sand', wall: 'wall of sand', lights: 'northern lights', ashstorm: 'ash storm', blizzard: 'blizzard', monsoon: 'monsoon', drystorm: 'dry lightning', ghostfog: 'ghost fog', wind: 'strong wind', drizzle: 'drizzle', ash: 'falling ash', leaves: 'wind and rain', peaks: 'cold wind', storm: 'thunderstorm' };
 
 /** "Day, 12:30, clear" (quarter hours; no sky: the match has no weather). */
 export function dayText(part: DayPart, hour: number, sky: SkyState | null): string {
