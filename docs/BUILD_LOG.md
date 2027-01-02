@@ -4,6 +4,33 @@ Newest entry at the top.
 
 ---
 
+## Step 300: the Starwyrm's new look (2027-01-02)
+
+Elliott: the Skyworm was missed when the spells got their new effects; "let's give it a model/effect that truly matches our night raptor spell". Looks and sounds only: its rules are as they were.
+
+- **Body** (`src/render/wyrmModel.ts`): a serpent 27 m long with a sail, two pairs of ragged wings and a tail of three flukes, a carved mask with antlers and a star in its brow. It is laid afresh each frame along the way its head flew.
+- **Skin and effects** (`src/render/wyrmFx.ts`, numbers and colours in `WYRM_LOOK`, `spellLooks.ts`): stars and clouds of light inside its scales, light that runs from head to tail, its tribe's paint. The stone bursts in a pillar of starlight; it climbs and falls on its prey as a comet with star-fire before it, tosses them up and swallows them (`held`, as the drake's); its time up, it climbs, comes apart and goes out as a star.
+- **Sound** (`happenings.ts`): the drake's roar, wings, breath and bite; no new files.
+- The old wyrm and the white ball of the hatching are gone from `skyStoneView.ts`.
+
+**Tests:** 1,728; all pass, `wood.test.ts`'s speed test only when run alone (it failed in the full run on the busy PC). New: `test/wyrmLook.test.ts` (whole body, its jaws at the prey as the rules strike, the swallowing, its end, time to lay it). `npm run check:shaders`: all accepted. `npm run check:casts`: nothing built late.
+**Speed** (RTX 4070 Ti Super, 2560 x 1440, Ultra, from the hatching to its end): 16.68 ms a frame, worst 16.9, none over 25 ms, also the first time after loading.
+**Seen** in the game by day and night: `docs/shots/step-300/film.jpg`, `catch.jpg`.
+**Lesson:** the film camera takes its near plane from the game's own: keep the game's camera low, or the ground in front is cut away.
+
+| Time | minutes |
+|---|---|
+| reading, design, body | 10 |
+| effects and wiring | 10 |
+| looking and tuning in the game | 25 |
+| filming | 15 |
+| tests | 10 |
+| total | about 70 |
+
+Wasted: films taken twice (no sound, a tree before the catch).
+
+---
+
 ## Step 299: all six difficulties in online matches (2027-01-01)
 
 Elliott said "Yes please!" to the new levels in online matches too, with the online server's update.

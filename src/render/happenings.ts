@@ -333,6 +333,15 @@ export class Happenings {
       if (d.struck >= 0) once('drakebite', `${d.id}.${d.struck}`, d.struck, d.p);
       if (d.until - T <= 1) once('nightshut', d.id, T, d.p);
     }
+    // The Starwyrm (step 300), with a dragon's voice as the drake has: as it comes out of the stone and now and then,
+    // its wings, its breath as it falls on someone, and the bite.
+    for (const y of U.wyrms) {
+      goesOn('drakeroar', y.id, y.t0 - 16, y.until, y.p);
+      goesOn('drakewings', y.id, y.t0, y.until, y.p);
+      const foe = y.foe && T >= y.t0 ? U.byId(y.foe) : undefined;
+      if (foe && Math.hypot(foe.p[0] - y.p[0], foe.p[1] - y.p[1], foe.p[2] - y.p[2]) < Math.hypot(y.p[0], y.p[1], y.p[2]) * 0.13) once('drakefire', `w${y.id}.${y.struck}`, T, y.p);
+      if (y.struck >= 0) once('drakebite', `w${y.id}.${y.struck}`, y.struck, y.last);
+    }
     for (const x of U.drakesDown) once('drakefall', x.id, x.at, x.p);
     for (const s of S.stars) { once('star', s.id, s.t0, s.at); once('blast', `s${s.id}`, s.lands - 1, s.at); }
     for (const s of S.spears) once('spear', s.id, s.tick, s.at);

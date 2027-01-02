@@ -286,7 +286,7 @@ export class DrakeHide {
 }
 
 /** Fixed parts, built once. */
-class Build {
+export class Build {
   private readonly pos: number[] = [];
   private readonly inf: number[] = [];
   private readonly idx: number[] = [];
@@ -315,6 +315,17 @@ class Build {
   /** A tapering tube through points. */
   tube(pts: readonly THREE.Vector3[], radii: readonly number[], kind: number, tone: number, sides = 8, flat = 1): void {
     this.loft(pts.map((c, i) => ({ c, rx: radii[i], ry: radii[i] * flat })), sides, kind, tone);
+  }
+
+  /** A piece of skin, nu by nv: where it is at (u, v), which one between its rays it is (around runs k..k+1). */
+  skin(nu: number, nv: number, at: (u: number, v: number) => THREE.Vector3, k: number, tone: number, kind: number): void {
+    const first = this.n;
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+      const p = at(i / nu, j / nv);
+      this.pos.push(p.x, p.y, p.z);
+      this.inf.push(k + i / nu, j / nv, tone, kind);
+      if (i && j) { const o = first + i * (nv + 1) + j; this.idx.push(o - nv - 2, o - nv - 1, o - 1, o - 1, o - nv - 1, o); }
+    }
   }
 
   done(): THREE.BufferGeometry {

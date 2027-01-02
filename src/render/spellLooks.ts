@@ -715,6 +715,41 @@ export const DRAKE_LOOK: LookValues = {
   drain: 0.78, // how much of the day is drained away round her as she calls
 };
 
+/** The Starwyrm (step 300), not a spell but the match for Night Drake: src/render/wyrmFx.ts, wyrmModel.ts. */
+export const WYRM_LOOK: LookValues = {
+  // Colours.
+  hideColour: '#03040b', // its scales: the night sky, one over another
+  hideHigh: '#0f1830', // and their edges
+  deepBlue: '#123a86', // the clouds of light far inside it
+  deepViolet: '#4a1f8c',
+  deepTeal: '#0d6f7c',
+  skinColour: '#070d22', // the skin of its wings
+  skinLight: '#1f6fa8', // the day that comes through them
+  boneColour: '#75705f', // its mask and teeth: pale old stone
+  hornColour: '#2b3350', // antlers, rays and spines: dark star-iron, lighter at their tips
+  fleshColour: '#16254e',
+  starColour: '#5fb2ff', // the light in it
+  starCore: '#c4e4ff', // where it is hottest
+  starDeep: '#1236b8', // and where it cools
+  // The serpent.
+  height: 15, // m above the ground when it hunts
+  climb: 9, // m higher before it falls on them
+  head: 1.35, // its head's size
+  stars: 1.3, // the stars inside it
+  clouds: 0.6, // and the clouds of light
+  seams: 0.3, // the light between its scales
+  rim: 0.07,
+  eyeGlow: 1.5,
+  brow: 1.9, // the star in its brow
+  paint: 0.7, // its tribe's colour on the mask and wings
+  through: 0.45,
+  fire: 1, // its breath, and the fire about it as it falls
+  strand: 0.6, // the light of its mane
+  light: 14,
+  fireLight: 70,
+  dread: 0.35, // how dim the day is under it
+};
+
 /** War Fever (step 164): src/render/warFx.ts (the beats, the cry, the fire up each one, the arcs), the glow of the
  *  fevered in people.ts, the cast in caller.ts. */
 export const WAR_LOOK: LookValues = {

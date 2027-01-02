@@ -24,6 +24,8 @@ import { RiseFx, type RiseCast, type RiseNow } from './riseFx';
 import { gradeSun } from './mistLight';
 import { HungerWorld, type HungerCast, type HungerNow } from './hungerWorld';
 import { DrakeFx, type DrakeCast, type DrakeNow } from './drakeFx';
+import { WyrmFx, type WyrmNow } from './wyrmFx';
+import { SKY_RULES } from '../sim/skystone';
 import { TranceFx, type HeadPose, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
 import { WarFx, type EachWeapon, type WarCast, type WarHit, type WarLand, type WarOne } from './warFx';
 import { paintAt } from './warRun';
@@ -207,7 +209,8 @@ export class SpellView {
     this.trance = new TranceFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p));
     this.bolts.group.add(this.trance.group);
     this.drake = new DrakeFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, d.fire, (p) => this.dayAt(p), (key, mid, p, wide) => this.embers.scorch(key, mid, p, wide));
-    this.bolts.group.add(this.drake.group);
+    this.wyrm = new WyrmFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p));
+    this.bolts.group.add(this.drake.group, this.wyrm.group);
     this.war = new WarFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.fever.radiusCm / 100, d.weapons);
     this.bolts.group.add(this.war.group);
     this.host = new HostFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p), (at, r) => this.shadowed(at, r));
@@ -253,7 +256,7 @@ export class SpellView {
    * shadow are drawn in the first frames, behind the loading screen, until prepared(): only a drawn frame builds those.
    */
   prepare(): void {
-    this.first.push(...this.drake.prepare(this.d.camera), ...this.gather.prepare());
+    this.first.push(...this.drake.prepare(this.d.camera), ...this.wyrm.prepare(), ...this.gather.prepare());
     this.host.prepare(true);
     this.quake.prepare(true);
     this.embers.prepare(true);
@@ -271,6 +274,7 @@ export class SpellView {
     for (const o of this.first) o.visible = false;
     this.first.length = 0;
     this.drake.prepared();
+    this.wyrm.prepared();
     this.ward.prepare(false);
     this.gather.ready(false);
     this.trance.prepare(false);
@@ -655,6 +659,9 @@ export class SpellView {
   readonly war: WarFx;
   /** Night Drake's look (src/render/drakeFx.ts). */
   readonly drake: DrakeFx;
+  /** The Starwyrm's look (src/render/wyrmFx.ts): no spell, but drawn and hidden in the fog as they are. */
+  readonly wyrm: WyrmFx;
+  private readonly wyrmWas = new Map<number, { tick: number; from: number[]; at: number[]; foe: number }>();
   /** Trance Song's look (src/render/tranceFx.ts). */
   readonly trance: TranceFx;
   /** Stinging Swarm's look (src/render/swarmFx.ts). */
@@ -835,6 +842,20 @@ export class SpellView {
       }
       this.drake.update(dt * this.fxRate, this.d.camera, rCasts, out, U.drakesDown.map((x) => x.id));
       this.drake.lights(fireSrc);
+    }
+    // The Starwyrm (step 300), from the Sky Stone's breaking on. (The rules keep only where it is: where it was is kept here.)
+    {
+      const out: WyrmNow[] = [], P = (p: readonly number[]): THREE.Vector3 => this.dirAt(p as [number, number, number], new THREE.Vector3());
+      for (const w of U.wyrms) {
+        let v = this.wyrmWas.get(w.id);
+        if (!v) this.wyrmWas.set(w.id, (v = { tick, from: [...w.p], at: [...w.p], foe: w.foe }));
+        if (v.tick !== tick) { v.from = v.at; v.at = [...w.p]; v.tick = tick; if (w.foe) v.foe = w.foe; }
+        const foe = w.foe ? U.byId(w.foe) : undefined;
+        out.push({ id: w.id, village: w.village, from: P(v.from), at: P(v.at), k: alpha, foe: foe ? P(foe.p) : null, rise: Math.min(1, 1 - (w.t0 - tick - alpha) / SKY_RULES.wyrm.hatchTicks), struck: w.struck < 0 ? -1 : (tick + alpha - w.struck) / 10, prey: v.foe });
+      }
+      for (const id of this.wyrmWas.keys()) if (!U.wyrms.some((w) => w.id === id)) this.wyrmWas.delete(id);
+      this.wyrm.update(dt * this.fxRate, this.d.camera, out);
+      this.wyrm.lights(fireSrc);
     }
     // War Fever (step 164): the beats and the cry, the rings where it lands, everyone it burns in.
     {

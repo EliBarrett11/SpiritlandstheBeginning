@@ -852,7 +852,7 @@ async function boot(): Promise<void> {
   // Step 64: the Hall of the First Ones (its auras follow the blessed Spiritcallers).
   const hallView = new HallView(world.units.hall, textures, (a, b, c) => heightField.groundDir(a, b, c), () => world.units.list, (id) => callers.feetOf(id));
   hallView.addTo(scene);
-  const skyView = new SkyStoneView(world.units.sky, textures, kin.fire, (a, b, c) => heightField.groundDir(a, b, c), () => world.units.list);
+  const skyView = new SkyStoneView(world.units.sky, textures, kin.fire, (a, b, c) => heightField.groundDir(a, b, c));
   skyView.addTo(scene);
   scene.add(callers.group, callers.lightGroup, callers.aura.group);
   // Step 13b: the new Spiritcaller (the KinWoman in her tribe's mask and headdress, her spirit staff), drawn with the people.
@@ -2782,7 +2782,7 @@ async function boot(): Promise<void> {
         }
         return out;
       },
-      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, drake: spellView.drake.counts, call: spellView.call.counts, hunger: { ...spellView.hunger.counts, morphs: world.units.spells.morphs.length }, wind: spellView.wind.counts, ward: { on: world.units.list.filter((u) => u.wardT > world.tick).length, hits: world.units.wardHits.length }, mountain: { eruptions: world.units.spells.eruptions.length, bombs: world.units.spells.bombs.length, lava: world.units.spells.lava.active.length, shake: +spellView.mountain.shake.toFixed(2), gloom: +spellView.mountain.gloom.toFixed(2), seg: spellView.mountain.counts.seg, light: Math.round(spellView.mountain.counts.light), fx: spellView.mountain.group.visible }, quake: { ...spellView.quake.counts, shake: +quakeShake.toFixed(2) } }),
+      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, drake: spellView.drake.counts, wyrm: spellView.wyrm.counts, call: spellView.call.counts, hunger: { ...spellView.hunger.counts, morphs: world.units.spells.morphs.length }, wind: spellView.wind.counts, ward: { on: world.units.list.filter((u) => u.wardT > world.tick).length, hits: world.units.wardHits.length }, mountain: { eruptions: world.units.spells.eruptions.length, bombs: world.units.spells.bombs.length, lava: world.units.spells.lava.active.length, shake: +spellView.mountain.shake.toFixed(2), gloom: +spellView.mountain.gloom.toFixed(2), seg: spellView.mountain.counts.seg, light: Math.round(spellView.mountain.counts.light), fx: spellView.mountain.group.visible }, quake: { ...spellView.quake.counts, shake: +quakeShake.toFixed(2) } }),
       /** Step 31 (tools): Fire Mountain's look on or off. */
       mountainFx: (on: boolean) => { spellView.mountain.group.visible = on; },
       select: (v = 0) => {
@@ -4107,6 +4107,7 @@ async function boot(): Promise<void> {
       }
       kin.held.clear();
       for (const [id, b] of spellView.drake.held) kin.held.set(id, b);
+      for (const [id, b] of spellView.wyrm.held) kin.held.set(id, b);
       for (const u of world.units.list) if (u.phantomT && u.type !== CALLER) { const own = u.village === PLAYER_VILLAGE, t = (world.tick + alpha - (u.phantomT - LAND.host.ticks)) / 10; kin.shades.set(u.id, { own, t, ...shadeNow(u.id, own, t, LAND.host.ticks / 10 - t) }); }
       // Step 14c: people the player cannot see now are not drawn.
       if (fogMap) {
@@ -4545,7 +4546,7 @@ async function boot(): Promise<void> {
       fireSrc.push(...callers.spiritLights);
       kin.fire.lights(fireSrc);
       combatFx.lights(fireSrc);
-      budget.measure('Sky Stone', () => skyView.update(now / 1000, dts, fogMap ? world.units.wyrms.filter((w) => inSight({ x: w.p[0], y: w.p[1], z: w.p[2] })) : world.units.wyrms, world.tick, fireSrc));
+      budget.measure('Sky Stone', () => skyView.update(now / 1000, dts, world.tick, fireSrc));
       // Step 21: the Kin's hand torches and the posts and braziers (the nearest get real light; the rest glow).
       budget.measure('Torches', () => {
         kin.torchLights(fireSrc);
